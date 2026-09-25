@@ -1,3 +1,5 @@
+# Release-only Linux packaging. Day-to-day PR validation is in linux-build.yml.
+
 name: Release AppImage
 
 on:
