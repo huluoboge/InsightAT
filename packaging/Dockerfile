@@ -1,10 +1,11 @@
 # InsightAT release image: Ubuntu 22.04 + CUDA 12.8 + cuDSS 0.7 + Ceres hy.
-# Produces AppImage + .deb (glibc 2.35 → runs on 22.04 and 24.04+).
+# Produces AppImage + .deb linked against Jammy system libraries.
+# For Ubuntu 24.04 packages use packaging/Dockerfile.ubuntu24.04.
 #
 # Local development does NOT need this image — use packaging/linux/build.sh
 # with system Ceres (apt libceres-dev). This Dockerfile is for CI/release GPU BA.
 #
-#   docker build -t insightat:cuda12.8 -f packaging/Dockerfile .
+#   docker build -t insightat:cuda12.8-ubuntu22.04 -f packaging/Dockerfile .
 #   ./packaging/docker-build.sh run
 
 FROM nvidia/cuda:12.8.0-devel-ubuntu22.04
@@ -101,6 +102,7 @@ ARG INSIGHTAT_VERSION=0.2.5-cuda12.8
 ENV INSIGHTAT_BUILD_DIR=/workspace/insightat/build-release \
     CUDA_LIBS_DIR=/usr/local/cuda-12.8/lib64 \
     VERSION=${INSIGHTAT_VERSION} \
+    DEB_VERSION=${INSIGHTAT_VERSION}-1.ubuntu22.04 \
     APPIMAGE_OUT_DIR=/workspace/insightat/build-appimage \
     APPIMAGE_EXTRACT_AND_RUN=1 \
     DEB_OUTPUT_DIR=/workspace/insightat/build-deb
