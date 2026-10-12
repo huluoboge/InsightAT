@@ -2,8 +2,9 @@
  * @file  view_graph.h
  * @brief View graph for incremental SfM: pair geometry info and initial pair selection.
  *
- * F matrix is always estimated (no K needed) and drives connectivity and initial-pair
- * selection. E / twoview results are recorded as optional supplementary info.
+ * F matrix is the uncalibrated fallback. When calibrated E is available, it
+ * is the primary graph geometry because a raw pixel-domain F can be a poor
+ * model for strongly distorted fisheye observations.
  * No IDC dependency; loaders fill PairGeoInfo from .isat_geo elsewhere.
  */
 
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <optional>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 #include "two_view_reconstruction.h"
@@ -20,16 +22,78 @@
 namespace insight {
 namespace sfm {
 
+/// Coordinate domain of the primary pair geometry.  The matrix itself is
+/// retained for compatibility, so consumers must inspect this value before
+/// interpreting its coordinates.
+enum class GeometryType : uint8_t {
+  kUnknown = 0,
+  kBrownFundamental = 1,
+  kCalibratedVirtualPinholeFundamental = 2,
+  kDivisionRadialFundamental = 3,
+  kSphericalEssential = 4,
+};
+
+inline const char* geometry_type_name(GeometryType type) {
+  switch (type) {
+  case GeometryType::kBrownFundamental:
+    return "brown_f";
+  case GeometryType::kCalibratedVirtualPinholeFundamental:
+    return "calibrated_virtual_pinhole_f";
+  case GeometryType::kDivisionRadialFundamental:
+    return "division_radial_f";
+  case GeometryType::kSphericalEssential:
+    return "spherical_e";
+  case GeometryType::kUnknown:
+  default:
+    return "unknown";
+  }
+}
+
+inline bool geometry_type_from_name(const std::string& name, GeometryType* type) {
+  if (!type)
+    return false;
+  if (name == "brown_f" || name == "fundamental") {
+    *type = GeometryType::kBrownFundamental;
+    return true;
+  }
+  if (name == "calibrated_virtual_pinhole_f") {
+    *type = GeometryType::kCalibratedVirtualPinholeFundamental;
+    return true;
+  }
+  if (name == "division_radial_f" || name == "radial_f") {
+    *type = GeometryType::kDivisionRadialFundamental;
+    return true;
+  }
+  if (name == "spherical_e") {
+    *type = GeometryType::kSphericalEssential;
+    return true;
+  }
+  if (name == "unknown") {
+    *type = GeometryType::kUnknown;
+    return true;
+  }
+  return false;
+}
+
 /// Per-pair geometry summary from isat_geo (or equivalent). Index-only (0..n_images-1).
-/// F is the primary quality signal (always available). E/twoview are supplementary.
+/// F is the uncalibrated fallback; E is the primary quality signal whenever
+/// calibrated geometry is available.
 struct PairGeoInfo {
   uint32_t image1_index = 0;
   uint32_t image2_index = 0;
 
   // ── F (Fundamental) — primary, always computed ────────────────────────────
   bool F_ok = false;          ///< F RANSAC succeeded
-  int F_inliers = 0;          ///< Number of F inliers (main connectivity weight)
+  int F_inliers = 0;          ///< Number of F inliers (uncalibrated fallback)
   float F_inlier_ratio = 0.f; ///< F inlier ratio
+  /// True when F was estimated with PoseLib's radial-distortion
+  /// initialization. F_matrix remains a compatibility artifact; consumers
+  /// must not derive E from it without a camera-aware stage.
+  bool F_radial = false;
+  /// True when F is expressed in a calibrated virtual-pinhole coordinate
+  /// domain obtained by inverting the supplied camera model.
+  bool F_calibrated = false;
+  GeometryType geometry_type = GeometryType::kUnknown;
 
   // ── H (Homography) — degeneracy signal ───────────────────────────────────
   bool H_ok = false;
@@ -63,7 +127,7 @@ struct PairGeoInfo {
  * Scored candidate for the second image in initial-pair selection.
  * Produced by ViewGraph::get_second_image_candidates_sorted().
  *
- * score = w_f  * log1p(F_inliers)
+ * score = w_g  * log1p(primary_geometry_inliers)
  *       + w_e  * (E_ok       ? 1 : 0)
  *       + w_tv * (twoview_ok ? 1 : 0)
  *       + w_st * (stable     ? 1 : 0)
@@ -93,7 +157,7 @@ struct SecondImageCandidate {
  *   Phase 1 — First image: ranked by TrackStore correspondence count (caller's
  *             responsibility; ViewGraph provides get_F_inliers for info only).
  *   Phase 2 — Second image: ranked by composite quality score from ViewGraph.
- *             Hard filters: F_ok && !is_degenerate && not registered.
+ *             Hard filters: E_ok, or F_ok && !is_degenerate, and not registered.
  *             Soft score rewards E_ok, twoview_ok, stable, num_valid_points.
  */
 class ViewGraph {
@@ -107,7 +171,7 @@ public:
   size_t num_pairs() const { return pairs_.size(); }
   const PairGeoInfo& pair_at(size_t i) const { return pairs_.at(i); }
 
-  /// Score for pair: log(1 + F_inliers) + connectivity bonus.
+  /// Score for pair: log(1 + primary geometry inliers) + connectivity bonus.
   /// Degeneracy applies a penalty. twoview stable adds a bonus when available.
   /// Weights: w_f_inliers=1.0, w_connect=0.3, w_stable=0.5 (tunable).
   double get_pair_score(size_t pair_index, double w_f_inliers = 1.0, double w_connect = 0.3,
@@ -121,9 +185,10 @@ public:
   /**
    * Given \p first_image, returns second-image candidates sorted by composite score DESC.
    *
-   * Hard filters applied: F_ok && !is_degenerate && other image not in \p registered.
+   * Hard filters applied: E_ok, or F_ok && !is_degenerate, and other image not
+   * in \p registered.
    *
-   * score = w_f  * log1p(F_inliers)
+   * score = w_g  * log1p(primary_geometry_inliers)
    *       + w_e  * (E_ok       ? 1 : 0)
    *       + w_tv * (twoview_ok ? 1 : 0)
    *       + w_st * (stable     ? 1 : 0)
@@ -139,12 +204,14 @@ public:
   // Legacy helpers
   // ─────────────────────────────────────────────────────────────────────────
 
-  /// Best initial pair: both images not in \p registered, F_ok && !is_degenerate, max score.
+  /// Best initial pair: both images not in \p registered and usable calibrated
+  /// E or non-degenerate F, max score.
   /// Returns (image1_index, image2_index) or nullopt if none.
   std::optional<std::pair<uint32_t, uint32_t>>
   choose_initial_pair(const std::set<uint32_t>& registered) const;
 
-  /// Candidate pair indices (F_ok && !is_degenerate, both not in registered), sorted by score descending.
+  /// Candidate pair indices (usable E or non-degenerate F, both not in
+  /// registered), sorted by score descending.
   /// Use for the initial-pair loop: try each in order until one succeeds.
   std::vector<size_t> get_candidate_pair_indices_sorted(const std::set<uint32_t>& registered) const;
 

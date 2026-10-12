@@ -142,6 +142,17 @@ int decompose_essential(const Eigen::Matrix3d& E, const std::vector<Eigen::Vecto
                         const std::vector<Eigen::Vector2d>& pts2_n, Eigen::Matrix3d& R,
                         Eigen::Vector3d& t);
 
+/// Full-sphere variant. Bearings may point into the rear hemisphere.
+bool triangulate_bearings(const Eigen::Vector3d& b1,
+                          const Eigen::Vector3d& b2,
+                          const Eigen::Matrix3d& R,
+                          const Eigen::Vector3d& t,
+                          Eigen::Vector3d* point_cam1);
+int decompose_essential_bearings(
+    const Eigen::Matrix3d& E, const std::vector<Eigen::Vector3d>& b1,
+    const std::vector<Eigen::Vector3d>& b2, Eigen::Matrix3d& R,
+    Eigen::Vector3d& t);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 4. Linear triangulation (DLT)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -215,6 +226,13 @@ StabilityMetrics compute_stability_metrics(const std::vector<Eigen::Vector3d>& p
                                            double min_parallax_deg = 2.0,
                                            double min_depth_baseline = 2.0,
                                            double max_depth_baseline = 500.0);
+
+StabilityMetrics compute_spherical_stability_metrics(
+    const std::vector<Eigen::Vector3d>& points3d,
+    const Eigen::Matrix3d& R, const Eigen::Vector3d& t,
+    double min_parallax_deg = 2.0,
+    double min_depth_baseline = 2.0,
+    double max_depth_baseline = 500.0);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 7. Convenience: convert row-major float[9] ↔ Eigen::Matrix3d

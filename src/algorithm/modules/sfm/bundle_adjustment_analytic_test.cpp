@@ -20,6 +20,7 @@
 #include "bundle_adjustment_analytic.h"
 #include "bundle_adjustment_analytic.h"
 #include "../camera/camera_types.h"
+#include "../camera/camera_utils.h"
 
 #include <glog/logging.h>
 
@@ -394,6 +395,296 @@ static int test_jacobian_weighted() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Test 7 – OpenCV fisheye residual/Jacobian and staged intrinsics
+// ─────────────────────────────────────────────────────────────────────────────
+
+static int test_fisheye_projection_and_ba() {
+  std::cout << "[Test 7] OpenCV fisheye pixel residual/Jacobian + staged BA\n";
+
+  Intrinsics K_gt;
+  K_gt.model = insight::camera::CameraModelType::kOpenCVFisheye;
+  K_gt.fx = 700.0; K_gt.fy = 705.0; K_gt.cx = 320.0; K_gt.cy = 240.0;
+  K_gt.width = 640; K_gt.height = 480;
+  K_gt.k1 = -0.08; K_gt.k2 = 0.012; K_gt.k3 = -0.001; K_gt.k4 = 0.0002;
+  K_gt.allow_refinement = true;
+
+  Eigen::Matrix3d R;
+  Eigen::Vector3d t;
+  // Avoid the exact identity quaternion here: at identity, dR/dqw is
+  // mathematically zero and finite-difference gradient checking only sees
+  // round-off noise in that column.
+  look_at_origin(Eigen::Vector3d(0.5, 0.3, -10.0), &R, &t);
+  const Eigen::Vector3d point(2.2, -1.1, 5.0);
+  Eigen::Vector2d pixel;
+  if (!insight::camera::project_camera_point(
+          K_gt, R * point + t, &pixel)) {
+    std::cerr << "  FAIL: fisheye projection failed\n";
+    return 1;
+  }
+
+  double intr[kAnalyticIntrCount] = {
+      K_gt.fx, K_gt.fy / K_gt.fx, K_gt.cx, K_gt.cy,
+      K_gt.k1, K_gt.k2, K_gt.k3, 0.0, 0.0, K_gt.k4};
+  double pose[7];
+  Rt_to_pose(R, t, pose);
+  double pt[3] = {point.x(), point.y(), point.z()};
+  const double* params[3] = {intr, pose, pt};
+  ReprojectionCostAnalytic cost(
+      pixel.x(), pixel.y(), insight::camera::CameraModelType::kOpenCVFisheye);
+  double residuals[2];
+  if (!cost.Evaluate(params, residuals, nullptr) ||
+      std::hypot(residuals[0], residuals[1]) > 1e-8) {
+    std::cerr << "  FAIL: fisheye zero residual\n";
+    return 1;
+  }
+
+  ceres::CostFunction* gradient_cost = new ReprojectionCostAnalytic(
+      pixel.x(), pixel.y(), insight::camera::CameraModelType::kOpenCVFisheye);
+  ceres::NumericDiffOptions ndiff;
+  ceres::GradientChecker checker(gradient_cost, nullptr, ndiff);
+  std::vector<double*> params_vec = {intr, pose, pt};
+  ceres::GradientChecker::ProbeResults probe;
+  if (!checker.Probe(params_vec.data(), 1e-5, &probe)) {
+    std::cerr << "  FAIL: fisheye Jacobian: " << probe.error_log << "\n";
+    return 1;
+  }
+
+  const int n_views = 4;
+  const int n_points = 120;
+  std::vector<Eigen::Matrix3d> poses_R(n_views);
+  std::vector<Eigen::Vector3d> poses_C(n_views);
+  const Eigen::Vector3d centers[n_views] = {
+      {0.0, 0.0, -10.0}, {2.0, 0.0, -10.0},
+      {-2.0, 1.0, -10.0}, {0.5, -2.0, -9.5}};
+  for (int i = 0; i < n_views; ++i) {
+    Eigen::Vector3d ti;
+    look_at_origin(centers[i], &poses_R[i], &ti);
+    poses_C[i] = centers[i];
+  }
+
+  std::mt19937 rng(17);
+  std::uniform_real_distribution<double> dxy(-4.0, 4.0);
+  std::uniform_real_distribution<double> dz(2.0, 8.0);
+  std::normal_distribution<double> noise(0.0, 0.2);
+  std::vector<Eigen::Vector3d> points;
+  points.reserve(n_points);
+  for (int i = 0; i < n_points; ++i)
+    points.emplace_back(dxy(rng), dxy(rng), dz(rng));
+
+  Intrinsics K_init = K_gt;
+  K_init.fx = 735.0;
+  K_init.fy = 740.0;
+  K_init.k1 = -0.03;
+  K_init.k2 = -0.002;
+  K_init.k3 = 0.0;
+  K_init.k4 = 0.0;
+
+  BAInput input;
+  input.poses_R = poses_R;
+  input.poses_C = poses_C;
+  input.points3d = points;
+  input.cameras = {K_init};
+  input.image_camera_index.assign(n_views, 0);
+  input.optimize_intrinsics = true;
+  input.fix_pose.assign(n_views, true);
+  input.fix_point.assign(n_points, true);
+  input.fix_intrinsics_flags = {
+      static_cast<uint32_t>(kFixIntrSigma) |
+      static_cast<uint32_t>(kFixIntrCx) |
+      static_cast<uint32_t>(kFixIntrCy) |
+      static_cast<uint32_t>(kFixIntrK3) |
+      static_cast<uint32_t>(kFixIntrP1) |
+      static_cast<uint32_t>(kFixIntrP2) |
+      static_cast<uint32_t>(kFixIntrK4)};
+
+  for (int image = 0; image < n_views; ++image) {
+    for (int point_index = 0; point_index < n_points; ++point_index) {
+      Eigen::Vector2d observed;
+      if (!insight::camera::project_camera_point(
+              K_gt, poses_R[image] *
+                        (points[point_index] - poses_C[image]),
+              &observed))
+        continue;
+      BAObservation observation;
+      observation.image_index = image;
+      observation.point_index = point_index;
+      observation.u = observed.x() + noise(rng);
+      observation.v = observed.y() + noise(rng);
+      input.observations.push_back(observation);
+    }
+  }
+
+  BAResult result;
+  if (!global_bundle_analytic(input, &result, 120) ||
+      !result.success || result.cameras.empty()) {
+    std::cerr << "  FAIL: fisheye BA did not solve\n";
+    return 1;
+  }
+  if (result.rmse_px > 0.6 ||
+      std::abs(result.cameras[0].fx - K_gt.fx) > 45.0 ||
+      std::abs(result.cameras[0].k1 - K_gt.k1) > 0.06) {
+    std::cerr << "  FAIL: fisheye BA RMSE=" << result.rmse_px
+              << " fx=" << result.cameras[0].fx
+              << " k1=" << result.cameras[0].k1 << "\n";
+    return 1;
+  }
+  if (std::abs(result.cameras[0].p1) > 1e-12 ||
+      std::abs(result.cameras[0].p2) > 1e-12) {
+    std::cerr << "  FAIL: fisheye tangential terms were not fixed\n";
+    return 1;
+  }
+  std::cout << "  PASS: RMSE=" << result.rmse_px
+            << " fx=" << result.cameras[0].fx
+            << " k1=" << result.cameras[0].k1 << "\n";
+  return 0;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Test 8 – User calibration is authoritative unless refinement is enabled
+// ─────────────────────────────────────────────────────────────────────────────
+
+static int test_user_intrinsics_are_fixed() {
+  std::cout << "[Test 8] User fisheye calibration remains fixed by default\n";
+
+  Intrinsics K;
+  K.model = insight::camera::CameraModelType::kOpenCVFisheye;
+  K.source = insight::camera::IntrinsicsSource::kUser;
+  K.allow_refinement = false;
+  K.fx = 640.0;
+  K.fy = 645.0;
+  K.cx = 320.0;
+  K.cy = 240.0;
+  K.width = 640;
+  K.height = 480;
+  K.k1 = -0.06;
+  K.k2 = 0.008;
+  K.k3 = -0.0008;
+  K.k4 = 0.0001;
+
+  BAInput input;
+  input.poses_R = {Eigen::Matrix3d::Identity()};
+  input.poses_C = {Eigen::Vector3d::Zero()};
+  input.points3d = {{-0.5, -0.2, 4.0}, {0.4, -0.3, 5.0},
+                   {0.7, 0.6, 6.0}, {-0.8, 0.5, 4.5}};
+  input.cameras = {K};
+  input.image_camera_index = {0};
+  input.fix_pose = {true};
+  input.fix_point.assign(input.points3d.size(), true);
+  input.optimize_intrinsics = true;
+
+  for (size_t pi = 0; pi < input.points3d.size(); ++pi) {
+    Eigen::Vector2d pixel;
+    if (!insight::camera::project_camera_point(K, input.points3d[pi], &pixel)) {
+      std::cerr << "  FAIL: test projection failed\n";
+      return 1;
+    }
+    BAObservation obs;
+    obs.image_index = 0;
+    obs.point_index = static_cast<int>(pi);
+    obs.u = pixel.x();
+    obs.v = pixel.y();
+    input.observations.push_back(obs);
+  }
+
+  BAResult result;
+  if (!global_bundle_analytic(input, &result, 20) ||
+      result.cameras.size() != 1) {
+    std::cerr << "  FAIL: fixed-calibration BA failed\n";
+    return 1;
+  }
+  const auto before = K.ba_parameters();
+  const auto after = result.cameras[0].ba_parameters();
+  for (int i = 0; i < kAnalyticIntrCount; ++i) {
+    if (std::abs(before[static_cast<size_t>(i)] -
+                 after[static_cast<size_t>(i)]) > 1e-12) {
+      std::cerr << "  FAIL: user parameter " << i << " changed\n";
+      return 1;
+    }
+  }
+  std::cout << "  PASS\n";
+  return 0;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Test 9 – Invalid fisheye solution rolls back Ceres mutations
+// ─────────────────────────────────────────────────────────────────────────────
+
+static int test_ba_failure_rolls_back_solution() {
+  std::cout << "[Test 9] Invalid fisheye domain rolls back BA state\n";
+
+  Intrinsics K;
+  K.model = insight::camera::CameraModelType::kOpenCVFisheye;
+  K.fx = 600.0;
+  K.fy = 600.0;
+  K.cx = 320.0;
+  K.cy = 240.0;
+  K.width = 640;
+  K.height = 480;
+  K.k1 = -0.5; // Forward projection is finite near the optical axis, but the full domain is non-monotonic.
+  if (insight::camera::is_valid_fisheye_domain(K)) {
+    std::cerr << "  FAIL: invalid-domain fixture unexpectedly valid\n";
+    return 1;
+  }
+
+  const std::vector<Eigen::Vector3d> ground_truth = {
+      {-0.8, -0.4, 4.0}, {-0.2, 0.7, 4.5}, {0.5, -0.6, 5.0},
+      {0.9, 0.3, 5.5}, {-0.6, 0.8, 6.0}, {0.3, 0.2, 6.5}};
+  const std::vector<Eigen::Matrix3d> rotations = {
+      Eigen::Matrix3d::Identity(), Eigen::AngleAxisd(0.08, Eigen::Vector3d::UnitY()).toRotationMatrix()};
+  const std::vector<Eigen::Vector3d> centers = {
+      Eigen::Vector3d::Zero(), Eigen::Vector3d(0.8, 0.0, 0.0)};
+
+  BAInput input;
+  input.poses_R = rotations;
+  input.poses_C = centers;
+  input.points3d = ground_truth;
+  for (Eigen::Vector3d& point : input.points3d)
+    point += Eigen::Vector3d(0.15, -0.08, 0.1);
+  input.cameras = {K};
+  input.image_camera_index = {0, 0};
+  input.fix_pose = {true, false};
+  input.fix_point.assign(input.points3d.size(), false);
+  input.optimize_intrinsics = false;
+
+  for (size_t pi = 0; pi < ground_truth.size(); ++pi) {
+    for (int image = 0; image < 2; ++image) {
+      Eigen::Vector2d pixel;
+      const Eigen::Vector3d point_camera =
+          rotations[static_cast<size_t>(image)] *
+          (ground_truth[pi] - centers[static_cast<size_t>(image)]);
+      if (!insight::camera::project_camera_point(K, point_camera, &pixel)) {
+        std::cerr << "  FAIL: observation projection failed\n";
+        return 1;
+      }
+      BAObservation obs;
+      obs.image_index = image;
+      obs.point_index = static_cast<int>(pi);
+      obs.u = pixel.x();
+      obs.v = pixel.y();
+      input.observations.push_back(obs);
+    }
+  }
+
+  BAResult result;
+  if (global_bundle_analytic(input, &result, 40)) {
+    std::cerr << "  FAIL: invalid fisheye domain was accepted\n";
+    return 1;
+  }
+  if (result.invalid_observation_indices.empty()) {
+    std::cerr << "  FAIL: invalid observation indices were not reported\n";
+    return 1;
+  }
+  for (size_t pi = 0; pi < input.points3d.size(); ++pi) {
+    if ((result.points3d[pi] - input.points3d[pi]).norm() > 1e-12) {
+      std::cerr << "  FAIL: point " << pi << " changed after failed BA\n";
+      return 1;
+    }
+  }
+  std::cout << "  PASS\n";
+  return 0;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Test 7 – Two-view, one camera (2 images, same intrinsics via image_to_camera)
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -429,7 +720,8 @@ static int test_two_view_one_camera() {
   input.image_camera_index = {0, 0};
   input.optimize_intrinsics = false;
 
-  double intr[9] = {K.fx, 1.0, K.cx, K.cy, K.k1, K.k2, K.k3, K.p1, K.p2};
+  double intr[kAnalyticIntrCount] = {
+      K.fx, 1.0, K.cx, K.cy, K.k1, K.k2, K.k3, K.p1, K.p2, K.k4};
   double pose0[7], pose1[7];
   Rt_to_pose(R0, t0, pose0);
   Rt_to_pose(R1, t1, pose1);
@@ -496,8 +788,10 @@ static int test_two_view_two_cameras() {
   input.image_camera_index = {0, 1};
   input.optimize_intrinsics = false;
 
-  double intr0[9] = {K0.fx, 1.0, K0.cx, K0.cy, K0.k1, K0.k2, K0.k3, K0.p1, K0.p2};
-  double intr1[9] = {K1.fx, 1.0, K1.cx, K1.cy, K1.k1, K1.k2, K1.k3, K1.p1, K1.p2};
+  double intr0[kAnalyticIntrCount] = {
+      K0.fx, 1.0, K0.cx, K0.cy, K0.k1, K0.k2, K0.k3, K0.p1, K0.p2, K0.k4};
+  double intr1[kAnalyticIntrCount] = {
+      K1.fx, 1.0, K1.cx, K1.cy, K1.k1, K1.k2, K1.k3, K1.p1, K1.p2, K1.k4};
   double pose0[7], pose1[7];
   Rt_to_pose(R0, t0, pose0);
   Rt_to_pose(R1, t1, pose1);
@@ -574,7 +868,8 @@ static int test_fix_pose_and_point() {
   for (int p = 0; p < n_pts; ++p)
     input.fix_point[static_cast<size_t>(p)] = (p < n_pts / 2);
 
-  double intr[9] = {K.fx, 1.0, K.cx, K.cy, K.k1, K.k2, K.k3, K.p1, K.p2};
+  double intr[kAnalyticIntrCount] = {
+      K.fx, 1.0, K.cx, K.cy, K.k1, K.k2, K.k3, K.p1, K.p2, K.k4};
   double pose_buf[3][7];
   Rt_to_pose(R0, t0, pose_buf[0]);
   Rt_to_pose(R1, t1, pose_buf[1]);
@@ -726,6 +1021,50 @@ static int test_tikhonov_pose_cost_jacobian() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Spherical residuals must remain local across the seam and for rear points.
+static int test_spherical_reprojection() {
+  Intrinsics K;
+  K.model = insight::camera::CameraModelType::kEquirectangular;
+  K.width = 1600;
+  K.height = 800;
+  K.fx = 1600.0 / (2.0 * std::acos(-1.0));
+  K.fy = 800.0 / std::acos(-1.0);
+  K.cx = 800.0;
+  K.cy = 400.0;
+  const Eigen::Vector3d X(-0.02, 0.2, -4.0);
+  Eigen::Vector2d pixel;
+  if (!insight::camera::project_camera_point(K, X, &pixel)) return 1;
+  const double obs_u = std::fmod(pixel.x() + 1599.0, 1600.0);
+  double intr[kAnalyticIntrCount] = {K.fx, 1.0, K.cx, K.cy, 0, 0, 0, 0, 0, 0};
+  double pose[7] = {0, 0, 0, 1, 0, 0, 0};
+  double point[3] = {X.x(), X.y(), X.z()};
+  const double* params[3] = {intr, pose, point};
+  ReprojectionCostAnalytic cost(obs_u, pixel.y(), K.model, K.width, K.height);
+  double residual[2];
+  double jac_point[6];
+  double* jacobians[3] = {nullptr, nullptr, jac_point};
+  if (!cost.Evaluate(params, residual, jacobians)) return 1;
+  if (std::abs(residual[0] - 1.0) > 1e-8 || std::abs(residual[1]) > 1e-8)
+    return 1;
+  for (int c = 0; c < 3; ++c) {
+    double plus[3] = {point[0], point[1], point[2]};
+    double minus[3] = {point[0], point[1], point[2]};
+    plus[c] += 1e-6;
+    minus[c] -= 1e-6;
+    const double* plus_params[3] = {intr, pose, plus};
+    const double* minus_params[3] = {intr, pose, minus};
+    double rp[2], rm[2];
+    if (!cost.Evaluate(plus_params, rp, nullptr) ||
+        !cost.Evaluate(minus_params, rm, nullptr)) return 1;
+    for (int r = 0; r < 2; ++r) {
+      if (std::abs(jac_point[r * 3 + c] - (rp[r] - rm[r]) / 2e-6) > 1e-4)
+        return 1;
+    }
+  }
+  std::cout << "[Spherical BA] rear point, seam residual and Jacobian PASS\n";
+  return 0;
+}
+
 // main
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -741,6 +1080,10 @@ int main() {
   failures += test_convergence_multi_camera_timing();
   failures += test_zero_noise_residual_with_scale();
   failures += test_jacobian_weighted();
+  failures += test_fisheye_projection_and_ba();
+  failures += test_spherical_reprojection();
+  failures += test_user_intrinsics_are_fixed();
+  failures += test_ba_failure_rolls_back_solution();
   failures += test_two_view_one_camera();
   failures += test_two_view_two_cameras();
   failures += test_fix_pose_and_point();

@@ -24,11 +24,10 @@
 #include "ba_snapshot.h"
 #include "cuda_ba_backend.h"
 #endif
+#include "../camera/equirectangular_camera.h"
 
 #include "../camera/camera_utils.h"
-#include <chrono>
 #include <cmath>
-#include <fstream>
 #include <glog/logging.h>
 #include <limits>
 #include <sstream>
@@ -104,39 +103,143 @@ inline void sola_dRp_dq(double px, double py, double pz, double qx, double qy, d
 
 } // namespace
 
-// #region agent log
 namespace {
-void agent_debug_ndjson(const char* hypothesis_id, const char* location, const char* message,
-                        const std::string& data_json) {
-  std::ofstream f("/home/jones/Git/01jones/InsightAT/InsightAT/.cursor/debug-2ba246.log",
-                  std::ios::app);
-  if (!f)
-    return;
-  const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                      std::chrono::system_clock::now().time_since_epoch())
-                      .count();
-  f << "{\"sessionId\":\"2ba246\",\"hypothesisId\":\"" << hypothesis_id << "\",\"location\":\""
-    << location << "\",\"message\":\"" << message << "\",\"data\":" << data_json
-    << ",\"timestamp\":" << ms << "}\n";
-}
-
 /// Same geometry as ReprojectionCostAnalytic + camera_utils distortion (matches pipeline).
 double reproj_px_pipeline(const Eigen::Matrix3d& R, const Eigen::Vector3d& C,
                           const camera::Intrinsics& K, const Eigen::Vector3d& X, double u_obs,
                           double v_obs, bool* zc_ok) {
   Eigen::Vector3d p = R * (X - C);
-  if (p(2) <= 1e-12) {
+  if (!K.is_equirectangular() && p(2) <= 1e-12) {
     *zc_ok = false;
     return 1e6;
   }
   *zc_ok = true;
-  const double xn = p(0) / p(2), yn = p(1) / p(2);
-  double xd, yd;
-  camera::apply_distortion(xn, yn, K, &xd, &yd);
-  const double u_pred = K.fx * xd + K.cx;
-  const double v_pred = K.fy * yd + K.cy;
-  const double du = u_obs - u_pred, dv = v_obs - v_pred;
+  Eigen::Vector2d predicted;
+  if (!camera::project_camera_point(K, p, &predicted)) {
+    *zc_ok = false;
+    return 1e6;
+  }
+  const double u_pred = predicted.x();
+  const double v_pred = predicted.y();
+  const double du = K.is_equirectangular()
+      ? camera::equirectangular_horizontal_delta(u_obs, u_pred, K.width)
+      : u_obs - u_pred;
+  const double dv = v_obs - v_pred;
   return std::sqrt(du * du + dv * dv);
+}
+
+/// Fisheye cost path. It deliberately reuses the camera module's reference
+/// projection/Jacobian and only composes it with the pose chain here. This
+/// keeps the pixel-domain Jacobian identical between BA and standalone
+/// projection tests.
+bool evaluate_fisheye_reprojection(
+    const double* intr, const double* pose, const double* pt, double u_obs,
+    double v_obs, double weight, camera::CameraModelType model,
+    int width, int height, double* residuals, double** jacobians) {
+  camera::Intrinsics K;
+  K.model = model;
+  K.width = width;
+  K.height = height;
+  K.fx = intr[kFx];
+  K.fy = intr[kSigma] * intr[kFx];
+  K.cx = intr[kCx];
+  K.cy = intr[kCy];
+  K.k1 = intr[kK1];
+  K.k2 = intr[kK2];
+  K.k3 = intr[kK3];
+  K.k4 = intr[kK4];
+
+  const double qx = pose[0], qy = pose[1], qz = pose[2], qw = pose[3];
+  const double xx = qx * qx, yy = qy * qy, zz = qz * qz, ww = qw * qw;
+  const double xy = qx * qy, xz = qx * qz, xw = qx * qw;
+  const double yz = qy * qz, yw = qy * qw, zw = qz * qw;
+  Eigen::Matrix3d R;
+  R << ww + xx - yy - zz, 2.0 * (xy - zw), 2.0 * (xz + yw),
+       2.0 * (xy + zw), ww - xx + yy - zz, 2.0 * (yz - xw),
+       2.0 * (xz - yw), 2.0 * (yz + xw), ww - xx - yy + zz;
+
+  const Eigen::Vector3d Xw(pt[0] - pose[4], pt[1] - pose[5], pt[2] - pose[6]);
+  const Eigen::Vector3d Xc = R * Xw;
+  Eigen::Vector2d pixel;
+  Eigen::Matrix<double, 2, 3> jac_point;
+  Eigen::Matrix<double, 2, kAnalyticIntrCount> jac_intrinsics;
+  if (!camera::project_camera_point_with_jacobian(
+          K, Xc, &pixel, &jac_point, &jac_intrinsics)) {
+    residuals[0] = residuals[1] = 1e6 * weight;
+    if (jacobians) {
+      if (jacobians[0])
+        std::fill_n(jacobians[0], 2 * kAnalyticIntrCount, 0.0);
+      if (jacobians[1])
+        std::fill_n(jacobians[1], 14, 0.0);
+      if (jacobians[2])
+        std::fill_n(jacobians[2], 6, 0.0);
+    }
+    return true;
+  }
+
+  residuals[0] = (K.is_equirectangular()
+                      ? camera::equirectangular_horizontal_delta(
+                            pixel.x(), u_obs, K.width)
+                      : pixel.x() - u_obs) * weight;
+  residuals[1] = (pixel.y() - v_obs) * weight;
+  if (!jacobians)
+    return true;
+
+  if (jacobians[0]) {
+    for (int r = 0; r < 2; ++r) {
+      for (int c = 0; c < kAnalyticIntrCount; ++c)
+        jacobians[0][r * kAnalyticIntrCount + c] =
+            jac_intrinsics(r, c) * weight;
+    }
+  }
+
+  double dXc_dq[3][4];
+  sola_dRp_dq(Xw.x(), Xw.y(), Xw.z(), qx, qy, qz, qw, dXc_dq);
+  if (jacobians[1]) {
+    for (int c = 0; c < 4; ++c) {
+      jacobians[1][c] =
+          (jac_point(0, 0) * dXc_dq[0][c] +
+           jac_point(0, 1) * dXc_dq[1][c] +
+           jac_point(0, 2) * dXc_dq[2][c]) * weight;
+      jacobians[1][7 + c] =
+          (jac_point(1, 0) * dXc_dq[0][c] +
+           jac_point(1, 1) * dXc_dq[1][c] +
+           jac_point(1, 2) * dXc_dq[2][c]) * weight;
+    }
+    const Eigen::Matrix<double, 2, 3> jac_center = -jac_point * R;
+    for (int c = 0; c < 3; ++c) {
+      jacobians[1][4 + c] = jac_center(0, c) * weight;
+      jacobians[1][11 + c] = jac_center(1, c) * weight;
+    }
+  }
+
+  if (jacobians[2]) {
+    const Eigen::Matrix<double, 2, 3> jac_world = jac_point * R;
+    for (int c = 0; c < 3; ++c) {
+      jacobians[2][c] = jac_world(0, c) * weight;
+      jacobians[2][3 + c] = jac_world(1, c) * weight;
+    }
+  }
+  return true;
+}
+
+uint32_t model_inactive_intrinsics_mask(const camera::Intrinsics& K) {
+  if (K.is_equirectangular())
+    return static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrAll);
+  if (K.is_fisheye()) {
+    return static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrP1) |
+           static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrP2);
+  }
+  return static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrK4);
+}
+
+uint32_t explicit_intrinsics_fix_mask(const camera::Intrinsics& K) {
+  // A user-supplied calibration is authoritative unless the caller explicitly
+  // opted into refinement.  This guard is intentionally inside BA rather than
+  // relying on every pipeline caller to construct the same fix mask.
+  if (K.source == camera::IntrinsicsSource::kUser && !K.allow_refinement)
+    return static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrAll);
+  return 0u;
 }
 
 void diagnose_ba_input_pre_solve(const BAInput& input, const std::vector<Eigen::Vector3d>& points3d,
@@ -196,31 +299,119 @@ void diagnose_ba_input_pre_solve(const BAInput& input, const std::vector<Eigen::
   const double frac_behind =
       (n_obs > 0) ? (static_cast<double>(n_behind) / static_cast<double>(n_obs)) : 0.0;
 
-  std::ostringstream d1;
-  d1 << "{\"n_obs\":" << n_obs << ",\"n_zc_nonpositive\":" << n_behind
-     << ",\"frac_zc_bad\":" << frac_behind << ",\"n_residual_clamped_1e6\":" << n_huge
-     << ",\"mean_reproj_px\":" << mean_e << ",\"max_reproj_px\":" << max_e
-     << ",\"worst_mean_ba_image_index\":" << worst_bi << ",\"worst_mean_px\":" << worst_mean << "}";
-  agent_debug_ndjson("H10", "bundle_adjustment_analytic.cpp:diagnose", "pre_solve_reproj_stats",
-                     d1.str());
+  VLOG(1) << "[BA] pre-solve observations=" << n_obs
+          << " nonpositive_depth=" << n_behind
+          << " residual_clamped=" << n_huge
+          << " mean_reproj_px=" << mean_e
+          << " max_reproj_px=" << max_e
+          << " worst_ba_image=" << worst_bi
+          << " worst_mean_px=" << worst_mean
+          << " fixed_poses=" << fix_pose_true
+          << " huber_delta="
+          << (input.huber_loss_delta > 0.0 ? input.huber_loss_delta : 4.0);
+}
 
-  std::ostringstream d2;
-  d2 << "{\"n_ba_cameras\":" << n_cams << ",\"fix_pose_flags_set\":" << fix_pose_true
-     << ",\"huber_delta\":" << (input.huber_loss_delta > 0.0 ? input.huber_loss_delta : 4.0) << "}";
-  agent_debug_ndjson("H_fix", "bundle_adjustment_analytic.cpp:diagnose", "gauge_and_loss",
-                     d2.str());
+struct RawReprojectionStats {
+  double rmse_px = 0.0;
+  int observations = 0;
+  int invalid_observations = 0;
+  std::vector<int> invalid_observation_indices;
+};
 
-  if (worst_bi >= 0) {
-    std::ostringstream d3;
-    d3 << "{\"worst_ba_im\":" << worst_bi << ",\"mean_on_worst\":" << worst_mean
-       << ",\"max_on_worst\":" << max_per_cam[static_cast<size_t>(worst_bi)]
-       << ",\"obs_count_on_worst\":" << cnt_per_cam[static_cast<size_t>(worst_bi)] << "}";
-    agent_debug_ndjson("H12", "bundle_adjustment_analytic.cpp:diagnose", "worst_image_detail",
-                       d3.str());
+RawReprojectionStats compute_raw_reprojection_stats(
+    const BAInput& input, const std::vector<double>& intr_params,
+    const std::vector<double>& poses_data, const std::vector<Eigen::Vector3d>& points3d) {
+  RawReprojectionStats stats;
+  const int n_cams = static_cast<int>(input.poses_R.size());
+  const int n_distinct = static_cast<int>(input.cameras.size());
+  if (intr_params.size() != static_cast<size_t>(n_distinct) * kAnalyticIntrCount ||
+      poses_data.size() != static_cast<size_t>(n_cams) * 7)
+    return stats;
+
+  std::vector<camera::Intrinsics> solved_cameras = input.cameras;
+  std::vector<bool> valid_camera(static_cast<size_t>(n_distinct), true);
+  for (int c = 0; c < n_distinct; ++c) {
+    const double* ip =
+        intr_params.data() + static_cast<size_t>(c) * kAnalyticIntrCount;
+    camera::Intrinsics& K = solved_cameras[static_cast<size_t>(c)];
+    K.fx = ip[kFx];
+    K.fy = ip[kSigma] * ip[kFx];
+    K.cx = ip[kCx];
+    K.cy = ip[kCy];
+    K.k1 = ip[kK1];
+    K.k2 = ip[kK2];
+    K.k3 = ip[kK3];
+    K.p1 = ip[kP1];
+    K.p2 = ip[kP2];
+    K.k4 = ip[kK4];
+    valid_camera[static_cast<size_t>(c)] =
+        K.is_valid() && (!K.is_fisheye() || camera::is_valid_fisheye_domain(K));
   }
+
+  double sum_squared_error = 0.0;
+  stats.invalid_observation_indices.reserve(input.observations.size());
+  for (size_t obs_index = 0; obs_index < input.observations.size(); ++obs_index) {
+    const BAObservation& obs = input.observations[obs_index];
+    if (obs.image_index < 0 || obs.image_index >= n_cams ||
+        obs.point_index < 0 || obs.point_index >= static_cast<int>(points3d.size()))
+      continue;
+    const int cam_idx = input.image_camera_index[static_cast<size_t>(obs.image_index)];
+    if (cam_idx < 0 || cam_idx >= n_distinct)
+      continue;
+
+    const double* pose =
+        poses_data.data() + static_cast<size_t>(obs.image_index) * 7;
+    const double q_norm =
+        std::sqrt(pose[0] * pose[0] + pose[1] * pose[1] +
+                  pose[2] * pose[2] + pose[3] * pose[3]);
+    if (!std::isfinite(q_norm) || q_norm <= 1e-12) {
+      ++stats.invalid_observations;
+      stats.invalid_observation_indices.push_back(static_cast<int>(obs_index));
+      continue;
+    }
+
+    if (!valid_camera[static_cast<size_t>(cam_idx)]) {
+      ++stats.invalid_observations;
+      stats.invalid_observation_indices.push_back(static_cast<int>(obs_index));
+      continue;
+    }
+
+    const camera::Intrinsics& K = solved_cameras[static_cast<size_t>(cam_idx)];
+    const Eigen::Quaterniond q(pose[3] / q_norm, pose[0] / q_norm,
+                               pose[1] / q_norm, pose[2] / q_norm);
+    const Eigen::Vector3d center(pose[4], pose[5], pose[6]);
+    const Eigen::Vector3d point_camera =
+        q.toRotationMatrix() *
+        (points3d[static_cast<size_t>(obs.point_index)] - center);
+    Eigen::Vector2d projected;
+    if (!camera::project_camera_point(K, point_camera, &projected) ||
+        !projected.allFinite() || !std::isfinite(obs.u) || !std::isfinite(obs.v)) {
+      ++stats.invalid_observations;
+      stats.invalid_observation_indices.push_back(static_cast<int>(obs_index));
+      continue;
+    }
+
+    const double du = K.is_equirectangular()
+        ? camera::equirectangular_horizontal_delta(
+              projected.x(), obs.u, K.width)
+        : projected.x() - obs.u;
+    const double dv = projected.y() - obs.v;
+    if (!std::isfinite(du) || !std::isfinite(dv)) {
+      ++stats.invalid_observations;
+      stats.invalid_observation_indices.push_back(static_cast<int>(obs_index));
+      continue;
+    }
+    sum_squared_error += du * du + dv * dv;
+    ++stats.observations;
+  }
+
+  if (stats.observations > 0 && stats.invalid_observations == 0) {
+    stats.rmse_px =
+        std::sqrt(sum_squared_error / (2.0 * static_cast<double>(stats.observations)));
+  }
+  return stats;
 }
 } // namespace
-// #endregion
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ReprojectionCostAnalytic::Evaluate
@@ -231,6 +422,12 @@ bool ReprojectionCostAnalytic::Evaluate(double const* const* params, double* res
   const double* intr = params[0];
   const double* pose = params[1];
   const double* pt = params[2];
+  if (model_ == camera::CameraModelType::kOpenCVFisheye ||
+      model_ == camera::CameraModelType::kEquirectangular) {
+    return evaluate_fisheye_reprojection(intr, pose, pt, u_obs_, v_obs_,
+                                         1.0, model_, width_, height_,
+                                         residuals, jacobians);
+  }
 
   // ── Intrinsics ────────────────────────────────────────────────────────────
   const double fx = intr[kFx];
@@ -342,7 +539,11 @@ bool ReprojectionCostAnalytic::Evaluate(double const* const* params, double* res
 
   // ── J wrt intrinsics [fx, sigma, cx, cy, k1, k2, k3, p1, p2] ────────────
   if (jacobians[0]) {
-    double* J = jacobians[0]; // row-major 2×9
+    double* J = jacobians[0]; // row-major 2×10
+    // k4 is inactive for Brown-Conrady, but the Ceres parameter block always
+    // has the unified ten-parameter layout.  Clear the whole block first so
+    // the inactive column is explicitly zero rather than left uninitialized.
+    std::fill_n(J, 2 * kAnalyticIntrCount, 0.0);
     // row 0
     J[kFx] = dx;
     J[kSigma] = 0.0;
@@ -411,6 +612,12 @@ bool ReprojectionCostAnalyticWeighted::Evaluate(double const* const* params, dou
   const double* intr = params[0];
   const double* pose = params[1];
   const double* pt = params[2];
+  if (model_ == camera::CameraModelType::kOpenCVFisheye ||
+      model_ == camera::CameraModelType::kEquirectangular) {
+    return evaluate_fisheye_reprojection(intr, pose, pt, u_obs_, v_obs_,
+                                         weight_, model_, width_, height_,
+                                         residuals, jacobians);
+  }
 
   const double fx = intr[kFx];
   const double sigma = intr[kSigma];
@@ -500,6 +707,8 @@ bool ReprojectionCostAnalyticWeighted::Evaluate(double const* const* params, dou
 
   if (jacobians[0]) {
     double* J = jacobians[0];
+    // Unified BA blocks always have ten columns; k4 is inactive for Brown.
+    std::fill_n(J, 2 * kAnalyticIntrCount, 0.0);
     J[kFx] = dx * weight_;
     J[kSigma] = 0.0;
     J[kCx] = weight_;
@@ -561,20 +770,11 @@ class FocalPriorCostAnalytic : public ceres::SizedCostFunction<1, kAnalyticIntrC
 public:
   FocalPriorCostAnalytic(double fx0, double weight) : fx0_(fx0), sqrt_w_(std::sqrt(weight)) {}
 
-  // bool Evaluate(double const* const* params, double* residuals, double** jacobians) const
-  // override {
-  //   residuals[0] = sqrt_w_ * (params[0][kFx] - fx0_) / fx0_;
-  //   if (jacobians && jacobians[0]) {
-  //     std::fill_n(jacobians[0], kAnalyticIntrCount, 0.0);
-  //     jacobians[0][kFx] = sqrt_w_ / fx0_;
-  //   }
-  //   return true;
-  // }
   bool Evaluate(double const* const* params, double* residuals, double** jacobians) const override {
-    residuals[0] = sqrt_w_ * (params[0][kFx] - fx0_);
+    residuals[0] = sqrt_w_ * (params[0][kFx] - fx0_) / fx0_;
     if (jacobians && jacobians[0]) {
       std::fill_n(jacobians[0], kAnalyticIntrCount, 0.0);
-      jacobians[0][kFx] = sqrt_w_;
+      jacobians[0][kFx] = sqrt_w_ / fx0_;
     }
     return true;
   }
@@ -804,6 +1004,7 @@ void configure_iterative_schur_retry(ceres::Solver::Options* o) {
 bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterations) {
   if (!result)
     return false;
+  *result = BAResult{};
   if (input.poses_R.size() != input.poses_C.size() || input.poses_R.empty() ||
       input.points3d.empty() || input.observations.empty())
     return false;
@@ -834,6 +1035,7 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
     ip[kK3] = K.k3;
     ip[kP1] = K.p1;
     ip[kP2] = K.p2;
+    ip[kK4] = K.k4;
   }
 
   // ── Poses: R → q,  C taken directly ──────────────────────────────────────
@@ -878,9 +1080,18 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
             : 1.0;
     ceres::CostFunction* cost =
       (std_sigma_obs_px == 1.0)
-            ? static_cast<ceres::CostFunction*>(new ReprojectionCostAnalytic(obs.u, obs.v))
+            ? static_cast<ceres::CostFunction*>(
+                  new ReprojectionCostAnalytic(
+                      obs.u, obs.v,
+                      input.cameras[static_cast<size_t>(cam_idx)].model,
+                      input.cameras[static_cast<size_t>(cam_idx)].width,
+                      input.cameras[static_cast<size_t>(cam_idx)].height))
             : static_cast<ceres::CostFunction*>(
-            new ReprojectionCostAnalyticWeighted(obs.u, obs.v, std_sigma_obs_px));
+                  new ReprojectionCostAnalyticWeighted(
+                      obs.u, obs.v, std_sigma_obs_px,
+                      input.cameras[static_cast<size_t>(cam_idx)].model,
+                      input.cameras[static_cast<size_t>(cam_idx)].width,
+                      input.cameras[static_cast<size_t>(cam_idx)].height));
     problem.AddResidualBlock(cost, loss, ip, pp, xp);
   }
 
@@ -932,6 +1143,10 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
     uint32_t flags = (input.fix_intrinsics_flags.size() > static_cast<size_t>(c))
                          ? static_cast<uint32_t>(input.fix_intrinsics_flags[static_cast<size_t>(c)])
                          : 0u;
+    flags |= model_inactive_intrinsics_mask(
+        input.cameras[static_cast<size_t>(c)]);
+    flags |= explicit_intrinsics_fix_mask(
+        input.cameras[static_cast<size_t>(c)]);
     std::vector<int> fixed;
     for (int i = 0; i < kAnalyticIntrCount; ++i)
       if ((flags >> i) & 1u)
@@ -986,9 +1201,13 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
           (input.fix_intrinsics_flags.size() > static_cast<size_t>(c))
               ? static_cast<uint32_t>(input.fix_intrinsics_flags[static_cast<size_t>(c)])
               : 0u;
+      const uint32_t effective_flags =
+          flags | model_inactive_intrinsics_mask(
+                       input.cameras[static_cast<size_t>(c)]) |
+          explicit_intrinsics_fix_mask(input.cameras[static_cast<size_t>(c)]);
       int n_fixed = 0;
       for (int i = 0; i < kAnalyticIntrCount; ++i)
-        n_fixed += static_cast<int>((flags >> i) & 1u);
+        n_fixed += static_cast<int>((effective_flags >> i) & 1u);
       if (n_fixed >= kAnalyticIntrCount)
         continue;
 
@@ -1003,6 +1222,25 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
       double lower[kAnalyticIntrCount];
       double upper[kAnalyticIntrCount];
       analytic_intrinsics_bounds(use_relaxed_bounds, lower, upper);
+      if (input.cameras[static_cast<size_t>(c)].model ==
+          camera::CameraModelType::kOpenCVFisheye) {
+        // OpenCV fisheye coefficients live in the theta domain, not the
+        // Brown r² domain.  Keep all four active coefficients bounded during
+        // bootstrap; k4 is especially weakly observable until edge coverage
+        // exists.
+        const double k1_limit = use_relaxed_bounds ? 1.0 : 0.5;
+        const double k2_limit = use_relaxed_bounds ? 0.6 : 0.3;
+        const double k3_limit = use_relaxed_bounds ? 0.35 : 0.15;
+        const double k4_limit = use_relaxed_bounds ? 0.2 : 0.08;
+        lower[kK1] = -k1_limit;
+        upper[kK1] = k1_limit;
+        lower[kK2] = -k2_limit;
+        upper[kK2] = k2_limit;
+        lower[kK3] = -k3_limit;
+        upper[kK3] = k3_limit;
+        lower[kK4] = -k4_limit;
+        upper[kK4] = k4_limit;
+      }
       for (int i = 0; i < kAnalyticIntrCount; ++i) {
         if (std::isfinite(lower[i]))
           problem.SetParameterLowerBound(ip, i, lower[i]);
@@ -1024,8 +1262,12 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
       const uint32_t flags = (input.fix_intrinsics_flags.size() > static_cast<size_t>(c))
                                  ? input.fix_intrinsics_flags[static_cast<size_t>(c)]
                                  : 0u;
+      const uint32_t effective_flags =
+          flags | model_inactive_intrinsics_mask(
+                       input.cameras[static_cast<size_t>(c)]) |
+          explicit_intrinsics_fix_mask(input.cameras[static_cast<size_t>(c)]);
       // Skip if fx is fixed (either via kFixIntrFx or kFixIntrAll).
-      if (flags & static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrFx))
+      if (effective_flags & static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrFx))
         continue;
       const double fx0 = ip[kFx];
       if (fx0 <= 0.0)
@@ -1113,6 +1355,19 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
   }
   // #endregion
 
+  // Ceres writes directly into the parameter buffers.  Keep a transaction
+  // snapshot so a failed fisheye solve (for example, an invalid high-order
+  // bootstrap) cannot leak a partially updated pose/point state to the next
+  // retry or incremental stage.
+  const std::vector<double> intrinsics_backup = intr_params;
+  const std::vector<double> poses_backup = poses_data;
+  const std::vector<Eigen::Vector3d> points_backup = result->points3d;
+  auto rollback = [&]() {
+    intr_params = intrinsics_backup;
+    poses_data = poses_backup;
+    result->points3d = points_backup;
+  };
+
   ceres::Solver::Summary summary;
   ceres::Solve(options, &problem, &summary);
 
@@ -1120,6 +1375,7 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
     if (use_dense_schur_branch) {
       LOG(INFO) << summary.FullReport();
       LOG(WARNING) << "global_bundle_analytic (dense): " << summary.message;
+      rollback();
       return false;
     }
     LOG(WARNING) << "global_bundle_analytic: SPARSE_SCHUR BA not usable (" << summary.message
@@ -1130,19 +1386,48 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
     if (!summary.IsSolutionUsable()) {
       LOG(INFO) << summary.FullReport();
       LOG(WARNING) << "global_bundle_analytic (iterative retry): " << summary.message;
+      rollback();
       return false;
     }
   }
   LOG(INFO) << summary.FullReport();
 
-  const double rmse_before = (summary.num_residuals > 0)
-                                 ? std::sqrt(summary.initial_cost * 2.0 / summary.num_residuals)
-                                 : 0.0;
-  const double rmse_after = (summary.num_residuals > 0)
-                                ? std::sqrt(summary.final_cost * 2.0 / summary.num_residuals)
-                                : 0.0;
-  LOG(INFO) << "global_bundle_analytic: RMSE  before=" << rmse_before << " px  after=" << rmse_after
-            << " px"
+  bool finite_solution = std::isfinite(summary.initial_cost) &&
+                          std::isfinite(summary.final_cost) &&
+                          summary.initial_cost >= 0.0 && summary.final_cost >= 0.0;
+  for (double value : intr_params)
+    finite_solution = finite_solution && std::isfinite(value);
+  for (double value : poses_data)
+    finite_solution = finite_solution && std::isfinite(value);
+  if (finite_solution) {
+    for (const Eigen::Vector3d& point : result->points3d)
+      finite_solution = finite_solution && point.allFinite();
+  }
+  if (!finite_solution) {
+    LOG(WARNING) << "global_bundle_analytic: usable Ceres status but non-finite solution; rolling back";
+    rollback();
+    return false;
+  }
+
+  const RawReprojectionStats raw_stats =
+      compute_raw_reprojection_stats(input, intr_params, poses_data, result->points3d);
+  if (raw_stats.observations <= 0 || raw_stats.invalid_observations > 0 ||
+      !std::isfinite(raw_stats.rmse_px)) {
+    result->invalid_observation_indices = raw_stats.invalid_observation_indices;
+    LOG(WARNING) << "global_bundle_analytic: invalid pixel-domain solution (valid_obs="
+                 << raw_stats.observations
+                 << ", invalid_obs=" << raw_stats.invalid_observations
+                 << ", rmse_px=" << raw_stats.rmse_px << "); rolling back";
+    rollback();
+    return false;
+  }
+
+  const double solver_cost_rmse =
+      (summary.num_residuals > 0)
+          ? std::sqrt(summary.final_cost * 2.0 / summary.num_residuals)
+          : 0.0;
+  LOG(INFO) << "global_bundle_analytic: raw pixel RMSE=" << raw_stats.rmse_px
+            << " px  solver_cost_equivalent=" << solver_cost_rmse
             << "  iters=" << summary.iterations.size() << "  " << summary.BriefReport();
   // ── Extract poses: q → R,  C stored directly ─────────────────────────────
   result->poses_R.resize(static_cast<size_t>(n_cams));
@@ -1163,11 +1448,15 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
     K.fy = ip[kSigma] * ip[kFx];
     K.cx = ip[kCx];
     K.cy = ip[kCy];
+    K.model = input.cameras[static_cast<size_t>(c)].model;
+    K.source = input.cameras[static_cast<size_t>(c)].source;
+    K.allow_refinement = input.cameras[static_cast<size_t>(c)].allow_refinement;
     K.k1 = ip[kK1];
     K.k2 = ip[kK2];
     K.k3 = ip[kK3];
     K.p1 = ip[kP1];
     K.p2 = ip[kP2];
+    K.k4 = ip[kK4];
     // Preserve width/height from input (not optimised by BA).
     K.width = input.cameras[static_cast<size_t>(c)].width;
     K.height = input.cameras[static_cast<size_t>(c)].height;
@@ -1177,7 +1466,7 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
   result->success = true;
   result->backend = "ceres";
   result->num_residuals = static_cast<int>(summary.num_residuals);
-  result->rmse_px = rmse_after;
+  result->rmse_px = raw_stats.rmse_px;
   return true;
 }
 

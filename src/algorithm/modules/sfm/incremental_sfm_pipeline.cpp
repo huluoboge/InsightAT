@@ -9,9 +9,11 @@
 #include "../../io/idc_reader.h"
 #include "../../io/track_store_idc.h"
 #include "../camera/camera_utils.h"
+#include "../camera/equirectangular_camera.h"
 #include "../geometry/gpu_geo_ransac.h"
 #include "bundle_adjustment_analytic.h"
 #include "cuda/ba_outlier_filter.h"
+#include "intrinsics_bootstrap.h"
 #include "resection.h"
 #include "scene_normalization.h"
 #include "sfm_cpu_postprocess.h"
@@ -24,6 +26,7 @@
 
 #include <Eigen/Dense>
 #include <PoseLib/robust.h>
+#include <PoseLib/robust/ransac.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -64,12 +67,20 @@ uint32_t IntrinsicsSchedule::fix_mask_for(int n_registered) const {
   // Phase 1 [phase1_min, phase2_min): fx + k1; fix sigma, principal point, k2+, tangential
   if (n_registered < phase2_min_images)
     return static_cast<uint32_t>(M::kFixIntrSigma | M::kFixIntrCx | M::kFixIntrCy | M::kFixIntrK2 |
-                                 M::kFixIntrK3 | M::kFixIntrP1 | M::kFixIntrP2);
+                                 M::kFixIntrK3 | M::kFixIntrP1 | M::kFixIntrP2 |
+                                 M::kFixIntrK4);
   // Phase 2 [phase2_min, phase3_min): fx + k1 + k2
   if (n_registered < phase3_min_images)
     return static_cast<uint32_t>(M::kFixIntrSigma | M::kFixIntrCx | M::kFixIntrCy | M::kFixIntrK3 |
-                                 M::kFixIntrP1 | M::kFixIntrP2);
-  // Phase 3: all intrinsics free
+                                 M::kFixIntrP1 | M::kFixIntrP2 | M::kFixIntrK4);
+  // Phase 3 [phase3_min, phase4_min): unlock only the third radial term.
+  // k4 is the weakest fisheye coefficient and is intentionally delayed until
+  // the camera has broad multi-view/edge support.
+  if (n_registered < phase4_min_images)
+    return static_cast<uint32_t>(M::kFixIntrSigma | M::kFixIntrCx | M::kFixIntrCy |
+                                 M::kFixIntrP1 | M::kFixIntrP2 | M::kFixIntrK4);
+  // Phase 4: all model-active intrinsics are eligible; BA adds the inactive
+  // model mask and user-fixed mask internally.
   return 0u;
 }
 
@@ -295,6 +306,29 @@ void capture_ba_snapshot_after_solve(BASnapshotSession* session, const BAInput& 
     LOG(WARNING) << "BA snapshot write failed: " << directory.string();
 }
 
+static poselib::Camera poselib_camera_from_intrinsics(
+    const camera::Intrinsics& K) {
+  if (K.is_equirectangular()) {
+    return poselib::Camera(poselib::CameraModelId::SPHERICAL,
+                           {static_cast<double>(K.width),
+                            static_cast<double>(K.height)},
+                           K.width, K.height);
+  }
+  if (K.is_fisheye()) {
+    return poselib::Camera(poselib::CameraModelId::OPENCV_FISHEYE,
+                           {K.fx, K.fy, K.cx, K.cy, K.k1, K.k2, K.k3, K.k4},
+                           K.width, K.height);
+  }
+  if (K.has_distortion()) {
+    return poselib::Camera(poselib::CameraModelId::OPENCV,
+                           {K.fx, K.fy, K.cx, K.cy, K.k1, K.k2,
+                            K.p2, K.p1},
+                           K.width, K.height);
+  }
+  return poselib::Camera(poselib::CameraModelId::PINHOLE,
+                         {K.fx, K.fy, K.cx, K.cy}, K.width, K.height);
+}
+
 GeoLoadStatus load_pair_geo_ex(const std::string& geo_path, Eigen::Matrix3d* R,
                                Eigen::Vector3d* t) {
   if (!R || !t)
@@ -351,32 +385,24 @@ int reject_outliers_two_view(TrackStore* store, const Eigen::Matrix3d& R, const 
                             static_cast<double>(tz));
     double u_pred, v_pred;
     if (obs.image_index == uim0) {
-      if (X(2) <= 1e-12) {
+      Eigen::Vector2d predicted;
+      if (!camera::project_camera_point(K, X, &predicted)) {
         store->mark_observation_deleted(obs_id);
         ++marked;
         continue;
       }
-      {
-        const double xn = X(0) / X(2), yn = X(1) / X(2);
-        double xd, yd;
-        camera::apply_distortion(xn, yn, K, &xd, &yd);
-        u_pred = K.fx * xd + K.cx;
-        v_pred = K.fy * yd + K.cy;
-      }
+      u_pred = predicted.x();
+      v_pred = predicted.y();
     } else {
       Eigen::Vector3d p = R * (X - C);
-      if (p(2) <= 1e-12) {
+      Eigen::Vector2d predicted;
+      if (!camera::project_camera_point(K, p, &predicted)) {
         store->mark_observation_deleted(obs_id);
         ++marked;
         continue;
       }
-      {
-        const double xn = p(0) / p(2), yn = p(1) / p(2);
-        double xd, yd;
-        camera::apply_distortion(xn, yn, K, &xd, &yd);
-        u_pred = K.fx * xd + K.cx;
-        v_pred = K.fy * yd + K.cy;
-      }
+      u_pred = predicted.x();
+      v_pred = predicted.y();
     }
     const double u_obs = static_cast<double>(obs.u);
     const double v_obs = static_cast<double>(obs.v);
@@ -592,17 +618,15 @@ int reject_outliers_multiview(TrackStore* store, const std::vector<Eigen::Matrix
       const Eigen::Vector3d X(static_cast<double>(tx), static_cast<double>(ty),
                               static_cast<double>(tz));
       const Eigen::Vector3d p = R * (X - C);
-      if (p(2) <= 1e-12) {
+      Eigen::Vector2d predicted;
+      if (!camera::project_camera_point(K, p, &predicted)) {
         local.emplace_back(obs_id, false); // cheirality → permanent delete
         continue;
       }
-      const double xn = p(0) / p(2), yn = p(1) / p(2);
-      double xd, yd;
-      camera::apply_distortion(xn, yn, K, &xd, &yd);
       Observation obs;
       store->get_obs(obs_id, &obs);
-      const double du = static_cast<double>(obs.u) - (K.fx * xd + K.cx);
-      const double dv = static_cast<double>(obs.v) - (K.fy * yd + K.cy);
+      const double du = camera::horizontal_pixel_residual(K, obs.u, predicted.x());
+      const double dv = static_cast<double>(obs.v) - predicted.y();
       if (du * du + dv * dv > thresh_sq)
         local.emplace_back(obs_id, true); // reproj error → restorable delete
     }
@@ -1014,17 +1038,15 @@ std::vector<double> collect_reproj_errors(const TrackStore& store,
       const Eigen::Vector3d X(static_cast<double>(tx), static_cast<double>(ty),
                               static_cast<double>(tz));
       const Eigen::Vector3d p = R * (X - C);
-      if (p(2) <= 1e-12) {
+      Eigen::Vector2d predicted;
+      if (!camera::project_camera_point(K, p, &predicted)) {
         if (squared) (*squared)[oi] = -1.0;
         continue;
       }
-      const double xn = p(0) / p(2), yn = p(1) / p(2);
-      double xd, yd;
-      camera::apply_distortion(xn, yn, K, &xd, &yd);
       Observation obs;
       store.get_obs(obs_id, &obs);
-      const double du = static_cast<double>(obs.u) - (K.fx * xd + K.cx);
-      const double dv = static_cast<double>(obs.v) - (K.fy * yd + K.cy);
+      const double du = camera::horizontal_pixel_residual(K, obs.u, predicted.x());
+      const double dv = static_cast<double>(obs.v) - predicted.y();
       const double error_sq = du * du + dv * dv;
       if (squared) (*squared)[oi] = error_sq;
       local.push_back(std::sqrt(error_sq));
@@ -1183,13 +1205,12 @@ static const std::vector<BAObsCandidate>& select_track_observations_for_ba(
     if (c.camera_index >= 0 && c.camera_index < static_cast<int>(cameras.size())) {
       const Eigen::Vector3d p =
           poses_R[static_cast<size_t>(g)] * (X - poses_C[static_cast<size_t>(g)]);
-      if (p(2) > 1e-12) {
-        const camera::Intrinsics& K = cameras[static_cast<size_t>(c.camera_index)];
-        const double xn = p(0) / p(2), yn = p(1) / p(2);
-        double xd, yd;
-        camera::apply_distortion(xn, yn, K, &xd, &yd);
-        const double du = static_cast<double>(c.obs.u) - (K.fx * xd + K.cx);
-        const double dv = static_cast<double>(c.obs.v) - (K.fy * yd + K.cy);
+      Eigen::Vector2d predicted;
+      if (camera::project_camera_point(
+              cameras[static_cast<size_t>(c.camera_index)], p, &predicted)) {
+        const double du = camera::horizontal_pixel_residual(
+            cameras[static_cast<size_t>(c.camera_index)], c.obs.u, predicted.x());
+        const double dv = static_cast<double>(c.obs.v) - predicted.y();
         c.reproj_error_px = std::sqrt(du * du + dv * dv);
       }
     }
@@ -1429,20 +1450,22 @@ static PipelineReprojStats compute_pipeline_reproj_stats(
     const Eigen::Matrix3d& R = poses_R[static_cast<size_t>(im)];
     const Eigen::Vector3d& C = poses_C[static_cast<size_t>(im)];
     Eigen::Vector3d p = R * (X - C);
-    if (p(2) <= 1e-12) {
-      ++s.n_skipped_behind;
-      continue;
-    }
     const int cam_ix = image_to_camera_index[static_cast<size_t>(im)];
     if (cam_ix < 0 || cam_ix >= static_cast<int>(cameras.size()))
       continue;
     const camera::Intrinsics& K = cameras[static_cast<size_t>(cam_ix)];
-    const double xn = p(0) / p(2), yn = p(1) / p(2);
-    double xd, yd;
-    camera::apply_distortion(xn, yn, K, &xd, &yd);
-    const double u_pred = K.fx * xd + K.cx;
-    const double v_pred = K.fy * yd + K.cy;
-    const double du = static_cast<double>(obs.u) - u_pred;
+    if (!K.is_equirectangular() && p(2) <= 1e-12) {
+      ++s.n_skipped_behind;
+      continue;
+    }
+    Eigen::Vector2d predicted;
+    if (!camera::project_camera_point(K, p, &predicted)) {
+      ++s.n_skipped_behind;
+      continue;
+    }
+    const double u_pred = predicted.x();
+    const double v_pred = predicted.y();
+    const double du = camera::horizontal_pixel_residual(K, obs.u, u_pred);
     const double dv = static_cast<double>(obs.v) - v_pred;
     const double e = std::sqrt(du * du + dv * dv);
     ++s.n_obs;
@@ -1465,20 +1488,6 @@ static void agent_log_pipeline_reproj_step(const char* step, int sfm_iter, int n
             << "  registered=" << num_registered << "  n_obs=" << st.n_obs
             << "  n_behind=" << st.n_skipped_behind << "  mean_e_px=" << mean_e
             << "  rmse_ceres_equiv_px=" << rmse_ceres_equiv << "  max_e_px=" << st.max_euclidean_px;
-  std::ofstream f("/home/jones/Git/01jones/InsightAT/InsightAT/.cursor/debug-2ba246.log",
-                  std::ios::app);
-  if (!f)
-    return;
-  const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                      std::chrono::system_clock::now().time_since_epoch())
-                      .count();
-  f << "{\"sessionId\":\"2ba246\",\"hypothesisId\":\"H_pipeline_step\",\"location\":"
-       "\"incremental_sfm_pipeline.cpp:reproj_diag\",\"message\":\"pipeline_reproj_step\","
-       "\"data\":{\"step\":\""
-    << step << "\",\"sfm_iter\":" << sfm_iter << ",\"num_registered\":" << num_registered
-    << ",\"n_obs\":" << st.n_obs << ",\"n_skipped_behind\":" << st.n_skipped_behind
-    << ",\"mean_euclidean_px\":" << mean_e << ",\"rmse_ceres_equiv_px\":" << rmse_ceres_equiv
-    << ",\"max_euclidean_px\":" << st.max_euclidean_px << "},\"timestamp\":" << ms << "}\n";
 }
 // #endregion
 
@@ -1666,6 +1675,9 @@ struct InitPairTrialResult {
   int n_triangulated = 0;
   std::vector<std::pair<int, Eigen::Vector3d>> track_xyz; ///< inlier track_id -> refined XYZ
   std::unordered_set<int> inlier_track_ids;               ///< set version for O(1) lookup
+  bool has_bootstrap_intrinsics = false;
+  camera::Intrinsics bootstrap_camera0;
+  camera::Intrinsics bootstrap_camera1;
 };
 
 /// Try an initial pair WITHOUT mutating the store. Estimates R/t from shared track
@@ -1690,8 +1702,20 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
 
   InitPairTrialResult result;
 
-  const camera::Intrinsics& K0 = cameras[static_cast<size_t>(image_to_camera_index[im0])];
-  const camera::Intrinsics& K1 = cameras[static_cast<size_t>(image_to_camera_index[im1])];
+  if (im0 < 0 || im1 < 0 ||
+      im0 >= static_cast<int>(image_to_camera_index.size()) ||
+      im1 >= static_cast<int>(image_to_camera_index.size()))
+    return result;
+  const int cam_index0 = image_to_camera_index[static_cast<size_t>(im0)];
+  const int cam_index1 = image_to_camera_index[static_cast<size_t>(im1)];
+  if (cam_index0 < 0 || cam_index1 < 0 ||
+      cam_index0 >= static_cast<int>(cameras.size()) ||
+      cam_index1 >= static_cast<int>(cameras.size()))
+    return result;
+  // Keep trial-local copies.  A successful uncalibrated bootstrap is committed
+  // only after every initial-pair quality gate passes.
+  camera::Intrinsics K0 = cameras[static_cast<size_t>(cam_index0)];
+  camera::Intrinsics K1 = cameras[static_cast<size_t>(cam_index1)];
   const uint32_t uim0 = static_cast<uint32_t>(im0);
   const uint32_t uim1 = static_cast<uint32_t>(im1);
 
@@ -1735,7 +1759,51 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     return result;
   }
 
-  // 2. Estimate relative pose via 5-pt RANSAC with prior K (no geo file needed).
+  // 2. If calibration is missing, initialize it from the raw pixel matches.
+  // Brown uses F -> focal. Fisheye graph calibration is attempted before pair
+  // selection; this per-pair fallback can only provide a provisional seed
+  // because a single radial-F cannot separate two cameras' focal lengths and
+  // distortion coefficients.
+  const bool needs_bootstrap =
+      !K0.is_valid() || !K1.is_valid() ||
+      (K0.is_fisheye() && K1.is_fisheye() &&
+       ((!K0.has_distortion() &&
+         K0.source != camera::IntrinsicsSource::kUser) ||
+        (!K1.has_distortion() &&
+         K1.source != camera::IntrinsicsSource::kUser)));
+  if (needs_bootstrap) {
+    std::vector<BootstrapMatch> bootstrap_matches;
+    bootstrap_matches.reserve(corrs.size());
+    for (const auto& c : corrs)
+      bootstrap_matches.push_back({c.u0, c.v0, c.u1, c.v1});
+
+    IntrinsicsBootstrapOptions bootstrap_options;
+    bootstrap_options.min_matches = std::max(8, min_num_inliers);
+    bootstrap_options.min_inlier_ratio = 0.45;
+    bootstrap_options.ransac_iterations = 2000;
+    const auto bootstrap = bootstrap_pair_intrinsics(
+        bootstrap_matches, K0, K1, bootstrap_options);
+    if (!bootstrap.ok || !bootstrap.observable) {
+      LOG(INFO) << "    pair (" << im0 << "," << im1
+                << "): REJECTED (intrinsics bootstrap unavailable: "
+                << (bootstrap.failure_reason.empty() ? "unknown"
+                                                      : bootstrap.failure_reason)
+                << ")";
+      return result;
+    }
+    K0 = bootstrap.camera1;
+    K1 = bootstrap.camera2;
+    result.has_bootstrap_intrinsics = true;
+    result.bootstrap_camera0 = K0;
+    result.bootstrap_camera1 = K1;
+  }
+  if (!K0.is_valid() || !K1.is_valid()) {
+    LOG(INFO) << "    pair (" << im0 << "," << im1
+              << "): REJECTED (invalid camera intrinsics)";
+    return result;
+  }
+
+  // 3. Estimate relative pose via 5-pt RANSAC with the camera model.
   Eigen::Matrix3d R;
   Eigen::Vector3d C1;
   std::vector<int> track_ids;
@@ -1745,12 +1813,14 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     x0_pts.reserve(corrs.size());
     x1_pts.reserve(corrs.size());
     for (const auto& c : corrs) {
-      x0_pts.push_back({c.u0, c.v0});
-      x1_pts.push_back({c.u1, c.v1});
+      const double offset0 = K0.is_equirectangular() ? 0.5 : 0.0;
+      const double offset1 = K1.is_equirectangular() ? 0.5 : 0.0;
+      x0_pts.push_back({c.u0 + offset0, c.v0 + offset0});
+      x1_pts.push_back({c.u1 + offset1, c.v1 + offset1});
     }
 
-    poselib::Camera cam0_pl(poselib::CameraModelId::PINHOLE, {K0.fx, K0.fy, K0.cx, K0.cy});
-    poselib::Camera cam1_pl(poselib::CameraModelId::PINHOLE, {K1.fx, K1.fy, K1.cx, K1.cy});
+    poselib::Camera cam0_pl = poselib_camera_from_intrinsics(K0);
+    poselib::Camera cam1_pl = poselib_camera_from_intrinsics(K1);
     poselib::RelativePoseOptions opt;
     opt.max_error = outlier_thresh_px;
     opt.ransac.max_iterations = 2000;
@@ -1761,8 +1831,12 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
 
     poselib::CameraPose pose;
     std::vector<char> pl_inliers;
-    const poselib::RansacStats stats =
-        poselib::estimate_relative_pose(x0_pts, x1_pts, cam0_pl, cam1_pl, opt, &pose, &pl_inliers);
+    const bool spherical = K0.is_equirectangular() || K1.is_equirectangular();
+    const poselib::RansacStats stats = spherical
+        ? poselib::ransac_relpose(x0_pts, x1_pts, cam0_pl, cam1_pl,
+                                 opt, &pose, &pl_inliers)
+        : poselib::estimate_relative_pose(x0_pts, x1_pts, cam0_pl,
+                                          cam1_pl, opt, &pose, &pl_inliers);
 
     LOG(INFO) << "    pair (" << im0 << "," << im1 << "): E-RANSAC inliers=" << stats.num_inliers
               << "/" << corrs.size();
@@ -1783,7 +1857,8 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
       return result;
     }
     const double forward_motion = std::abs(t01.z()) / t_norm;
-    if (max_forward_motion > 0.0 && forward_motion >= max_forward_motion) {
+    if (!spherical && max_forward_motion > 0.0 &&
+        forward_motion >= max_forward_motion) {
       LOG(INFO) << "    pair (" << im0 << "," << im1 << "): REJECTED (forward motion "
                 << forward_motion << " >= " << max_forward_motion << ")";
       return result;
@@ -1802,24 +1877,40 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     C1 = -R.transpose() * pose.t;
   }
 
-  // 3. Triangulate RANSAC-inlier tracks into LOCAL buffer (no store mutation).
+  // 4. Triangulate RANSAC-inlier tracks into LOCAL buffer (no store mutation).
+  const bool spherical_pair = K0.is_equirectangular() ||
+                              K1.is_equirectangular();
   for (const auto& c : corrs) {
-    double u0 = c.u0, v0 = c.v0, u1 = c.u1, v1 = c.v1;
-    if (K0.has_distortion())
-      camera::undistort_point(K0, u0, v0, &u0, &v0);
-    if (K1.has_distortion())
-      camera::undistort_point(K1, u1, v1, &u1, &v1);
-    Eigen::Vector2d n0((u0 - K0.cx) / K0.fx, (v0 - K0.cy) / K0.fy);
-    Eigen::Vector2d n1((u1 - K1.cx) / K1.fx, (v1 - K1.cy) / K1.fy);
+    // Triangulate in the model's virtual pinhole coordinates, but never
+    // silently turn an out-of-domain fisheye observation into a NaN point.
+    // The original pixels remain the only values used by the later
+    // reprojection/quality gates and by BA.
     const Eigen::Vector3d t_cam = -R * C1;
-    const Eigen::Vector3d X = triangulate_point(n0, n1, R, t_cam);
+    Eigen::Vector3d X;
+    if (spherical_pair) {
+      Eigen::Vector3d b0, b1;
+      if (!camera::pixel_to_bearing(
+              K0, Eigen::Vector2d(c.u0, c.v0), &b0) ||
+          !camera::pixel_to_bearing(
+              K1, Eigen::Vector2d(c.u1, c.v1), &b1) ||
+          !triangulate_bearings(b0, b1, R, t_cam, &X))
+        continue;
+    } else {
+      Eigen::Vector2d n0, n1;
+      if (!camera::pixel_to_virtual_pinhole(
+              K0, Eigen::Vector2d(c.u0, c.v0), &n0) ||
+          !camera::pixel_to_virtual_pinhole(
+              K1, Eigen::Vector2d(c.u1, c.v1), &n1))
+        continue;
+      X = triangulate_point(n0, n1, R, t_cam);
+    }
 
     // ── Pre-BA geometric filters ─────────────────────────────────────────
     // Cheirality — point must be in front of BOTH cameras.
-    if (X(2) <= 1e-9)
+    if (!spherical_pair && X(2) <= 1e-9)
       continue;
     Eigen::Vector3d X_in_cam1_pre = R * (X - C1);
-    if (X_in_cam1_pre(2) <= 1e-9)
+    if (!spherical_pair && X_in_cam1_pre(2) <= 1e-9)
       continue;
 
     // Triangulation angle must be in [min_angle_deg, max_angle_deg].
@@ -1844,16 +1935,19 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     return result;
   }
 
-  // 4. Two-view BA with local data (no store mutation)
-  int c0 = image_to_camera_index[im0], c1 = image_to_camera_index[im1];
+  // 5. Two-view BA with local data (no store mutation)
+  int c0 = cam_index0, c1 = cam_index1;
   std::vector<camera::Intrinsics> ba_cameras;
   std::vector<int> ba_image_camera_index(2);
   if (c0 == c1) {
-    ba_cameras.push_back(cameras[static_cast<size_t>(c0)]);
+    // Use the trial-local calibration.  In particular, a successful
+    // bootstrap must be evaluated with the same focal/distortion values that
+    // were used by the camera-aware pose and triangulation stages.
+    ba_cameras.push_back(K0);
     ba_image_camera_index[0] = ba_image_camera_index[1] = 0;
   } else {
-    ba_cameras.push_back(cameras[static_cast<size_t>(c0)]);
-    ba_cameras.push_back(cameras[static_cast<size_t>(c1)]);
+    ba_cameras.push_back(K0);
+    ba_cameras.push_back(K1);
     ba_image_camera_index[0] = 0;
     ba_image_camera_index[1] = 1;
   }
@@ -1931,7 +2025,7 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
   R = ba_out.poses_R[1];
   C1 = ba_out.poses_C[1];
 
-  // 5. Adaptive inlier selection via MAD-based reprojection threshold.
+  // 6. Adaptive inlier selection via MAD-based reprojection threshold.
   //
   // Using a fixed pixel threshold is unreliable at this stage because the initial
   // focal length estimate may be off by 5-15%, introducing a systematic reproj
@@ -1960,10 +2054,10 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     const Eigen::Vector3d& X = ba_out.points3d[i];
 
     // Step 1: Cheirality — positive depth in both cameras after BA refinement.
-    if (X(2) <= 1e-9)
+    if (!spherical_pair && X(2) <= 1e-9)
       continue;
     Eigen::Vector3d p1_q = R * (X - C1);
-    if (p1_q(2) <= 1e-9)
+    if (!spherical_pair && p1_q(2) <= 1e-9)
       continue;
 
     // Step 2: Max angle (<= 60°).  Step 3: Min angle (>= min_angle_deg).
@@ -1978,17 +2072,14 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     }
 
     // Compute reprojection errors for both views.
-    double xn0_q = X(0) / X(2), yn0_q = X(1) / X(2);
-    double xd0_q, yd0_q;
-    camera::apply_distortion(xn0_q, yn0_q, K0, &xd0_q, &yd0_q);
-    const double u0_pred = K0.fx * xd0_q + K0.cx;
-    const double v0_pred = K0.fy * yd0_q + K0.cy;
-
-    double xn1_q = p1_q(0) / p1_q(2), yn1_q = p1_q(1) / p1_q(2);
-    double xd1_q, yd1_q;
-    camera::apply_distortion(xn1_q, yn1_q, K1, &xd1_q, &yd1_q);
-    const double u1_pred = K1.fx * xd1_q + K1.cx;
-    const double v1_pred = K1.fy * yd1_q + K1.cy;
+    Eigen::Vector2d pixel0_q, pixel1_q;
+    if (!camera::project_camera_point(K0, X, &pixel0_q) ||
+        !camera::project_camera_point(K1, p1_q, &pixel1_q))
+      continue;
+    const double u0_pred = pixel0_q.x();
+    const double v0_pred = pixel0_q.y();
+    const double u1_pred = pixel1_q.x();
+    const double v1_pred = pixel1_q.y();
 
     // TODO，这里图像内参应该加上图像的宽高，这样可以剔除外面的点
     obs_buf.clear();
@@ -2016,7 +2107,8 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
         v_pred = v1_pred;
       } else
         continue;
-      double du = static_cast<double>(o.u) - u_pred;
+      double du = camera::horizontal_pixel_residual(
+          o.image_index == uim0 ? K0 : K1, o.u, u_pred);
       double dv = static_cast<double>(o.v) - v_pred;
       max_e = std::max(max_e, std::sqrt(du * du + dv * dv));
     }
@@ -2095,7 +2187,7 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
             << " RMSE=" << ba_out.rmse_px << " px"
             << " mad_thr=" << mad_thr;
 
-  // Step 5: Minimum inlier count and RMSE gate.
+  // Step 7: Minimum inlier count and RMSE gate.
   if (n_inlier < min_tracks_for_intital_pair) {
     LOG(INFO) << "    pair (" << im0 << "," << im1 << "): REJECTED (need "
               << min_tracks_for_intital_pair << " inlier tracks, got " << n_inlier << ")";
@@ -2107,7 +2199,7 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     return result;
   }
 
-  // Step 6: Median triangulation angle gate.
+  // Step 8: Median triangulation angle gate.
   // Rejects near-degenerate forward-motion pairs (e.g. two consecutive nadir frames) whose
   // per-point angles each pass min_angle_deg but whose MEDIAN angle is still very small,
   // indicating poor baseline-to-depth ratio and unstable scale.
@@ -2158,10 +2250,49 @@ bool run_initial_pair_loop(
   double min_median_angle_deg, uint32_t* initial_im0_out, uint32_t* initial_im1_out,
     std::vector<Eigen::Matrix3d>* poses_R_out, std::vector<Eigen::Vector3d>* poses_C_out,
   std::vector<bool>* registered_out, int max_first_images, int max_second_images,
-  BASnapshotSession* snapshot_session) {
-  if (!store || !poses_R_out || !poses_C_out || !registered_out || cameras.empty())
+  BASnapshotSession* snapshot_session,
+  std::vector<camera::Intrinsics>* cameras_in_out) {
+  const std::vector<camera::Intrinsics>& active_cameras =
+      cameras_in_out ? *cameras_in_out : cameras;
+  if (!store || !poses_R_out || !poses_C_out || !registered_out ||
+      active_cameras.empty())
     return false;
   const int n_images = store->num_images();
+
+  // Before the first pair is selected, use the whole candidate view graph to
+  // bootstrap unknown fisheye cameras.  A single edge cannot determine two
+  // independent focal lengths, while the shared camera nodes across several
+  // radial-F edges can jointly constrain them.
+  bool needs_fisheye_graph_bootstrap = false;
+  for (const auto& K : active_cameras) {
+    if (K.is_fisheye() && (K.source != camera::IntrinsicsSource::kUser ||
+                           K.allow_refinement) &&
+        (!K.is_valid() || !K.has_distortion())) {
+      needs_fisheye_graph_bootstrap = true;
+      break;
+    }
+  }
+  if (needs_fisheye_graph_bootstrap && cameras_in_out &&
+      image_to_camera_index.size() == static_cast<size_t>(n_images)) {
+    auto bootstrap_pairs = collect_fisheye_bootstrap_pairs(
+        view_graph, *store, active_cameras, image_to_camera_index, 256);
+
+    IntrinsicsBootstrapOptions bootstrap_options;
+    bootstrap_options.min_matches = std::max(10, min_num_inliers);
+    bootstrap_options.min_inlier_ratio = 0.45;
+    bootstrap_options.max_network_pairs = 256;
+    const auto bootstrap = bootstrap_fisheye_intrinsics_graph(
+        bootstrap_pairs, active_cameras, bootstrap_options);
+    if (bootstrap.ok) {
+      *cameras_in_out = bootstrap.cameras;
+      LOG(INFO) << "  Joint fisheye calibration bootstrap accepted "
+                << bootstrap.accepted_pairs << " pair edges across "
+                << bootstrap.cameras.size() << " camera models";
+    } else {
+      LOG(INFO) << "  Joint fisheye calibration bootstrap unavailable: "
+                << bootstrap.failure_reason;
+    }
+  }
 
   LOG(INFO) << "================================================================";
   LOG(INFO)
@@ -2212,8 +2343,9 @@ bool run_initial_pair_loop(
       const int im1 = first_images[fi].first;
 
     // Phase 2: rank second-image candidates via ViewGraph quality score.
-    // Hard filters (F_ok && !is_degenerate) are applied inside get_second_image_candidates_sorted.
-    // Soft score rewards E_ok, twoview_ok, stable, num_valid_points (w_pt is highest).
+    // ViewGraph accepts calibrated E-only edges, or non-degenerate F edges
+    // when E is unavailable.  The score uses the selected geometry's inlier
+    // count and rewards twoview stability and valid point count.
     const std::set<uint32_t> registered_so_far; // empty during initial-pair search
     auto second_candidates = view_graph.get_second_image_candidates_sorted(
         static_cast<uint32_t>(im1), registered_so_far);
@@ -2250,12 +2382,24 @@ bool run_initial_pair_loop(
       double outlier_thresh_px = 4.0;
         double max_angle_deg = 120.0;
         auto trial = try_initial_pair_candidate(
-            *store, im1, im2, cameras, image_to_camera_index,
+            *store, im1, im2, active_cameras, image_to_camera_index,
             min_tracks_for_intital_pair, min_num_inliers, max_forward_motion,
             ba_rmse_max, outlier_thresh_px, min_angle_deg, max_angle_deg,
           pass_min_median_angle_deg, snapshot_session);
         if (!trial.success)
           continue;
+
+        if (trial.has_bootstrap_intrinsics && cameras_in_out) {
+          const int cam0 = image_to_camera_index[static_cast<size_t>(im1)];
+          const int cam1 = image_to_camera_index[static_cast<size_t>(im2)];
+          if (cam0 >= 0 && cam0 < static_cast<int>(cameras_in_out->size()) &&
+              cam1 >= 0 && cam1 < static_cast<int>(cameras_in_out->size())) {
+            (*cameras_in_out)[static_cast<size_t>(cam0)] = trial.bootstrap_camera0;
+            (*cameras_in_out)[static_cast<size_t>(cam1)] = trial.bootstrap_camera1;
+            LOG(INFO) << "  Initial-pair intrinsics bootstrap committed for cameras "
+                      << cam0 << " and " << cam1;
+          }
+        }
 
       // ── Pair accepted! Now commit to store ──
         LOG(INFO) << "  >> ACCEPTED pair (" << im1 << ", " << im2
@@ -3644,15 +3788,15 @@ static int reject_outliers_local_colmap(
                             static_cast<double>(tz));
     const Eigen::Vector3d p =
         poses_R[static_cast<size_t>(g)] * (X - poses_C[static_cast<size_t>(g)]);
-    if (p(2) <= 1e-12)
-      return 1e9;
     const int cam_idx = image_to_camera_index[static_cast<size_t>(g)];
+    if (cam_idx < 0 || cam_idx >= static_cast<int>(cameras.size()))
+      return -1.0;
     const camera::Intrinsics& K = cameras[static_cast<size_t>(cam_idx)];
-    const double xn = p(0) / p(2), yn = p(1) / p(2);
-    double xd, yd;
-    camera::apply_distortion(xn, yn, K, &xd, &yd);
-    const double du = static_cast<double>(u_obs) - (K.fx * xd + K.cx);
-    const double dv = static_cast<double>(v_obs) - (K.fy * yd + K.cy);
+    Eigen::Vector2d predicted;
+    if (!camera::project_camera_point(K, p, &predicted))
+      return 1e9;
+    const double du = camera::horizontal_pixel_residual(K, u_obs, predicted.x());
+    const double dv = static_cast<double>(v_obs) - predicted.y();
     return std::sqrt(du * du + dv * dv);
   };
 
@@ -4992,6 +5136,31 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
         std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t_ceres0).count());
     LOG(INFO) << "run_global_ba: RMSE=" << ba_out.rmse_px << " px  ceres=" << ms_ceres << "ms";
 
+    // A fisheye residual remains evaluable during Ceres iterations even when
+    // a trial point crosses the valid pixel domain.  The analytic solver
+    // rolls such a solution back and reports the offending BA observation
+    // indices.  Remove only those observations before the forced retry;
+    // otherwise one bad edge repeatedly makes the whole global BA round
+    // fail and prevents additional images from registering.
+    if (!step_ok && !ba_out.invalid_observation_indices.empty()) {
+      int removed_invalid = 0;
+      for (const int ba_obs_index : ba_out.invalid_observation_indices) {
+        if (ba_obs_index < 0 ||
+            static_cast<size_t>(ba_obs_index) >= gba_cache.observation_id.size())
+          continue;
+        const int obs_id = gba_cache.observation_id[static_cast<size_t>(ba_obs_index)];
+        if (obs_id < 0 || !store->is_obs_valid(obs_id))
+          continue;
+        store->mark_observation_deleted(obs_id);
+        ++removed_invalid;
+      }
+      if (removed_invalid > 0) {
+        last_rejected_count += removed_invalid;
+        LOG(WARNING) << "run_global_ba: removed " << removed_invalid
+                     << " invalid pixel-domain observations reported by failed BA";
+      }
+    }
+
     if (step_ok) {
       const auto t_writeback = Clock::now();
       // Update cache in-place from Ceres results (fast: avoids re-reading from store next round).
@@ -5441,7 +5610,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                              opts.init.min_median_angle_deg,
                              im0_ptr, im1_ptr, poses_R_out, poses_C_out, registered_out,
                              opts.init.max_first_images, opts.init.max_second_images,
-                             &snapshot_session)) {
+                             &snapshot_session, cameras)) {
     LOG(ERROR) << "run_incremental_sfm_pipeline: no initial pair succeeded";
     return false;
   }

@@ -29,7 +29,8 @@
  * ─────────────────────────────────────────────────────────────────────────────
  *  R[9] row-major, t[3] = camera-frame translation (Xc = R·X + t).
  *  pts3d[n*3] world coordinates, pts2d[n*2] distorted pixel observations.
- *  K[9] = {fx,fy,cx,cy,k1,k2,k3,p1,p2}, Bentley convention.
+ *  K10[10] = {fx,fy,cx,cy,k1,k2,k3,p1,p2,k4}; model 0 is Brown and model 1
+ *  is OpenCV fisheye.
  *
  * Thread safety
  * ─────────────────────────────────────────────────────────────────────────────
@@ -152,6 +153,25 @@ int gpu_resection_inliers(GpuResectionContext* ctx,
                           const float* R,
                           const float* t,
                           uint8_t* out_flags);
+
+/// Model-aware variants.  The legacy functions above remain Brown wrappers.
+bool gpu_resection_refine_model(GpuResectionContext* ctx,
+                                const float* K10,
+                                int camera_model,
+                                int n_pts,
+                                int max_iters,
+                                float* R_out,
+                                float* t_out,
+                                float* rmse_px_out = nullptr);
+
+int gpu_resection_inliers_model(GpuResectionContext* ctx,
+                                const float* K10,
+                                int camera_model,
+                                int n_pts,
+                                float threshold_px,
+                                const float* R,
+                                const float* t,
+                                uint8_t* out_flags);
 
 }  // namespace cuda
 }  // namespace insight

@@ -6,6 +6,7 @@
  * Schema 1.1: adds optional "view_graph_pairs" JSON array.
  * Schema 1.2: adds SfM-result metadata + preserves kHasTriangulated bit.
  * Schema 1.3: adds optional pose + intrinsics + registered blobs (SfMResultData).
+ * Schema 1.4: adds optional per-camera model and OpenCV fisheye k4 metadata.
  *              Backward compatible: older loaders ignore unknown blobs.
  */
 
@@ -34,6 +35,8 @@ struct SfMResultData {
 
   // Camera intrinsics (size = num_cameras)
   std::vector<float> intrinsics;   // 11 * num_cameras [fx,fy,cx,cy,w,h,k1,k2,k3,p1,p2]
+  std::vector<float> intrinsics_k4; // optional, one OpenCV fisheye k4 per camera
+  std::vector<uint8_t> camera_model; // optional, 0=Brown, 1=OpenCV fisheye
   int num_cameras = 0;
 };
 

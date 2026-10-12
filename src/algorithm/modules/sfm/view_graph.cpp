@@ -14,6 +14,24 @@ namespace sfm {
 
 namespace {
 
+int primary_geometry_inliers(const PairGeoInfo& p) {
+  // A calibrated pair may have a valid E even when the pixel-domain F is a
+  // poor model for a strongly distorted fisheye image.  In that case the
+  // E-supported graph is the geometry actually consumed by initialization.
+  if (p.E_ok)
+    return std::max(0, p.E_inliers);
+  return std::max(0, p.F_inliers);
+}
+
+bool has_usable_geometry(const PairGeoInfo& p) {
+  // F/H degeneracy is computed in the uncalibrated pixel domain.  It must not
+  // gate a calibrated E-only edge: the subsequent two-view reconstruction
+  // performs the cheirality and parallax checks in the selected camera model.
+  if (p.E_ok)
+    return true;
+  return p.F_ok && !p.is_degenerate;
+}
+
 double second_image_rank_score(const SecondImageCandidate& c) {
   // Angle is intentionally given a high weight to prefer wide-baseline seeds
   // while still balancing inlier support and reconstructed point count.
@@ -74,8 +92,10 @@ double ViewGraph::get_pair_score(size_t pair_index, double w_f_inliers, double w
   ensure_degree_computed();
   const auto& p = pairs_[pair_index];
   double s = 0.0;
-  // Primary: F inliers (log scale to avoid dominance by large counts)
-  s += w_f_inliers * std::log(1.0 + static_cast<double>(std::max(0, p.F_inliers)));
+  // Primary geometry inliers (E when available, otherwise F), in log scale
+  // to avoid one high-overlap edge dominating the graph.
+  s += w_f_inliers *
+       std::log(1.0 + static_cast<double>(primary_geometry_inliers(p)));
   // Preliminary geometric score (from isat_geo) as soft signal
   if (p.score_prelim > 0.0)
     s += w_prelim * std::log(1.0 + p.score_prelim);
@@ -95,7 +115,7 @@ double ViewGraph::get_pair_score(size_t pair_index, double w_f_inliers, double w
   if (p.stability.is_stable && p.stability.median_parallax_deg > 0.0)
     s += w_par * std::log(1.0 + p.stability.median_parallax_deg);
   // Degeneracy penalty
-  if (p.is_degenerate)
+  if (p.is_degenerate && !p.E_ok)
     s -= 5.0;
   return s;
 }
@@ -109,7 +129,7 @@ ViewGraph::choose_initial_pair(const std::set<uint32_t>& registered) const {
   double best_score = -1e9;
   for (size_t i = 0; i < pairs_.size(); ++i) {
     const auto& p = pairs_[i];
-    if (!p.F_ok || p.is_degenerate)
+    if (!has_usable_geometry(p))
       continue;
     if (registered.count(p.image1_index) || registered.count(p.image2_index))
       continue;
@@ -129,8 +149,8 @@ ViewGraph::get_candidate_pair_indices_sorted(const std::set<uint32_t>& registere
   std::vector<size_t> indices;
   for (size_t i = 0; i < pairs_.size(); ++i) {
     const auto& p = pairs_[i];
-    // F_ok is the minimum requirement; degenerate pairs are skipped.
-    if (!p.F_ok || p.is_degenerate)
+    // Use calibrated E when available.  Otherwise require a non-degenerate F.
+    if (!has_usable_geometry(p))
       continue;
     if (registered.count(p.image1_index) || registered.count(p.image2_index))
       continue;
@@ -153,7 +173,10 @@ ViewGraph::get_second_image_candidates_sorted(uint32_t first_image,
     const PairGeoInfo& p = pairs_[i];
 
     // ── Hard filters ─────────────────────────────────────────────────────────
-    if (!p.F_ok || !p.E_ok || !p.twoview_ok || !p.stable || p.is_degenerate)
+    // A calibrated E-only edge is valid for fisheye projects even when the
+    // raw pixel-domain F is unavailable or its F/H heuristic is degenerate.
+    // Without E, retain the uncalibrated F gate.
+    if (!has_usable_geometry(p))
       continue;
 
     // Determine which endpoint is "other"
@@ -173,12 +196,15 @@ ViewGraph::get_second_image_candidates_sorted(uint32_t first_image,
     sc.E_ok = p.E_ok;
     sc.twoview_ok = p.twoview_ok;
     sc.stable = p.stable;
-    sc.F_inliers = p.F_inliers;
+    // Keep the legacy field name for API compatibility; it contains the
+    // inlier count of the geometry selected for this candidate.
+    sc.F_inliers = primary_geometry_inliers(p);
     sc.num_valid_points = p.num_valid_points;
     sc.score_prelim = p.score_prelim;
     sc.median_pixel_disp = p.median_pixel_disp;
     sc.median_parallax_deg = p.stability.median_parallax_deg;
-    if (sc.median_parallax_deg < 2.0) {
+    if (sc.twoview_ok && sc.median_parallax_deg > 0.0 &&
+        sc.median_parallax_deg < 2.0) {
       // Parallax <2° is often too low for stable reconstruction, so we skip these pairs in
       // second-image selection.
       continue;

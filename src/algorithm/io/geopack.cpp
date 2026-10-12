@@ -25,6 +25,8 @@ constexpr uint8_t kFlagDegenerate = 1u << 2;
 constexpr uint8_t kFlagEOk = 1u << 3;
 constexpr uint8_t kFlagTwoviewOk = 1u << 4;
 constexpr uint8_t kFlagStable = 1u << 5;
+constexpr uint8_t kFlagFRadial = 1u << 6;
+constexpr uint8_t kFlagFCalibrated = 1u << 7;
 
 void fill_entry_from_record(const std::string& geo_dir, const GeoPackIndexRecordV1& r,
                             GeoPackPairEntry* e) {
@@ -43,6 +45,8 @@ void fill_entry_from_record(const std::string& geo_dir, const GeoPackIndexRecord
   e->E_ok = (r.flags & kFlagEOk) != 0;
   e->twoview_ok = (r.flags & kFlagTwoviewOk) != 0;
   e->stable = (r.flags & kFlagStable) != 0;
+  e->F_radial = (r.flags & kFlagFRadial) != 0;
+  e->F_calibrated = (r.flags & kFlagFCalibrated) != 0;
 
   e->F_inliers = r.F_inliers;
   e->F_inlier_ratio = r.F_inlier_ratio;
@@ -237,6 +241,8 @@ bool GeoPackIndex::load_pack_file(const std::string& pack_path) {
 
     if (idx < flags.size()) {
       entry.F_ok = (flags[idx] & kFlagFOk) != 0;
+      entry.F_radial = (flags[idx] & kFlagFRadial) != 0;
+      entry.F_calibrated = (flags[idx] & kFlagFCalibrated) != 0;
       entry.H_ok = (flags[idx] & kFlagHOk) != 0;
       entry.is_degenerate = (flags[idx] & kFlagDegenerate) != 0;
       entry.E_ok = (flags[idx] & kFlagEOk) != 0;
@@ -344,6 +350,8 @@ bool GeoPackIndex::load_json_index(const std::string& geo_dir) {
     if (p.contains("summary") && p["summary"].is_object()) {
       const auto& s = p["summary"];
       e.F_ok = s.value("F_ok", false);
+      e.F_radial = s.value("F_radial", false);
+      e.F_calibrated = s.value("F_calibrated", false);
       e.F_inliers = s.value("F_inliers", 0);
       e.F_inlier_ratio = s.value("F_inlier_ratio", 0.0f);
       e.H_ok = s.value("H_ok", false);

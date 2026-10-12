@@ -54,7 +54,8 @@ bool run_initial_pair_loop(const ViewGraph& view_graph, TrackStore* store,
                            std::vector<Eigen::Vector3d>* poses_C_out,
                            std::vector<bool>* registered_out,
                            int max_first_images = 100, int max_second_images = 50,
-                           BASnapshotSession* snapshot_session = nullptr);
+                           BASnapshotSession* snapshot_session = nullptr,
+                           std::vector<camera::Intrinsics>* cameras_in_out = nullptr);
 
 // ─── BA (build from Store, solve, write back) ───────────────────────────────
 
@@ -242,17 +243,22 @@ struct ResectionOptions {
 ///
 /// Per **camera model**: phases use that camera's registered-image count (see fix_masks_per_camera).
 ///   Phase 0 (< phase1_min):              fix ALL.
-///   Phase 1 [phase1_min, phase2_min):    optimise **fx + k1**; sigma, cx, cy, k2, k3, p1, p2 fixed.
-///   Phase 2 [phase2_min, phase3_min):    optimise **fx + k1 + k2**; sigma, cx, cy, k3, p1, p2 fixed.
-///   Phase 3 (≥ phase3_min):             all intrinsics free.
+///   Phase 1 [phase1_min, phase2_min):    optimise **fx + k1**; sigma, cx, cy, k2, k3, k4,
+///                                        p1, p2 fixed.
+///   Phase 2 [phase2_min, phase3_min):    optimise **fx + k1 + k2**; sigma, cx, cy, k3, k4,
+///                                        p1, p2 fixed.
+///   Phase 3 [phase3_min, phase4_min):    optimise fx + k1 + k2 + k3; keep k4
+///                                        and principal/aspect/tangential terms fixed.
+///   Phase 4 (≥ phase4_min):             all model-active intrinsics free.
 ///
 /// fix_mask_for(n) returns the FixIntrinsicsMask to pass as partial_intr_fix
 /// to run_global_ba().  It supersedes the old intrinsics_k3p12_free_min_images field.
 struct IntrinsicsSchedule {
   // ── Phase unlock thresholds ───────────────────────────────────────────────
   int phase1_min_images = 3;   ///< Start optimising fx + k1 (distortion k2+ still fixed).
-  int phase2_min_images = 10;  ///< Also unlock k2 (still fix sigma, cx/cy, k3, p1, p2 until phase 3).
-  int phase3_min_images = 50;  ///< Unlock cx/cy + k3/p1/p2 (full intrinsics).
+  int phase2_min_images = 10;  ///< Also unlock k2 (still fix sigma, cx/cy, k3/k4, p1, p2 until phase 3).
+  int phase3_min_images = 50;  ///< Unlock k3 after broad multi-view support.
+  int phase4_min_images = 100; ///< Unlock k4 and the remaining active fields.
 
   double focal_prior_weight = 100.0; ///< Prior weight on fx deviation, sigma_fx = 1/sqrt(w) px (0 = disabled).
 

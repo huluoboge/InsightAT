@@ -114,6 +114,10 @@ bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
     sfm_pose_out->cam_idx = reader.read_blob<int32_t>("cam_idx");
     sfm_pose_out->intrinsics = reader.read_blob<float>("intrinsics");
     sfm_pose_out->num_cameras = meta.value("num_cameras", 0);
+    if (reader.has_blob("intrinsics_k4"))
+      sfm_pose_out->intrinsics_k4 = reader.read_blob<float>("intrinsics_k4");
+    if (reader.has_blob("camera_model"))
+      sfm_pose_out->camera_model = reader.read_blob<uint8_t>("camera_model");
 
     // Validate sizes
     if (sfm_pose_out->pose_R.size() != static_cast<size_t>(n_imgs) * 9) {
@@ -121,6 +125,15 @@ bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
       *sfm_pose_out = SfMResultData();
     } else if (sfm_pose_out->intrinsics.size() != static_cast<size_t>(sfm_pose_out->num_cameras) * 11) {
       LOG(WARNING) << "load_track_store_from_idc: intrinsics size mismatch, clearing pose data";
+      *sfm_pose_out = SfMResultData();
+    } else if ((!sfm_pose_out->intrinsics_k4.empty() &&
+                sfm_pose_out->intrinsics_k4.size() !=
+                    static_cast<size_t>(sfm_pose_out->num_cameras)) ||
+               (!sfm_pose_out->camera_model.empty() &&
+                sfm_pose_out->camera_model.size() !=
+                    static_cast<size_t>(sfm_pose_out->num_cameras))) {
+      LOG(WARNING) << "load_track_store_from_idc: camera model metadata size mismatch, "
+                      "clearing pose data";
       *sfm_pose_out = SfMResultData();
     } else {
       LOG(INFO) << "Loaded " << n_imgs << " poses, " << sfm_pose_out->num_cameras
@@ -141,7 +154,7 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
   // Determine schema_version
   const bool has_sfm_pose = (opts != nullptr && opts->sfm_pose != nullptr);
   std::string schema_ver = "1.0";
-  if (has_sfm_pose)       schema_ver = "1.3";
+  if (has_sfm_pose)       schema_ver = "1.4";
   else if (is_sfm)        schema_ver = "1.2";
   else if (embed_vg)      schema_ver = "1.1";
 
@@ -232,7 +245,6 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
   meta["num_observations"] = static_cast<int>(n_obs);
 
   io::IDCWriter writer(path);
-  writer.set_metadata(meta);
   writer.add_blob("track_xyz", track_xyz.data(), track_xyz.size() * sizeof(float), "float32",
                   {static_cast<int>(n_tracks), 3});
   writer.add_blob("track_flags", track_flag_bytes.data(), track_flag_bytes.size() * sizeof(uint8_t),
@@ -258,6 +270,10 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
     const auto* sp = opts->sfm_pose;
     meta["has_pose_data"] = true;
     meta["num_cameras"]   = sp->num_cameras;
+    meta["has_camera_model_data"] =
+        sp->camera_model.size() == static_cast<size_t>(sp->num_cameras);
+    meta["has_fisheye_k4_data"] =
+        sp->intrinsics_k4.size() == static_cast<size_t>(sp->num_cameras);
 
     writer.add_blob("pose_R", sp->pose_R.data(), sp->pose_R.size() * sizeof(float),
                     "float32", {static_cast<int>(sp->pose_R.size() / 9), 9});
@@ -269,10 +285,24 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
                     "int32", {static_cast<int>(sp->cam_idx.size())});
     writer.add_blob("intrinsics", sp->intrinsics.data(), sp->intrinsics.size() * sizeof(float),
                     "float32", {static_cast<int>(sp->num_cameras), 11});
+    if (sp->intrinsics_k4.size() == static_cast<size_t>(sp->num_cameras)) {
+      writer.add_blob("intrinsics_k4", sp->intrinsics_k4.data(),
+                      sp->intrinsics_k4.size() * sizeof(float), "float32",
+                      {static_cast<int>(sp->num_cameras)});
+    }
+    if (sp->camera_model.size() == static_cast<size_t>(sp->num_cameras)) {
+      writer.add_blob("camera_model", sp->camera_model.data(),
+                      sp->camera_model.size() * sizeof(uint8_t), "uint8",
+                      {static_cast<int>(sp->num_cameras)});
+    }
     VLOG(1) << "save_track_store_to_idc: embedded " << sp->pose_R.size() / 9 << " poses, "
             << sp->num_cameras << " cameras";
   }
 
+  // Set metadata after adding the optional SfM fields above.  IDCWriter copies
+  // the JSON object, so setting it earlier would silently drop schema 1.4
+  // flags such as has_pose_data/camera_model.
+  writer.set_metadata(meta);
   if (!writer.write()) {
     LOG(ERROR) << "save_track_store_to_idc: failed to write " << path;
     return false;

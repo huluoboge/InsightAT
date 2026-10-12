@@ -61,7 +61,8 @@ void kernel_tri_pairs(
     const float* __restrict__ d_obs_v,         // [N]
     const float* __restrict__ d_obs_R,         // [N*9]
     const float* __restrict__ d_obs_C,         // [N*3]
-    const float* __restrict__ d_obs_K,         // [N*9]
+    const float* __restrict__ d_obs_K10,       // [N*10]
+    const uint8_t* __restrict__ d_obs_model,   // [N]
     float        inlier_thresh_sq,             // (ransac_inlier_px)²
     float        min_angle_deg,
     float        max_angle_deg,
@@ -105,7 +106,8 @@ void kernel_tri_pairs(
 
     for (int i = obs_begin; i < obs_end; ++i) {
         if (dev_depth(d_obs_R + i*9, d_obs_C + i*3, X[0], X[1], X[2]) <= 0.0f) continue;
-        const GpuIntrinsics K = GpuIntrinsics::from_array(d_obs_K + i*9);
+        const GpuIntrinsics K =
+            GpuIntrinsics::from_array10(d_obs_K10 + i*10, d_obs_model[i]);
         const float err_sq = dev_reproj_sq_f(d_obs_R + i*9, d_obs_C + i*3, K,
                                               X[0], X[1], X[2],
                                               d_obs_u[i], d_obs_v[i]);
@@ -170,6 +172,8 @@ GpuTriContext* gpu_tri_ctx_create(int max_obs, int max_tracks, int max_pairs) {
     cudaMalloc(&ctx->d_obs_R,     static_cast<size_t>(max_obs) * 9   * sizeof(float));
     cudaMalloc(&ctx->d_obs_C,     static_cast<size_t>(max_obs) * 3   * sizeof(float));
     cudaMalloc(&ctx->d_obs_K,     static_cast<size_t>(max_obs) * 9   * sizeof(float));
+    cudaMalloc(&ctx->d_obs_K10,   static_cast<size_t>(max_obs) * 10  * sizeof(float));
+    cudaMalloc(&ctx->d_obs_model, static_cast<size_t>(max_obs) * sizeof(uint8_t));
     cudaMalloc(&ctx->d_csr_ptr,   static_cast<size_t>(max_tracks + 1) * sizeof(int));
     cudaMalloc(&ctx->d_task_track, static_cast<size_t>(max_pairs)    * sizeof(int));
     cudaMalloc(&ctx->d_task_a,     static_cast<size_t>(max_pairs)    * sizeof(int));
@@ -191,6 +195,8 @@ void gpu_tri_ctx_free(GpuTriContext* ctx) {
     cudaFree(ctx->d_obs_R);
     cudaFree(ctx->d_obs_C);
     cudaFree(ctx->d_obs_K);
+    cudaFree(ctx->d_obs_K10);
+    cudaFree(ctx->d_obs_model);
     cudaFree(ctx->d_csr_ptr);
     cudaFree(ctx->d_task_track);
     cudaFree(ctx->d_task_a);
@@ -214,6 +220,29 @@ void gpu_tri_upload(GpuTriContext* ctx,
                     const float* obs_R,   const float* obs_C,
                     const float* obs_K)
 {
+    if (!ctx || n_obs < 0 || n_tracks < 0)
+        return;
+    std::vector<float> obs_K10(static_cast<size_t>(n_obs) * 10u, 0.0f);
+    std::vector<uint8_t> obs_model(static_cast<size_t>(n_obs), 0u);
+    for (int i = 0; i < n_obs; ++i) {
+        for (int j = 0; j < 9; ++j)
+            obs_K10[static_cast<size_t>(i) * 10u + static_cast<size_t>(j)] =
+                obs_K[static_cast<size_t>(i) * 9u + static_cast<size_t>(j)];
+    }
+    gpu_tri_upload_model(ctx, n_tracks, n_obs, csr_ptr, obs_xn, obs_yn,
+                         obs_u, obs_v, obs_R, obs_C, obs_K10.data(),
+                         obs_model.data());
+}
+
+void gpu_tri_upload_model(GpuTriContext* ctx,
+                          int n_tracks, int n_obs,
+                          const int* csr_ptr,
+                          const float* obs_xn,  const float* obs_yn,
+                          const float* obs_u,   const float* obs_v,
+                          const float* obs_R,   const float* obs_C,
+                          const float* obs_K10,
+                          const uint8_t* obs_model)
+{
     DCHECK(ctx);
     DCHECK_LE(n_obs,    ctx->max_obs);
     DCHECK_LE(n_tracks, ctx->max_tracks);
@@ -225,7 +254,8 @@ void gpu_tri_upload(GpuTriContext* ctx,
     cudaMemcpy(ctx->d_obs_v,   obs_v,   n         * sizeof(float), cudaMemcpyHostToDevice);
     cudaMemcpy(ctx->d_obs_R,   obs_R,   n * 9     * sizeof(float), cudaMemcpyHostToDevice);
     cudaMemcpy(ctx->d_obs_C,   obs_C,   n * 3     * sizeof(float), cudaMemcpyHostToDevice);
-    cudaMemcpy(ctx->d_obs_K,   obs_K,   n * 9     * sizeof(float), cudaMemcpyHostToDevice);
+    cudaMemcpy(ctx->d_obs_K10, obs_K10, n * 10   * sizeof(float), cudaMemcpyHostToDevice);
+    cudaMemcpy(ctx->d_obs_model, obs_model, n * sizeof(uint8_t), cudaMemcpyHostToDevice);
     cudaMemcpy(ctx->d_csr_ptr, csr_ptr, static_cast<size_t>(n_tracks + 1) * sizeof(int),
                                          cudaMemcpyHostToDevice);
 }
@@ -309,7 +339,7 @@ int gpu_tri_run(GpuTriContext* ctx,
         ctx->d_csr_ptr,
         ctx->d_obs_xn, ctx->d_obs_yn,
         ctx->d_obs_u,  ctx->d_obs_v,
-        ctx->d_obs_R,  ctx->d_obs_C, ctx->d_obs_K,
+        ctx->d_obs_R,  ctx->d_obs_C, ctx->d_obs_K10, ctx->d_obs_model,
         inlier_thresh_sq,
         opt.min_tri_angle_deg, opt.max_tri_angle_deg,
         ctx->d_pair_xyz,

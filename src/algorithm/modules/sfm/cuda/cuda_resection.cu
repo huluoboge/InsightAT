@@ -73,7 +73,8 @@ void kernel_gn_residuals_cost(
     const float* __restrict__ d_pts2d_v, // [n]
     const float* __restrict__ d_R,       // [9]
     const float* __restrict__ d_t,       // [3]
-    const float* __restrict__ d_K,       // [9]
+    const float* __restrict__ d_K10,     // [10]
+    int          camera_model,
     float*       d_residuals,            // [n*2]  (ru, rv) per obs
     float*       d_valid,                // [n]    1.0 if depth > 0
     float*       d_cost                  // [1]    accumulated sum-of-squares
@@ -82,7 +83,7 @@ void kernel_gn_residuals_cost(
     const int i = blockIdx.x * kReBlock + threadIdx.x;
     if (i >= n) return;
 
-    const GpuIntrinsics K = GpuIntrinsics::from_array(d_K);
+    const GpuIntrinsics K = GpuIntrinsics::from_array10(d_K10, camera_model);
     const float Xw = d_pts3d[i*3+0], Yw = d_pts3d[i*3+1], Zw = d_pts3d[i*3+2];
 
     // Xc = R * X + t   (note: t = -R*C here, not C)
@@ -102,7 +103,10 @@ void kernel_gn_residuals_cost(
     const float xn = xc * inv_z, yn = yc * inv_z;
 
     float xd, yd;
-    dev_distort_f(xn, yn, K.k1, K.k2, K.k3, K.p1, K.p2, &xd, &yd);
+    if (K.model == 1)
+        dev_distort_fisheye(xn, yn, K.k1, K.k2, K.k3, K.k4, &xd, &yd);
+    else
+        dev_distort_f(xn, yn, K.k1, K.k2, K.k3, K.p1, K.p2, &xd, &yd);
 
     const float ru = K.fx * xd + K.cx - d_pts2d_u[i];
     const float rv = K.fy * yd + K.cy - d_pts2d_v[i];
@@ -128,7 +132,8 @@ void kernel_gn_jtj_accumulate(
     const float* __restrict__ d_valid,    // [n]
     const float* __restrict__ d_R,        // [9]
     const float* __restrict__ d_t,        // [3]
-    const float* __restrict__ d_K,        // [9]
+    const float* __restrict__ d_K10,      // [10]
+    int          camera_model,
     float*       d_JtJ,                   // [36]  global accumulator (atomicAdd)
     float*       d_Jtr                    // [6]   global accumulator (atomicAdd)
 )
@@ -144,7 +149,7 @@ void kernel_gn_jtj_accumulate(
 
     const int i = blockIdx.x * kReBlock + threadIdx.x;
     if (i < n && d_valid[i] > 0.5f) {
-        const GpuIntrinsics K = GpuIntrinsics::from_array(d_K);
+        const GpuIntrinsics K = GpuIntrinsics::from_array10(d_K10, camera_model);
         const float Xw = d_pts3d[i*3+0], Yw = d_pts3d[i*3+1], Zw = d_pts3d[i*3+2];
 
         const float xc = d_R[0]*Xw + d_R[1]*Yw + d_R[2]*Zw + d_t[0];
@@ -154,17 +159,22 @@ void kernel_gn_jtj_accumulate(
         const float inv_z  = 1.0f / zc;
         const float inv_z2 = inv_z * inv_z;
         const float xn = xc * inv_z, yn = yc * inv_z;
-        const float r2 = xn*xn + yn*yn, r4 = r2*r2, r6 = r4*r2;
-
-        // ── Brown-Conrady distortion Jacobian d(xd,yd)/d(xn,yn) ─────────────
-        const float drad = K.k1 + 2.0f*K.k2*r2 + 3.0f*K.k3*r4;
-        const float rad  = 1.0f + K.k1*r2 + K.k2*r4 + K.k3*r6;
-
-        // matchs resection.cpp: Bentley p1/p2 convention
-        const float dxd_dxn = rad + 2.0f*xn*xn*drad + 2.0f*K.p2*yn + 6.0f*K.p1*xn;
-        const float dxd_dyn = 2.0f*xn*yn*drad + 2.0f*K.p2*xn + 2.0f*K.p1*yn;
-        const float dyd_dxn = 2.0f*xn*yn*drad + 2.0f*K.p1*yn + 2.0f*K.p2*xn;
-        const float dyd_dyn = rad + 2.0f*yn*yn*drad + 2.0f*K.p1*xn + 6.0f*K.p2*yn;
+        float dxd_dxn, dxd_dyn, dyd_dxn, dyd_dyn;
+        if (K.model == 1) {
+            dev_distort_jacobian_fisheye(
+                xn, yn, K.k1, K.k2, K.k3, K.k4,
+                &dxd_dxn, &dxd_dyn, &dyd_dxn, &dyd_dyn);
+        } else {
+            const float r2 = xn*xn + yn*yn, r4 = r2*r2, r6 = r4*r2;
+            // ── Brown-Conrady distortion Jacobian d(xd,yd)/d(xn,yn) ────────
+            const float drad = K.k1 + 2.0f*K.k2*r2 + 3.0f*K.k3*r4;
+            const float rad  = 1.0f + K.k1*r2 + K.k2*r4 + K.k3*r6;
+            // Matches resection.cpp: Bentley p1/p2 convention.
+            dxd_dxn = rad + 2.0f*xn*xn*drad + 2.0f*K.p2*yn + 6.0f*K.p1*xn;
+            dxd_dyn = 2.0f*xn*yn*drad + 2.0f*K.p2*xn + 2.0f*K.p1*yn;
+            dyd_dxn = 2.0f*xn*yn*drad + 2.0f*K.p1*yn + 2.0f*K.p2*xn;
+            dyd_dyn = rad + 2.0f*yn*yn*drad + 2.0f*K.p1*xn + 6.0f*K.p2*yn;
+        }
 
         // d(u,v)/d(xn,yn) = diag(fx,fy) * J_dist
         const float A00 = K.fx * dxd_dxn, A01 = K.fx * dxd_dyn;
@@ -270,7 +280,8 @@ void kernel_inlier_classify(
     const float* __restrict__ d_pts2d_v,
     const float* __restrict__ d_R,
     const float* __restrict__ d_t,
-    const float* __restrict__ d_K,
+    const float* __restrict__ d_K10,
+    int          camera_model,
     float        threshold_sq,
     uint8_t*     d_inlier_flags,
     float*       d_errors_sq
@@ -279,7 +290,7 @@ void kernel_inlier_classify(
     const int i = blockIdx.x * kReBlock + threadIdx.x;
     if (i >= n) return;
 
-    const GpuIntrinsics K = GpuIntrinsics::from_array(d_K);
+    const GpuIntrinsics K = GpuIntrinsics::from_array10(d_K10, camera_model);
     const float Xw = d_pts3d[i*3+0], Yw = d_pts3d[i*3+1], Zw = d_pts3d[i*3+2];
 
     const float xc = d_R[0]*Xw + d_R[1]*Yw + d_R[2]*Zw + d_t[0];
@@ -294,7 +305,10 @@ void kernel_inlier_classify(
     const float inv_z = 1.0f / zc;
     const float xn = xc * inv_z, yn = yc * inv_z;
     float xd, yd;
-    dev_distort_f(xn, yn, K.k1, K.k2, K.k3, K.p1, K.p2, &xd, &yd);
+    if (K.model == 1)
+        dev_distort_fisheye(xn, yn, K.k1, K.k2, K.k3, K.k4, &xd, &yd);
+    else
+        dev_distort_f(xn, yn, K.k1, K.k2, K.k3, K.p1, K.p2, &xd, &yd);
 
     const float du = K.fx*xd + K.cx - d_pts2d_u[i];
     const float dv = K.fy*yd + K.cy - d_pts2d_v[i];
@@ -370,21 +384,22 @@ void gpu_resection_upload(GpuResectionContext* ctx,
 // gpu_resection_refine  — host-side LM loop
 // ─────────────────────────────────────────────────────────────────────────────
 
-bool gpu_resection_refine(GpuResectionContext* ctx,
-                          const float* K,         // host K[9]
-                          int n_pts,
-                          int max_iters,
-                          float* R_out,
-                          float* t_out,
-                          float* rmse_px_out)
+bool gpu_resection_refine_model(GpuResectionContext* ctx,
+                                const float* K10,
+                                int camera_model,
+                                int n_pts,
+                                int max_iters,
+                                float* R_out,
+                                float* t_out,
+                                float* rmse_px_out)
 {
     DCHECK(ctx);
     if (!R_out || !t_out || n_pts <= 0) return false;
 
     // Upload K to a temporary device buffer (broadcast across all obs)
     float* d_K = nullptr;
-    cudaMalloc(&d_K, 9 * sizeof(float));
-    cudaMemcpy(d_K, K, 9 * sizeof(float), cudaMemcpyHostToDevice);
+    cudaMalloc(&d_K, 10 * sizeof(float));
+    cudaMemcpy(d_K, K10, 10 * sizeof(float), cudaMemcpyHostToDevice);
 
     // Delta buffer on device for applying update
     float* d_delta = nullptr;
@@ -396,7 +411,7 @@ bool gpu_resection_refine(GpuResectionContext* ctx,
     cudaMemset(ctx->d_cost, 0, sizeof(float));
     kernel_gn_residuals_cost<<<grid, kReBlock>>>(
         n_pts, ctx->d_pts3d, ctx->d_pts2d_u, ctx->d_pts2d_v,
-        ctx->d_R, ctx->d_t, d_K,
+        ctx->d_R, ctx->d_t, d_K, camera_model,
         ctx->d_residuals, ctx->d_valid, ctx->d_cost);
     cudaDeviceSynchronize();
 
@@ -415,7 +430,7 @@ bool gpu_resection_refine(GpuResectionContext* ctx,
             n_pts,
             ctx->d_pts3d, ctx->d_pts2d_u, ctx->d_pts2d_v,
             ctx->d_residuals, ctx->d_valid,
-            ctx->d_R, ctx->d_t, d_K,
+            ctx->d_R, ctx->d_t, d_K, camera_model,
             ctx->d_JtJ, ctx->d_Jtr);
         cudaDeviceSynchronize();
 
@@ -449,7 +464,7 @@ bool gpu_resection_refine(GpuResectionContext* ctx,
         cudaMemset(ctx->d_cost, 0, sizeof(float));
         kernel_gn_residuals_cost<<<grid, kReBlock>>>(
             n_pts, ctx->d_pts3d, ctx->d_pts2d_u, ctx->d_pts2d_v,
-            ctx->d_R, ctx->d_t, d_K,
+            ctx->d_R, ctx->d_t, d_K, camera_model,
             ctx->d_residuals, ctx->d_valid, ctx->d_cost);
         cudaDeviceSynchronize();
 
@@ -469,7 +484,7 @@ bool gpu_resection_refine(GpuResectionContext* ctx,
             cudaMemset(ctx->d_cost, 0, sizeof(float));
             kernel_gn_residuals_cost<<<grid, kReBlock>>>(
                 n_pts, ctx->d_pts3d, ctx->d_pts2d_u, ctx->d_pts2d_v,
-                ctx->d_R, ctx->d_t, d_K,
+                ctx->d_R, ctx->d_t, d_K, camera_model,
                 ctx->d_residuals, ctx->d_valid, ctx->d_cost);
             cudaDeviceSynchronize();
             lambda *= 2.0f;
@@ -493,17 +508,33 @@ bool gpu_resection_refine(GpuResectionContext* ctx,
     return success;
 }
 
+bool gpu_resection_refine(GpuResectionContext* ctx,
+                          const float* K,
+                          int n_pts,
+                          int max_iters,
+                          float* R_out,
+                          float* t_out,
+                          float* rmse_px_out)
+{
+    float K10[10] = {};
+    for (int i = 0; i < 9; ++i)
+        K10[i] = K[i];
+    return gpu_resection_refine_model(
+        ctx, K10, 0, n_pts, max_iters, R_out, t_out, rmse_px_out);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // gpu_resection_inliers
 // ─────────────────────────────────────────────────────────────────────────────
 
-int gpu_resection_inliers(GpuResectionContext* ctx,
-                          const float* K,
-                          int n_pts,
-                          float threshold_px,
-                          const float* R,
-                          const float* t,
-                          uint8_t* out_flags)
+int gpu_resection_inliers_model(GpuResectionContext* ctx,
+                                const float* K10,
+                                int camera_model,
+                                int n_pts,
+                                float threshold_px,
+                                const float* R,
+                                const float* t,
+                                uint8_t* out_flags)
 {
     DCHECK(ctx);
     DCHECK_LE(n_pts, ctx->max_pts);
@@ -513,8 +544,8 @@ int gpu_resection_inliers(GpuResectionContext* ctx,
     cudaMemcpy(ctx->d_t, t, 3 * sizeof(float), cudaMemcpyHostToDevice);
 
     float* d_K = nullptr;
-    cudaMalloc(&d_K, 9 * sizeof(float));
-    cudaMemcpy(d_K, K, 9 * sizeof(float), cudaMemcpyHostToDevice);
+    cudaMalloc(&d_K, 10 * sizeof(float));
+    cudaMemcpy(d_K, K10, 10 * sizeof(float), cudaMemcpyHostToDevice);
 
     const float thr_sq = threshold_px * threshold_px;
     const int grid     = (n_pts + kReBlock - 1) / kReBlock;
@@ -522,7 +553,7 @@ int gpu_resection_inliers(GpuResectionContext* ctx,
     kernel_inlier_classify<<<grid, kReBlock>>>(
         n_pts,
         ctx->d_pts3d, ctx->d_pts2d_u, ctx->d_pts2d_v,
-        ctx->d_R, ctx->d_t, d_K,
+        ctx->d_R, ctx->d_t, d_K, camera_model,
         thr_sq,
         ctx->d_inlier_flags, ctx->d_errors_sq);
     cudaDeviceSynchronize();
@@ -534,6 +565,21 @@ int gpu_resection_inliers(GpuResectionContext* ctx,
     int n_inliers = 0;
     for (int i = 0; i < n_pts; ++i) n_inliers += out_flags[i];
     return n_inliers;
+}
+
+int gpu_resection_inliers(GpuResectionContext* ctx,
+                          const float* K,
+                          int n_pts,
+                          float threshold_px,
+                          const float* R,
+                          const float* t,
+                          uint8_t* out_flags)
+{
+    float K10[10] = {};
+    for (int i = 0; i < 9; ++i)
+        K10[i] = K[i];
+    return gpu_resection_inliers_model(
+        ctx, K10, 0, n_pts, threshold_px, R, t, out_flags);
 }
 
 }  // namespace cuda

@@ -5,13 +5,14 @@
  * Camera model
  * ─────────────
  *  Intrinsics: fx, sigma (fy = sigma * fx), cx, cy,
- *              Brown-Conrady 5-parameter distortion (k1, k2, k3, p1, p2).
+ *              Brown-Conrady distortion (k1, k2, k3, p1, p2) or OpenCV
+ *              fisheye theta-domain distortion (k1, k2, k3, k4).
  *
  *  Tangential distortion follows the Bentley convention (camera_utils.cpp):
  *    tang_x = 2·p2·xu·yu + p1·(r² + 2·xu²)
  *    tang_y = 2·p1·xu·yu + p2·(r² + 2·yu²)
  *
- *  Full projection (world → pixel):
+ *  For Brown cameras, the full projection (world → pixel) is:
  *    Xw  = X − C
  *    Xc  = R(q) · Xw          (q = unit quaternion [qx,qy,qz,qw])
  *    xu  = xc / zc ,  yu = yc / zc
@@ -21,9 +22,16 @@
  *    u   = fx · dx + cx
  *    v   = sigma · fx · dy + cy
  *
+ *  Fisheye cameras use the OpenCV theta polynomial instead:
+ *    theta = atan2(hypot(xc, yc), zc)
+ *    theta_d = theta · (1+k1·theta²+k2·theta⁴+k3·theta⁶+k4·theta⁸)
+ *    x = xc/zc, y = yc/zc, rho = hypot(x,y)
+ *    u = fx · (theta_d/rho) · x + cx
+ *    v = fy · (theta_d/rho) · y + cy
+ *
  * Parameter blocks per residual
  * ──────────────────────────────
- *  intr[9] = [fx, sigma, cx, cy, k1, k2, k3, p1, p2]
+ *  intr[10] = [fx, sigma, cx, cy, k1, k2, k3, p1, p2, k4]
  *  pose[7] = [qx, qy, qz, qw, Cx, Cy, Cz]
  *  pt[3]   = [X, Y, Z]
  *
@@ -81,7 +89,7 @@ inline double sigma_to_ba_stddev(double sigma_feat) {
   return 1.6;
 }
 
-/// Bitmask for per-parameter fix of intrinsics (matches analytic layout: fx, sigma, cx, cy, k1, k2, k3, p1, p2).
+/// Bitmask for per-parameter fix of intrinsics (matches the fixed 10-value layout).
 enum FixIntrinsicsMask : uint32_t {
   kFixIntrFx    = 1u << 0,
   kFixIntrSigma = 1u << 1,
@@ -92,7 +100,8 @@ enum FixIntrinsicsMask : uint32_t {
   kFixIntrK3    = 1u << 6,
   kFixIntrP1    = 1u << 7,
   kFixIntrP2    = 1u << 8,
-  kFixIntrAll   = (1u << 9) - 1u
+  kFixIntrK4    = 1u << 9,
+  kFixIntrAll   = (1u << 10) - 1u
 };
 
 /// BA input: N images (poses), M points, multi-camera intrinsics. Compact layout.
@@ -152,13 +161,20 @@ struct BAResult {
   std::vector<Eigen::Vector3d> poses_C;
   std::vector<Eigen::Vector3d> points3d;
   std::vector<camera::Intrinsics> cameras;
+  /// Indices into BAInput::observations whose solved pixel projection was
+  /// outside the valid camera domain.  They are reported even on failure so a
+  /// caller can remove the offending TrackStore observations and retry without
+  /// accepting the rolled-back solution.
+  std::vector<int> invalid_observation_indices;
+  /// Unweighted Euclidean RMSE in the original image-pixel domain, excluding priors and robust loss.
   double rmse_px = 0.0;
+  /// Number of scalar pixel residuals used for rmse_px (two per valid observation).
   int num_residuals = 0;
 };
 
 // ─── Analytic cost and solver ───────────────────────────────────────────────
 
-inline constexpr int kAnalyticIntrCount = 9;
+inline constexpr int kAnalyticIntrCount = camera::kCameraParameterCount;
 
 enum AnalyticIntrIdx : int {
   kFx    = 0,
@@ -170,6 +186,7 @@ enum AnalyticIntrIdx : int {
   kK3    = 6,
   kP1    = 7,
   kP2    = 8,
+  kK4    = 9,
 };
 
 /// Whether global_bundle_analytic divides reprojection residuals by BAObservation::std_sigma_obs_px.
@@ -191,8 +208,12 @@ void analytic_intrinsics_bounds(bool relaxed, double* lower, double* upper);
 class ReprojectionCostAnalytic
     : public ceres::SizedCostFunction<2, kAnalyticIntrCount, 7, 3> {
 public:
-  ReprojectionCostAnalytic(double u_obs, double v_obs)
-      : u_obs_(u_obs), v_obs_(v_obs) {}
+  ReprojectionCostAnalytic(
+      double u_obs, double v_obs,
+      camera::CameraModelType model = camera::CameraModelType::kBrownConrady,
+      int width = 0, int height = 0)
+      : u_obs_(u_obs), v_obs_(v_obs), model_(model),
+        width_(width), height_(height) {}
 
   bool Evaluate(double const* const* params, double* residuals,
                 double** jacobians) const override;
@@ -200,6 +221,9 @@ public:
 private:
   double u_obs_;
   double v_obs_;
+  camera::CameraModelType model_;
+  int width_;
+  int height_;
 };
 
 /**
@@ -209,9 +233,13 @@ private:
 class ReprojectionCostAnalyticWeighted
     : public ceres::SizedCostFunction<2, kAnalyticIntrCount, 7, 3> {
 public:
-  ReprojectionCostAnalyticWeighted(double u_obs, double v_obs, double std_sigma_obs_px)
+  ReprojectionCostAnalyticWeighted(
+      double u_obs, double v_obs, double std_sigma_obs_px,
+      camera::CameraModelType model = camera::CameraModelType::kBrownConrady,
+      int width = 0, int height = 0)
       : u_obs_(u_obs), v_obs_(v_obs),
-        weight_(std_sigma_obs_px > 1e-12 ? 1.0 / std_sigma_obs_px : 1.0) {}
+        weight_(std_sigma_obs_px > 1e-12 ? 1.0 / std_sigma_obs_px : 1.0),
+        model_(model), width_(width), height_(height) {}
 
   bool Evaluate(double const* const* params, double* residuals,
                 double** jacobians) const override;
@@ -220,6 +248,9 @@ private:
   double u_obs_;
   double v_obs_;
   double weight_;
+  camera::CameraModelType model_;
+  int width_;
+  int height_;
 };
 
 /**
@@ -230,6 +261,8 @@ private:
  * Intrinsics mapping:
  *   camera::Intrinsics{fx, fy, …} → intr[kFx] = fx, intr[kSigma] = fy/fx.
  *   After BA: result.cameras[c].fx = optimised fx, .fy = sigma * fx.
+ *   The model is selected per camera; inactive entries remain fixed in the
+ *   same continuous block (Brown fixes k4, fisheye fixes p1/p2).
  *
  * Per-parameter fix: use input.fix_intrinsics_flags[c] (FixIntrinsicsMask bitmask).
  * Bit set = that parameter fixed. Empty fix_intrinsics_flags = optimise all when optimize_intrinsics.
@@ -268,9 +301,9 @@ private:
 /**
  * Diagonal L2 regularization for a kAnalyticIntrCount-DOF intrinsics block.
  *
- *   residual[i] = sqrt(lambda) * (intr[i] - intr0[i]),  i = 0..8
+ *   residual[i] = sqrt(lambda) * (intr[i] - intr0[i]),  i = 0..9
  *
- * Jacobian: 9×9 diagonal matrix with sqrt(lambda) on the diagonal.
+ * Jacobian: 10×10 diagonal matrix with sqrt(lambda) on the diagonal.
  */
 class TikhonovIntrCost : public ceres::SizedCostFunction<kAnalyticIntrCount, kAnalyticIntrCount> {
 public:

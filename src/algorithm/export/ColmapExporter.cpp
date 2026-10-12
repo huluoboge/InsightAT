@@ -210,6 +210,22 @@ bool ColmapExporter::write_cameras_text(const insight::database::Project& projec
 
       // OPENCV: no k3. FULL_OPENCV: k1 k2 p1 p2 k3 k4 k5 k6 with k4=k5=k6=0 for polynomial radial.
       file << cameraId << " ";
+      if (camera.type == insight::database::CameraModel::Type::kEquirectangular) {
+        file << "EQUIRECTANGULAR " << camera.width << " " << camera.height
+             << " " << camera.width << " " << camera.height << "\n";
+        cameraId++;
+        continue;
+      }
+      if (camera.type == insight::database::CameraModel::Type::kOpenCVFisheye) {
+        file << "OPENCV_FISHEYE " << camera.width << " " << camera.height << " ";
+        file << std::fixed << std::setprecision(6) << camera.focal_length << " "
+             << camera.focal_length * camera.aspect_ratio << " "
+             << camera.principal_point_x << " " << camera.principal_point_y << " "
+             << camera.k1 << " " << camera.k2 << " " << camera.k3 << " " << camera.k4;
+        file << "\n";
+        cameraId++;
+        continue;
+      }
       if (std::abs(camera.k3) <= 1e-12) {
         file << "OPENCV " << camera.width << " " << camera.height << " ";
       } else {
