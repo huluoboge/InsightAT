@@ -57,9 +57,11 @@ using json = nlohmann::json;
 
 /// Optimised camera intrinsics after BA (with distortion)
 struct CameraIntrinsics {
+  insight::camera::CameraModelType model =
+      insight::camera::CameraModelType::kBrownConrady;
   double fx = 0, fy = 0, cx = 0, cy = 0;
   int width = 0, height = 0;
-  double k1 = 0, k2 = 0, k3 = 0, p1 = 0, p2 = 0;
+  double k1 = 0, k2 = 0, k3 = 0, k4 = 0, p1 = 0, p2 = 0;
 };
 
 /// Per-camera pre-computed undistortion maps
@@ -142,11 +144,17 @@ static bool load_poses_json(const std::string& path, int total_images, PoseBundl
   out->cameras.clear();
   for (const auto& cam : j["cameras"]) {
     CameraIntrinsics K;
+    const std::string model_name = cam.value("camera_model", "brown");
+    if (!insight::camera::camera_model_from_string(model_name, &K.model)) {
+      LOG(ERROR) << path << ": unsupported camera_model '" << model_name << "'";
+      return false;
+    }
     K.fx = cam.value("fx", 0.0);     K.fy = cam.value("fy", 0.0);
     K.cx = cam.value("cx", 0.0);     K.cy = cam.value("cy", 0.0);
     K.width = cam.value("width", 0); K.height = cam.value("height", 0);
     K.k1 = cam.value("k1", 0.0);     K.k2 = cam.value("k2", 0.0);
     K.k3 = cam.value("k3", 0.0);
+    K.k4 = cam.value("k4", 0.0);
     K.p1 = cam.value("p1", 0.0);     K.p2 = cam.value("p2", 0.0);
     out->cameras.push_back(K);
   }
@@ -206,6 +214,14 @@ static bool poses_from_sfm_result(const insight::sfm::SfMResultData& sfm,
     K.fx = k[0]; K.fy = k[1]; K.cx = k[2]; K.cy = k[3];
     K.width = static_cast<int>(k[4]); K.height = static_cast<int>(k[5]);
     K.k1 = k[6]; K.k2 = k[7]; K.k3 = k[8]; K.p1 = k[9]; K.p2 = k[10];
+    if (static_cast<size_t>(ci) < sfm.intrinsics_k4.size())
+      K.k4 = sfm.intrinsics_k4[static_cast<size_t>(ci)];
+    if (static_cast<size_t>(ci) < sfm.camera_model.size()) {
+      const auto model = sfm.camera_model[static_cast<size_t>(ci)];
+      K.model = model == 2 ? insight::camera::CameraModelType::kEquirectangular
+                : model == 1 ? insight::camera::CameraModelType::kOpenCVFisheye
+                             : insight::camera::CameraModelType::kBrownConrady;
+    }
     out->cameras.push_back(K);
   }
 
@@ -243,15 +259,24 @@ static bool generate_camera_maps(
   maps->resize(n);
   for (size_t ci = 0; ci < n; ++ci) {
     const auto& K = cameras[ci];
+    if (K.model == insight::camera::CameraModelType::kEquirectangular)
+      continue;
     cv::Mat cam_mat = (cv::Mat_<double>(3, 3) << K.fx, 0.0, K.cx,
                        0.0, K.fy, K.cy,
                        0.0, 0.0, 1.0);
-    // OpenCV order: [k1, k2, p1, p2, k3]; OpenCV p1 = internal p2, p2 = internal p1
-    cv::Mat dist = (cv::Mat_<double>(5, 1) << K.k1, K.k2, K.p2, K.p1, K.k3);
     cv::Mat new_cam = cam_mat.clone();
     const cv::Size size(K.width, K.height);
-    cv::initUndistortRectifyMap(cam_mat, dist, cv::Mat(), new_cam,
-                                size, CV_32FC1, (*maps)[ci].map1, (*maps)[ci].map2);
+    if (K.model == insight::camera::CameraModelType::kOpenCVFisheye) {
+      cv::Mat dist = (cv::Mat_<double>(4, 1) << K.k1, K.k2, K.k3, K.k4);
+      cv::fisheye::initUndistortRectifyMap(
+          cam_mat, dist, cv::Mat::eye(3, 3, CV_64F), new_cam, size,
+          CV_32FC1, (*maps)[ci].map1, (*maps)[ci].map2);
+    } else {
+      // OpenCV order: [k1, k2, p1, p2, k3]; OpenCV p1 = internal p2, p2 = internal p1.
+      cv::Mat dist = (cv::Mat_<double>(5, 1) << K.k1, K.k2, K.p2, K.p1, K.k3);
+      cv::initUndistortRectifyMap(cam_mat, dist, cv::Mat(), new_cam,
+                                  size, CV_32FC1, (*maps)[ci].map1, (*maps)[ci].map2);
+    }
   }
   LOG(INFO) << "Pre-generated undistortion maps for " << n << " cameras";
   return true;
@@ -265,8 +290,9 @@ static bool generate_camera_maps(
 static insight::camera::Intrinsics to_cam_intr(const CameraIntrinsics& K) {
   insight::camera::Intrinsics ck;
   ck.fx = K.fx; ck.fy = K.fy; ck.cx = K.cx; ck.cy = K.cy;
+  ck.model = K.model;
   ck.width = K.width; ck.height = K.height;
-  ck.k1 = K.k1; ck.k2 = K.k2; ck.k3 = K.k3;
+  ck.k1 = K.k1; ck.k2 = K.k2; ck.k3 = K.k3; ck.k4 = K.k4;
   ck.p1 = K.p1; ck.p2 = K.p2;
   return ck;
 }
@@ -352,8 +378,14 @@ static bool write_colmap_sparse(
         const int ci = tasks[task_idx].camera_idx;
         double uu = static_cast<double>(o.u);
         double vu = static_cast<double>(o.v);
-        if (static_cast<size_t>(ci) < cam_intr.size())
-          insight::camera::undistort_point(cam_intr[static_cast<size_t>(ci)], o.u, o.v, &uu, &vu);
+        if (static_cast<size_t>(ci) < cam_intr.size()) {
+          if (cam_intr[static_cast<size_t>(ci)].is_equirectangular()) {
+            uu += 0.5;
+            vu += 0.5;
+          } else {
+            insight::camera::undistort_point(cam_intr[static_cast<size_t>(ci)], o.u, o.v, &uu, &vu);
+          }
+        }
 
         const int pt2d_idx = static_cast<int>(img_obs[task_idx].size());
         img_obs[task_idx].push_back({static_cast<float>(uu), static_cast<float>(vu), next_pt_id});
@@ -378,8 +410,12 @@ static bool write_colmap_sparse(
     f << std::fixed << std::setprecision(6);
     for (const auto& kv : cam_idx_to_colmap_id) {
       const auto& K = cameras[static_cast<size_t>(kv.first)];
-      f << kv.second << " PINHOLE " << K.width << " " << K.height << " "
-        << K.fx << " " << K.fy << " " << K.cx << " " << K.cy << "\n";
+      if (K.model == insight::camera::CameraModelType::kEquirectangular)
+        f << kv.second << " EQUIRECTANGULAR " << K.width << " " << K.height
+          << " " << K.width << " " << K.height << "\n";
+      else
+        f << kv.second << " PINHOLE " << K.width << " " << K.height << " "
+          << K.fx << " " << K.fy << " " << K.cx << " " << K.cy << "\n";
     }
     LOG(INFO) << "Wrote " << p;
   }
@@ -529,8 +565,14 @@ static bool write_colmap_binary(
 
         const int ci = tasks[task_idx].camera_idx;
         double uu = o.u, vu = o.v;
-        if (static_cast<size_t>(ci) < cam_intr.size())
-          insight::camera::undistort_point(cam_intr[static_cast<size_t>(ci)], o.u, o.v, &uu, &vu);
+        if (static_cast<size_t>(ci) < cam_intr.size()) {
+          if (cam_intr[static_cast<size_t>(ci)].is_equirectangular()) {
+            uu += 0.5;
+            vu += 0.5;
+          } else {
+            insight::camera::undistort_point(cam_intr[static_cast<size_t>(ci)], o.u, o.v, &uu, &vu);
+          }
+        }
 
         const uint32_t pt2d_idx = static_cast<uint32_t>(img_pts[task_idx].size());
         img_pts[task_idx].push_back({uu, vu, static_cast<uint64_t>(next_pt_id)});
@@ -542,16 +584,19 @@ static bool write_colmap_binary(
           const Eigen::Vector3d Xw(pt.x, pt.y, pt.z);
           const size_t pi = pit->second;
           Eigen::Vector3d pc = poses.poses_R[pi] * (Xw - poses.poses_C[pi]);
-          if (pc(2) > 1e-12) {
-            const double inv_z = 1.0 / pc(2);
+          {
             const int ci_err = tasks[task_idx].camera_idx;
             const auto& Kc = cam_intr[static_cast<size_t>(ci_err)];
-            const double proj_u = Kc.fx * pc(0) * inv_z + Kc.cx;
-            const double proj_v = Kc.fy * pc(1) * inv_z + Kc.cy;
-            double du = uu - proj_u;
-            double dv = vu - proj_v;
-            sum_err += std::sqrt(du * du + dv * dv);
-            ++n_err;
+            Eigen::Vector2d projected;
+            if (insight::camera::project_camera_point(cam_intr[static_cast<size_t>(ci_err)],
+                                                        pc, &projected)) {
+              if (Kc.is_equirectangular()) projected.array() += 0.5;
+              const double du = insight::camera::horizontal_pixel_residual(
+                  Kc, uu, projected.x());
+              const double dv = vu - projected.y();
+              sum_err += std::sqrt(du * du + dv * dv);
+              ++n_err;
+            }
           }
         }
       }
@@ -574,7 +619,8 @@ static bool write_colmap_binary(
     for (const auto& kv : cam_idx_to_colmap_id) {
       const auto& K = cameras[static_cast<size_t>(kv.first)];
       const uint32_t cam_id = static_cast<uint32_t>(kv.second);
-      const int32_t model_id = 1; // PINHOLE
+      const bool spherical = K.model == insight::camera::CameraModelType::kEquirectangular;
+      const int32_t model_id = spherical ? 17 : 1; // COLMAP 4.1 EQUIRECTANGULAR / PINHOLE
       const uint64_t w = static_cast<uint64_t>(K.width);
       const uint64_t h = static_cast<uint64_t>(K.height);
       const double params[4] = {K.fx, K.fy, K.cx, K.cy};
@@ -582,7 +628,13 @@ static bool write_colmap_binary(
       f.write(reinterpret_cast<const char*>(&model_id), sizeof(int32_t));
       f.write(reinterpret_cast<const char*>(&w), sizeof(uint64_t));
       f.write(reinterpret_cast<const char*>(&h), sizeof(uint64_t));
-      f.write(reinterpret_cast<const char*>(params), 4 * sizeof(double));
+      if (spherical) {
+        const double spherical_params[2] = {static_cast<double>(K.width),
+                                            static_cast<double>(K.height)};
+        f.write(reinterpret_cast<const char*>(spherical_params), 2 * sizeof(double));
+      } else {
+        f.write(reinterpret_cast<const char*>(params), 4 * sizeof(double));
+      }
     }
     f.close();
     if (f.fail()) { LOG(ERROR) << "Write failed for " << p; return false; }
@@ -831,9 +883,14 @@ int main(int argc, char* argv[]) {
 
   // Stage 2: multi-thread CPU — undistort images using pre-generated maps
   Stage undistortStage("Undistort", io_threads, queue_size,
-      [&tasks, &camera_maps](int idx) {
+      [&tasks, &camera_maps, &poses](int idx) {
         auto& t = tasks[static_cast<size_t>(idx)];
         if (t.image.empty()) return;
+        if (poses.cameras[static_cast<size_t>(t.camera_idx)].model ==
+            insight::camera::CameraModelType::kEquirectangular) {
+          t.undistorted = std::move(t.image);
+          return;
+        }
         const auto& maps = camera_maps[static_cast<size_t>(t.camera_idx)];
         cv::remap(t.image, t.undistorted, maps.map1, maps.map2, cv::INTER_LINEAR);
         t.image.release(); // free original

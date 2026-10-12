@@ -846,6 +846,7 @@ int main(int argc, char* argv[]) {
   /// auto (default) = only if camera_estimator used fallback (or images look like f35=35);
   /// always / never override.
   std::string focal_from_geo = "auto";
+  std::string camera_model = "brown";
 
   CmdLine cmd("InsightAT SfM Pipeline – end-to-end incremental SfM");
   cmd.add(make_option('i', input_dir, "input").doc("Input directory containing images (required unless --existing-task)"));
@@ -924,6 +925,8 @@ int main(int argc, char* argv[]) {
               .doc("After geo, estimate fx from F matrices via isat_focal_from_geo and update "
                    "images_all.json. auto (default): only when camera_estimator source is "
                    "fallback (or images look like classic f35=35 fallback); always; never."));
+  cmd.add(make_option(0, camera_model, "camera-model")
+              .doc("Input camera model: brown (default) or equirectangular for stitched 360x180 panoramas."));
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
   cmd.add(make_switch('v', "verbose").doc("Verbose (INFO); also forwarded to all sub-tools"));
   cmd.add(make_switch('q', "quiet").doc("Quiet (ERROR only); also forwarded to all sub-tools"));
@@ -1015,6 +1018,10 @@ int main(int argc, char* argv[]) {
     std::cerr << "Error: --focal-from-geo must be auto|always|never (got '" << focal_from_geo
               << "')\n\n";
     cmd.printHelp(std::cerr, argv[0]);
+    return 1;
+  }
+  if (camera_model != "brown" && camera_model != "equirectangular") {
+    std::cerr << "Error: --camera-model must be brown|equirectangular\n";
     return 1;
   }
   if (!(sift_threshold > 0.0)) {
@@ -1301,7 +1308,13 @@ int main(int argc, char* argv[]) {
                   std::to_string(group_ids[gi]), "-i", groups[gi].second.string(), "--ext", ext});
     }
 
-    {
+    if (camera_model == "equirectangular") {
+      for (const int gid : group_ids) {
+        run_or_die("set-spherical-camera",
+                   {tool_path("isat_project"), "set-camera", "-p", project_path.string(),
+                    "-g", std::to_string(gid), "--camera-model", "equirectangular"});
+      }
+    } else {
       std::vector<std::string> cam_cmd = {tool_path("isat_camera_estimator"),
                                           "-p",
                                           project_path.string(),
@@ -1582,8 +1595,26 @@ int main(int argc, char* argv[]) {
     LOG(INFO) << "  matched_pairs   : " << pairs_matched.string();
     LOG(INFO) << "  verified_pairs  : " << pairs_json.string();
 
+<<<<<<< HEAD
     const fs::path geo_cuda_bin = fs::path(tool_path("isat_geo_cuda"));
     if (geo_backend == "cuda" && sibling_tool_exists("isat_geo_cuda")) {
+=======
+    bool has_spherical_camera = camera_model == "equirectangular";
+    if (fs::exists(images_all)) {
+      std::ifstream camera_file(images_all);
+      json camera_data = json::parse(camera_file, nullptr, false);
+      if (!camera_data.is_discarded() && camera_data.contains("cameras") &&
+          camera_data["cameras"].is_array()) {
+        for (const auto& camera_entry : camera_data["cameras"]) {
+          const std::string model = camera_entry.value("camera_model", "brown");
+          if (model == "equirectangular" || model == "spherical")
+            has_spherical_camera = true;
+        }
+      }
+    }
+    const fs::path geo_cuda_bin = fs::path(g_bin_dir) / "isat_geo_cuda";
+    if (!has_spherical_camera && geo_backend == "cuda" && fs::exists(geo_cuda_bin)) {
+>>>>>>> ef8dee1 (feat(camera): route model-aware geometry through CLI)
       LOG(INFO) << "Geometry backend resolved: cuda (isat_geo_cuda)";
       run_or_die("geo", {tool_path("isat_geo_cuda"),
                           "-i",
@@ -1602,11 +1633,13 @@ int main(int argc, char* argv[]) {
                           std::to_string(io_threads),
                           "--vis"});
     } else {
-      if (geo_backend == "cuda") {
+      if (geo_backend == "cuda" && !has_spherical_camera) {
         LOG(WARNING) << "Geometry backend downgrade: requested cuda, but isat_geo_cuda not found at "
                      << geo_cuda_bin.string() << "; falling back to isat_geo --backend gpu-gl";
       }
-      const std::string legacy_backend = (geo_backend == "cuda") ? "gpu-gl" : geo_backend;
+      const std::string legacy_backend = has_spherical_camera
+                                             ? "poselib"
+                                             : ((geo_backend == "cuda") ? "gpu-gl" : geo_backend);
       LOG(INFO) << "Geometry backend resolved: " << legacy_backend << " (isat_geo)";
       run_or_die("geo",
                  {tool_path("isat_geo"),
@@ -1632,7 +1665,7 @@ int main(int argc, char* argv[]) {
     // After geometry: refine focal when camera prior is unreliable (fallback / f35=35).
     {
       const fs::path cam_meta = work_path / "camera_estimate_meta.json";
-      const bool do_focal =
+      const bool do_focal = !has_spherical_camera &&
           should_run_focal_from_geo(focal_from_geo, cam_meta, images_all);
       if (do_focal) {
         LOG(INFO) << "Focal prior unreliable (--focal-from-geo=" << focal_from_geo

@@ -560,22 +560,26 @@ static bool resolveGroupImageSize(const ImageGroup& group, uint32_t* width_out, 
 
 static int runSetCamera(int argc, char* argv[]) {
   CmdLine cmd(
-      "Set group-level camera intrinsics in pixels (Brown model). "
+      "Set group-level camera model (Brown, OpenCV fisheye, or equirectangular). "
       "Image width/height are read from the group (not user-set in the product path).");
   std::string project_file;
   std::string from_k_file; // --from-k: load fx/fy/cx/cy[/k*] from isat_calibrate K.json
   uint32_t group_id = static_cast<uint32_t>(-1);
   uint32_t width_override = 0, height_override = 0; // optional debug override only
   double fx = 0.0, fy = 0.0, cx = 0.0, cy = 0.0;
-  double k1 = 0.0, k2 = 0.0, k3 = 0.0, p1 = 0.0, p2 = 0.0;
+  double k1 = 0.0, k2 = 0.0, k3 = 0.0, k4 = 0.0, p1 = 0.0, p2 = 0.0;
   double aspect_ratio = 1.0;
   std::string camera_name;
+  std::string camera_model = "brown";
   std::string brown_convention = "context-capture";
+  bool allow_refinement = false;
 
   cmd.add(make_option('p', project_file, "project").doc("Project file (.iat)"));
   cmd.add(make_option('g', group_id, "group-id").doc("Target group ID"));
   cmd.add(make_option(0, from_k_file, "from-k")
-              .doc("Load fx/fy/cx/cy and optional k1..p2 from K.json"));
+              .doc("Load camera model and fx/fy/cx/cy plus optional distortion from K.json"));
+  cmd.add(make_option(0, camera_model, "camera-model")
+              .doc("Camera model: brown|opencv_fisheye|equirectangular (default brown)"));
   cmd.add(make_option(0, width_override, "width")
               .doc("Debug override: image width (pixels). Prefer auto from group images."));
   cmd.add(make_option(0, height_override, "height")
@@ -587,6 +591,7 @@ static int runSetCamera(int argc, char* argv[]) {
   cmd.add(make_option(0, k1, "k1").doc("Brown radial k1 (default 0)"));
   cmd.add(make_option(0, k2, "k2").doc("Brown radial k2 (default 0)"));
   cmd.add(make_option(0, k3, "k3").doc("Brown radial k3 (default 0)"));
+  cmd.add(make_option(0, k4, "k4").doc("OpenCV fisheye radial k4 (default 0)"));
   cmd.add(make_option(0, p1, "p1").doc("Brown tangential p1 (default 0)"));
   cmd.add(make_option(0, p2, "p2").doc("Brown tangential p2 (default 0)"));
   cmd.add(make_option(0, brown_convention, "brown-convention")
@@ -594,6 +599,8 @@ static int runSetCamera(int argc, char* argv[]) {
                    "opencv (p1/p2 swapped vs OpenCV/COLMAP on ingest)"));
   cmd.add(make_option(0, aspect_ratio, "aspect").doc("Aspect ratio fy/fx (optional, default 1.0)"));
   cmd.add(make_option(0, camera_name, "camera-name").doc("Camera name (optional)"));
+  cmd.add(make_switch(0, "allow-refinement")
+              .doc("Allow automatic calibration/BA to modify supplied parameters"));
   std::string log_level;
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
   cmd.add(make_switch('v', "verbose").doc("Verbose logging (INFO level)"));
@@ -614,6 +621,15 @@ static int runSetCamera(int argc, char* argv[]) {
     cmd.printHelp(std::cerr, argv[0]);
     return 2;
   }
+  allow_refinement = cmd.used("allow-refinement");
+  if (camera_model != "brown" && camera_model != "pinhole" &&
+      camera_model != "brown_conrady" && camera_model != "opencv_fisheye" &&
+      camera_model != "fisheye" && camera_model != "equirectangular" &&
+      camera_model != "spherical") {
+    std::cerr << "Error: unsupported --camera-model\n\n";
+    cmd.printHelp(std::cerr, argv[0]);
+    return 2;
+  }
   if (brown_convention != "context-capture" && brown_convention != "opencv") {
     std::cerr << "Error: --brown-convention must be context-capture or opencv\n\n";
     cmd.printHelp(std::cerr, argv[0]);
@@ -625,6 +641,7 @@ static int runSetCamera(int argc, char* argv[]) {
   const bool k1_set = cmd.used("k1");
   const bool k2_set = cmd.used("k2");
   const bool k3_set = cmd.used("k3");
+  const bool k4_set = cmd.used("k4");
   const bool p1_set = cmd.used("p1");
   const bool p2_set = cmd.used("p2");
   bool from_k_has_cx = false;
@@ -640,6 +657,8 @@ static int runSetCamera(int argc, char* argv[]) {
     try {
       json kj;
       kfs >> kj;
+      if (!cmd.used("camera-model") && kj.contains("camera_model"))
+        camera_model = kj.at("camera_model").get<std::string>();
       fx = kj.value("fx", 0.0);
       fy = kj.value("fy", 0.0);
       if (!cx_set && kj.contains("cx")) {
@@ -655,6 +674,8 @@ static int runSetCamera(int argc, char* argv[]) {
         k2 = kj.at("k2").get<double>();
       if (!k3_set && kj.contains("k3"))
         k3 = kj.at("k3").get<double>();
+      if (!k4_set && kj.contains("k4"))
+        k4 = kj.at("k4").get<double>();
       if (!p1_set && kj.contains("p1"))
         p1 = kj.at("p1").get<double>();
       if (!p2_set && kj.contains("p2"))
@@ -668,17 +689,46 @@ static int runSetCamera(int argc, char* argv[]) {
         if (c == "opencv" || c == "context-capture")
           brown_convention = c;
       }
+      if (!cmd.used("allow-refinement") && kj.contains("allow_refinement"))
+        allow_refinement = kj.at("allow_refinement").get<bool>();
     } catch (const std::exception& e) {
       std::cerr << "Error: failed to parse --from-k JSON: " << e.what() << "\n";
       return 2;
     }
-    if (fx <= 0.0) {
+    if (fx <= 0.0 && camera_model != "equirectangular" &&
+        camera_model != "spherical") {
       std::cerr << "Error: --from-k file contains invalid fx (<= 0)\n";
       return 2;
     }
   }
 
-  if (fx <= 0.0) {
+  const bool is_fisheye_model =
+      camera_model == "opencv_fisheye" || camera_model == "fisheye";
+  const bool is_equirectangular_model =
+      camera_model == "equirectangular" || camera_model == "spherical";
+  if (camera_model != "brown" && camera_model != "pinhole" &&
+      camera_model != "brown_conrady" && !is_fisheye_model &&
+      !is_equirectangular_model) {
+    std::cerr << "Error: unsupported camera model '" << camera_model << "'\n";
+    return 2;
+  }
+  if (is_fisheye_model && (std::abs(p1) > 1e-15 || std::abs(p2) > 1e-15)) {
+    std::cerr << "Error: OpenCV fisheye does not accept Brown tangential p1/p2\n";
+    return 2;
+  }
+  if (!is_fisheye_model && std::abs(k4) > 1e-15) {
+    std::cerr << "Error: k4 is only valid for OpenCV fisheye\n";
+    return 2;
+  }
+
+  if (is_equirectangular_model &&
+      (std::abs(k1) > 1e-15 || std::abs(k2) > 1e-15 ||
+       std::abs(k3) > 1e-15 || std::abs(k4) > 1e-15 ||
+       std::abs(p1) > 1e-15 || std::abs(p2) > 1e-15)) {
+    std::cerr << "Error: equirectangular does not accept distortion coefficients\n";
+    return 2;
+  }
+  if (fx <= 0.0 && !is_equirectangular_model) {
     std::cerr << "Error: --fx is required (or use --from-k)\n\n";
     cmd.printHelp(std::cerr, argv[0]);
     return 2;
@@ -719,6 +769,13 @@ static int runSetCamera(int argc, char* argv[]) {
                  << height << " from " << size_source;
   }
 
+  if (is_equirectangular_model &&
+      std::abs(static_cast<int64_t>(width) - 2 * static_cast<int64_t>(height)) > 1) {
+    std::cerr << "Error: a full equirectangular panorama must have a 2:1 image ratio (got "
+              << width << "x" << height << ")\n";
+    return 2;
+  }
+
   // Principal point defaults to image center when not provided.
   if (!cx_set && !from_k_has_cx)
     cx = 0.5 * static_cast<double>(width);
@@ -735,8 +792,19 @@ static int runSetCamera(int argc, char* argv[]) {
 
   // Preserve existing CameraModel metadata (make/model/sensor_width etc.).
   CameraModel cam = group->group_camera.value_or(CameraModel{});
+  cam.type = is_equirectangular_model
+                 ? CameraModel::Type::kEquirectangular
+                 : (is_fisheye_model ? CameraModel::Type::kOpenCVFisheye
+                                     : CameraModel::Type::kBrownConrady);
   cam.width = width;
   cam.height = height;
+  if (is_equirectangular_model) {
+    fx = static_cast<double>(width) / (2.0 * 3.14159265358979323846);
+    fy = static_cast<double>(height) / 3.14159265358979323846;
+    cx = 0.5 * width;
+    cy = 0.5 * height;
+    allow_refinement = false;
+  }
   cam.focal_length = fx;
   if (fy > 0.0) {
     cam.aspect_ratio = fy / fx;
@@ -749,8 +817,12 @@ static int runSetCamera(int argc, char* argv[]) {
   cam.k1 = k1;
   cam.k2 = k2;
   cam.k3 = k3;
-  cam.p1 = store_p1;
-  cam.p2 = store_p2;
+  cam.k4 = is_fisheye_model ? k4 : 0.0;
+  cam.p1 = is_fisheye_model ? 0.0 : store_p1;
+  cam.p2 = is_fisheye_model ? 0.0 : store_p2;
+  cam.parameter_source = from_k_file.empty() ? CameraParameterSource::kUser
+                                             : CameraParameterSource::kImported;
+  cam.allow_refinement = allow_refinement;
   if (!camera_name.empty())
     cam.camera_name = camera_name;
 
@@ -775,14 +847,19 @@ static int runSetCamera(int argc, char* argv[]) {
                 {"fy", fy},
                 {"cx", cx},
                 {"cy", cy},
+                {"camera_model", is_equirectangular_model
+                                     ? "equirectangular"
+                                     : (is_fisheye_model ? "opencv_fisheye" : "brown")},
                 {"k1", k1},
                 {"k2", k2},
                 {"k3", k3},
+                {"k4", k4},
                 {"p1_input", p1},
                 {"p2_input", p2},
                 {"p1_stored", store_p1},
                 {"p2_stored", store_p2},
                 {"brown_convention", brown_convention},
+                {"allow_refinement", allow_refinement},
                 {"from_k", !from_k_file.empty()},
                 {"intrinsics_source", "manual"}}}});
   return 0;
@@ -1293,7 +1370,8 @@ static int runExtract(int argc, char* argv[]) {
   for (const auto* group : selected) {
     const CameraModel* cam =
         pickCameraFromTask(*task, static_cast<int>(group->group_id), -1, nullptr, nullptr);
-    if (!cam || cam->focal_length <= 0.0)
+    if (!cam || (cam->focal_length <= 0.0 &&
+                 cam->type != CameraModel::Type::kEquirectangular))
       continue;
     const double fx = cam->focal_length;
     const double fy = cam->focal_length * cam->aspect_ratio;
@@ -1304,6 +1382,36 @@ static int runExtract(int argc, char* argv[]) {
     cam_obj["cy"] = cam->principal_point_y;
     cam_obj["width"] = cam->width;
     cam_obj["height"] = cam->height;
+    cam_obj["camera_model"] =
+        cam->type == CameraModel::Type::kEquirectangular
+            ? "equirectangular"
+            : (cam->type == CameraModel::Type::kOpenCVFisheye
+                   ? "opencv_fisheye" : "brown");
+    cam_obj["k1"] = cam->k1;
+    cam_obj["k2"] = cam->k2;
+    cam_obj["k3"] = cam->k3;
+    cam_obj["k4"] = cam->k4;
+    cam_obj["p1"] = cam->p1;
+    cam_obj["p2"] = cam->p2;
+    cam_obj["allow_refinement"] = cam->allow_refinement;
+    switch (cam->parameter_source) {
+    case CameraParameterSource::kUser:
+      cam_obj["parameter_source"] = "user";
+      break;
+    case CameraParameterSource::kExif:
+      cam_obj["parameter_source"] = "exif";
+      break;
+    case CameraParameterSource::kEstimated:
+      cam_obj["parameter_source"] = "estimated";
+      break;
+    case CameraParameterSource::kImported:
+      cam_obj["parameter_source"] = "imported";
+      break;
+    case CameraParameterSource::kDefault:
+    default:
+      cam_obj["parameter_source"] = "default";
+      break;
+    }
     if (!cam->camera_name.empty())
       cam_obj["camera_name"] = cam->camera_name;
     if (!cam->make.empty())

@@ -463,14 +463,26 @@ static void applyEstimateToGroup(ImageGroup& group,
                                  int images_sampled) {
   const uint32_t gid = group.group_id;
 
-  CameraModel cam;
-  cam.type              = CameraModel::Type::kBrownConrady;
+  CameraModel cam = group.group_camera.value_or(CameraModel{});
+  const bool preserve_user_camera =
+      group.group_camera.has_value() &&
+      group.group_camera->parameter_source == CameraParameterSource::kUser &&
+      !group.group_camera->allow_refinement;
+  if (preserve_user_camera) {
+    LOG(INFO) << "Preserving user-supplied camera model for group " << gid
+              << " (automatic EXIF estimate is informational only)";
+  }
+  if (!group.group_camera.has_value())
+    cam.type = CameraModel::Type::kBrownConrady;
   cam.width             = static_cast<uint32_t>(representative.width);
   cam.height            = static_cast<uint32_t>(representative.height);
-  cam.focal_length      = est.fx;
-  cam.aspect_ratio      = (est.fy > 0.0) ? (est.fy / est.fx) : 1.0;
-  cam.principal_point_x = est.cx;
-  cam.principal_point_y = est.cy;
+  if (!preserve_user_camera) {
+    cam.focal_length      = est.fx;
+    cam.aspect_ratio      = (est.fy > 0.0) ? (est.fy / est.fx) : 1.0;
+    cam.principal_point_x = est.cx;
+    cam.principal_point_y = est.cy;
+    cam.parameter_source = CameraParameterSource::kExif;
+  }
   cam.sensor_width_mm   = est.sensor_width_mm;
   cam.focal_length_35mm = est.focal_length_35mm;
   cam.make              = representative.make;
@@ -492,6 +504,8 @@ static void applyEstimateToGroup(ImageGroup& group,
                 {"fy", est.fy},
                 {"cx", est.cx},
                 {"cy", est.cy},
+                {"camera_model",
+                 cam.type == CameraModel::Type::kOpenCVFisheye ? "opencv_fisheye" : "brown"},
                 {"source", est.source},
                 {"make", cam.make},
                 {"model", cam.model},

@@ -19,6 +19,7 @@
  *   --text           Write COLMAP text (.txt) instead of binary (.bin).
  */
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -71,11 +72,14 @@ static json intrinsics_to_json(const camera::Intrinsics& K) {
   j["cy"] = K.cy;
   j["width"] = K.width;
   j["height"] = K.height;
+  j["camera_model"] = camera::camera_model_name(K.model);
   j["k1"] = K.k1;
   j["k2"] = K.k2;
   j["k3"] = K.k3;
+  j["k4"] = K.k4;
   j["p1"] = K.p1;
   j["p2"] = K.p2;
+  j["allow_refinement"] = K.allow_refinement;
   return j;
 }
 
@@ -132,6 +136,12 @@ static bool write_bundler(const std::string& out_dir, const std::vector<std::str
                           int bundler_max_cameras = -1,
                           const std::string& features_dir = "",
                           bool nest_under_bundler_subdir = true) {
+  for (const auto& K : cameras) {
+    if (K.is_equirectangular()) {
+      LOG(INFO) << "Bundler export skipped: Bundler cameras cannot represent a full panorama";
+      return false;
+    }
+  }
   std::string write_dir = out_dir;
   if (nest_under_bundler_subdir) {
     write_dir = out_dir + "/bundler";
@@ -304,15 +314,15 @@ static double track_mean_reprojection_error_px(
     const Eigen::Matrix3d& R = poses_R[static_cast<size_t>(im)];
     const Eigen::Vector3d& C = poses_C[static_cast<size_t>(im)];
     Eigen::Vector3d p = R * (X - C);
-    if (p(2) <= 1e-12)
-      continue;
     const camera::Intrinsics& K = cameras[static_cast<size_t>(ci)];
-    const double xn = p(0) / p(2), yn = p(1) / p(2);
-    double xd = 0.0, yd = 0.0;
-    camera::apply_distortion(xn, yn, K, &xd, &yd);
-    const double u_pred = K.fx * xd + K.cx;
-    const double v_pred = K.fy * yd + K.cy;
-    const double du = static_cast<double>(o.u) - u_pred;
+    if (!K.is_equirectangular() && p(2) <= 1e-12)
+      continue;
+    Eigen::Vector2d predicted;
+    if (!camera::project_camera_point(K, p, &predicted))
+      continue;
+    const double u_pred = predicted.x();
+    const double v_pred = predicted.y();
+    const double du = camera::horizontal_pixel_residual(K, o.u, u_pred);
     const double dv = static_cast<double>(o.v) - v_pred;
     sum += std::sqrt(du * du + dv * dv);
     ++n;
@@ -412,7 +422,14 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
       // - OPENCV: fx fy cx cy k1 k2 p1 p2 — only two radial coeffs (no k3 in this model).
       // - FULL_OPENCV: fx fy cx cy k1 k2 p1 p2 k3 k4 k5 k6 — rational radial; with k4=k5=k6=0
       //   matches polynomial (1 + k1*r² + k2*r⁴ + k3*r⁶) / 1, i.e. standard OpenCV + k3.
-      if (std::abs(K.k3) <= 1e-12) {
+      if (K.is_equirectangular()) {
+        f << cmap_id << " EQUIRECTANGULAR " << K.width << " " << K.height
+          << " " << K.width << " " << K.height << "\n";
+      } else if (K.is_fisheye()) {
+        f << cmap_id << " OPENCV_FISHEYE " << K.width << " " << K.height << " "
+          << K.fx << " " << K.fy << " " << K.cx << " " << K.cy << " "
+          << K.k1 << " " << K.k2 << " " << K.k3 << " " << K.k4 << "\n";
+      } else if (std::abs(K.k3) <= 1e-12) {
         f << cmap_id << " OPENCV " << K.width << " " << K.height << " " << K.fx << " " << K.fy
           << " " << K.cx << " " << K.cy << " " << K.k1 << " " << K.k2 << " " << K.p2 << " " << K.p1
           << "\n";
@@ -519,7 +536,11 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
         continue;
       // POINT2D_IDX will be the current size of img_obs[im] before we push
       const int pt2d_idx = static_cast<int>(img_obs[static_cast<size_t>(im)].size());
-      img_obs[static_cast<size_t>(im)].push_back({o.u, o.v, next_pt_id});
+      const int ci = image_to_camera_index[static_cast<size_t>(im)];
+      const bool spherical = ci >= 0 && ci < static_cast<int>(cameras.size()) &&
+                             cameras[static_cast<size_t>(ci)].is_equirectangular();
+      img_obs[static_cast<size_t>(im)].push_back(
+          {o.u + (spherical ? 0.5 : 0.0), o.v + (spherical ? 0.5 : 0.0), next_pt_id});
       pt.track.emplace_back(cmap_img_id, pt2d_idx);
     }
 
@@ -860,6 +881,7 @@ int main(int argc, char* argv[]) {
   opts.global_ba.early_phase_max_cameras = 100;
   // Growth mode uses this early phase boundary. The experimental dynamic early BA also
   // uses it to begin checking intrinsics stability when the legacy schedule is selected.
+  // Fisheye unlock extends the Brown schedule: n≥100 also releases k4.
   opts.global_ba.early_phase_global_only_images = 41;
   opts.global_ba.periodic_every_n_images = 100; ///< Late-phase fallback when periodic linear off.
   opts.global_ba.every_n_images =
@@ -889,6 +911,17 @@ int main(int argc, char* argv[]) {
   opts.init.min_median_angle_deg = init_min_median_angle_deg;
   // Resection (incremental registration) gate: increase default from 9 to reduce false positives.
   opts.resection.min_inliers = resection_min_inliers;
+  // Keep the candidate-count gate consistent with an explicitly relaxed PnP
+  // inlier gate.  Otherwise --resection-min-inliers 8 would still hide every
+  // image with fewer than the default 30 3D-2D correspondences until the
+  // late no-candidate rescue path, and low-overlap sequence tails could never
+  // be registered.
+  if (cmd.used("resection-min-inliers")) {
+    opts.resection.min_3d2d_count =
+        std::min(opts.resection.min_3d2d_count, resection_min_inliers);
+    LOG(INFO) << "--resection-min-inliers=" << resection_min_inliers
+              << ": candidate minimum 3D-2D count=" << opts.resection.min_3d2d_count;
+  }
   opts.max_registered_images = max_registered_images;
   // kBatchNeighbor: variable = batch cameras + newly triangulated points;
   // constant = top-K co-visible neighbors. Intrinsics are fixed in local BA.
@@ -1049,6 +1082,8 @@ int main(int argc, char* argv[]) {
 
     sfm_pose.num_cameras = project.num_cameras();
     sfm_pose.intrinsics.resize(static_cast<size_t>(sfm_pose.num_cameras) * 11, 0.0f);
+    sfm_pose.intrinsics_k4.resize(static_cast<size_t>(sfm_pose.num_cameras), 0.0f);
+    sfm_pose.camera_model.resize(static_cast<size_t>(sfm_pose.num_cameras), 0);
     for (int ci = 0; ci < sfm_pose.num_cameras; ++ci) {
       const auto& K = project.cameras[static_cast<size_t>(ci)];
       float* k = &sfm_pose.intrinsics[static_cast<size_t>(ci) * 11];
@@ -1058,6 +1093,9 @@ int main(int argc, char* argv[]) {
       k[6] = static_cast<float>(K.k1);  k[7] = static_cast<float>(K.k2);
       k[8] = static_cast<float>(K.k3);  k[9] = static_cast<float>(K.p1);
       k[10] = static_cast<float>(K.p2);
+      sfm_pose.intrinsics_k4[static_cast<size_t>(ci)] = static_cast<float>(K.k4);
+      sfm_pose.camera_model[static_cast<size_t>(ci)] =
+          K.is_equirectangular() ? 2u : (K.is_fisheye() ? 1u : 0u);
     }
 
     TrackSaveOptions sfm_opts;

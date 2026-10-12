@@ -73,6 +73,38 @@ struct PairDesc {
   std::string geopack_e_blob;
 };
 
+// Prefer calibrated E inlier masks when they are present.  A fisheye pair can
+// have a strong E mask while the raw pixel-domain F mask is nearly empty.
+// Fall back to F when the E blob is absent or contains no inliers, preserving
+// the uncalibrated Brown/radial-F path.
+static const uint8_t* select_inlier_mask(IDCReader& reader,
+                                         const std::vector<uint8_t>& payload,
+                                         const std::string& e_blob,
+                                         const std::string& f_blob,
+                                         size_t* mask_size) {
+  if (!mask_size)
+    return nullptr;
+  *mask_size = 0;
+  const auto try_blob = [&](const std::string& name) -> const uint8_t* {
+    if (name.empty())
+      return nullptr;
+    size_t size = 0;
+    const uint8_t* ptr = reader.get_blob_from_payload(name, payload, &size);
+    if (!ptr || size == 0)
+      return nullptr;
+    const bool has_inlier =
+        std::any_of(ptr, ptr + size, [](uint8_t value) { return value != 0; });
+    if (!has_inlier)
+      return nullptr;
+    *mask_size = size;
+    return ptr;
+  };
+
+  if (const uint8_t* e = try_blob(e_blob))
+    return e;
+  return try_blob(f_blob);
+}
+
 static std::vector<PairDesc> load_pairs(const std::string& json_path, const std::string& match_dir,
                                        const std::string& geo_dir,
                                        const insight::io::GeoPackIndex* geopack_index) {
@@ -372,13 +404,9 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
       const PairDesc& pd = pairs[static_cast<size_t>(i)];
 
       size_t mask_size = 0;
-      const uint8_t* mask_ptr = nullptr;
-      if (!pd.geopack_f_blob.empty())
-        mask_ptr = pack_rd.get_blob_from_payload(pd.geopack_f_blob, pack_payload, &mask_size);
-      if (!mask_ptr || mask_size == 0) {
-        if (!pd.geopack_e_blob.empty())
-          mask_ptr = pack_rd.get_blob_from_payload(pd.geopack_e_blob, pack_payload, &mask_size);
-      }
+      const uint8_t* mask_ptr =
+          select_inlier_mask(pack_rd, pack_payload, pd.geopack_e_blob, pd.geopack_f_blob,
+                             &mask_size);
       if (!mask_ptr || mask_size == 0) {
         ++blk_skipped;
         const int d = ++total_done;
@@ -441,9 +469,8 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
       thread_local std::vector<uint8_t> tl_gpl;
       geo_rd.read_full_payload_into(tl_gpl);
       size_t mask_size = 0;
-      const uint8_t* mask_ptr = geo_rd.get_blob_from_payload("F_inliers", tl_gpl, &mask_size);
-      if (!mask_ptr || mask_size == 0)
-        mask_ptr = geo_rd.get_blob_from_payload("E_inliers", tl_gpl, &mask_size);
+      const uint8_t* mask_ptr =
+          select_inlier_mask(geo_rd, tl_gpl, "E_inliers", "F_inliers", &mask_size);
       if (!mask_ptr || mask_size == 0) { ++leg_skipped; ++total_done; continue; }
 
       IDCReader match_rd(pd.match_file);

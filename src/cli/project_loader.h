@@ -39,7 +39,9 @@ struct ProjectData {
 /**
  * Load project from a single JSON (images + cameras).
  * Expected format: { "images": [ { "camera_index": 0, "path": "..." }, ... ],
- *                    "cameras": [ { "fx", "fy", "cx", "cy", "width", "height", "k1", "k2", ... }, ... ] }
+ *                    "cameras": [ { "camera_model": "brown",
+ *                                   "fx", "fy", "cx", "cy", "width", "height",
+ *                                   "k1", "k2", "k3", "k4", "p1", "p2", ... }, ... ] }
  * width/height come from isat_project extract (camera model resolution).
  * @return true if loaded successfully and at least one image; false on error.
  */
@@ -73,6 +75,16 @@ inline bool load_project_data(const std::string& path, ProjectData* out) {
   const auto& cameras_arr = j["cameras"];
   for (const auto& cam : cameras_arr) {
     camera::Intrinsics K;
+    const std::string model_name = cam.value("camera_model", "brown");
+    if (!camera::camera_model_from_string(model_name, &K.model)) {
+      LOG(ERROR) << "project_loader: unsupported camera_model '" << model_name << "'";
+      return false;
+    }
+    const std::string source_name = cam.value("parameter_source", "default");
+    if (!camera::intrinsics_source_from_string(source_name, &K.source)) {
+      LOG(ERROR) << "project_loader: unsupported parameter_source '" << source_name << "'";
+      return false;
+    }
     K.fx = cam.value("fx", 0.0);
     K.fy = cam.value("fy", 0.0);
     K.cx = cam.value("cx", 0.0);
@@ -80,10 +92,27 @@ inline bool load_project_data(const std::string& path, ProjectData* out) {
     K.k1 = cam.value("k1", 0.0);
     K.k2 = cam.value("k2", 0.0);
     K.k3 = cam.value("k3", 0.0);
+    K.k4 = cam.value("k4", 0.0);
     K.p1 = cam.value("p1", 0.0);
     K.p2 = cam.value("p2", 0.0);
+    K.allow_refinement = cam.value("allow_refinement", false);
     K.width = cam.value("width", 0);
     K.height = cam.value("height", 0);
+    if (K.is_equirectangular()) {
+      if (!K.is_valid()) {
+        LOG(ERROR) << "project_loader: equirectangular camera requires valid "
+                      "width/height and no distortion";
+        return false;
+      }
+      // Angular pixel scales are kept in the common intrinsics block for
+      // reporting and threshold conversion. Projection uses width/height.
+      constexpr double pi = 3.14159265358979323846;
+      K.fx = static_cast<double>(K.width) / (2.0 * pi);
+      K.fy = static_cast<double>(K.height) / pi;
+      K.cx = 0.5 * K.width;
+      K.cy = 0.5 * K.height;
+      K.allow_refinement = false;
+    }
     out->cameras.push_back(K);
   }
 
