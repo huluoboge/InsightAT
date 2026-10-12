@@ -334,6 +334,42 @@ set_property(TARGET test_sfm_diag2 PROPERTY FOLDER InsightAT/Tests)
 
 # ── Unit tests: camera-model storage and geometry ──────────────────────────
 if(GTest_FOUND)
+  add_executable(test_intrinsics_bootstrap
+      modules/sfm/intrinsics_bootstrap_test.cpp)
+  target_link_libraries(test_intrinsics_bootstrap
+      PRIVATE InsightATAlgorithm GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_intrinsics_bootstrap
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME IntrinsicsBootstrapTests COMMAND test_intrinsics_bootstrap)
+  set_property(TARGET test_intrinsics_bootstrap PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_intrinsics_schedule
+      modules/sfm/intrinsics_schedule_test.cpp)
+  target_link_libraries(test_intrinsics_schedule
+      PRIVATE InsightATAlgorithm GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_intrinsics_schedule
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME IntrinsicsScheduleTests COMMAND test_intrinsics_schedule)
+  set_property(TARGET test_intrinsics_schedule PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_radial_f_synthetic
+      modules/sfm/radial_f_synthetic_test.cpp)
+  target_link_libraries(test_radial_f_synthetic
+      PRIVATE InsightATAlgorithm PoseLib GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_radial_f_synthetic
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME RadialFSyntheticTests COMMAND test_radial_f_synthetic)
+  set_property(TARGET test_radial_f_synthetic PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_resection_fisheye
+      modules/sfm/resection_fisheye_test.cpp)
+  target_link_libraries(test_resection_fisheye
+      PRIVATE InsightATAlgorithm GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_resection_fisheye
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME FisheyeResectionTests COMMAND test_resection_fisheye)
+  set_property(TARGET test_resection_fisheye PROPERTY FOLDER InsightAT/Tests)
+
   add_executable(test_view_graph_loader
       modules/sfm/view_graph_loader_test.cpp)
   target_link_libraries(test_view_graph_loader
