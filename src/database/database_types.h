@@ -422,6 +422,14 @@ struct CameraRig {
  * - 完全参数化：优化所有参数（精密测量）
  * - 固定内参：仅优化位姿（已标定的相机）
  */
+enum class CameraParameterSource : int {
+  kDefault = 0,
+  kUser = 1,
+  kExif = 2,
+  kEstimated = 3,
+  kImported = 4,
+};
+
 struct OptimizationFlags {
   // ─────────────────────────────────────────
   // 内参优化标记
@@ -440,15 +448,19 @@ struct OptimizationFlags {
   bool k1 = false; ///< 1阶径向畸变
   bool k2 = false; ///< 2阶径向畸变
   bool k3 = false; ///< 3阶径向畸变
+  bool k4 = false; ///< OpenCV fisheye 4阶径向畸变
 
   bool p1 = false; ///< 切向畸变 P₁（Bentley P₁）
   bool p2 = false; ///< 切向畸变 P₂（Bentley P₂）
 
-  template <class Archive> void serialize(Archive& ar, std::uint32_t const /*version*/) {
+  template <class Archive> void serialize(Archive& ar, std::uint32_t const version) {
     ar(CEREAL_NVP(focal_length), CEREAL_NVP(principal_point_x), CEREAL_NVP(principal_point_y),
        CEREAL_NVP(aspect_ratio), CEREAL_NVP(skew));
     ar(CEREAL_NVP(k1), CEREAL_NVP(k2), CEREAL_NVP(k3));
     ar(CEREAL_NVP(p1), CEREAL_NVP(p2));
+    if (version >= 3) {
+      ar(CEREAL_NVP(k4));
+    }
   }
 };
 
@@ -465,7 +477,7 @@ struct OptimizationFlags {
  * - Pinhole：标准针孔相机（无畸变）
  * - BrownConrady：5参数畸变模型，与 Bentley ContextCapture 一致（k1,k2,k3,p1,p2）
  * - SimpleDistortion：简化模型（仅k1,k2）
- * - Fisheye：鱼眼镜头
+ * - OpenCVFisheye：OpenCV theta-domain 鱼眼模型（k1,k2,k3,k4）
  *
  * 畸变模型与 Bentley ContextCapture 透视相机模型完全一致：
  *   https://docs.bentley.com/LiveContent/web/ContextCapture%20Help-v17/en/GUID-2D452A8A-A4FE-450D-A0CA-9336DCF1238A.html
@@ -489,7 +501,9 @@ struct CameraModel {
     kPinhole = 0,          ///< 标准针孔相机（无畸变）
     kBrownConrady = 1,     ///< Brown-Conrady完整畸变模型
     kSimpleDistortion = 2, ///< 简化畸变（仅k1,k2）
-    kFisheye = 3,          ///< 鱼眼镜头
+    kOpenCVFisheye = 3,    ///< OpenCV fisheye（theta-domain）
+    kFisheye = kOpenCVFisheye, ///< 兼容旧名称
+    kEquirectangular = 4, ///< Full-sphere equirectangular panorama
     kOther = 255
   };
 
@@ -524,6 +538,7 @@ struct CameraModel {
   double k1 = 0.0; ///< 1阶径向畸变（Bentley K₁）
   double k2 = 0.0; ///< 2阶径向畸变（Bentley K₂）
   double k3 = 0.0; ///< 3阶径向畸变（Bentley K₃）
+  double k4 = 0.0; ///< 4阶径向畸变（OpenCV fisheye theta⁸）
 
   double p1 = 0.0; ///< 切向畸变 P₁（Bentley P₁）
   double p2 = 0.0; ///< 切向畸变 P₂（Bentley P₂）
@@ -538,6 +553,8 @@ struct CameraModel {
   std::string lens_model;     ///< 镜头型号
   uint32_t serial_number = 0; ///< 相机序列号
 
+  CameraParameterSource parameter_source = CameraParameterSource::kDefault;
+  bool allow_refinement = false; ///< 用户是否允许自动估计/BA 修改已提供参数
   OptimizationFlags optimization_flags; ///< BA中的优化标记
 
   // ─────────────────────────────────────────────────────────
@@ -586,13 +603,17 @@ struct CameraModel {
        CEREAL_NVP(aspect_ratio), CEREAL_NVP(skew));
     ar(CEREAL_NVP(k1), CEREAL_NVP(k2), CEREAL_NVP(k3));
     ar(CEREAL_NVP(p1), CEREAL_NVP(p2));
+    if (version >= 4) {
+      ar(CEREAL_NVP(k4));
+    }
     ar(CEREAL_NVP(camera_name), CEREAL_NVP(make), CEREAL_NVP(model), CEREAL_NVP(lens_model),
        CEREAL_NVP(serial_number));
     if (version > 0) {
       ar(CEREAL_NVP(optimization_flags));
     }
-    // v3: k4/b1/b2 已移除，与 Bentley ContextCapture 透视模型对齐（5 参数：k1,k2,k3,p1,p2）
-    (void)version;
+    if (version >= 4) {
+      ar(CEREAL_NVP(parameter_source), CEREAL_NVP(allow_refinement));
+    }
   }
 };
 
@@ -1153,9 +1174,9 @@ CEREAL_CLASS_VERSION(insight::database::Measurement::GNSSMeasurement, 1);
 CEREAL_CLASS_VERSION(insight::database::Measurement::IMUMeasurement, 1);
 CEREAL_CLASS_VERSION(insight::database::Measurement::SLAMMeasurement, 1);
 CEREAL_CLASS_VERSION(insight::database::OptimizedPose, 1);
-CEREAL_CLASS_VERSION(insight::database::OptimizationFlags, 2); ///< v2: 移除 k4/b1/b2，与 Bentley 对齐
+CEREAL_CLASS_VERSION(insight::database::OptimizationFlags, 3); ///< v3: 增加 fisheye k4
 CEREAL_CLASS_VERSION(insight::database::OptimizationConfig, 1); ///< v1: 新增优化参数配置
-CEREAL_CLASS_VERSION(insight::database::CameraModel, 3); ///< v3: 移除 k4/b1/b2，与 Bentley ContextCapture 5 参数对齐
+CEREAL_CLASS_VERSION(insight::database::CameraModel, 4); ///< v4: 增加 fisheye k4 与参数来源状态
 CEREAL_CLASS_VERSION(insight::database::CameraRig, 1);
 CEREAL_CLASS_VERSION(insight::database::CameraRig::CameraMount, 1);
 CEREAL_CLASS_VERSION(insight::database::Image, 2);      ///< v2: 增加gnss_data字段

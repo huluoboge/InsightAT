@@ -87,6 +87,7 @@ if(GTest_FOUND)
         PRIVATE
             GTest::gtest_main
             GTest::gtest
+            InsightATDatabase
     )
     
     add_test(NAME SerializationTests COMMAND test_serialization_comprehensive)
@@ -108,6 +109,7 @@ if(GTest_FOUND)
         PRIVATE
             GTest::gtest_main
             GTest::gtest
+            InsightATDatabase
     )
     
     add_test(NAME ProjectSerializationTests COMMAND test_project_serialization)

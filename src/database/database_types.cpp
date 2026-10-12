@@ -640,7 +640,23 @@ bool CameraModel::is_valid() const {
     return false;
   }
 
-  // 检查焦距有效性
+  if (!std::isfinite(focal_length) || !std::isfinite(principal_point_x) ||
+      !std::isfinite(principal_point_y) || !std::isfinite(aspect_ratio) ||
+      !std::isfinite(k1) || !std::isfinite(k2) || !std::isfinite(k3) ||
+      !std::isfinite(k4) || !std::isfinite(p1) || !std::isfinite(p2)) {
+    return false;
+  }
+
+  if (type == Type::kEquirectangular) {
+    // A full spherical panorama is defined by its image dimensions. Focal
+    // length and Brown/fisheye coefficients have no physical meaning here.
+    return std::abs(static_cast<int64_t>(width) - 2 * static_cast<int64_t>(height)) <= 1 &&
+           k1 == 0.0 && k2 == 0.0 && k3 == 0.0 && k4 == 0.0 &&
+           p1 == 0.0 && p2 == 0.0 && skew == 0.0;
+  }
+
+  // Perspective camera models require a positive focal length. Spherical
+  // panoramas returned above are defined by dimensions and have no focal.
   if (focal_length <= 0.0) {
     return false;
   }
@@ -653,13 +669,23 @@ bool CameraModel::is_valid() const {
   }
 
   // 检查主点在合理范围内
-  if (principal_point_x < -width || principal_point_x > width * 2.0 ||
-      principal_point_y < -height || principal_point_y > height * 2.0) {
+  const double width_px = static_cast<double>(width);
+  const double height_px = static_cast<double>(height);
+  if (principal_point_x < -width_px || principal_point_x > width_px * 2.0 ||
+      principal_point_y < -height_px || principal_point_y > height_px * 2.0) {
     return false;
   }
 
   // 检查宽高比合理
   if (aspect_ratio <= 0.0 || aspect_ratio > 5.0) {
+    return false;
+  }
+
+  // OpenCV fisheye has no tangential terms. Rejecting a mixed
+  // parameterization at the data boundary prevents a later algorithm stage
+  // from silently dropping user input.
+  if (type == Type::kOpenCVFisheye &&
+      (std::abs(p1) > 1e-15 || std::abs(p2) > 1e-15 || std::abs(skew) > 1e-15)) {
     return false;
   }
 
@@ -685,6 +711,9 @@ std::string CameraModel::to_string() const {
     break;
   case Type::kFisheye:
     oss << "Fisheye";
+    break;
+  case Type::kEquirectangular:
+    oss << "Equirectangular";
     break;
   case Type::kOther:
     oss << "Other";
@@ -715,8 +744,10 @@ std::string CameraModel::to_string() const {
   // 畸变参数
   if (has_distortion()) {
     oss << "  Distortion:\n";
-    oss << "    Radial: k1=" << k1 << ", k2=" << k2 << ", k3=" << k3 << "\n";
-    oss << "    Tangential: p1=" << p1 << ", p2=" << p2 << "\n";
+    oss << "    Radial: k1=" << k1 << ", k2=" << k2 << ", k3=" << k3
+        << ", k4=" << k4 << "\n";
+    if (type != Type::kOpenCVFisheye)
+      oss << "    Tangential: p1=" << p1 << ", p2=" << p2 << "\n";
   }
 
   // 元数据
@@ -737,7 +768,8 @@ std::string CameraModel::to_string() const {
   // 优化标记
   if (optimization_flags.focal_length || optimization_flags.principal_point_x ||
       optimization_flags.principal_point_y || optimization_flags.k1 || optimization_flags.k2 ||
-      optimization_flags.k3 || optimization_flags.p1 || optimization_flags.p2) {
+      optimization_flags.k3 || optimization_flags.k4 || optimization_flags.p1 ||
+      optimization_flags.p2) {
     oss << "  Optimization: ";
     std::vector<std::string> flags;
     if (optimization_flags.focal_length)
@@ -752,6 +784,8 @@ std::string CameraModel::to_string() const {
       flags.push_back("k2");
     if (optimization_flags.k3)
       flags.push_back("k3");
+    if (optimization_flags.k4)
+      flags.push_back("k4");
     if (optimization_flags.p1)
       flags.push_back("p1");
     if (optimization_flags.p2)
@@ -1030,7 +1064,8 @@ bool Project::validate_rig(uint32_t rig_id) const {
 }
 
 bool CameraModel::has_distortion() const {
-  return (k1 != 0.0 || k2 != 0.0 || k3 != 0.0 || p1 != 0.0 || p2 != 0.0);
+  return (k1 != 0.0 || k2 != 0.0 || k3 != 0.0 || k4 != 0.0 || p1 != 0.0 ||
+          p2 != 0.0);
 }
 
 } // namespace database

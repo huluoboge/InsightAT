@@ -12,11 +12,105 @@
 #ifndef INSIGHT_CAMERA_TYPES_H
 #define INSIGHT_CAMERA_TYPES_H
 
+#include <array>
 #include <cmath>
+#include <cstdint>
+#include <string>
 #include <Eigen/Core>
 
 namespace insight {
 namespace camera {
+
+/// Algorithm-level camera models. Pinhole is represented by Brown with all
+/// distortion coefficients fixed to zero; it is intentionally not a third
+/// projection branch.
+enum class CameraModelType : uint8_t {
+  kBrownConrady = 0,
+  kOpenCVFisheye = 1,
+  kEquirectangular = 2,
+};
+
+inline bool is_fisheye(CameraModelType model) {
+  return model == CameraModelType::kOpenCVFisheye;
+}
+
+inline bool is_equirectangular(CameraModelType model) {
+  return model == CameraModelType::kEquirectangular;
+}
+
+inline const char* camera_model_name(CameraModelType model) {
+  if (is_equirectangular(model)) return "equirectangular";
+  return is_fisheye(model) ? "opencv_fisheye" : "brown";
+}
+
+inline bool camera_model_from_string(const std::string& name,
+                                     CameraModelType* model) {
+  if (!model)
+    return false;
+  if (name == "brown" || name == "pinhole" || name == "brown_conrady") {
+    *model = CameraModelType::kBrownConrady;
+    return true;
+  }
+  if (name == "opencv_fisheye" || name == "fisheye") {
+    *model = CameraModelType::kOpenCVFisheye;
+    return true;
+  }
+  if (name == "equirectangular" || name == "spherical") {
+    *model = CameraModelType::kEquirectangular;
+    return true;
+  }
+  return false;
+}
+
+/// Fixed continuous BA layout shared by Brown and OpenCV fisheye.
+///
+/// The model-specific active mask decides which entries are meaningful:
+/// Brown uses k1..k3,p1,p2 and fixes k4; fisheye uses k1..k4 and fixes p1,p2.
+enum CameraParameterIndex : int {
+  kFx = 0,
+  kSigma = 1,  ///< fy / fx
+  kCx = 2,
+  kCy = 3,
+  kK1 = 4,
+  kK2 = 5,
+  kK3 = 6,
+  kP1 = 7,
+  kP2 = 8,
+  kK4 = 9,
+  kCameraParameterCount = 10,
+};
+
+enum class IntrinsicsSource : uint8_t {
+  kDefault = 0,
+  kUser = 1,
+  kExif = 2,
+  kEstimated = 3,
+  kImported = 4,
+};
+
+inline const char* intrinsics_source_name(IntrinsicsSource source) {
+  switch (source) {
+  case IntrinsicsSource::kUser: return "user";
+  case IntrinsicsSource::kExif: return "exif";
+  case IntrinsicsSource::kEstimated: return "estimated";
+  case IntrinsicsSource::kImported: return "imported";
+  case IntrinsicsSource::kDefault:
+  default: return "default";
+  }
+}
+
+inline bool intrinsics_source_from_string(const std::string& name,
+                                          IntrinsicsSource* source) {
+  if (!source)
+    return false;
+  if (name == "default") *source = IntrinsicsSource::kDefault;
+  else if (name == "user") *source = IntrinsicsSource::kUser;
+  else if (name == "exif") *source = IntrinsicsSource::kExif;
+  else if (name == "estimated") *source = IntrinsicsSource::kEstimated;
+  else if (name == "imported") *source = IntrinsicsSource::kImported;
+  else return false;
+  return true;
+}
 
 /**
  * Convergence delta between two Intrinsics snapshots, with heterogeneous fields
@@ -24,7 +118,7 @@ namespace camera {
  *
  *  focal_rel  = (|Δfx|/fx + |Δfy|/fy) / 2   — dimensionless relative focal change
  *  pp_px      = |Δcx| + |Δcy|               — principal-point shift in pixels
- *  distortion = |Δk1|+|Δk2|+|Δk3|+|Δp1|+|Δp2| — dimensionless distortion delta
+ *  distortion = |Δk1|+|Δk2|+|Δk3|+|Δk4|+|Δp1|+|Δp2| — dimensionless distortion delta
  */
 struct IntrinsicsDelta {
   double focal_rel  = 0.0;
@@ -44,6 +138,10 @@ struct IntrinsicsDelta {
  * JSON or from database::CameraModel when crossing the boundary.
  */
 struct Intrinsics {
+  CameraModelType model = CameraModelType::kBrownConrady;
+  IntrinsicsSource source = IntrinsicsSource::kDefault;
+  bool allow_refinement = false;
+
   double fx = 0.0;
   double fy = 0.0;
   double cx = 0.0;
@@ -52,7 +150,7 @@ struct Intrinsics {
   /// VisibilityPyramid in resection ordering). When zero, algorithms may infer size from cx/cy.
   int width = 0;
   int height = 0;
-  double k1 = 0.0, k2 = 0.0, k3 = 0.0;
+  double k1 = 0.0, k2 = 0.0, k3 = 0.0, k4 = 0.0;
   /// Tangential coeffs: Bentley / ContextCapture order (camera_utils.h). COLMAP export uses
   /// OpenCV tangential order (swap): written OpenCV p1 = p2 here, OpenCV p2 = p1 here.
   /// Radial k3: COLMAP ``OPENCV`` has no k3 — use ``FULL_OPENCV`` in exporters when k3 ≠ 0.
@@ -61,7 +159,26 @@ struct Intrinsics {
   bool has_image_size() const { return width > 0 && height > 0; }
 
   bool has_distortion() const {
-    return k1 != 0.0 || k2 != 0.0 || k3 != 0.0 || p1 != 0.0 || p2 != 0.0;
+    return k1 != 0.0 || k2 != 0.0 || k3 != 0.0 || k4 != 0.0 || p1 != 0.0 || p2 != 0.0;
+  }
+
+  bool is_fisheye() const { return camera::is_fisheye(model); }
+  bool is_equirectangular() const { return camera::is_equirectangular(model); }
+
+  bool is_finite() const {
+    return std::isfinite(fx) && std::isfinite(fy) && std::isfinite(cx) &&
+           std::isfinite(cy) && std::isfinite(k1) && std::isfinite(k2) &&
+           std::isfinite(k3) && std::isfinite(k4) && std::isfinite(p1) &&
+           std::isfinite(p2);
+  }
+
+  bool is_valid() const {
+    if (is_equirectangular())
+      return has_image_size() && std::abs(width - 2 * height) <= 1 &&
+             is_finite() && !has_distortion();
+    return is_finite() && fx > 0.0 && fy > 0.0 &&
+           (model == CameraModelType::kBrownConrady ||
+            model == CameraModelType::kOpenCVFisheye);
   }
 
   /// Compute heterogeneous convergence delta against a previous snapshot.
@@ -73,9 +190,27 @@ struct Intrinsics {
     d.focal_rel  = rf * 0.5;
     d.pp_px      = std::abs(cx - prev.cx) + std::abs(cy - prev.cy);
     d.distortion = std::abs(k1 - prev.k1) + std::abs(k2 - prev.k2) +
-                   std::abs(k3 - prev.k3) + std::abs(p1 - prev.p1) +
-                   std::abs(p2 - prev.p2);
+                   std::abs(k3 - prev.k3) + std::abs(k4 - prev.k4) +
+                   std::abs(p1 - prev.p1) + std::abs(p2 - prev.p2);
     return d;
+  }
+
+  std::array<double, kCameraParameterCount> ba_parameters() const {
+    return {fx, fx != 0.0 ? fy / fx : 1.0, cx, cy, k1, k2, k3, p1, p2, k4};
+  }
+
+  void set_from_ba_parameters(
+      const std::array<double, kCameraParameterCount>& params) {
+    fx = params[kFx];
+    fy = params[kSigma] * params[kFx];
+    cx = params[kCx];
+    cy = params[kCy];
+    k1 = params[kK1];
+    k2 = params[kK2];
+    k3 = params[kK3];
+    p1 = params[kP1];
+    p2 = params[kP2];
+    k4 = params[kK4];
   }
 
   /// Build camera matrix K
