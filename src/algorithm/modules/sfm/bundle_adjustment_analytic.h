@@ -170,6 +170,15 @@ enum AnalyticIntrIdx : int {
   kP2    = 8,
 };
 
+/// Whether global_bundle_analytic divides reprojection residuals by BAObservation::std_sigma_obs_px.
+/// BA snapshots record the noise actually applied, so they read this flag too.
+inline constexpr bool kAnalyticWeightsObservationsBySigma = false;
+
+/// Box bounds global_bundle_analytic applies to a camera whose intrinsics are not fully fixed,
+/// in the analytic layout [fx, sigma, cx, cy, k1, k2, k3, p1, p2]. Unbounded entries are ±inf.
+/// `relaxed` selects the wide distortion bounds (see relax_intrinsics_obs_threshold).
+void analytic_intrinsics_bounds(bool relaxed, double* lower, double* upper);
+
 /**
  * Analytic reprojection cost: 2 residuals, parameter blocks intr(9) / pose(7) / pt(3).
  *
