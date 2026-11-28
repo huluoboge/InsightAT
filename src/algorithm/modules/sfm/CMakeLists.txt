@@ -66,10 +66,13 @@ add_library(sfm_module STATIC
     view_graph.h
     bundle_adjustment_analytic.cpp
     bundle_adjustment_analytic.h
+    ba_snapshot.cpp
+    ba_snapshot.h
     # Incremental SfM helpers excluded (used only by incremental_sfm; files kept)
     # incremental_sfm_helpers.cpp
     # incremental_sfm_helpers.h
 )
+target_link_libraries(sfm_module PUBLIC insightat_io)
 
 # Add CUDA kernels only if CUDA is available
 if(CUDAToolkit_FOUND)
@@ -98,6 +101,18 @@ target_link_libraries(test_ba_analytic
         glog::glog
 )
 set_property(TARGET test_ba_analytic PROPERTY FOLDER InsightAT/Tests)
+
+# ── Unit test: solver-independent BA snapshot round-trip ────────────────────
+add_executable(test_ba_snapshot ba_snapshot_test.cpp)
+target_link_libraries(test_ba_snapshot
+    PRIVATE
+        sfm_module
+        insightat_io
+        algorithm_camera
+        Eigen3::Eigen
+        glog::glog
+)
+set_property(TARGET test_ba_snapshot PROPERTY FOLDER InsightAT/Tests)
 
 # ── Unit test: GLOMAP-style ray + λ per track (Ceres) ─────────────────────
 add_executable(test_track_ray_lambda_ceres test_track_ray_lambda_ceres.cpp)

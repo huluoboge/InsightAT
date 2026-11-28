@@ -4,6 +4,7 @@
  */
 
 #include "incremental_sfm_pipeline.h"
+#include "ba_snapshot.h"
 
 #include "../../io/idc_reader.h"
 #include "../../io/track_store_idc.h"
@@ -22,8 +23,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <glog/logging.h>
+#include <iomanip>
 #include <map>
 #include <numeric>
 #include <omp.h>
@@ -4301,6 +4304,31 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
               << " points (" << gba_cache.n_skipped_2deg << " 2deg-skip, "
               << gba_cache.n_skipped_grid << " grid-skip), " << ba.observations.size()
               << " obs, max_iter=" << effective_max_iter << "  anchor_ba_idx=" << anchor_ba_idx;
+    const bool capture_ba_snapshot =
+        !opts.global_ba.ba_snapshot_dir.empty() &&
+        (opts.global_ba.ba_snapshot_max_cases <= 0 ||
+         n_ba_calls <= opts.global_ba.ba_snapshot_max_cases);
+    BASnapshotMetadata snapshot_metadata;
+    std::filesystem::path snapshot_directory;
+    if (capture_ba_snapshot) {
+      std::ostringstream snapshot_name;
+      snapshot_name << "ba_" << std::setw(6) << std::setfill('0') << n_ba_calls;
+      snapshot_directory =
+          std::filesystem::path(opts.global_ba.ba_snapshot_dir) / snapshot_name.str();
+      snapshot_metadata.snapshot_id = snapshot_name.str();
+      snapshot_metadata.problem_kind = "global";
+      snapshot_metadata.pipeline_stage = "incremental_global_ba";
+      snapshot_metadata.sfm_iteration = num_registered;
+      snapshot_metadata.registered_images = num_registered;
+      snapshot_metadata.ba_call = n_ba_calls;
+      snapshot_metadata.reference_is_ceres = true;
+      snapshot_metadata.tags["backend"] = "ceres";
+      snapshot_metadata.tags["force_rebuild"] = force_rebuild ? "true" : "false";
+      snapshot_metadata.tags["snapshot_tag"] = opts.global_ba.ba_snapshot_tag;
+      if (!write_ba_snapshot(snapshot_directory, ba, nullptr, snapshot_metadata))
+        LOG(WARNING) << "run_global_ba: failed to write BA snapshot problem "
+                     << snapshot_directory.string();
+    }
     const auto t_ceres0 = Clock::now();
     BAResult ba_out;
     const bool step_ok = global_bundle_analytic(ba, &ba_out, opts.global_ba.max_iterations);
@@ -4323,6 +4351,15 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
                            gba_cache.point_index_to_track_id, store, poses_R, poses_C, cameras);
       log_cameras(*cameras, "run_global_ba");
       rmse = ba_out.rmse_px;
+      if (capture_ba_snapshot &&
+          !write_ba_snapshot(snapshot_directory, ba, &ba_out, snapshot_metadata))
+        LOG(WARNING) << "run_global_ba: failed to write BA snapshot reference "
+                     << snapshot_directory.string();
+    } else if (capture_ba_snapshot && opts.global_ba.ba_snapshot_capture_failures) {
+      snapshot_metadata.tags["solve"] = "failed";
+      if (!write_ba_snapshot(snapshot_directory, ba, nullptr, snapshot_metadata))
+        LOG(WARNING) << "run_global_ba: failed to preserve BA snapshot problem "
+                     << snapshot_directory.string();
     }
 
     add_ms_u(&ms_run_global_ba, t_ba, Clock::now());
