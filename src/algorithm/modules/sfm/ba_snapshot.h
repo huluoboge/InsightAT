@@ -2,6 +2,7 @@
 
 #include "bundle_adjustment_analytic.h"
 
+#include <array>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -80,12 +81,87 @@ struct BAProblem {
 BAProblem make_ba_problem(const BAInput& input);
 void apply_ba_problem(const BAProblem& problem, BAInput* input);
 
+/// Explicit factor-graph form of a BA problem (schema v2 on disk).
+///
+/// Every term of the objective is an explicit factor and every constraint on a
+/// variable (fixed flag, per-parameter mask, box bounds, gauge anchor) is stored
+/// on the variable, so a consumer needs no knowledge of the Ceres
+/// implementation.  Objective:
+///   0.5 * sum rho(||r_reproj||^2) + 0.5 * sum ||r_prior||^2.
+struct BAFactorGraph {
+  using IntrinsicsBlock = std::array<double, kAnalyticIntrCount>;
+
+  // Intrinsics variables, layout [fx, aspect=fy/fx, cx, cy, k1, k2, k3, p1, p2].
+  std::vector<IntrinsicsBlock> intrinsics;
+  std::vector<std::array<int, 2>> intrinsics_image_size; ///< width, height (not optimized)
+  std::vector<uint32_t> intrinsics_fixed_mask;           ///< FixIntrinsicsMask bits
+  std::vector<IntrinsicsBlock> intrinsics_lower;         ///< -inf = unbounded
+  std::vector<IntrinsicsBlock> intrinsics_upper;         ///< +inf = unbounded
+
+  // Pose variables: x_cam = R * (X - C).
+  std::vector<Eigen::Matrix3d> pose_R;
+  std::vector<Eigen::Vector3d> pose_C;
+  std::vector<int> pose_camera;
+  std::vector<uint8_t> pose_fixed;
+  bool gauge_anchor_added = false; ///< pose 0 was fixed because the input fixed none
+
+  std::vector<Eigen::Vector3d> points;
+  std::vector<uint8_t> point_fixed;
+
+  /// r = (project(intrinsics, pose, point) - [u, v]) / sigma_px, robust loss Huber(huber_delta).
+  struct Reprojection {
+    int intrinsics = 0;
+    int pose = 0;
+    int point = 0;
+    int observation_id = -1;
+    double u = 0.0;
+    double v = 0.0;
+    double sigma_px = 1.0;        ///< noise applied by the objective
+    double source_sigma_px = 1.0; ///< pipeline-estimated noise, informational
+  };
+  std::vector<Reprojection> reprojection;
+  double huber_delta = 4.0;
+
+  /// r = sqrt(weight) * (fx - target_fx), no robust loss.
+  struct FocalPrior {
+    int intrinsics = 0;
+    double target_fx = 0.0;
+    double weight = 0.0;
+  };
+  std::vector<FocalPrior> focal_priors;
+
+  /// r = sqrt(weight) * (||C_a - C_b|| - distance) / distance, no robust loss.
+  struct CenterDistancePrior {
+    int pose_a = 0;
+    int pose_b = 0;
+    double distance = 0.0;
+    double weight = 0.0;
+  };
+  std::vector<CenterDistancePrior> center_distance_priors;
+
+  /// r = sqrt(lambda) * (x - x_initial) on the listed blocks, no robust loss. Pose blocks use
+  /// [qx, qy, qz, qw, Cx, Cy, Cz]; intrinsics blocks use the intrinsics layout above.
+  double tikhonov_lambda = 0.0;
+  std::vector<int> tikhonov_poses;
+  std::vector<int> tikhonov_intrinsics;
+};
+
+/// Make every implicit Ceres rule explicit. Fails on structurally invalid input.
+bool build_ba_factor_graph(const BAProblem& problem, BAFactorGraph* graph,
+                           std::string* error = nullptr);
+
+/// Inverse of build_ba_factor_graph for graphs global_bundle_analytic can express.
+/// Fails (with a reason) for graphs using constraints Ceres replay cannot represent.
+bool ba_factor_graph_to_problem(const BAFactorGraph& graph, BAProblem* problem,
+                                std::string* error = nullptr);
+
 /// Write one self-contained, versioned BA case:
 ///   <directory>/problem.isat_ba
 ///
-/// The file is an IDC container. Its JSON descriptor contains searchable
-/// snapshot metadata and scalar problem/result fields; typed binary blobs
-/// contain the state arrays and optional reference result.
+/// The file is an IDC container (format isat_ba_problem, schema_version 2).
+/// Its JSON descriptor contains searchable snapshot metadata and the factor
+/// table definitions; typed binary blobs contain variables, factors and the
+/// optional reference result. See docs/BA_SNAPSHOT_FORMAT.md.
 ///
 /// The payload uses named IDC blobs and does not dump C++ object memory, so
 /// padding/ABI changes cannot silently corrupt a corpus.
@@ -103,6 +179,10 @@ bool read_ba_snapshot(const std::filesystem::path& directory, BAProblem* problem
 /// Convenience overload for replay call sites that need BAInput.
 bool read_ba_snapshot(const std::filesystem::path& directory, BAInput* input, BAResult* reference,
                       BASnapshotMetadata* metadata);
+
+/// Read any supported snapshot version as an explicit factor graph.
+bool read_ba_factor_graph(const std::filesystem::path& directory, BAFactorGraph* graph,
+                          BAResult* reference, BASnapshotMetadata* metadata);
 
 } // namespace sfm
 } // namespace insight
