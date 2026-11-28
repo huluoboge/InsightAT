@@ -286,6 +286,22 @@ target_include_directories(isat_incremental_sfm
 )
 set_property(TARGET isat_incremental_sfm PROPERTY FOLDER InsightAT/CLI)
 
+# isat_ba_replay - Replay a serialized Ceres BA problem
+add_executable(isat_ba_replay isat_ba_replay.cpp)
+target_link_libraries(isat_ba_replay
+    PRIVATE
+        insightat_tools_logging
+        sfm_module
+        InsightATAlgorithm
+        glog::glog
+)
+target_include_directories(isat_ba_replay
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/third_party
+)
+set_property(TARGET isat_ba_replay PROPERTY FOLDER InsightAT/CLI)
+
 # isat_seed_eval - Multi-strategy seed-pair evaluation CLI
 add_executable(isat_seed_eval isat_seed_eval.cpp)
 target_link_libraries(isat_seed_eval

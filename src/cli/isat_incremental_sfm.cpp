@@ -569,6 +569,9 @@ int main(int argc, char* argv[]) {
   int bundler_max_cameras = -1;
   int ba_grid_target = 1000;
   int ba_threads = 0;
+  std::string ba_snapshot_dir;
+  int ba_snapshot_max_cases = 0;
+  int ba_snapshot_capture_failures = 0;
   int max_registered_images = 0;
   int init_min_inliers = 100;
   double init_max_forward_motion = 0.95;
@@ -607,6 +610,14 @@ int main(int argc, char* argv[]) {
                    "0=off)."));
   cmd.add(make_option(0, ba_threads, "ba-threads")
               .doc("Ceres num_threads for BA solves (default: 0 = use hardware concurrency)."));
+  cmd.add(make_switch(0, "ba-snapshot")
+              .doc("Write every global BA problem/result under <output>/ba_snapshot/"));
+  cmd.add(make_option(0, ba_snapshot_dir, "ba-snapshot-dir")
+              .doc("Explicit directory for per-call BA problem/result snapshots."));
+  cmd.add(make_option(0, ba_snapshot_max_cases, "ba-snapshot-max-cases")
+              .doc("Maximum BA snapshots to write (0=unlimited)."));
+  cmd.add(make_option(0, ba_snapshot_capture_failures, "ba-snapshot-capture-failures")
+              .doc("Keep failed BA problems too (1=on, 0=off)."));
   cmd.add(make_option(0, max_registered_images, "max-registered-images")
               .doc("Early stop when registered image count reaches this cap (0=disabled)."));
   cmd.add(make_option(0, init_min_inliers, "init-min-inliers")
@@ -642,6 +653,15 @@ int main(int argc, char* argv[]) {
     cmd.printHelp(std::cerr, argv[0]);
     return 1;
   }
+  if (ba_snapshot_max_cases < 0 || (ba_snapshot_capture_failures != 0 &&
+                                    ba_snapshot_capture_failures != 1)) {
+    std::cerr << "Error: invalid BA snapshot option\n\n";
+    cmd.printHelp(std::cerr, argv[0]);
+    return 1;
+  }
+  if (cmd.used("ba-snapshot") && ba_snapshot_dir.empty())
+    ba_snapshot_dir =
+        (std::filesystem::path(output_dir) / "ba_snapshot").string();
   if (max_registered_images < 0) {
     std::cerr << "Error: --max-registered-images must be >= 0\n\n";
     cmd.printHelp(std::cerr, argv[0]);
@@ -698,6 +718,9 @@ int main(int argc, char* argv[]) {
   std::vector<bool> registered;
   IncrementalSfMOptions opts;
   opts.global_ba.max_iterations = 500;
+  opts.global_ba.ba_snapshot_dir = ba_snapshot_dir;
+  opts.global_ba.ba_snapshot_max_cases = ba_snapshot_max_cases;
+  opts.global_ba.ba_snapshot_capture_failures = ba_snapshot_capture_failures != 0;
   opts.global_ba.early_phase_max_cameras = 100;
   // ── Global BA cadence (three phases; see incremental_sfm_pipeline.cpp [ba_phase]) ──────────
   // Intrinsics: per-camera n∈[3,10) → fx+k1; n≥10 → +k2 (see IntrinsicsSchedule).
