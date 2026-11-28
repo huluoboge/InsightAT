@@ -6,16 +6,35 @@
 #include <nlohmann/json.hpp>
 
 #include <array>
+#include <chrono>
+#include <ctime>
 #include <cstring>
 #include <fstream>
+#include <iomanip>
 #include <limits>
+#include <sstream>
+#include <system_error>
 #include <vector>
+
+#if defined(_WIN32)
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace insight {
 namespace sfm {
 namespace {
 
 using json = nlohmann::json;
+
+int current_process_id() {
+#if defined(_WIN32)
+  return _getpid();
+#else
+  return static_cast<int>(getpid());
+#endif
+}
 
 class Writer {
 public:
@@ -392,6 +411,7 @@ json metadata_to_json(const BASnapshotMetadata& metadata) {
   for (const auto& [key, value] : metadata.tags)
     tags[key] = value;
   return {{"snapshot_id", metadata.snapshot_id},
+          {"run_id", metadata.run_id},
           {"problem_kind", metadata.problem_kind},
           {"pipeline_stage", metadata.pipeline_stage},
           {"sfm_iteration", metadata.sfm_iteration},
@@ -404,6 +424,7 @@ json metadata_to_json(const BASnapshotMetadata& metadata) {
 
 void metadata_from_json(const json& value, BASnapshotMetadata* metadata) {
   metadata->snapshot_id = value.value("snapshot_id", "");
+  metadata->run_id = value.value("run_id", "");
   metadata->problem_kind = value.value("problem_kind", "");
   metadata->pipeline_stage = value.value("pipeline_stage", "");
   metadata->sfm_iteration = value.value("sfm_iteration", -1);
@@ -763,6 +784,58 @@ bool read_ba_problem_idc(const std::filesystem::path& path, BAProblem* problem,
 
 } // namespace
 
+std::filesystem::path BASnapshotSession::allocate(BASnapshotMetadata* metadata) {
+  if (!metadata || !enabled() || (max_cases > 0 && next_case >= max_cases))
+    return {};
+  ++next_case;
+  std::ostringstream name;
+  name << "ba_" << std::setw(6) << std::setfill('0') << next_case;
+  metadata->snapshot_id = name.str();
+  metadata->run_id = run_id;
+  metadata->ba_call = next_case;
+  if (!run_id.empty())
+    metadata->tags["run_id"] = run_id;
+  return directory / name.str();
+}
+
+std::filesystem::path create_ba_snapshot_run_directory(const std::filesystem::path& root,
+                                                        std::string* run_id_out) {
+  if (root.empty())
+    return {};
+  std::error_code error;
+  std::filesystem::create_directories(root, error);
+  if (error)
+    return {};
+
+  const std::time_t now = std::chrono::system_clock::to_time_t(
+      std::chrono::system_clock::now());
+  std::tm local_tm{};
+#if defined(_WIN32)
+  localtime_s(&local_tm, &now);
+#else
+  localtime_r(&now, &local_tm);
+#endif
+  char timestamp[32] = {};
+  std::strftime(timestamp, sizeof(timestamp), "%Y%m%d_%H%M%S", &local_tm);
+  const std::string base =
+      std::string("run_") + timestamp + "_" + std::to_string(current_process_id());
+
+  for (int suffix = 0;; ++suffix) {
+    const std::string name = suffix == 0 ? base : base + "_" + std::to_string(suffix);
+    const auto candidate = root / name;
+    if (std::filesystem::create_directory(candidate, error)) {
+      if (run_id_out)
+        *run_id_out = name;
+      return candidate;
+    }
+    if (!error || error == std::make_error_code(std::errc::file_exists)) {
+      error.clear();
+      continue;
+    }
+    return {};
+  }
+}
+
 BAProblem make_ba_problem(const BAInput& input) {
   BAProblem problem;
   problem.cameras = input.cameras;
@@ -773,6 +846,9 @@ BAProblem make_ba_problem(const BAInput& input) {
   problem.image_camera_index = input.image_camera_index;
   problem.fix_pose = input.fix_pose;
   problem.fix_intrinsics_flags = input.fix_intrinsics_flags;
+  if (problem.fix_intrinsics_flags.size() != problem.cameras.size())
+    problem.fix_intrinsics_flags.assign(problem.cameras.size(),
+                                        static_cast<uint32_t>(kFixIntrAll));
   problem.fix_point = input.fix_point;
   problem.camera_total_obs = input.camera_total_obs;
   problem.camera_distance_priors = input.camera_distance_priors;

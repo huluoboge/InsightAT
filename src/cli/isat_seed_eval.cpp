@@ -182,9 +182,9 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, isat_incremental_sfm_bin, "incremental-sfm-bin")
               .doc("Path to isat_incremental_sfm binary (default: isat_incremental_sfm in PATH)"));
   cmd.add(make_switch(0, "ba-snapshot")
-              .doc("Write each strategy's BA problems/results under <output>/ba_snapshot/"));
+              .doc("Write each strategy's BA problems/results under unique run directories."));
   cmd.add(make_option(0, ba_snapshot_dir, "ba-snapshot-dir")
-              .doc("Explicit directory for per-call BA problem/result snapshots."));
+              .doc("Explicit root directory for per-call BA problem/result snapshots."));
   cmd.add(make_option(0, ba_snapshot_max_cases, "ba-snapshot-max-cases")
               .doc("Maximum BA snapshots to write (0=unlimited)."));
   cmd.add(make_option(0, ba_snapshot_capture_failures, "ba-snapshot-capture-failures")

@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
   CmdLine cmd("Replay one serialized BA snapshot with Ceres");
   cmd.add(make_option(0, snapshot_dir, "snapshot").doc("Snapshot directory"));
   cmd.add(make_option(0, snapshot_root, "snapshot-root")
-              .doc("Replay every immediate snapshot directory below this root"));
+              .doc("Replay every snapshot recursively below this root"));
   cmd.add(make_option(0, max_iterations, "max-iterations").doc("Maximum solver iterations"));
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
   cmd.add(make_switch(0, "refresh-reference")
@@ -90,9 +90,10 @@ int main(int argc, char** argv) {
   std::vector<std::filesystem::path> snapshots;
   if (!snapshot_root.empty()) {
     std::error_code error;
-    for (const auto& entry : std::filesystem::directory_iterator(snapshot_root, error)) {
-      if (entry.is_directory())
-        snapshots.push_back(entry.path());
+    for (const auto& entry :
+         std::filesystem::recursive_directory_iterator(snapshot_root, error)) {
+      if (entry.is_regular_file() && entry.path().filename() == "problem.isat_ba")
+        snapshots.push_back(entry.path().parent_path());
     }
     std::sort(snapshots.begin(), snapshots.end());
     if (error || snapshots.empty()) {
