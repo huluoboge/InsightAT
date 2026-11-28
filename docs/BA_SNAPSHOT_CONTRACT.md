@@ -104,10 +104,18 @@ are intentionally absent from the problem format.
 ## Pipeline capture
 
 Capture is disabled by default. Enable it with
-`isat_sfm --ba-snapshot`; cases are written below
-`<work-dir>/ba_snapshot/ba_NNNNNN/problem.isat_ba`. An explicit
-`--ba-snapshot-dir` can be used instead. The current capture point is every
-global BA call, including outlier-rejection rounds, and the optional reference
-is the Ceres result for that call. A successful run stores both problem and
-reference; a failed run stores the problem when
-`--ba-snapshot-capture-failures 1` is enabled.
+`isat_sfm --ba-snapshot`; each pipeline invocation creates a unique run
+directory:
+
+```text
+<work-dir>/ba_snapshot/run_YYYYMMDD_HHMMSS_pid/ba_NNNNNN/problem.isat_ba
+```
+
+An explicit `--ba-snapshot-dir` can be used instead. The case counter is
+monotonic across the whole pipeline run, including initial two-view BA,
+global BA (including outlier-rejection rounds), local BA, and fixed-pose
+point-only BA. The `problem_kind` and `pipeline_stage` metadata identify the
+kind of solve. The optional reference is the Ceres result for that call. A
+successful run stores both problem and reference; a failed run stores the
+problem when `--ba-snapshot-capture-failures 1` is enabled. A new run never
+reuses an existing run directory.
