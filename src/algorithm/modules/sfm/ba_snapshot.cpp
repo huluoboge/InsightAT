@@ -7,11 +7,13 @@
 
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <ctime>
 #include <cstring>
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <set>
 #include <sstream>
 #include <system_error>
 #include <vector>
@@ -28,6 +30,9 @@ namespace {
 
 using json = nlohmann::json;
 
+constexpr int kSchemaVersion = 2;
+constexpr double kInf = std::numeric_limits<double>::infinity();
+
 int current_process_id() {
 #if defined(_WIN32)
   return _getpid();
@@ -36,32 +41,13 @@ int current_process_id() {
 #endif
 }
 
-class Writer {
-public:
-  explicit Writer(std::ostream& stream) : stream_(stream) {}
+bool fail(std::string* error, const std::string& message) {
+  if (error)
+    *error = message;
+  return false;
+}
 
-  void u8(uint8_t value) { stream_.put(static_cast<char>(value)); }
-  void u32(uint32_t value) {
-    for (int i = 0; i < 4; ++i)
-      u8(static_cast<uint8_t>((value >> (8 * i)) & 0xffu));
-  }
-  void i32(int value) { u32(static_cast<uint32_t>(static_cast<int32_t>(value))); }
-  void f64(double value) {
-    static_assert(sizeof(double) == sizeof(uint64_t), "unexpected double representation");
-    uint64_t bits = 0;
-    std::memcpy(&bits, &value, sizeof(bits));
-    for (int i = 0; i < 8; ++i)
-      u8(static_cast<uint8_t>((bits >> (8 * i)) & 0xffu));
-  }
-  void string(const std::string& value) {
-    u32(static_cast<uint32_t>(value.size()));
-    stream_.write(value.data(), static_cast<std::streamsize>(value.size()));
-  }
-  bool good() const { return stream_.good(); }
-
-private:
-  std::ostream& stream_;
-};
+// ─── Legacy (pre-IDC) manifest + binary payload readers ─────────────────────
 
 class Reader {
 public:
@@ -113,18 +99,10 @@ public:
   }
 
   static constexpr uint32_t kMaxStringBytes = 16u * 1024u * 1024u;
-  bool has_more() { return stream_.peek() != EOF; }
 
 private:
   std::istream& stream_;
 };
-
-template <typename T, typename Fn>
-void write_vector(Writer* writer, const std::vector<T>& values, Fn write_value) {
-  writer->u32(static_cast<uint32_t>(values.size()));
-  for (const T& value : values)
-    write_value(value);
-}
 
 template <typename T, typename Fn>
 bool read_vector(Reader* reader, std::vector<T>* values, Fn read_value) {
@@ -137,12 +115,6 @@ bool read_vector(Reader* reader, std::vector<T>* values, Fn read_value) {
       return false;
   }
   return true;
-}
-
-void write_bool_vector(Writer* writer, const std::vector<bool>& values) {
-  writer->u32(static_cast<uint32_t>(values.size()));
-  for (bool value : values)
-    writer->u8(value ? 1 : 0);
 }
 
 bool read_bool_vector(Reader* reader, std::vector<bool>* values) {
@@ -159,20 +131,6 @@ bool read_bool_vector(Reader* reader, std::vector<bool>* values) {
   return true;
 }
 
-void write_intrinsics(Writer* writer, const camera::Intrinsics& camera) {
-  writer->f64(camera.fx);
-  writer->f64(camera.fy);
-  writer->f64(camera.cx);
-  writer->f64(camera.cy);
-  writer->i32(camera.width);
-  writer->i32(camera.height);
-  writer->f64(camera.k1);
-  writer->f64(camera.k2);
-  writer->f64(camera.k3);
-  writer->f64(camera.p1);
-  writer->f64(camera.p2);
-}
-
 bool read_intrinsics(Reader* reader, camera::Intrinsics* camera) {
   return reader->f64(&camera->fx) && reader->f64(&camera->fy) && reader->f64(&camera->cx) &&
          reader->f64(&camera->cy) && reader->i32(&camera->width) &&
@@ -180,189 +138,92 @@ bool read_intrinsics(Reader* reader, camera::Intrinsics* camera) {
          reader->f64(&camera->k3) && reader->f64(&camera->p1) && reader->f64(&camera->p2);
 }
 
-void write_problem(Writer* writer, const BAProblem& problem) {
-  writer->string("ISAT_BA_PROBLEM_V1");
-  write_vector(writer, problem.cameras, [&](const camera::Intrinsics& camera) {
-    write_intrinsics(writer, camera);
-  });
-  write_vector(writer, problem.poses_R, [&](const Eigen::Matrix3d& rotation) {
-    for (int row = 0; row < 3; ++row)
-      for (int col = 0; col < 3; ++col)
-        writer->f64(rotation(row, col));
-  });
-  write_vector(writer, problem.poses_C, [&](const Eigen::Vector3d& center) {
-    writer->f64(center.x());
-    writer->f64(center.y());
-    writer->f64(center.z());
-  });
-  write_vector(writer, problem.points3d, [&](const Eigen::Vector3d& point) {
-    writer->f64(point.x());
-    writer->f64(point.y());
-    writer->f64(point.z());
-  });
-  write_vector(writer, problem.observations, [&](const BAObservation& observation) {
-    writer->i32(observation.image_index);
-    writer->i32(observation.point_index);
-    writer->i32(observation.observation_id);
-    writer->f64(observation.u);
-    writer->f64(observation.v);
-    writer->f64(observation.std_sigma_obs_px);
-  });
-  write_vector(writer, problem.image_camera_index, [&](int value) { writer->i32(value); });
-  write_bool_vector(writer, problem.fix_pose);
-  write_vector(writer, problem.fix_intrinsics_flags,
-               [&](uint32_t value) { writer->u32(value); });
-  write_bool_vector(writer, problem.fix_point);
-  write_vector(writer, problem.camera_total_obs, [&](int value) { writer->i32(value); });
-  write_vector(writer, problem.camera_distance_priors,
-               [&](const BACameraDistancePrior& prior) {
-    writer->i32(prior.image_index_a);
-    writer->i32(prior.image_index_b);
-    writer->f64(prior.distance_m);
-    writer->f64(prior.weight);
-  });
-  writer->u8(problem.optimize_intrinsics ? 1 : 0);
-  writer->f64(problem.focal_prior_weight);
-  writer->f64(problem.huber_loss_delta);
-  writer->f64(problem.tikhonov_lambda);
-  writer->i32(problem.relax_intrinsics_obs_threshold);
+bool read_rotation(Reader* reader, Eigen::Matrix3d* rotation) {
+  for (int row = 0; row < 3; ++row)
+    for (int col = 0; col < 3; ++col)
+      if (!reader->f64(&(*rotation)(row, col)))
+        return false;
+  return true;
+}
+
+bool read_vector3(Reader* reader, Eigen::Vector3d* vector) {
+  return reader->f64(&vector->x()) && reader->f64(&vector->y()) && reader->f64(&vector->z());
+}
+
+bool read_observation(Reader* reader, BAObservation* observation) {
+  return reader->i32(&observation->image_index) && reader->i32(&observation->point_index) &&
+         reader->i32(&observation->observation_id) && reader->f64(&observation->u) &&
+         reader->f64(&observation->v) && reader->f64(&observation->std_sigma_obs_px);
+}
+
+bool read_distance_prior(Reader* reader, BACameraDistancePrior* prior) {
+  return reader->i32(&prior->image_index_a) && reader->i32(&prior->image_index_b) &&
+         reader->f64(&prior->distance_m) && reader->f64(&prior->weight);
+}
+
+template <typename Problem>
+bool read_common_arrays(Reader* reader, Problem* problem) {
+  return read_vector(reader, &problem->cameras,
+                     [&](camera::Intrinsics* camera) { return read_intrinsics(reader, camera); }) &&
+         read_vector(reader, &problem->poses_R,
+                     [&](Eigen::Matrix3d* rotation) { return read_rotation(reader, rotation); }) &&
+         read_vector(reader, &problem->poses_C,
+                     [&](Eigen::Vector3d* center) { return read_vector3(reader, center); }) &&
+         read_vector(reader, &problem->points3d,
+                     [&](Eigen::Vector3d* point) { return read_vector3(reader, point); }) &&
+         read_vector(reader, &problem->observations,
+                     [&](BAObservation* observation) {
+                       return read_observation(reader, observation);
+                     }) &&
+         read_vector(reader, &problem->image_camera_index,
+                     [&](int* value) { return reader->i32(value); }) &&
+         read_bool_vector(reader, &problem->fix_pose) &&
+         read_vector(reader, &problem->fix_intrinsics_flags,
+                     [&](uint32_t* value) { return reader->u32(value); }) &&
+         read_bool_vector(reader, &problem->fix_point) &&
+         read_vector(reader, &problem->camera_total_obs,
+                     [&](int* value) { return reader->i32(value); }) &&
+         read_vector(reader, &problem->camera_distance_priors,
+                     [&](BACameraDistancePrior* prior) {
+                       return read_distance_prior(reader, prior);
+                     });
 }
 
 bool read_problem(Reader* reader, BAProblem* problem) {
   std::string magic;
-  if (!reader->string(&magic) || magic != "ISAT_BA_PROBLEM_V1")
+  if (!reader->string(&magic) || magic != "ISAT_BA_PROBLEM_V1" ||
+      !read_common_arrays(reader, problem))
     return false;
-  if (!read_vector(reader, &problem->cameras,
-                   [&](camera::Intrinsics* camera) { return read_intrinsics(reader, camera); }) ||
-      !read_vector(reader, &problem->poses_R, [&](Eigen::Matrix3d* rotation) {
-        for (int row = 0; row < 3; ++row)
-          for (int col = 0; col < 3; ++col)
-            if (!reader->f64(&(*rotation)(row, col)))
-              return false;
-        return true;
-      }) ||
-      !read_vector(reader, &problem->poses_C, [&](Eigen::Vector3d* center) {
-        return reader->f64(&(*center).x()) && reader->f64(&(*center).y()) &&
-               reader->f64(&(*center).z());
-      }) ||
-      !read_vector(reader, &problem->points3d, [&](Eigen::Vector3d* point) {
-        return reader->f64(&(*point).x()) && reader->f64(&(*point).y()) &&
-               reader->f64(&(*point).z());
-      }) ||
-      !read_vector(reader, &problem->observations, [&](BAObservation* observation) {
-        return reader->i32(&observation->image_index) && reader->i32(&observation->point_index) &&
-               reader->i32(&observation->observation_id) && reader->f64(&observation->u) &&
-               reader->f64(&observation->v) && reader->f64(&observation->std_sigma_obs_px);
-      }) ||
-      !read_vector(reader, &problem->image_camera_index,
-                   [&](int* value) { return reader->i32(value); }) ||
-      !read_bool_vector(reader, &problem->fix_pose) ||
-      !read_vector(reader, &problem->fix_intrinsics_flags,
-                   [&](uint32_t* value) { return reader->u32(value); }) ||
-      !read_bool_vector(reader, &problem->fix_point) ||
-      !read_vector(reader, &problem->camera_total_obs,
-                   [&](int* value) { return reader->i32(value); }) ||
-      !read_vector(reader, &problem->camera_distance_priors,
-                   [&](BACameraDistancePrior* prior) {
-                     return reader->i32(&prior->image_index_a) &&
-                            reader->i32(&prior->image_index_b) &&
-                            reader->f64(&prior->distance_m) && reader->f64(&prior->weight);
-                   }))
-    return false;
-
   uint8_t optimize = 0;
-  return reader->u8(&optimize) &&
-         reader->f64(&problem->focal_prior_weight) &&
-         reader->f64(&problem->huber_loss_delta) &&
-         reader->f64(&problem->tikhonov_lambda) &&
-         reader->i32(&problem->relax_intrinsics_obs_threshold) &&
-         ((problem->optimize_intrinsics = optimize != 0), true);
+  if (!reader->u8(&optimize) || !reader->f64(&problem->focal_prior_weight) ||
+      !reader->f64(&problem->huber_loss_delta) || !reader->f64(&problem->tikhonov_lambda) ||
+      !reader->i32(&problem->relax_intrinsics_obs_threshold))
+    return false;
+  problem->optimize_intrinsics = optimize != 0;
+  return true;
 }
 
-// Read the pre-BAProblem payload for backwards compatibility only. New
-// snapshots never write this format, and the solver-specific fields are
-// intentionally discarded by make_ba_problem().
+// The pre-BAProblem payload also stored solver options; they are discarded.
 bool read_legacy_input(Reader* reader, BAInput* input) {
   std::string magic;
-  if (!reader->string(&magic) || magic != "ISAT_BA_INPUT_V1")
+  if (!reader->string(&magic) || magic != "ISAT_BA_INPUT_V1" ||
+      !read_common_arrays(reader, input))
     return false;
-  if (!read_vector(reader, &input->cameras,
-                   [&](camera::Intrinsics* camera) { return read_intrinsics(reader, camera); }) ||
-      !read_vector(reader, &input->poses_R, [&](Eigen::Matrix3d* rotation) {
-        for (int row = 0; row < 3; ++row)
-          for (int col = 0; col < 3; ++col)
-            if (!reader->f64(&(*rotation)(row, col)))
-              return false;
-        return true;
-      }) ||
-      !read_vector(reader, &input->poses_C, [&](Eigen::Vector3d* center) {
-        return reader->f64(&(*center).x()) && reader->f64(&(*center).y()) &&
-               reader->f64(&(*center).z());
-      }) ||
-      !read_vector(reader, &input->points3d, [&](Eigen::Vector3d* point) {
-        return reader->f64(&(*point).x()) && reader->f64(&(*point).y()) &&
-               reader->f64(&(*point).z());
-      }) ||
-      !read_vector(reader, &input->observations, [&](BAObservation* observation) {
-        return reader->i32(&observation->image_index) && reader->i32(&observation->point_index) &&
-               reader->i32(&observation->observation_id) && reader->f64(&observation->u) &&
-               reader->f64(&observation->v) && reader->f64(&observation->std_sigma_obs_px);
-      }) ||
-      !read_vector(reader, &input->image_camera_index,
-                   [&](int* value) { return reader->i32(value); }) ||
-      !read_bool_vector(reader, &input->fix_pose) ||
-      !read_vector(reader, &input->fix_intrinsics_flags,
-                   [&](uint32_t* value) { return reader->u32(value); }) ||
-      !read_bool_vector(reader, &input->fix_point) ||
-      !read_vector(reader, &input->camera_total_obs,
-                   [&](int* value) { return reader->i32(value); }) ||
-      !read_vector(reader, &input->camera_distance_priors,
-                   [&](BACameraDistancePrior* prior) {
-                     return reader->i32(&prior->image_index_a) &&
-                            reader->i32(&prior->image_index_b) &&
-                            reader->f64(&prior->distance_m) && reader->f64(&prior->weight);
-                   }))
-    return false;
-
   uint8_t optimize = 0;
   uint8_t ignored_allow = 0;
   int ignored_backend = 0;
-  return reader->u8(&optimize) && reader->u8(&ignored_allow) &&
-         reader->f64(&input->focal_prior_weight) && reader->f64(&input->huber_loss_delta) &&
-         reader->i32(&input->solver_max_num_iterations) &&
-         reader->f64(&input->solver_gradient_tolerance) &&
-         reader->f64(&input->solver_function_tolerance) &&
-         reader->f64(&input->solver_parameter_tolerance) &&
-         reader->i32(&input->solver_dense_schur_max_variable_cams) &&
-         reader->i32(&input->num_threads) && reader->f64(&input->tikhonov_lambda) &&
-         reader->i32(&input->relax_intrinsics_obs_threshold) &&
-         reader->i32(&ignored_backend) &&
-         ((input->optimize_intrinsics = optimize != 0), true);
-}
-
-void write_result(Writer* writer, const BAResult& result) {
-  writer->string("ISAT_BA_RESULT_V1");
-  writer->u8(result.success ? 1 : 0);
-  write_vector(writer, result.poses_R, [&](const Eigen::Matrix3d& rotation) {
-    for (int row = 0; row < 3; ++row)
-      for (int col = 0; col < 3; ++col)
-        writer->f64(rotation(row, col));
-  });
-  write_vector(writer, result.poses_C, [&](const Eigen::Vector3d& center) {
-    writer->f64(center.x());
-    writer->f64(center.y());
-    writer->f64(center.z());
-  });
-  write_vector(writer, result.points3d, [&](const Eigen::Vector3d& point) {
-    writer->f64(point.x());
-    writer->f64(point.y());
-    writer->f64(point.z());
-  });
-  write_vector(writer, result.cameras, [&](const camera::Intrinsics& camera) {
-    write_intrinsics(writer, camera);
-  });
-  writer->f64(result.rmse_px);
-  writer->i32(result.num_residuals);
+  if (!reader->u8(&optimize) || !reader->u8(&ignored_allow) ||
+      !reader->f64(&input->focal_prior_weight) || !reader->f64(&input->huber_loss_delta) ||
+      !reader->i32(&input->solver_max_num_iterations) ||
+      !reader->f64(&input->solver_gradient_tolerance) ||
+      !reader->f64(&input->solver_function_tolerance) ||
+      !reader->f64(&input->solver_parameter_tolerance) ||
+      !reader->i32(&input->solver_dense_schur_max_variable_cams) ||
+      !reader->i32(&input->num_threads) || !reader->f64(&input->tikhonov_lambda) ||
+      !reader->i32(&input->relax_intrinsics_obs_threshold) || !reader->i32(&ignored_backend))
+    return false;
+  input->optimize_intrinsics = optimize != 0;
+  return true;
 }
 
 bool read_result(Reader* reader, BAResult* result) {
@@ -371,26 +232,15 @@ bool read_result(Reader* reader, BAResult* result) {
   if (!reader->string(&magic) || magic != "ISAT_BA_RESULT_V1" || !reader->u8(&success))
     return false;
   result->success = success != 0;
-  if (!read_vector(reader, &result->poses_R, [&](Eigen::Matrix3d* rotation) {
-        for (int row = 0; row < 3; ++row)
-          for (int col = 0; col < 3; ++col)
-            if (!reader->f64(&(*rotation)(row, col)))
-              return false;
-        return true;
-      }) ||
-      !read_vector(reader, &result->poses_C, [&](Eigen::Vector3d* center) {
-        return reader->f64(&(*center).x()) && reader->f64(&(*center).y()) &&
-               reader->f64(&(*center).z());
-      }) ||
-      !read_vector(reader, &result->points3d, [&](Eigen::Vector3d* point) {
-        return reader->f64(&(*point).x()) && reader->f64(&(*point).y()) &&
-               reader->f64(&(*point).z());
-      }) ||
-      !read_vector(reader, &result->cameras,
-                   [&](camera::Intrinsics* camera) { return read_intrinsics(reader, camera); }) ||
-      !reader->f64(&result->rmse_px) || !reader->i32(&result->num_residuals))
-    return false;
-  return true;
+  return read_vector(reader, &result->poses_R,
+                     [&](Eigen::Matrix3d* rotation) { return read_rotation(reader, rotation); }) &&
+         read_vector(reader, &result->poses_C,
+                     [&](Eigen::Vector3d* center) { return read_vector3(reader, center); }) &&
+         read_vector(reader, &result->points3d,
+                     [&](Eigen::Vector3d* point) { return read_vector3(reader, point); }) &&
+         read_vector(reader, &result->cameras,
+                     [&](camera::Intrinsics* camera) { return read_intrinsics(reader, camera); }) &&
+         reader->f64(&result->rmse_px) && reader->i32(&result->num_residuals);
 }
 
 uint64_t fnv1a_file(const std::filesystem::path& path) {
@@ -405,6 +255,11 @@ uint64_t fnv1a_file(const std::filesystem::path& path) {
   }
   return hash;
 }
+
+bool read_legacy_manifest_snapshot(const std::filesystem::path& directory, BAProblem* problem,
+                                   BAResult* reference, BASnapshotMetadata* metadata);
+
+// ─── Metadata ────────────────────────────────────────────────────────────────
 
 json metadata_to_json(const BASnapshotMetadata& metadata) {
   json tags = json::object();
@@ -439,6 +294,8 @@ void metadata_from_json(const json& value, BASnapshotMetadata* metadata) {
   }
 }
 
+// ─── IDC blob helpers ────────────────────────────────────────────────────────
+
 template <typename T>
 void add_blob(insight::io::IDCWriter* writer, const std::string& name,
               const std::vector<T>& values, const std::string& dtype,
@@ -452,8 +309,10 @@ void add_blob(insight::io::IDCWriter* writer, const std::string& name,
 template <typename T>
 bool read_blob(insight::io::IDCReader& reader, const std::string& name,
                size_t expected_size, std::vector<T>* values) {
-  if (!reader.has_blob(name))
-    return expected_size == 0 && values != nullptr;
+  if (!reader.has_blob(name)) {
+    values->clear();
+    return expected_size == 0;
+  }
   *values = reader.read_blob<T>(name);
   return values->size() == expected_size;
 }
@@ -469,47 +328,7 @@ size_t blob_dim0(const insight::io::IDCReader& reader, const std::string& name) 
   return dimension > 0 ? static_cast<size_t>(dimension) : 0;
 }
 
-std::vector<double> flatten_cameras(const std::vector<camera::Intrinsics>& cameras) {
-  std::vector<double> values;
-  values.reserve(cameras.size() * 9);
-  for (const auto& camera : cameras) {
-    values.insert(values.end(),
-                  {camera.fx, camera.fy, camera.cx, camera.cy, camera.k1,
-                   camera.k2, camera.k3, camera.p1, camera.p2});
-  }
-  return values;
-}
-
-std::vector<int32_t> flatten_camera_dimensions(
-    const std::vector<camera::Intrinsics>& cameras) {
-  std::vector<int32_t> values;
-  values.reserve(cameras.size() * 2);
-  for (const auto& camera : cameras)
-    values.insert(values.end(), {camera.width, camera.height});
-  return values;
-}
-
-bool unflatten_cameras(const std::vector<double>& values,
-                       const std::vector<int32_t>& dimensions,
-                       std::vector<camera::Intrinsics>* cameras) {
-  if (values.size() != cameras->size() * 9 || dimensions.size() != cameras->size() * 2)
-    return false;
-  for (size_t i = 0; i < cameras->size(); ++i) {
-    auto& camera = (*cameras)[i];
-    camera.fx = values[i * 9 + 0];
-    camera.fy = values[i * 9 + 1];
-    camera.cx = values[i * 9 + 2];
-    camera.cy = values[i * 9 + 3];
-    camera.k1 = values[i * 9 + 4];
-    camera.k2 = values[i * 9 + 5];
-    camera.k3 = values[i * 9 + 6];
-    camera.p1 = values[i * 9 + 7];
-    camera.p2 = values[i * 9 + 8];
-    camera.width = dimensions[i * 2 + 0];
-    camera.height = dimensions[i * 2 + 1];
-  }
-  return true;
-}
+int as_int(size_t value) { return static_cast<int>(value); }
 
 std::vector<double> flatten_rotations(const std::vector<Eigen::Matrix3d>& rotations) {
   std::vector<double> values;
@@ -549,127 +368,400 @@ bool unflatten_vectors(const std::vector<double>& values,
   return true;
 }
 
-void set_problem_metadata(json* metadata, const BAProblem& problem,
-                          const BAResult* reference) {
-  (*metadata)["format"] = "isat_ba_problem";
-  (*metadata)["schema_version"] = 1;
-  (*metadata)["task_type"] = "bundle_adjustment_problem";
-  (*metadata)["container"] = "isat_idc";
-  (*metadata)["reference_present"] = reference != nullptr;
-  (*metadata)["counts"] = {{"cameras", problem.cameras.size()},
-                            {"poses", problem.poses_R.size()},
-                            {"points", problem.points3d.size()},
-                            {"observations", problem.observations.size()}};
-  (*metadata)["problem"] = {
-      {"optimize_intrinsics", problem.optimize_intrinsics},
-      {"focal_prior_weight", problem.focal_prior_weight},
-      {"huber_loss_delta", problem.huber_loss_delta},
-      {"tikhonov_lambda", problem.tikhonov_lambda},
-      {"relax_intrinsics_obs_threshold", problem.relax_intrinsics_obs_threshold}};
+template <size_t N>
+std::vector<double> flatten_arrays(const std::vector<std::array<double, N>>& arrays) {
+  std::vector<double> values;
+  values.reserve(arrays.size() * N);
+  for (const auto& array : arrays)
+    values.insert(values.end(), array.begin(), array.end());
+  return values;
 }
 
-void add_problem_blobs(insight::io::IDCWriter* writer, const BAProblem& problem) {
-  add_blob(writer, "problem/cameras/parameters", flatten_cameras(problem.cameras), "float64",
-           {static_cast<int>(problem.cameras.size()), 9});
-  add_blob(writer, "problem/cameras/dimensions", flatten_camera_dimensions(problem.cameras),
-           "int32", {static_cast<int>(problem.cameras.size()), 2});
-  add_blob(writer, "problem/poses/rotation", flatten_rotations(problem.poses_R), "float64",
-           {static_cast<int>(problem.poses_R.size()), 3, 3});
-  add_blob(writer, "problem/poses/center", flatten_vectors(problem.poses_C), "float64",
-           {static_cast<int>(problem.poses_C.size()), 3});
-  add_blob(writer, "problem/points/xyz", flatten_vectors(problem.points3d), "float64",
-           {static_cast<int>(problem.points3d.size()), 3});
-
-  std::vector<int32_t> observation_indices;
-  std::vector<double> observation_values;
-  observation_indices.reserve(problem.observations.size() * 3);
-  observation_values.reserve(problem.observations.size() * 3);
-  for (const auto& observation : problem.observations) {
-    observation_indices.insert(observation_indices.end(),
-                               {observation.image_index, observation.point_index,
-                                observation.observation_id});
-    observation_values.insert(observation_values.end(),
-                              {observation.u, observation.v, observation.std_sigma_obs_px});
-  }
-  add_blob(writer, "problem/observations/indices", observation_indices, "int32",
-           {static_cast<int>(problem.observations.size()), 3});
-  add_blob(writer, "problem/observations/values", observation_values, "float64",
-           {static_cast<int>(problem.observations.size()), 3});
-
-  std::vector<int32_t> image_camera_index(problem.image_camera_index.begin(),
-                                           problem.image_camera_index.end());
-  std::vector<uint8_t> fix_pose(problem.fix_pose.begin(), problem.fix_pose.end());
-  std::vector<uint8_t> fix_point(problem.fix_point.begin(), problem.fix_point.end());
-  add_blob(writer, "problem/image_camera_index", image_camera_index, "int32",
-           {static_cast<int>(image_camera_index.size())});
-  add_blob(writer, "problem/fix_pose", fix_pose, "uint8",
-           {static_cast<int>(fix_pose.size())});
-  add_blob(writer, "problem/fix_intrinsics_flags", problem.fix_intrinsics_flags, "uint32",
-           {static_cast<int>(problem.fix_intrinsics_flags.size())});
-  add_blob(writer, "problem/fix_point", fix_point, "uint8",
-           {static_cast<int>(fix_point.size())});
-
-  std::vector<int32_t> camera_total_obs(problem.camera_total_obs.begin(),
-                                         problem.camera_total_obs.end());
-  add_blob(writer, "problem/camera_total_obs", camera_total_obs, "int32",
-           {static_cast<int>(camera_total_obs.size())});
-
-  std::vector<int32_t> prior_indices;
-  std::vector<double> prior_values;
-  prior_indices.reserve(problem.camera_distance_priors.size() * 2);
-  prior_values.reserve(problem.camera_distance_priors.size() * 2);
-  for (const auto& prior : problem.camera_distance_priors) {
-    prior_indices.insert(prior_indices.end(), {prior.image_index_a, prior.image_index_b});
-    prior_values.insert(prior_values.end(), {prior.distance_m, prior.weight});
-  }
-  add_blob(writer, "problem/distance_priors/indices", prior_indices, "int32",
-           {static_cast<int>(problem.camera_distance_priors.size()), 2});
-  add_blob(writer, "problem/distance_priors/values", prior_values, "float64",
-           {static_cast<int>(problem.camera_distance_priors.size()), 2});
+template <typename T, size_t N>
+bool unflatten_arrays(const std::vector<T>& values, std::vector<std::array<T, N>>* arrays) {
+  if (values.size() != arrays->size() * N)
+    return false;
+  for (size_t i = 0; i < arrays->size(); ++i)
+    for (size_t j = 0; j < N; ++j)
+      (*arrays)[i][j] = values[i * N + j];
+  return true;
 }
 
-void add_result_blobs(insight::io::IDCWriter* writer, const BAResult& result) {
+BAFactorGraph::IntrinsicsBlock intrinsics_to_block(const camera::Intrinsics& camera) {
+  return {camera.fx, camera.fx != 0.0 ? camera.fy / camera.fx : 1.0,
+          camera.cx, camera.cy, camera.k1, camera.k2, camera.k3, camera.p1, camera.p2};
+}
+
+camera::Intrinsics block_to_intrinsics(const BAFactorGraph::IntrinsicsBlock& block,
+                                       const std::array<int, 2>& image_size) {
+  camera::Intrinsics camera;
+  camera.fx = block[kFx];
+  camera.fy = block[kSigma] * block[kFx];
+  camera.cx = block[kCx];
+  camera.cy = block[kCy];
+  camera.k1 = block[kK1];
+  camera.k2 = block[kK2];
+  camera.k3 = block[kK3];
+  camera.p1 = block[kP1];
+  camera.p2 = block[kP2];
+  camera.width = image_size[0];
+  camera.height = image_size[1];
+  return camera;
+}
+
+BAFactorGraph::IntrinsicsBlock bounds_block(bool relaxed, bool lower) {
+  BAFactorGraph::IntrinsicsBlock lo{};
+  BAFactorGraph::IntrinsicsBlock hi{};
+  analytic_intrinsics_bounds(relaxed, lo.data(), hi.data());
+  return lower ? lo : hi;
+}
+
+BAFactorGraph::IntrinsicsBlock filled_block(double value) {
+  BAFactorGraph::IntrinsicsBlock block{};
+  block.fill(value);
+  return block;
+}
+
+// ─── v2 descriptor ───────────────────────────────────────────────────────────
+
+json graph_descriptor(const BAFactorGraph& graph) {
+  return {
+      {"variables",
+       {{"intrinsics",
+         {{"count", graph.intrinsics.size()},
+          {"parameters", {"fx", "aspect", "cx", "cy", "k1", "k2", "k3", "p1", "p2"}},
+          {"model", "pinhole_brown_conrady_bentley"},
+          {"fixed_mask", "bit i set = parameter i is constant"}}},
+        {"poses",
+         {{"count", graph.pose_R.size()},
+          {"convention", "x_cam = R * (X_world - C)"},
+          {"gauge_anchor_added", graph.gauge_anchor_added}}},
+        {"points", {{"count", graph.points.size()}}}}},
+      {"factors",
+       {{"reprojection",
+         {{"count", graph.reprojection.size()},
+          {"residual_dim", 2},
+          {"variables", {"intrinsics", "pose", "point"}},
+          {"residual", "(project(intrinsics, pose, point) - measurement) / sigma_px"},
+          {"loss", {{"type", "huber"}, {"delta", graph.huber_delta}}}}},
+        {"focal_prior",
+         {{"count", graph.focal_priors.size()},
+          {"residual_dim", 1},
+          {"variables", {"intrinsics"}},
+          {"residual", "sqrt(weight) * (fx - target_fx)"},
+          {"loss", {{"type", "none"}}}}},
+        {"center_distance_prior",
+         {{"count", graph.center_distance_priors.size()},
+          {"residual_dim", 1},
+          {"variables", {"pose", "pose"}},
+          {"residual", "sqrt(weight) * (||C_a - C_b|| - distance) / distance"},
+          {"loss", {{"type", "none"}}}}},
+        {"tikhonov_pose",
+         {{"count", graph.tikhonov_poses.size()},
+          {"residual_dim", 7},
+          {"variables", {"pose"}},
+          {"lambda", graph.tikhonov_lambda},
+          {"parameterization", "[qx, qy, qz, qw, Cx, Cy, Cz]"},
+          {"residual", "sqrt(lambda) * (x - x_initial)"},
+          {"loss", {{"type", "none"}}}}},
+        {"tikhonov_intrinsics",
+         {{"count", graph.tikhonov_intrinsics.size()},
+          {"residual_dim", kAnalyticIntrCount},
+          {"variables", {"intrinsics"}},
+          {"lambda", graph.tikhonov_lambda},
+          {"parameterization", "[fx, aspect, cx, cy, k1, k2, k3, p1, p2]"},
+          {"residual", "sqrt(lambda) * (x - x_initial)"},
+          {"loss", {{"type", "none"}}}}}}},
+      {"objective", "0.5 * sum(loss(||r||^2))"}};
+}
+
+void add_graph_blobs(insight::io::IDCWriter* writer, const BAFactorGraph& graph) {
+  const int n_cam = as_int(graph.intrinsics.size());
+  const int n_pose = as_int(graph.pose_R.size());
+  const int n_point = as_int(graph.points.size());
+  const int k = kAnalyticIntrCount;
+
+  add_blob(writer, "variables/intrinsics/values", flatten_arrays(graph.intrinsics), "float64",
+           {n_cam, k});
+  std::vector<int32_t> image_size;
+  for (const auto& size : graph.intrinsics_image_size)
+    image_size.insert(image_size.end(), {size[0], size[1]});
+  add_blob(writer, "variables/intrinsics/image_size", image_size, "int32", {n_cam, 2});
+  add_blob(writer, "variables/intrinsics/fixed_mask", graph.intrinsics_fixed_mask, "uint32",
+           {n_cam});
+  add_blob(writer, "variables/intrinsics/lower", flatten_arrays(graph.intrinsics_lower),
+           "float64", {n_cam, k});
+  add_blob(writer, "variables/intrinsics/upper", flatten_arrays(graph.intrinsics_upper),
+           "float64", {n_cam, k});
+
+  add_blob(writer, "variables/poses/rotation", flatten_rotations(graph.pose_R), "float64",
+           {n_pose, 3, 3});
+  add_blob(writer, "variables/poses/center", flatten_vectors(graph.pose_C), "float64",
+           {n_pose, 3});
+  std::vector<int32_t> pose_camera(graph.pose_camera.begin(), graph.pose_camera.end());
+  add_blob(writer, "variables/poses/camera", pose_camera, "int32", {n_pose});
+  add_blob(writer, "variables/poses/fixed", graph.pose_fixed, "uint8", {n_pose});
+
+  add_blob(writer, "variables/points/xyz", flatten_vectors(graph.points), "float64",
+           {n_point, 3});
+  add_blob(writer, "variables/points/fixed", graph.point_fixed, "uint8", {n_point});
+
+  const int n_reproj = as_int(graph.reprojection.size());
+  std::vector<int32_t> reproj_vars, reproj_ids;
+  std::vector<double> reproj_measurement, reproj_sigma, reproj_source_sigma;
+  for (const auto& f : graph.reprojection) {
+    reproj_vars.insert(reproj_vars.end(), {f.intrinsics, f.pose, f.point});
+    reproj_ids.push_back(f.observation_id);
+    reproj_measurement.insert(reproj_measurement.end(), {f.u, f.v});
+    reproj_sigma.push_back(f.sigma_px);
+    reproj_source_sigma.push_back(f.source_sigma_px);
+  }
+  add_blob(writer, "factors/reprojection/variables", reproj_vars, "int32", {n_reproj, 3});
+  add_blob(writer, "factors/reprojection/measurement", reproj_measurement, "float64",
+           {n_reproj, 2});
+  add_blob(writer, "factors/reprojection/sigma_px", reproj_sigma, "float64", {n_reproj});
+  add_blob(writer, "factors/reprojection/source_sigma_px", reproj_source_sigma, "float64",
+           {n_reproj});
+  add_blob(writer, "factors/reprojection/observation_id", reproj_ids, "int32", {n_reproj});
+
+  const int n_focal = as_int(graph.focal_priors.size());
+  std::vector<int32_t> focal_vars;
+  std::vector<double> focal_values;
+  for (const auto& f : graph.focal_priors) {
+    focal_vars.push_back(f.intrinsics);
+    focal_values.insert(focal_values.end(), {f.target_fx, f.weight});
+  }
+  add_blob(writer, "factors/focal_prior/variables", focal_vars, "int32", {n_focal, 1});
+  add_blob(writer, "factors/focal_prior/values", focal_values, "float64", {n_focal, 2});
+
+  const int n_dist = as_int(graph.center_distance_priors.size());
+  std::vector<int32_t> dist_vars;
+  std::vector<double> dist_values;
+  for (const auto& f : graph.center_distance_priors) {
+    dist_vars.insert(dist_vars.end(), {f.pose_a, f.pose_b});
+    dist_values.insert(dist_values.end(), {f.distance, f.weight});
+  }
+  add_blob(writer, "factors/center_distance_prior/variables", dist_vars, "int32", {n_dist, 2});
+  add_blob(writer, "factors/center_distance_prior/values", dist_values, "float64", {n_dist, 2});
+
+  std::vector<int32_t> tik_pose(graph.tikhonov_poses.begin(), graph.tikhonov_poses.end());
+  std::vector<int32_t> tik_intr(graph.tikhonov_intrinsics.begin(),
+                                graph.tikhonov_intrinsics.end());
+  add_blob(writer, "factors/tikhonov_pose/variables", tik_pose, "int32",
+           {as_int(tik_pose.size()), 1});
+  add_blob(writer, "factors/tikhonov_intrinsics/variables", tik_intr, "int32",
+           {as_int(tik_intr.size()), 1});
+}
+
+void add_reference_blobs(insight::io::IDCWriter* writer, const BAResult& result) {
   std::vector<uint8_t> success = {static_cast<uint8_t>(result.success ? 1 : 0)};
+  std::vector<BAFactorGraph::IntrinsicsBlock> intrinsics;
+  for (const auto& camera : result.cameras)
+    intrinsics.push_back(intrinsics_to_block(camera));
   add_blob(writer, "reference/success", success, "uint8", {1});
+  add_blob(writer, "reference/intrinsics/values", flatten_arrays(intrinsics), "float64",
+           {as_int(intrinsics.size()), kAnalyticIntrCount});
   add_blob(writer, "reference/poses/rotation", flatten_rotations(result.poses_R), "float64",
-           {static_cast<int>(result.poses_R.size()), 3, 3});
+           {as_int(result.poses_R.size()), 3, 3});
   add_blob(writer, "reference/poses/center", flatten_vectors(result.poses_C), "float64",
-           {static_cast<int>(result.poses_C.size()), 3});
+           {as_int(result.poses_C.size()), 3});
   add_blob(writer, "reference/points/xyz", flatten_vectors(result.points3d), "float64",
-           {static_cast<int>(result.points3d.size()), 3});
-  add_blob(writer, "reference/cameras/parameters", flatten_cameras(result.cameras), "float64",
-           {static_cast<int>(result.cameras.size()), 9});
-  add_blob(writer, "reference/cameras/dimensions", flatten_camera_dimensions(result.cameras),
-           "int32", {static_cast<int>(result.cameras.size()), 2});
+           {as_int(result.points3d.size()), 3});
 }
 
-bool write_ba_problem_idc(const std::filesystem::path& path, const BAProblem& problem,
-                          const BAResult* reference, const BASnapshotMetadata& metadata) {
+bool write_ba_graph_idc(const std::filesystem::path& path, const BAFactorGraph& graph,
+                        const BAResult* reference, const BASnapshotMetadata& metadata) {
   insight::io::IDCWriter writer(path.string());
   json descriptor = metadata_to_json(metadata);
-  set_problem_metadata(&descriptor, problem, reference);
+  descriptor["format"] = "isat_ba_problem";
+  descriptor["schema_version"] = kSchemaVersion;
+  descriptor["task_type"] = "bundle_adjustment_problem";
+  descriptor["container"] = "isat_idc";
+  descriptor.update(graph_descriptor(graph));
+  descriptor["reference_present"] = reference != nullptr;
   if (reference) {
     descriptor["reference"] = {
         {"rmse_px", reference->rmse_px},
-        {"num_residuals", reference->num_residuals}};
+        {"num_residuals", reference->num_residuals},
+        {"rmse_definition", "sqrt(2 * objective / total residual dimension), all factors"}};
   }
   writer.set_metadata(descriptor);
-  add_problem_blobs(&writer, problem);
+  add_graph_blobs(&writer, graph);
   if (reference)
-    add_result_blobs(&writer, *reference);
+    add_reference_blobs(&writer, *reference);
   return writer.write();
 }
 
-bool read_ba_problem_idc(const std::filesystem::path& path, BAProblem* problem,
-                         BAResult* reference, BASnapshotMetadata* metadata) {
-  insight::io::IDCReader reader(path.string());
-  if (!reader.is_valid() || !problem || !metadata)
-    return false;
+size_t json_count(const json& descriptor, const char* section, const char* name) {
+  return descriptor.value(section, json::object()).value(name, json::object()).value("count", 0u);
+}
+
+bool read_ba_graph_idc(insight::io::IDCReader& reader, BAFactorGraph* graph,
+                       BAResult* reference) {
   const json& descriptor = reader.get_metadata();
-  if (descriptor.value("format", "") != "isat_ba_problem" ||
-      descriptor.value("schema_version", 0) != 1)
+  const size_t n_cam = json_count(descriptor, "variables", "intrinsics");
+  const size_t n_pose = json_count(descriptor, "variables", "poses");
+  const size_t n_point = json_count(descriptor, "variables", "points");
+  const size_t k = kAnalyticIntrCount;
+  const json factors = descriptor.value("factors", json::object());
+  static const std::set<std::string> kKnownFactors = {
+      "reprojection", "focal_prior", "center_distance_prior", "tikhonov_pose",
+      "tikhonov_intrinsics"};
+  for (auto it = factors.begin(); it != factors.end(); ++it) {
+    if (!kKnownFactors.count(it.key())) {
+      LOG(WARNING) << "BA snapshot uses unknown factor type: " << it.key();
+      return false;
+    }
+  }
+
+  *graph = BAFactorGraph{};
+  graph->intrinsics.resize(n_cam);
+  graph->intrinsics_image_size.resize(n_cam);
+  graph->intrinsics_lower.resize(n_cam);
+  graph->intrinsics_upper.resize(n_cam);
+  graph->pose_R.resize(n_pose);
+  graph->pose_C.resize(n_pose);
+  graph->points.resize(n_point);
+  graph->gauge_anchor_added = descriptor.value("variables", json::object())
+                                  .value("poses", json::object())
+                                  .value("gauge_anchor_added", false);
+
+  std::vector<double> values, lower, upper, rotations, centers, xyz;
+  std::vector<int32_t> image_size, pose_camera;
+  if (!read_blob(reader, "variables/intrinsics/values", n_cam * k, &values) ||
+      !unflatten_arrays(values, &graph->intrinsics) ||
+      !read_blob(reader, "variables/intrinsics/image_size", n_cam * 2, &image_size) ||
+      !unflatten_arrays(image_size, &graph->intrinsics_image_size) ||
+      !read_blob(reader, "variables/intrinsics/fixed_mask", n_cam,
+                 &graph->intrinsics_fixed_mask) ||
+      !read_blob(reader, "variables/intrinsics/lower", n_cam * k, &lower) ||
+      !unflatten_arrays(lower, &graph->intrinsics_lower) ||
+      !read_blob(reader, "variables/intrinsics/upper", n_cam * k, &upper) ||
+      !unflatten_arrays(upper, &graph->intrinsics_upper) ||
+      !read_blob(reader, "variables/poses/rotation", n_pose * 9, &rotations) ||
+      !unflatten_rotations(rotations, &graph->pose_R) ||
+      !read_blob(reader, "variables/poses/center", n_pose * 3, &centers) ||
+      !unflatten_vectors(centers, &graph->pose_C) ||
+      !read_blob(reader, "variables/poses/camera", n_pose, &pose_camera) ||
+      !read_blob(reader, "variables/poses/fixed", n_pose, &graph->pose_fixed) ||
+      !read_blob(reader, "variables/points/xyz", n_point * 3, &xyz) ||
+      !unflatten_vectors(xyz, &graph->points) ||
+      !read_blob(reader, "variables/points/fixed", n_point, &graph->point_fixed))
     return false;
-  metadata_from_json(descriptor, metadata);
+  graph->pose_camera.assign(pose_camera.begin(), pose_camera.end());
+
+  const size_t n_reproj = json_count(descriptor, "factors", "reprojection");
+  graph->huber_delta = factors.value("reprojection", json::object())
+                           .value("loss", json::object())
+                           .value("delta", 4.0);
+  std::vector<int32_t> reproj_vars, reproj_ids;
+  std::vector<double> measurement, sigma, source_sigma;
+  if (!read_blob(reader, "factors/reprojection/variables", n_reproj * 3, &reproj_vars) ||
+      !read_blob(reader, "factors/reprojection/measurement", n_reproj * 2, &measurement) ||
+      !read_blob(reader, "factors/reprojection/sigma_px", n_reproj, &sigma) ||
+      !read_blob(reader, "factors/reprojection/source_sigma_px", n_reproj, &source_sigma) ||
+      !read_blob(reader, "factors/reprojection/observation_id", n_reproj, &reproj_ids))
+    return false;
+  graph->reprojection.resize(n_reproj);
+  for (size_t i = 0; i < n_reproj; ++i) {
+    auto& f = graph->reprojection[i];
+    f.intrinsics = reproj_vars[i * 3];
+    f.pose = reproj_vars[i * 3 + 1];
+    f.point = reproj_vars[i * 3 + 2];
+    f.observation_id = reproj_ids[i];
+    f.u = measurement[i * 2];
+    f.v = measurement[i * 2 + 1];
+    f.sigma_px = sigma[i];
+    f.source_sigma_px = source_sigma[i];
+  }
+
+  const size_t n_focal = json_count(descriptor, "factors", "focal_prior");
+  std::vector<int32_t> focal_vars;
+  std::vector<double> focal_values;
+  if (!read_blob(reader, "factors/focal_prior/variables", n_focal, &focal_vars) ||
+      !read_blob(reader, "factors/focal_prior/values", n_focal * 2, &focal_values))
+    return false;
+  for (size_t i = 0; i < n_focal; ++i)
+    graph->focal_priors.push_back({focal_vars[i], focal_values[i * 2], focal_values[i * 2 + 1]});
+
+  const size_t n_dist = json_count(descriptor, "factors", "center_distance_prior");
+  std::vector<int32_t> dist_vars;
+  std::vector<double> dist_values;
+  if (!read_blob(reader, "factors/center_distance_prior/variables", n_dist * 2, &dist_vars) ||
+      !read_blob(reader, "factors/center_distance_prior/values", n_dist * 2, &dist_values))
+    return false;
+  for (size_t i = 0; i < n_dist; ++i)
+    graph->center_distance_priors.push_back({dist_vars[i * 2], dist_vars[i * 2 + 1],
+                                             dist_values[i * 2], dist_values[i * 2 + 1]});
+
+  graph->tikhonov_lambda =
+      factors.value("tikhonov_pose", json::object()).value("lambda", 0.0);
+  std::vector<int32_t> tik_pose, tik_intr;
+  if (!read_blob(reader, "factors/tikhonov_pose/variables",
+                 json_count(descriptor, "factors", "tikhonov_pose"), &tik_pose) ||
+      !read_blob(reader, "factors/tikhonov_intrinsics/variables",
+                 json_count(descriptor, "factors", "tikhonov_intrinsics"), &tik_intr))
+    return false;
+  graph->tikhonov_poses.assign(tik_pose.begin(), tik_pose.end());
+  graph->tikhonov_intrinsics.assign(tik_intr.begin(), tik_intr.end());
+
+  if (reference && descriptor.value("reference_present", false)) {
+    const json reference_metadata = descriptor.value("reference", json::object());
+    const size_t ref_cam = blob_dim0(reader, "reference/intrinsics/values");
+    std::vector<uint8_t> success;
+    std::vector<double> ref_intr, ref_rot, ref_center, ref_xyz;
+    std::vector<BAFactorGraph::IntrinsicsBlock> blocks(ref_cam);
+    reference->poses_R.resize(n_pose);
+    reference->poses_C.resize(n_pose);
+    reference->points3d.resize(n_point);
+    if (!read_blob(reader, "reference/success", 1, &success) ||
+        !read_blob(reader, "reference/intrinsics/values", ref_cam * k, &ref_intr) ||
+        !unflatten_arrays(ref_intr, &blocks) ||
+        !read_blob(reader, "reference/poses/rotation", n_pose * 9, &ref_rot) ||
+        !unflatten_rotations(ref_rot, &reference->poses_R) ||
+        !read_blob(reader, "reference/poses/center", n_pose * 3, &ref_center) ||
+        !unflatten_vectors(ref_center, &reference->poses_C) ||
+        !read_blob(reader, "reference/points/xyz", n_point * 3, &ref_xyz) ||
+        !unflatten_vectors(ref_xyz, &reference->points3d))
+      return false;
+    reference->success = success[0] != 0;
+    reference->cameras.clear();
+    for (size_t c = 0; c < ref_cam; ++c)
+      reference->cameras.push_back(block_to_intrinsics(
+          blocks[c], c < n_cam ? graph->intrinsics_image_size[c] : std::array<int, 2>{0, 0}));
+    reference->rmse_px = reference_metadata.value("rmse_px", 0.0);
+    reference->num_residuals = reference_metadata.value("num_residuals", 0);
+  }
+  return true;
+}
+
+// ─── Schema v1 (BAProblem fields stored verbatim) ────────────────────────────
+
+void unflatten_v1_cameras(const std::vector<double>& values, const std::vector<int32_t>& dims,
+                        std::vector<camera::Intrinsics>* cameras, bool* ok) {
+  if (values.size() != cameras->size() * 9 || dims.size() != cameras->size() * 2) {
+    *ok = false;
+    return;
+  }
+  for (size_t i = 0; i < cameras->size(); ++i) {
+    auto& camera = (*cameras)[i];
+    camera.fx = values[i * 9 + 0];
+    camera.fy = values[i * 9 + 1];
+    camera.cx = values[i * 9 + 2];
+    camera.cy = values[i * 9 + 3];
+    camera.k1 = values[i * 9 + 4];
+    camera.k2 = values[i * 9 + 5];
+    camera.k3 = values[i * 9 + 6];
+    camera.p1 = values[i * 9 + 7];
+    camera.p2 = values[i * 9 + 8];
+    camera.width = dims[i * 2 + 0];
+    camera.height = dims[i * 2 + 1];
+  }
+}
+
+bool read_ba_problem_idc_v1(insight::io::IDCReader& reader, BAProblem* problem,
+                            BAResult* reference) {
+  const json& descriptor = reader.get_metadata();
   const auto counts = descriptor.value("counts", json::object());
   const size_t cameras = counts.value("cameras", 0u);
   const size_t poses = counts.value("poses", 0u);
@@ -680,26 +772,28 @@ bool read_ba_problem_idc(const std::filesystem::path& path, BAProblem* problem,
   problem->poses_C.resize(poses);
   problem->points3d.resize(points);
   problem->observations.resize(observations);
-  problem->optimize_intrinsics =
-      descriptor.value("problem", json::object()).value("optimize_intrinsics", false);
   const json problem_metadata = descriptor.value("problem", json::object());
+  problem->optimize_intrinsics = problem_metadata.value("optimize_intrinsics", false);
   problem->focal_prior_weight = problem_metadata.value("focal_prior_weight", 0.0);
   problem->huber_loss_delta = problem_metadata.value("huber_loss_delta", 4.0);
   problem->tikhonov_lambda = problem_metadata.value("tikhonov_lambda", 0.0);
   problem->relax_intrinsics_obs_threshold =
       problem_metadata.value("relax_intrinsics_obs_threshold", 50000);
 
+  bool ok = true;
   std::vector<double> camera_values, rotations, centers, points_values;
   std::vector<int32_t> camera_dimensions;
   if (!read_blob(reader, "problem/cameras/parameters", cameras * 9, &camera_values) ||
       !read_blob(reader, "problem/cameras/dimensions", cameras * 2, &camera_dimensions) ||
-      !unflatten_cameras(camera_values, camera_dimensions, &problem->cameras) ||
       !read_blob(reader, "problem/poses/rotation", poses * 9, &rotations) ||
       !read_blob(reader, "problem/poses/center", poses * 3, &centers) ||
       !read_blob(reader, "problem/points/xyz", points * 3, &points_values) ||
       !unflatten_rotations(rotations, &problem->poses_R) ||
       !unflatten_vectors(centers, &problem->poses_C) ||
       !unflatten_vectors(points_values, &problem->points3d))
+    return false;
+  unflatten_v1_cameras(camera_values, camera_dimensions, &problem->cameras, &ok);
+  if (!ok)
     return false;
 
   std::vector<int32_t> observation_indices;
@@ -721,14 +815,12 @@ bool read_ba_problem_idc(const std::filesystem::path& path, BAProblem* problem,
 
   std::vector<int32_t> image_camera_index, camera_total_obs;
   std::vector<uint8_t> fix_pose, fix_point;
-  const size_t camera_total_obs_size = blob_dim0(reader, "problem/camera_total_obs");
-  if (!read_blob(reader, "problem/image_camera_index", poses,
-                 &image_camera_index) ||
+  if (!read_blob(reader, "problem/image_camera_index", poses, &image_camera_index) ||
       !read_blob(reader, "problem/fix_pose", poses, &fix_pose) ||
       !read_blob(reader, "problem/fix_intrinsics_flags", cameras,
                  &problem->fix_intrinsics_flags) ||
       !read_blob(reader, "problem/fix_point", points, &fix_point) ||
-      !read_blob(reader, "problem/camera_total_obs", camera_total_obs_size,
+      !read_blob(reader, "problem/camera_total_obs", blob_dim0(reader, "problem/camera_total_obs"),
                  &camera_total_obs))
     return false;
   problem->image_camera_index.assign(image_camera_index.begin(), image_camera_index.end());
@@ -739,15 +831,13 @@ bool read_ba_problem_idc(const std::filesystem::path& path, BAProblem* problem,
   const size_t num_priors = blob_dim0(reader, "problem/distance_priors/indices");
   std::vector<int32_t> prior_indices;
   std::vector<double> prior_values;
-  if (!read_blob(reader, "problem/distance_priors/indices", num_priors * 2,
-                 &prior_indices) ||
+  if (!read_blob(reader, "problem/distance_priors/indices", num_priors * 2, &prior_indices) ||
       !read_blob(reader, "problem/distance_priors/values", num_priors * 2, &prior_values))
     return false;
   problem->camera_distance_priors.resize(num_priors);
   for (size_t i = 0; i < num_priors; ++i) {
-    problem->camera_distance_priors[i] = {
-        prior_indices[i * 2], prior_indices[i * 2 + 1], prior_values[i * 2],
-        prior_values[i * 2 + 1]};
+    problem->camera_distance_priors[i] = {prior_indices[i * 2], prior_indices[i * 2 + 1],
+                                          prior_values[i * 2], prior_values[i * 2 + 1]};
   }
 
   if (reference && descriptor.value("reference_present", false)) {
@@ -772,9 +862,10 @@ bool read_ba_problem_idc(const std::filesystem::path& path, BAProblem* problem,
                    &result_camera_dimensions) ||
         !unflatten_rotations(result_rotations, &reference->poses_R) ||
         !unflatten_vectors(result_centers, &reference->poses_C) ||
-        !unflatten_vectors(result_points, &reference->points3d) ||
-        !unflatten_cameras(result_camera_values, result_camera_dimensions,
-                           &reference->cameras))
+        !unflatten_vectors(result_points, &reference->points3d))
+      return false;
+    unflatten_v1_cameras(result_camera_values, result_camera_dimensions, &reference->cameras, &ok);
+    if (!ok)
       return false;
     reference->rmse_px = reference_metadata.value("rmse_px", 0.0);
     reference->num_residuals = reference_metadata.value("num_residuals", 0);
@@ -782,7 +873,89 @@ bool read_ba_problem_idc(const std::filesystem::path& path, BAProblem* problem,
   return true;
 }
 
+/// Opens problem.isat_ba and dispatches on schema_version. Exactly one of
+/// problem/graph is filled, depending on the stored version.
+bool read_idc_snapshot(const std::filesystem::path& path, BAProblem* problem,
+                       BAFactorGraph* graph, int* version, BAResult* reference,
+                       BASnapshotMetadata* metadata) {
+  insight::io::IDCReader reader(path.string());
+  if (!reader.is_valid())
+    return false;
+  const json& descriptor = reader.get_metadata();
+  if (descriptor.value("format", "") != "isat_ba_problem")
+    return false;
+  *version = descriptor.value("schema_version", 0);
+  metadata_from_json(descriptor, metadata);
+  if (*version == 1)
+    return read_ba_problem_idc_v1(reader, problem, reference);
+  if (*version == kSchemaVersion)
+    return read_ba_graph_idc(reader, graph, reference);
+  return false;
+}
+
+bool read_legacy_manifest_snapshot(const std::filesystem::path& directory, BAProblem* problem,
+                                   BAResult* reference, BASnapshotMetadata* metadata) {
+  std::ifstream manifest_stream(directory / "manifest.json");
+  if (!manifest_stream.is_open())
+    return false;
+  json manifest;
+  try {
+    manifest_stream >> manifest;
+  } catch (...) {
+    return false;
+  }
+  const std::string format = manifest.value("format", "");
+  if ((format != "isat_ba_problem" && format != "isat_ba_snapshot") ||
+      manifest.value("schema_version", 0) != 1)
+    return false;
+  metadata_from_json(manifest, metadata);
+
+  const bool legacy = format == "isat_ba_snapshot";
+  const auto problem_file =
+      manifest.value(legacy ? "input_file" : "problem_file", legacy ? "input.bin" : "problem.bin");
+  std::ifstream problem_stream(directory / problem_file, std::ios::binary);
+  if (!problem_stream.is_open())
+    return false;
+  Reader problem_reader(problem_stream);
+  if (legacy) {
+    BAInput legacy_input;
+    if (!read_legacy_input(&problem_reader, &legacy_input))
+      return false;
+    *problem = make_ba_problem(legacy_input);
+  } else if (!read_problem(&problem_reader, problem)) {
+    return false;
+  }
+  const char* hash_key = legacy ? "input_fnv1a64" : "problem_fnv1a64";
+  if (manifest.contains(hash_key) &&
+      manifest[hash_key].get<uint64_t>() != fnv1a_file(directory / problem_file))
+    return false;
+  if (manifest.contains("counts") && manifest["counts"].is_object()) {
+    const json& counts = manifest["counts"];
+    if (counts.value("cameras", problem->cameras.size()) != problem->cameras.size() ||
+        counts.value("poses", problem->poses_R.size()) != problem->poses_R.size() ||
+        counts.value("points", problem->points3d.size()) != problem->points3d.size() ||
+        counts.value("observations", problem->observations.size()) !=
+            problem->observations.size())
+      return false;
+  }
+
+  if (reference && manifest.value("reference_present", false)) {
+    std::ifstream reference_stream(directory / "reference.bin", std::ios::binary);
+    if (!reference_stream.is_open())
+      return false;
+    Reader reference_reader(reference_stream);
+    if (!read_result(&reference_reader, reference))
+      return false;
+    if (manifest.contains("reference_fnv1a64") &&
+        manifest["reference_fnv1a64"].get<uint64_t>() != fnv1a_file(directory / "reference.bin"))
+      return false;
+  }
+  return true;
+}
+
 } // namespace
+
+// ─── Session ─────────────────────────────────────────────────────────────────
 
 std::filesystem::path BASnapshotSession::allocate(BASnapshotMetadata* metadata) {
   if (!metadata || !enabled() || (max_cases > 0 && next_case >= max_cases))
@@ -836,6 +1009,8 @@ std::filesystem::path create_ba_snapshot_run_directory(const std::filesystem::pa
   }
 }
 
+// ─── BAInput <-> BAProblem ───────────────────────────────────────────────────
+
 BAProblem make_ba_problem(const BAInput& input) {
   BAProblem problem;
   problem.cameras = input.cameras;
@@ -881,13 +1056,264 @@ void apply_ba_problem(const BAProblem& problem, BAInput* input) {
   input->relax_intrinsics_obs_threshold = problem.relax_intrinsics_obs_threshold;
 }
 
+// ─── BAProblem <-> BAFactorGraph ─────────────────────────────────────────────
+// Every rule below mirrors global_bundle_analytic; keep them in sync.
+
+bool build_ba_factor_graph(const BAProblem& problem, BAFactorGraph* graph, std::string* error) {
+  if (!graph)
+    return fail(error, "null graph");
+  const int n_cam = static_cast<int>(problem.cameras.size());
+  const int n_pose = static_cast<int>(problem.poses_R.size());
+  const int n_point = static_cast<int>(problem.points3d.size());
+  if (problem.poses_C.size() != problem.poses_R.size() ||
+      problem.image_camera_index.size() != problem.poses_R.size())
+    return fail(error, "pose arrays and image_camera_index must have one entry per pose");
+  for (int camera : problem.image_camera_index)
+    if (camera < 0 || camera >= n_cam)
+      return fail(error, "image_camera_index out of range");
+
+  *graph = BAFactorGraph{};
+  auto& g = *graph;
+
+  // Factors referencing out-of-range indices are skipped by Ceres, so they do not exist here.
+  std::vector<bool> camera_present(n_cam, false);
+  std::vector<bool> pose_present(n_pose, false);
+  for (const auto& obs : problem.observations) {
+    if (obs.image_index < 0 || obs.image_index >= n_pose || obs.point_index < 0 ||
+        obs.point_index >= n_point)
+      continue;
+    const int camera = problem.image_camera_index[static_cast<size_t>(obs.image_index)];
+    BAFactorGraph::Reprojection f;
+    f.intrinsics = camera;
+    f.pose = obs.image_index;
+    f.point = obs.point_index;
+    f.observation_id = obs.observation_id;
+    f.u = obs.u;
+    f.v = obs.v;
+    f.source_sigma_px = obs.std_sigma_obs_px;
+    f.sigma_px = (kAnalyticWeightsObservationsBySigma && obs.std_sigma_obs_px > 1e-12)
+                     ? obs.std_sigma_obs_px
+                     : 1.0;
+    g.reprojection.push_back(f);
+    camera_present[static_cast<size_t>(camera)] = true;
+    pose_present[static_cast<size_t>(obs.image_index)] = true;
+  }
+  g.huber_delta = problem.huber_loss_delta > 0.0 ? problem.huber_loss_delta : 4.0;
+
+  // Intrinsics: optimize_intrinsics=false folds into an all-fixed mask.
+  std::vector<int> obs_per_camera(n_cam, 0);
+  if (problem.relax_intrinsics_obs_threshold > 0 && problem.camera_total_obs.empty()) {
+    for (const auto& obs : problem.observations) {
+      if (obs.image_index < 0 || obs.image_index >= n_pose)
+        continue;
+      ++obs_per_camera[static_cast<size_t>(
+          problem.image_camera_index[static_cast<size_t>(obs.image_index)])];
+    }
+  }
+  for (int c = 0; c < n_cam; ++c) {
+    const auto& camera = problem.cameras[static_cast<size_t>(c)];
+    g.intrinsics.push_back(intrinsics_to_block(camera));
+    g.intrinsics_image_size.push_back({camera.width, camera.height});
+    uint32_t mask = static_cast<uint32_t>(kFixIntrAll);
+    if (problem.optimize_intrinsics)
+      mask = problem.fix_intrinsics_flags.size() > static_cast<size_t>(c)
+                 ? (problem.fix_intrinsics_flags[static_cast<size_t>(c)] & kFixIntrAll)
+                 : 0u;
+    g.intrinsics_fixed_mask.push_back(mask);
+    const bool bounded = camera_present[static_cast<size_t>(c)] && mask != kFixIntrAll;
+    if (bounded) {
+      const int total = problem.camera_total_obs.size() > static_cast<size_t>(c)
+                            ? problem.camera_total_obs[static_cast<size_t>(c)]
+                            : obs_per_camera[static_cast<size_t>(c)];
+      const bool relaxed = problem.relax_intrinsics_obs_threshold > 0 &&
+                           total >= problem.relax_intrinsics_obs_threshold;
+      g.intrinsics_lower.push_back(bounds_block(relaxed, true));
+      g.intrinsics_upper.push_back(bounds_block(relaxed, false));
+    } else {
+      g.intrinsics_lower.push_back(filled_block(-kInf));
+      g.intrinsics_upper.push_back(filled_block(kInf));
+    }
+  }
+
+  // Poses: Ceres anchors pose 0 when the input fixes no pose at all.
+  bool any_pose_fixed = false;
+  for (int i = 0; i < n_pose; ++i) {
+    const bool fixed = problem.fix_pose.size() > static_cast<size_t>(i) &&
+                       problem.fix_pose[static_cast<size_t>(i)];
+    any_pose_fixed = any_pose_fixed || fixed;
+    g.pose_R.push_back(problem.poses_R[static_cast<size_t>(i)]);
+    g.pose_C.push_back(problem.poses_C[static_cast<size_t>(i)]);
+    g.pose_camera.push_back(problem.image_camera_index[static_cast<size_t>(i)]);
+    g.pose_fixed.push_back(fixed ? 1 : 0);
+  }
+  if (!any_pose_fixed && n_pose > 0 && pose_present[0]) {
+    g.pose_fixed[0] = 1;
+    g.gauge_anchor_added = true;
+  }
+
+  for (int p = 0; p < n_point; ++p) {
+    g.points.push_back(problem.points3d[static_cast<size_t>(p)]);
+    g.point_fixed.push_back(problem.fix_point.size() > static_cast<size_t>(p) &&
+                                    problem.fix_point[static_cast<size_t>(p)]
+                                ? 1
+                                : 0);
+  }
+
+  if (problem.focal_prior_weight > 0.0) {
+    for (int c = 0; c < n_cam; ++c) {
+      const double fx0 = g.intrinsics[static_cast<size_t>(c)][kFx];
+      if (camera_present[static_cast<size_t>(c)] &&
+          !(g.intrinsics_fixed_mask[static_cast<size_t>(c)] & kFixIntrFx) && fx0 > 0.0)
+        g.focal_priors.push_back({c, fx0, problem.focal_prior_weight});
+    }
+  }
+
+  for (const auto& prior : problem.camera_distance_priors) {
+    const int a = prior.image_index_a;
+    const int b = prior.image_index_b;
+    if (prior.weight <= 0.0 || prior.distance_m <= 1e-12 || a < 0 || a >= n_pose || b < 0 ||
+        b >= n_pose || a == b || !pose_present[static_cast<size_t>(a)] ||
+        !pose_present[static_cast<size_t>(b)])
+      continue;
+    g.center_distance_priors.push_back({a, b, prior.distance_m, prior.weight});
+  }
+
+  if (problem.tikhonov_lambda > 0.0) {
+    g.tikhonov_lambda = problem.tikhonov_lambda;
+    for (int i = 0; i < n_pose; ++i)
+      if (pose_present[static_cast<size_t>(i)] && !g.pose_fixed[static_cast<size_t>(i)])
+        g.tikhonov_poses.push_back(i);
+    for (int c = 0; c < n_cam; ++c)
+      if (camera_present[static_cast<size_t>(c)] &&
+          g.intrinsics_fixed_mask[static_cast<size_t>(c)] != kFixIntrAll)
+        g.tikhonov_intrinsics.push_back(c);
+  }
+  return true;
+}
+
+bool ba_factor_graph_to_problem(const BAFactorGraph& g, BAProblem* problem, std::string* error) {
+  if (!problem)
+    return fail(error, "null problem");
+  const size_t n_cam = g.intrinsics.size();
+  const size_t n_pose = g.pose_R.size();
+  const size_t n_point = g.points.size();
+  if (g.intrinsics_image_size.size() != n_cam || g.intrinsics_fixed_mask.size() != n_cam ||
+      g.intrinsics_lower.size() != n_cam || g.intrinsics_upper.size() != n_cam ||
+      g.pose_C.size() != n_pose || g.pose_camera.size() != n_pose ||
+      g.pose_fixed.size() != n_pose || g.point_fixed.size() != n_point)
+    return fail(error, "variable arrays have inconsistent sizes");
+  for (int camera : g.pose_camera)
+    if (camera < 0 || static_cast<size_t>(camera) >= n_cam)
+      return fail(error, "pose camera index out of range");
+
+  *problem = BAProblem{};
+  auto& p = *problem;
+  std::vector<bool> camera_present(n_cam, false);
+  std::vector<bool> pose_present(n_pose, false);
+  for (const auto& f : g.reprojection) {
+    if (f.pose < 0 || static_cast<size_t>(f.pose) >= n_pose || f.point < 0 ||
+        static_cast<size_t>(f.point) >= n_point)
+      return fail(error, "reprojection factor index out of range");
+    if (f.intrinsics != g.pose_camera[static_cast<size_t>(f.pose)])
+      return fail(error, "reprojection intrinsics differ from the pose camera");
+    const double applied = (kAnalyticWeightsObservationsBySigma && f.source_sigma_px > 1e-12)
+                               ? f.source_sigma_px
+                               : 1.0;
+    if (f.sigma_px != applied)
+      return fail(error, "reprojection sigma_px is not the noise Ceres applies");
+    BAObservation obs;
+    obs.image_index = f.pose;
+    obs.point_index = f.point;
+    obs.observation_id = f.observation_id;
+    obs.u = f.u;
+    obs.v = f.v;
+    obs.std_sigma_obs_px = f.source_sigma_px;
+    p.observations.push_back(obs);
+    camera_present[static_cast<size_t>(f.intrinsics)] = true;
+    pose_present[static_cast<size_t>(f.pose)] = true;
+  }
+  p.huber_loss_delta = g.huber_delta;
+
+  // Bounds map back onto the tight/relaxed choice via a threshold of 1.
+  p.relax_intrinsics_obs_threshold = 1;
+  p.camera_total_obs.assign(n_cam, 0);
+  const auto tight_lo = bounds_block(false, true), tight_hi = bounds_block(false, false);
+  const auto relax_lo = bounds_block(true, true), relax_hi = bounds_block(true, false);
+  for (size_t c = 0; c < n_cam; ++c) {
+    p.cameras.push_back(block_to_intrinsics(g.intrinsics[c], g.intrinsics_image_size[c]));
+    p.fix_intrinsics_flags.push_back(g.intrinsics_fixed_mask[c] & kFixIntrAll);
+    p.optimize_intrinsics = p.optimize_intrinsics || p.fix_intrinsics_flags.back() != kFixIntrAll;
+    if (!camera_present[c] || p.fix_intrinsics_flags.back() == kFixIntrAll)
+      continue;
+    if (g.intrinsics_lower[c] == relax_lo && g.intrinsics_upper[c] == relax_hi)
+      p.camera_total_obs[c] = 1;
+    else if (!(g.intrinsics_lower[c] == tight_lo && g.intrinsics_upper[c] == tight_hi))
+      return fail(error, "intrinsics bounds are not representable by Ceres replay");
+  }
+
+  bool any_pose_fixed = false;
+  for (size_t i = 0; i < n_pose; ++i) {
+    p.poses_R.push_back(g.pose_R[i]);
+    p.poses_C.push_back(g.pose_C[i]);
+    p.image_camera_index.push_back(g.pose_camera[i]);
+    p.fix_pose.push_back(g.pose_fixed[i] != 0);
+    any_pose_fixed = any_pose_fixed || g.pose_fixed[i] != 0;
+  }
+  if (!any_pose_fixed && n_pose > 0 && pose_present[0])
+    return fail(error, "gauge-free graph is not representable by Ceres replay");
+  for (size_t i = 0; i < n_point; ++i) {
+    p.points3d.push_back(g.points[i]);
+    p.fix_point.push_back(g.point_fixed[i] != 0);
+  }
+
+  std::set<int> focal_expected;
+  for (size_t c = 0; c < n_cam; ++c)
+    if (camera_present[c] && !(p.fix_intrinsics_flags[c] & kFixIntrFx) && p.cameras[c].fx > 0.0)
+      focal_expected.insert(static_cast<int>(c));
+  std::set<int> focal_actual;
+  for (const auto& f : g.focal_priors) {
+    if (f.intrinsics < 0 || static_cast<size_t>(f.intrinsics) >= n_cam ||
+        f.target_fx != p.cameras[static_cast<size_t>(f.intrinsics)].fx || f.weight <= 0.0 ||
+        (p.focal_prior_weight > 0.0 && f.weight != p.focal_prior_weight) ||
+        !focal_actual.insert(f.intrinsics).second)
+      return fail(error, "focal priors are not representable by Ceres replay");
+    p.focal_prior_weight = f.weight;
+  }
+  if (!focal_actual.empty() && focal_actual != focal_expected)
+    return fail(error, "focal priors must cover every camera with a free fx");
+
+  for (const auto& f : g.center_distance_priors)
+    p.camera_distance_priors.push_back({f.pose_a, f.pose_b, f.distance, f.weight});
+
+  p.tikhonov_lambda = g.tikhonov_lambda;
+  if (g.tikhonov_lambda > 0.0) {
+    std::vector<int> poses, cameras;
+    for (size_t i = 0; i < n_pose; ++i)
+      if (pose_present[i] && !p.fix_pose[i])
+        poses.push_back(static_cast<int>(i));
+    for (size_t c = 0; c < n_cam; ++c)
+      if (camera_present[c] && p.fix_intrinsics_flags[c] != kFixIntrAll)
+        cameras.push_back(static_cast<int>(c));
+    if (poses != g.tikhonov_poses || cameras != g.tikhonov_intrinsics)
+      return fail(error, "Tikhonov factors must cover every free pose and intrinsics block");
+  } else if (!g.tikhonov_poses.empty() || !g.tikhonov_intrinsics.empty()) {
+    return fail(error, "Tikhonov factors without a positive lambda");
+  }
+  return true;
+}
+
+// ─── Public I/O ──────────────────────────────────────────────────────────────
+
 bool write_ba_snapshot(const std::filesystem::path& directory, const BAProblem& problem,
                        const BAResult* reference, const BASnapshotMetadata& metadata) {
+  BAFactorGraph graph;
+  if (!build_ba_factor_graph(problem, &graph))
+    return false;
   std::error_code error;
   std::filesystem::create_directories(directory, error);
   if (error)
     return false;
-  return write_ba_problem_idc(directory / "problem.isat_ba", problem, reference, metadata);
+  return write_ba_graph_idc(directory / "problem.isat_ba", graph, reference, metadata);
 }
 
 bool write_ba_snapshot(const std::filesystem::path& directory, const BAInput& input,
@@ -900,66 +1326,18 @@ bool read_ba_snapshot(const std::filesystem::path& directory, BAProblem* problem
   if (!problem || !metadata)
     return false;
   const auto idc_path = directory / "problem.isat_ba";
-  if (std::filesystem::exists(idc_path))
-    return read_ba_problem_idc(idc_path, problem, reference, metadata);
-  std::ifstream manifest_stream(directory / "manifest.json");
-  if (!manifest_stream.is_open())
+  if (!std::filesystem::exists(idc_path))
+    return read_legacy_manifest_snapshot(directory, problem, reference, metadata);
+  BAFactorGraph graph;
+  int version = 0;
+  if (!read_idc_snapshot(idc_path, problem, &graph, &version, reference, metadata))
     return false;
-  json manifest;
-  try {
-    manifest_stream >> manifest;
-  } catch (...) {
+  if (version == 1)
+    return true;
+  std::string error;
+  if (!ba_factor_graph_to_problem(graph, problem, &error)) {
+    LOG(WARNING) << "BA snapshot " << directory.string() << ": " << error;
     return false;
-  }
-  const std::string format = manifest.value("format", "");
-  if ((format != "isat_ba_problem" && format != "isat_ba_snapshot") ||
-      manifest.value("schema_version", 0) != 1)
-    return false;
-  metadata_from_json(manifest, metadata);
-
-  const bool legacy = format == "isat_ba_snapshot";
-  const auto problem_file =
-      manifest.value(legacy ? "input_file" : "problem_file",
-                     legacy ? "input.bin" : "problem.bin");
-  std::ifstream problem_stream(directory / problem_file, std::ios::binary);
-  if (!problem_stream.is_open())
-    return false;
-  Reader problem_reader(problem_stream);
-  if (legacy) {
-    BAInput legacy_input;
-    if (!read_legacy_input(&problem_reader, &legacy_input))
-      return false;
-    *problem = make_ba_problem(legacy_input);
-  } else if (!read_problem(&problem_reader, problem)) {
-    return false;
-  }
-  const char* hash_key = legacy ? "input_fnv1a64" : "problem_fnv1a64";
-  if (manifest.contains(hash_key)) {
-    const uint64_t expected = manifest[hash_key].get<uint64_t>();
-    if (expected != fnv1a_file(directory / problem_file))
-      return false;
-  }
-  if (manifest.contains("counts") && manifest["counts"].is_object()) {
-    const json& counts = manifest["counts"];
-    if (counts.value("cameras", problem->cameras.size()) != problem->cameras.size() ||
-        counts.value("poses", problem->poses_R.size()) != problem->poses_R.size() ||
-        counts.value("points", problem->points3d.size()) != problem->points3d.size() ||
-        counts.value("observations", problem->observations.size()) != problem->observations.size())
-      return false;
-  }
-
-  if (reference && manifest.value("reference_present", false)) {
-    std::ifstream reference_stream(directory / "reference.bin", std::ios::binary);
-    if (!reference_stream.is_open())
-      return false;
-    Reader reference_reader(reference_stream);
-    if (!read_result(&reference_reader, reference))
-      return false;
-    if (manifest.contains("reference_fnv1a64")) {
-      const uint64_t expected = manifest["reference_fnv1a64"].get<uint64_t>();
-      if (expected != fnv1a_file(directory / "reference.bin"))
-        return false;
-    }
   }
   return true;
 }
@@ -973,6 +1351,24 @@ bool read_ba_snapshot(const std::filesystem::path& directory, BAInput* input, BA
     return false;
   apply_ba_problem(problem, input);
   return true;
+}
+
+bool read_ba_factor_graph(const std::filesystem::path& directory, BAFactorGraph* graph,
+                          BAResult* reference, BASnapshotMetadata* metadata) {
+  if (!graph || !metadata)
+    return false;
+  const auto idc_path = directory / "problem.isat_ba";
+  BAProblem problem;
+  int version = 0;
+  if (std::filesystem::exists(idc_path)) {
+    if (!read_idc_snapshot(idc_path, &problem, graph, &version, reference, metadata))
+      return false;
+    if (version == kSchemaVersion)
+      return true;
+  } else if (!read_legacy_manifest_snapshot(directory, &problem, reference, metadata)) {
+    return false;
+  }
+  return build_ba_factor_graph(problem, graph);
 }
 
 } // namespace sfm
