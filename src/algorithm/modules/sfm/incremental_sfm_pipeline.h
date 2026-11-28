@@ -254,7 +254,7 @@ struct IntrinsicsSchedule {
   int phase2_min_images = 10;  ///< Also unlock k2 (still fix sigma, cx/cy, k3, p1, p2 until phase 3).
   int phase3_min_images = 50;  ///< Unlock cx/cy + k3/p1/p2 (full intrinsics).
 
-  double focal_prior_weight = 100.0; ///< Tikhonov weight on focal deviation (0 = disabled).
+  double focal_prior_weight = 100.0; ///< Prior weight on fx deviation, sigma_fx = 1/sqrt(w) px (0 = disabled).
 
   /// Returns the partial_intr_fix bitmask for run_global_ba() based on registration count.
   uint32_t fix_mask_for(int n_registered) const;
