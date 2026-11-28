@@ -992,7 +992,7 @@ bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iter
   }
 
   // ── Focal soft prior ─────────────────────────────────────────────────────
-  // Residual = sqrt(w)·(fx − fx₀)/fx₀, where fx₀ is the pre-BA input focal.
+  // Residual = sqrt(w)·(fx − fx₀) in pixels, where fx₀ is the pre-BA input focal.
   // Only active for cameras where fx is not already fixed.
   // Does NOT add off-diagonal Hessian entries — sparsity is unchanged.
   if (input.focal_prior_weight > 0.0) {
