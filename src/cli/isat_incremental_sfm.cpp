@@ -611,9 +611,9 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, ba_threads, "ba-threads")
               .doc("Ceres num_threads for BA solves (default: 0 = use hardware concurrency)."));
   cmd.add(make_switch(0, "ba-snapshot")
-              .doc("Write every global BA problem/result under <output>/ba_snapshot/"));
+              .doc("Write BA problems/results under a unique run below <output>/ba_snapshot/"));
   cmd.add(make_option(0, ba_snapshot_dir, "ba-snapshot-dir")
-              .doc("Explicit directory for per-call BA problem/result snapshots."));
+              .doc("Explicit root directory for per-call BA problem/result snapshots."));
   cmd.add(make_option(0, ba_snapshot_max_cases, "ba-snapshot-max-cases")
               .doc("Maximum BA snapshots to write (0=unlimited)."));
   cmd.add(make_option(0, ba_snapshot_capture_failures, "ba-snapshot-capture-failures")

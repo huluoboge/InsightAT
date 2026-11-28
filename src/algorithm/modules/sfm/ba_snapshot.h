@@ -13,6 +13,7 @@ namespace sfm {
 /// binary payload; these fields make a corpus searchable without loading it.
 struct BASnapshotMetadata {
   std::string snapshot_id;
+  std::string run_id;
   std::string problem_kind; ///< global, local, two_view, fixed_pose_points, alternating
   std::string pipeline_stage;
   int sfm_iteration = -1;
@@ -22,6 +23,31 @@ struct BASnapshotMetadata {
   bool reference_is_ceres = false;
   std::map<std::string, std::string> tags;
 };
+
+/// Per-pipeline capture state.
+///
+/// A run owns one session, so snapshot numbering is monotonic across all
+/// global/local/two-view/fixed-pose solves in that run. The session directory
+/// is also unique, which prevents a later invocation from overwriting an
+/// earlier corpus.
+struct BASnapshotSession {
+  std::filesystem::path directory;
+  std::string run_id;
+  int max_cases = 0; ///< 0 = unlimited.
+  bool capture_failures = false;
+  int next_case = 0;
+
+  bool enabled() const { return !directory.empty(); }
+
+  /// Reserve the next case directory and fill its common metadata.
+  /// Returns an empty path after max_cases has been reached or when disabled.
+  std::filesystem::path allocate(BASnapshotMetadata* metadata);
+};
+
+/// Create a unique run directory below `root`, e.g. `root/run_YYYYMMDD_HHMMSS_pid`.
+/// Existing runs are never reused.
+std::filesystem::path create_ba_snapshot_run_directory(const std::filesystem::path& root,
+                                                        std::string* run_id_out = nullptr);
 
 /// Solver-independent BA problem description.
 ///

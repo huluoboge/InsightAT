@@ -24,6 +24,8 @@
 namespace insight {
 namespace sfm {
 
+struct BASnapshotSession;
+
 /**
  * Run initial-pair loop: get candidate pairs (twoview_ok && stable) sorted by score,
  * for each try load geo, triangulate two-view tracks, two-view BA, reject/filter, check count/RMSE.
@@ -51,7 +53,8 @@ bool run_initial_pair_loop(const ViewGraph& view_graph, TrackStore* store,
                            std::vector<Eigen::Matrix3d>* poses_R_out,
                            std::vector<Eigen::Vector3d>* poses_C_out,
                            std::vector<bool>* registered_out,
-                           int max_first_images = 100, int max_second_images = 50);
+                           int max_first_images = 100, int max_second_images = 50,
+                           BASnapshotSession* snapshot_session = nullptr);
 
 // ─── BA (build from Store, solve, write back) ───────────────────────────────
 
@@ -67,6 +70,8 @@ struct BASolverOverrides {
   double tikhonov_lambda = 0.0;  ///< Tikhonov regularization lambda. 0 = disabled. Passed to BAInput::tikhonov_lambda.
   /// Ceres `Solver::Options::num_threads`. 0 = use BAInput default (hardware concurrency).
   int num_threads = 0;
+  /// Optional pipeline-owned snapshot session for local/fixed-pose BA captures.
+  BASnapshotSession* snapshot_session = nullptr;
 };
 
 /**
@@ -328,11 +333,12 @@ struct GlobalBAOptions {
   double periodic_global_spacing_a = 22.0;
   double periodic_global_spacing_b = 0.06;
   BASolverOverrides solver_overrides; ///< Ceres solver parameter overrides.
-  /// Optional BA corpus capture. Each global BA call is written below this
-  /// directory as ba_NNNNNN/problem.isat_ba when explicitly enabled.
+  /// Optional BA corpus capture. Each pipeline run creates a unique
+  /// <ba_snapshot_dir>/run_*/ directory and writes every captured BA case
+  /// below it as ba_NNNNNN/problem.isat_ba.
   std::string ba_snapshot_dir;
   bool ba_snapshot_capture_failures = false;
-  int ba_snapshot_max_cases = 0; ///< 0 = unlimited.
+  int ba_snapshot_max_cases = 0; ///< 0 = unlimited across this pipeline run.
   std::string ba_snapshot_tag;
   /// Conservative early phase: limit to 1 new camera per SfM iteration (identical to local-BA
   /// behaviour) until this many images are registered.  0 = disabled.  Improves stability when
