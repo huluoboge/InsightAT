@@ -26,6 +26,7 @@
 #include <cmath>
 #include <fstream>
 #include <glog/logging.h>
+#include <limits>
 #include <sstream>
 #include <thread>
 
@@ -622,6 +623,29 @@ private:
 // TikhonovPoseCost — diagonal L2 regularization for a 7-DOF pose block.
 // (class declared in bundle_adjustment_analytic.h)
 // ─────────────────────────────────────────────────────────────────────────────
+void analytic_intrinsics_bounds(bool relaxed, double* lower, double* upper) {
+  constexpr double kInf = std::numeric_limits<double>::infinity();
+  std::fill_n(lower, kAnalyticIntrCount, -kInf);
+  std::fill_n(upper, kAnalyticIntrCount, kInf);
+  // sigma = fy/fx: modern camera lenses are very close to square pixels.
+  lower[kSigma] = 0.95;
+  upper[kSigma] = 1.05;
+  // Radial bounds stay finite even when relaxed to prevent r²/r⁴/r⁶ degeneracy in nadir imagery.
+  const double k1 = relaxed ? 0.8 : 0.3;
+  const double k2 = relaxed ? 0.5 : 0.25;
+  const double k3 = relaxed ? 0.3 : 0.2;
+  lower[kK1] = -k1;
+  upper[kK1] = k1;
+  lower[kK2] = -k2;
+  upper[kK2] = k2;
+  lower[kK3] = -k3;
+  upper[kK3] = k3;
+  lower[kP1] = -0.05;
+  upper[kP1] = 0.05;
+  lower[kP2] = -0.05;
+  upper[kP2] = 0.05;
+}
+
 TikhonovPoseCost::TikhonovPoseCost(const double* pose_snapshot, double lambda)
     : sqrt_lambda_(std::sqrt(lambda)) {
   std::copy(pose_snapshot, pose_snapshot + 7, pose0_);
@@ -827,9 +851,10 @@ bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iter
     double* pp = poses_data.data() + static_cast<size_t>(obs.image_index) * 7;
     double* xp = result->points3d[static_cast<size_t>(obs.point_index)].data();
 
-    // const double std_sigma_obs_px =
-    //   (obs.std_sigma_obs_px > 1e-12) ? obs.std_sigma_obs_px : 1.0;
-    const double std_sigma_obs_px = 1.0;
+    const double std_sigma_obs_px =
+        (kAnalyticWeightsObservationsBySigma && obs.std_sigma_obs_px > 1e-12)
+            ? obs.std_sigma_obs_px
+            : 1.0;
     ceres::CostFunction* cost =
       (std_sigma_obs_px == 1.0)
             ? static_cast<ceres::CostFunction*>(new ReprojectionCostAnalytic(obs.u, obs.v))
@@ -946,10 +971,6 @@ bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iter
       if (n_fixed >= kAnalyticIntrCount)
         continue;
 
-      // sigma = fy/fx: modern camera lenses are very close to square pixels.
-      problem.SetParameterLowerBound(ip, kSigma, 0.95);
-      problem.SetParameterUpperBound(ip, kSigma, 1.05);
-
       // Radial distortion bounds — tight by default; relaxed when observation count is high.
       // When BA uses a subset, input.camera_total_obs provides stable full-scene counts
       // to avoid oscillation between tight/relaxed strategies across BA calls.
@@ -958,29 +979,15 @@ bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iter
                                   : obs_per_cam_fallback[static_cast<size_t>(c)];
       const bool use_relaxed_bounds = (input.relax_intrinsics_obs_threshold > 0) &&
                                       (total_obs_c >= input.relax_intrinsics_obs_threshold);
-      if (use_relaxed_bounds) {
-        // More observations → better-conditioned normal equations → can afford wider bounds.
-        // k1/k2/k3 are still bounded (not free) to prevent r²/r⁴/r⁶ degeneracy.
-        problem.SetParameterLowerBound(ip, kK1, -0.8);
-        problem.SetParameterUpperBound(ip, kK1, 0.8);
-        problem.SetParameterLowerBound(ip, kK2, -0.5);
-        problem.SetParameterUpperBound(ip, kK2, 0.5);
-        problem.SetParameterLowerBound(ip, kK3, -0.3);
-        problem.SetParameterUpperBound(ip, kK3, 0.3);
-      } else {
-        // Tight bounds for sparse / low-obs scenarios (aerial nadir r-collinearity regime).
-        problem.SetParameterLowerBound(ip, kK1, -0.3);
-        problem.SetParameterUpperBound(ip, kK1, 0.3);
-        problem.SetParameterLowerBound(ip, kK2, -0.25);
-        problem.SetParameterUpperBound(ip, kK2, 0.25);
-        problem.SetParameterLowerBound(ip, kK3, -0.2);
-        problem.SetParameterUpperBound(ip, kK3, 0.2);
+      double lower[kAnalyticIntrCount];
+      double upper[kAnalyticIntrCount];
+      analytic_intrinsics_bounds(use_relaxed_bounds, lower, upper);
+      for (int i = 0; i < kAnalyticIntrCount; ++i) {
+        if (std::isfinite(lower[i]))
+          problem.SetParameterLowerBound(ip, i, lower[i]);
+        if (std::isfinite(upper[i]))
+          problem.SetParameterUpperBound(ip, i, upper[i]);
       }
-      // Tangential distortion: typically very small for modern drone lenses.
-      problem.SetParameterLowerBound(ip, kP1, -0.05);
-      problem.SetParameterUpperBound(ip, kP1, 0.05);
-      problem.SetParameterLowerBound(ip, kP2, -0.05);
-      problem.SetParameterUpperBound(ip, kP2, 0.05);
     }
   }
 
