@@ -202,8 +202,14 @@ Huber 作用在**二维残差的平方范数**上（与 Ceres `HuberLoss` 一致
 | `factors/focal_prior/values` | float64 | (K, 2) | `[target_fx, weight]` |
 
 ```text
-r = sqrt(weight) · (fx − target_fx)          # 像素单位，未归一化
+r = sqrt(weight) · (fx − target_fx)          # 像素单位，不除以 target_fx
 ```
+
+以 Ceres 实现为准：残差**没有**按 `target_fx` 归一化，`weight` 的含义是 fx 的先验标准差
+`σ_fx = 1 / sqrt(weight)`（像素）。取值随调用方不同：`isat_incremental_sfm` 为 1（σ_fx = 1 px），
+选项默认值（`isat_sfm` 等）为 100（σ_fx = 0.1 px）；以每个快照中存储的 `weight` 为准。
+`target_fx` 是本次 BA 输入时的 fx（每次 BA 重新取当前值，而不是相机的原始标称焦距）。
+只有 fx 未固定的内参组才有该因子。
 
 ### 5.3 相机中心距离先验 `center_distance_prior`（无鲁棒核）
 
@@ -232,8 +238,12 @@ r = sqrt(lambda) · (x − x_initial)
 ```
 
 位姿四元数 `q_initial` 由 R 按 Eigen `Quaterniond(R)` 的方式得到，当前四元数取与
-`q_initial` 同半球的符号（`q · q_initial ≥ 0`）。Tikhonov 只在流水线的数值恢复重试中出现
-（λ = 1e-4 / 1e-2），绝大多数快照中这两张表为空。
+`q_initial` 同半球的符号（`q · q_initial ≥ 0`）。
+
+Tikhonov 在正常流程中**不开启**（λ 默认 0，CLI 未暴露）。它只出现在全局 BA 的失败恢复链末端：
+联合 BA 失败 → 两次按交会角剔除观测后重试仍失败 → 交替 BA 也失败 → 依次用 λ = 1e-4、1e-2 重试。
+因此实际快照中这两张表几乎总为空（209town 110 张影像的 290 个快照中为 0 个）；
+只有恢复成功（或开启 `--ba-snapshot-capture-failures`）时才会出现带 Tikhonov 的快照。
 
 ---
 
