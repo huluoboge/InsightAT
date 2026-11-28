@@ -53,6 +53,7 @@ int main() {
 
   BASnapshotMetadata metadata;
   metadata.snapshot_id = "fixture";
+  metadata.run_id = "run_fixture";
   metadata.problem_kind = "synthetic";
   metadata.pipeline_stage = "unit_test";
   metadata.sfm_iteration = 3;
@@ -82,6 +83,7 @@ int main() {
       !nearly_equal(decoded_problem.observations[0].std_sigma_obs_px, 1.4) ||
       decoded_problem.camera_distance_priors.size() != 1 ||
       decoded_metadata.snapshot_id != "fixture" ||
+      decoded_metadata.run_id != "run_fixture" ||
       decoded_metadata.tags["purpose"] != "round_trip" ||
       !nearly_equal(decoded_reference.rmse_px, reference.rmse_px) ||
       decoded_reference.num_residuals != reference.num_residuals) {
@@ -90,6 +92,34 @@ int main() {
   }
   if (decoded.solver_max_num_iterations != 0 || decoded.num_threads != 0) {
     std::cerr << "solver options leaked into problem snapshot\n";
+    return 1;
+  }
+
+  const std::filesystem::path run_root =
+      std::filesystem::temp_directory_path() / "isat_ba_snapshot_runs";
+  std::filesystem::remove_all(run_root, error);
+  std::string run_id_a;
+  std::string run_id_b;
+  const auto run_a = create_ba_snapshot_run_directory(run_root, &run_id_a);
+  const auto run_b = create_ba_snapshot_run_directory(run_root, &run_id_b);
+  if (run_a.empty() || run_b.empty() || run_a == run_b || run_id_a == run_id_b) {
+    std::cerr << "snapshot run directories are not unique\n";
+    return 1;
+  }
+  BASnapshotSession session;
+  session.directory = run_a;
+  session.run_id = run_id_a;
+  BASnapshotMetadata first_metadata;
+  first_metadata.problem_kind = "global";
+  first_metadata.pipeline_stage = "unit_test";
+  BASnapshotMetadata second_metadata;
+  second_metadata.problem_kind = "local";
+  second_metadata.pipeline_stage = "unit_test";
+  const auto first_case = session.allocate(&first_metadata);
+  const auto second_case = session.allocate(&second_metadata);
+  if (first_case.filename() != "ba_000001" || second_case.filename() != "ba_000002" ||
+      first_metadata.run_id != run_id_a || second_metadata.ba_call != 2) {
+    std::cerr << "snapshot session numbering mismatch\n";
     return 1;
   }
 
@@ -103,6 +133,7 @@ int main() {
   }
 
   std::filesystem::remove_all(directory, error);
+  std::filesystem::remove_all(run_root, error);
   std::cout << "BA snapshot round-trip test passed\n";
   return 0;
 }

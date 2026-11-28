@@ -88,6 +88,20 @@ namespace {
 
 enum class GeoLoadStatus { kOk, kFileNotFound, kNoTwoview, kBadBlobs };
 
+void capture_ba_snapshot_after_solve(BASnapshotSession* session, const BAInput& input,
+                                     const BAResult* result, bool solve_ok,
+                                     BASnapshotMetadata metadata) {
+  if (!session || !session->enabled() || (!solve_ok && !session->capture_failures))
+    return;
+  if (!solve_ok)
+    metadata.tags["solve"] = "failed";
+  const auto directory = session->allocate(&metadata);
+  if (directory.empty())
+    return;
+  if (!write_ba_snapshot(directory, input, solve_ok ? result : nullptr, metadata))
+    LOG(WARNING) << "BA snapshot write failed: " << directory.string();
+}
+
 GeoLoadStatus load_pair_geo_ex(const std::string& geo_path, Eigen::Matrix3d* R,
                                Eigen::Vector3d* t) {
   if (!R || !t)
@@ -1186,7 +1200,8 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
                                                double outlier_thresh_px,
                                                double min_angle_deg,
                                                double max_angle_deg,
-                                               double min_median_angle_deg) {
+                                               double min_median_angle_deg,
+                                               BASnapshotSession* snapshot_session) {
 
   const double kPi = 3.141592653589793;
   const double min_angle_rad_q = min_angle_deg * (kPi / 180.0);
@@ -1413,7 +1428,21 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
 
   BAResult ba_out;
   const int kIterForInitialBA = 500;
-  if (!global_bundle_analytic(ba_in, &ba_out, kIterForInitialBA)) {
+  BASnapshotMetadata snapshot_metadata;
+  if (snapshot_session && snapshot_session->enabled()) {
+    snapshot_metadata.problem_kind = "two_view";
+    snapshot_metadata.pipeline_stage = "initial_pair_candidate";
+    snapshot_metadata.sfm_iteration = 2;
+    snapshot_metadata.registered_images = 2;
+    snapshot_metadata.reference_is_ceres = true;
+    snapshot_metadata.tags["backend"] = "ceres";
+    snapshot_metadata.tags["image_a"] = std::to_string(im0);
+    snapshot_metadata.tags["image_b"] = std::to_string(im1);
+    snapshot_metadata.tags["snapshot_tag"] = "";
+  }
+  const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, kIterForInitialBA);
+  capture_ba_snapshot_after_solve(snapshot_session, ba_in, &ba_out, ba_ok, snapshot_metadata);
+  if (!ba_ok) {
     LOG(INFO) << "    pair (" << im0 << "," << im1 << "): BA failed";
     return result;
   }
@@ -1647,7 +1676,8 @@ bool run_initial_pair_loop(
   int min_num_inliers, double max_forward_motion, double min_angle_deg,
   double min_median_angle_deg, uint32_t* initial_im0_out, uint32_t* initial_im1_out,
     std::vector<Eigen::Matrix3d>* poses_R_out, std::vector<Eigen::Vector3d>* poses_C_out,
-    std::vector<bool>* registered_out, int max_first_images, int max_second_images) {
+  std::vector<bool>* registered_out, int max_first_images, int max_second_images,
+  BASnapshotSession* snapshot_session) {
   if (!store || !poses_R_out || !poses_C_out || !registered_out || cameras.empty())
     return false;
   const int n_images = store->num_images();
@@ -1742,7 +1772,7 @@ bool run_initial_pair_loop(
             *store, im1, im2, cameras, image_to_camera_index,
             min_tracks_for_intital_pair, min_num_inliers, max_forward_motion,
             ba_rmse_max, outlier_thresh_px, min_angle_deg, max_angle_deg,
-          pass_min_median_angle_deg);
+          pass_min_median_angle_deg, snapshot_session);
         if (!trial.success)
           continue;
 
@@ -2174,7 +2204,8 @@ static bool retri_skipped_tracks_fixed_pose(
     TrackStore* store, const std::vector<Eigen::Matrix3d>& poses_R,
     const std::vector<Eigen::Vector3d>& poses_C, const std::vector<bool>& registered,
     const std::vector<int>& image_to_camera_index, const std::vector<camera::Intrinsics>& cameras,
-    int max_iterations, double* rmse_px_out, int ceres_num_threads) {
+    int max_iterations, double* rmse_px_out, int ceres_num_threads,
+    BASnapshotSession* snapshot_session) {
   BAInput ba_in;
   std::vector<int> ba_image_index_to_global;
   std::vector<int> point_index_to_track_id;
@@ -2187,7 +2218,18 @@ static bool retri_skipped_tracks_fixed_pose(
   LOG(INFO) << "retri_skipped_tracks_fixed_pose: " << ba_in.poses_R.size() << " images, "
             << ba_in.points3d.size() << " skipped points, " << ba_in.observations.size() << " obs";
   BAResult ba_out;
-  if (!global_bundle_analytic(ba_in, &ba_out, max_iterations)) {
+  BASnapshotMetadata snapshot_metadata;
+  snapshot_metadata.problem_kind = "fixed_pose_points";
+  snapshot_metadata.pipeline_stage = "fixed_pose_skipped_tracks";
+  snapshot_metadata.sfm_iteration =
+      static_cast<int>(std::count(registered.begin(), registered.end(), true));
+  snapshot_metadata.registered_images = snapshot_metadata.sfm_iteration;
+  snapshot_metadata.reference_is_ceres = true;
+  snapshot_metadata.tags["backend"] = "ceres";
+  snapshot_metadata.tags["only_points_variable"] = "true";
+  const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
+  capture_ba_snapshot_after_solve(snapshot_session, ba_in, &ba_out, ba_ok, snapshot_metadata);
+  if (!ba_ok) {
     LOG(WARNING) << "retri_skipped_tracks_fixed_pose: solver failed";
     return false;
   }
@@ -2938,7 +2980,18 @@ bool run_local_ba(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
   LOG(INFO) << "run_local_ba: " << ba_image_index_to_global.size() << " images (" << n_optimized
             << " optimized), " << ba_in.points3d.size() << " points";
   BAResult ba_out;
-  if (!global_bundle_analytic(ba_in, &ba_out, max_iterations)) {
+  BASnapshotMetadata snapshot_metadata;
+  snapshot_metadata.problem_kind = "local";
+  snapshot_metadata.pipeline_stage = "local_ba_window";
+  snapshot_metadata.registered_images =
+      static_cast<int>(std::count(registered.begin(), registered.end(), true));
+  snapshot_metadata.reference_is_ceres = true;
+  snapshot_metadata.tags["backend"] = "ceres";
+  snapshot_metadata.tags["strategy"] = "window";
+  const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
+  capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
+                                  snapshot_metadata);
+  if (!ba_ok) {
     LOG(WARNING) << "run_local_ba: solver failed";
     return false;
   }
@@ -3284,7 +3337,18 @@ bool run_local_ba_colmap(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_
             << " images=" << ba_image_index_to_global.size() << " points=" << ba_in.points3d.size()
             << " obs=" << ba_in.observations.size();
   BAResult ba_out;
-  if (!global_bundle_analytic(ba_in, &ba_out, max_iterations)) {
+  BASnapshotMetadata snapshot_metadata;
+  snapshot_metadata.problem_kind = "local";
+  snapshot_metadata.pipeline_stage = "local_ba_colmap";
+  snapshot_metadata.sfm_iteration = scene_num_registered;
+  snapshot_metadata.registered_images = scene_num_registered;
+  snapshot_metadata.reference_is_ceres = true;
+  snapshot_metadata.tags["backend"] = "ceres";
+  snapshot_metadata.tags["strategy"] = "colmap";
+  const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
+  capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
+                                  snapshot_metadata);
+  if (!ba_ok) {
     LOG(WARNING) << "run_local_ba_colmap: solver failed";
     return false;
   }
@@ -3606,7 +3670,18 @@ bool run_local_ba_batch_neighbor(
   if (overrides.num_threads > 0)
     ba_in.num_threads = overrides.num_threads;
   BAResult ba_out;
-  if (!global_bundle_analytic(ba_in, &ba_out, max_iterations)) {
+  BASnapshotMetadata snapshot_metadata;
+  snapshot_metadata.problem_kind = "local";
+  snapshot_metadata.pipeline_stage = "local_ba_batch_neighbor";
+  snapshot_metadata.sfm_iteration = scene_num_registered;
+  snapshot_metadata.registered_images = scene_num_registered;
+  snapshot_metadata.reference_is_ceres = true;
+  snapshot_metadata.tags["backend"] = "ceres";
+  snapshot_metadata.tags["strategy"] = "batch_neighbor";
+  const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
+  capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
+                                  snapshot_metadata);
+  if (!ba_ok) {
     LOG(WARNING) << "run_local_ba_batch_neighbor: solver failed";
     return false;
   }
@@ -3994,7 +4069,8 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
                                    const std::vector<int>& image_to_camera_index,
                                    std::vector<camera::Intrinsics>* cameras, int anchor_image,
                                    int num_registered, const IncrementalSfMOptions& opts,
-                                   double* rmse_px_out, int initial_pair_im1_global) {
+                                   double* rmse_px_out, int initial_pair_im1_global,
+                                   BASnapshotSession* snapshot_session) {
   using Clock = std::chrono::steady_clock;
   double rmse = 0.0;
   bool ok = false;
@@ -4305,29 +4381,22 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
               << gba_cache.n_skipped_grid << " grid-skip), " << ba.observations.size()
               << " obs, max_iter=" << effective_max_iter << "  anchor_ba_idx=" << anchor_ba_idx;
     const bool capture_ba_snapshot =
-        !opts.global_ba.ba_snapshot_dir.empty() &&
-        (opts.global_ba.ba_snapshot_max_cases <= 0 ||
-         n_ba_calls <= opts.global_ba.ba_snapshot_max_cases);
+        snapshot_session && snapshot_session->enabled() &&
+        (snapshot_session->max_cases <= 0 ||
+         snapshot_session->next_case < snapshot_session->max_cases);
     BASnapshotMetadata snapshot_metadata;
     std::filesystem::path snapshot_directory;
     if (capture_ba_snapshot) {
-      std::ostringstream snapshot_name;
-      snapshot_name << "ba_" << std::setw(6) << std::setfill('0') << n_ba_calls;
-      snapshot_directory =
-          std::filesystem::path(opts.global_ba.ba_snapshot_dir) / snapshot_name.str();
-      snapshot_metadata.snapshot_id = snapshot_name.str();
       snapshot_metadata.problem_kind = "global";
       snapshot_metadata.pipeline_stage = "incremental_global_ba";
       snapshot_metadata.sfm_iteration = num_registered;
       snapshot_metadata.registered_images = num_registered;
-      snapshot_metadata.ba_call = n_ba_calls;
       snapshot_metadata.reference_is_ceres = true;
       snapshot_metadata.tags["backend"] = "ceres";
+      snapshot_metadata.tags["solve_call_in_outlier_pass"] = std::to_string(n_ba_calls);
       snapshot_metadata.tags["force_rebuild"] = force_rebuild ? "true" : "false";
       snapshot_metadata.tags["snapshot_tag"] = opts.global_ba.ba_snapshot_tag;
-      if (!write_ba_snapshot(snapshot_directory, ba, nullptr, snapshot_metadata))
-        LOG(WARNING) << "run_global_ba: failed to write BA snapshot problem "
-                     << snapshot_directory.string();
+      snapshot_directory = snapshot_session->allocate(&snapshot_metadata);
     }
     const auto t_ceres0 = Clock::now();
     BAResult ba_out;
@@ -4572,7 +4641,8 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     double skip_rmse = 0.0;
     retri_skipped_tracks_fixed_pose(store, *poses_R, *poses_C, registered, image_to_camera_index,
                                     *cameras, opts.global_ba.ba_fixed_pose_max_iterations,
-                                    &skip_rmse, opts.global_ba.solver_overrides.num_threads);
+                                    &skip_rmse, opts.global_ba.solver_overrides.num_threads,
+                                    snapshot_session);
   }
 
   // ms_run_global_ba covers: build_ba_input + Ceres solve + write_ba_result_back.
@@ -4623,6 +4693,21 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   poses_C_out->resize(static_cast<size_t>(n_images));
   registered_out->resize(static_cast<size_t>(n_images), false);
 
+  BASnapshotSession snapshot_session;
+  if (!opts.global_ba.ba_snapshot_dir.empty()) {
+    snapshot_session.directory =
+        create_ba_snapshot_run_directory(opts.global_ba.ba_snapshot_dir, &snapshot_session.run_id);
+    snapshot_session.max_cases = opts.global_ba.ba_snapshot_max_cases;
+    snapshot_session.capture_failures = opts.global_ba.ba_snapshot_capture_failures;
+    if (snapshot_session.directory.empty()) {
+      LOG(WARNING) << "run_incremental_sfm_pipeline: cannot create BA snapshot run directory below "
+                   << opts.global_ba.ba_snapshot_dir;
+    } else {
+      LOG(INFO) << "run_incremental_sfm_pipeline: BA snapshot run directory="
+                << snapshot_session.directory.string();
+    }
+  }
+
   if (view_graph.num_pairs() == 0) {
     LOG(INFO) << "run_incremental_sfm_pipeline: no embedded view graph in tracks IDC; "
                  "building from pairs.json + geo_dir";
@@ -4645,7 +4730,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                              opts.init.min_angle_deg,
                              opts.init.min_median_angle_deg,
                              im0_ptr, im1_ptr, poses_R_out, poses_C_out, registered_out,
-                             opts.init.max_first_images, opts.init.max_second_images)) {
+                             opts.init.max_first_images, opts.init.max_second_images,
+                             &snapshot_session)) {
     LOG(ERROR) << "run_incremental_sfm_pipeline: no initial pair succeeded";
     return false;
   }
@@ -4797,7 +4883,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       auto t_retry_ba = Clock::now();
       if (!run_ba_with_outlier_detection(
               store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
-              anchor_image, num_registered, opts, &rmse_retry, static_cast<int>(*im1_ptr))) {
+              anchor_image, num_registered, opts, &rmse_retry, static_cast<int>(*im1_ptr),
+              &snapshot_session)) {
         LOG(WARNING) << "  [no_cand_retry] BA failed (RMSE=" << rmse_retry << " px)";
       } else {
         LOG(INFO) << "  [no_cand_retry] BA ok (RMSE=" << rmse_retry << " px); "
@@ -5148,7 +5235,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       auto t_rescue_ba = Clock::now();
       if (!run_ba_with_outlier_detection(
               store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
-              anchor_image, num_registered, opts, &rmse_rescue, static_cast<int>(*im1_ptr))) {
+              anchor_image, num_registered, opts, &rmse_rescue, static_cast<int>(*im1_ptr),
+              &snapshot_session)) {
         LOG(WARNING) << "  [resection_fail_retry] BA failed (RMSE=" << rmse_rescue << " px)";
       } else {
         LOG(INFO) << "  [resection_fail_retry] BA ok (RMSE=" << rmse_rescue << " px), "
@@ -5211,7 +5299,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       auto t_ba0 = Clock::now();
       const bool ok_scheduled_global = run_ba_with_outlier_detection(
           store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
-          anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr));
+          anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
+          &snapshot_session);
       if (!ok_scheduled_global) {
         LOG(ERROR) << "Global BA with outlier detection failed.";
       }
@@ -5238,6 +5327,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       auto t_lba0 = Clock::now();
       BASolverOverrides local_ov{};
       local_ov.num_threads = opts.global_ba.solver_overrides.num_threads;
+      local_ov.snapshot_session = &snapshot_session;
       // Local BA warm-starts periodic / full global BA.  Never reuse global BA's optional loose
       // solver_overrides (e.g. intermediate rounds use function_tolerance≈1e-4): enforce Ceres
       // defaults explicitly so local steps converge tightly before the next global solve.
@@ -5256,7 +5346,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         auto t_fallback_gba0 = Clock::now();
         if (!run_ba_with_outlier_detection(
                 store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index,
-                cameras, anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr))) {
+                cameras, anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
+                &snapshot_session)) {
           LOG(ERROR) << "Fallback global BA also failed.";
         }
         add_ms(&ms_global_ba, t_fallback_gba0, Clock::now());
@@ -5312,7 +5403,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         auto t_gba0 = Clock::now();
         const bool periodic_ok = run_ba_with_outlier_detection(
             store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
-            anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr));
+            anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
+            &snapshot_session);
         if (!periodic_ok) {
           LOG(ERROR) << "Periodic global BA failed.";
         }
@@ -5488,7 +5580,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   double rmse = 0.0;
   run_ba_with_outlier_detection(store_out, poses_R_out, poses_C_out, *registered_out,
                                 image_to_camera_index, cameras, anchor_image, num_registered, opts,
-                                &rmse, static_cast<int>(*im1_ptr));
+                                &rmse, static_cast<int>(*im1_ptr), &snapshot_session);
   LOG(INFO) << "Final BA RMSE=" << rmse << " px";
 
   // ── Post-BA cleanup ───────────────────────────────────────────────────────
@@ -5509,7 +5601,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     retri_skipped_tracks_fixed_pose(store_out, *poses_R_out, *poses_C_out, *registered_out,
                                     image_to_camera_index, *cameras,
                                     opts.global_ba.ba_fixed_pose_max_iterations, &skip_rmse,
-                                    opts.global_ba.solver_overrides.num_threads);
+                                    opts.global_ba.solver_overrides.num_threads, &snapshot_session);
     LOG(INFO) << "Post-final fixed-pose BA (skipped tracks): RMSE=" << skip_rmse << " px";
   }
 

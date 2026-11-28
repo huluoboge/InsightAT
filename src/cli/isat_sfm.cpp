@@ -924,9 +924,9 @@ int main(int argc, char* argv[]) {
               .doc("Ceres thread count for incremental SfM bundle adjustment (default: 0 = use "
                    "isat_incremental_sfm hardware default). Set >0 to cap or fix parallelism."));
   cmd.add(make_switch(0, "ba-snapshot")
-              .doc("Write every global BA problem/result under <work-dir>/ba_snapshot/"));
+              .doc("Write BA problems/results under a unique run below <work-dir>/ba_snapshot/"));
   cmd.add(make_option(0, ba_snapshot_dir, "ba-snapshot-dir")
-              .doc("Explicit directory for per-call BA problem/result snapshots."));
+              .doc("Explicit root directory for per-call BA problem/result snapshots."));
   cmd.add(make_option(0, ba_snapshot_max_cases, "ba-snapshot-max-cases")
               .doc("Maximum BA snapshots to write (0=unlimited)."));
   cmd.add(make_option(0, ba_snapshot_capture_failures, "ba-snapshot-capture-failures")
