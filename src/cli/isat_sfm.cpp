@@ -824,6 +824,9 @@ int main(int argc, char* argv[]) {
   int io_threads = -1;
   /// isat_incremental_sfm Ceres BA threads (0 = 子进程默认，按硬件并发).
   int ba_threads = 0;
+  std::string ba_snapshot_dir;
+  int ba_snapshot_max_cases = 0;
+  int ba_snapshot_capture_failures = 0;
   /// isat_seed_eval short-window evaluation cap.
   int seed_eval_max_images = 6;
   /// After geo: refine fx from F when camera prior is unreliable.
@@ -920,6 +923,14 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, ba_threads, "ba-threads")
               .doc("Ceres thread count for incremental SfM bundle adjustment (default: 0 = use "
                    "isat_incremental_sfm hardware default). Set >0 to cap or fix parallelism."));
+  cmd.add(make_switch(0, "ba-snapshot")
+              .doc("Write every global BA problem/result under <work-dir>/ba_snapshot/"));
+  cmd.add(make_option(0, ba_snapshot_dir, "ba-snapshot-dir")
+              .doc("Explicit directory for per-call BA problem/result snapshots."));
+  cmd.add(make_option(0, ba_snapshot_max_cases, "ba-snapshot-max-cases")
+              .doc("Maximum BA snapshots to write (0=unlimited)."));
+  cmd.add(make_option(0, ba_snapshot_capture_failures, "ba-snapshot-capture-failures")
+              .doc("Keep failed BA problems too (1=on, 0=off)."));
   cmd.add(make_option(0, seed_eval_max_images, "seed-eval-max-images")
               .doc("Short-window max registered images for seed evaluation step (default: 6)."));
   cmd.add(make_switch(0, "output-interval-sfm")
@@ -1003,6 +1014,12 @@ int main(int argc, char* argv[]) {
   }
   if (ba_threads < 0) {
     std::cerr << "Error: --ba-threads must be >= 0\n\n";
+    cmd.printHelp(std::cerr, argv[0]);
+    return 1;
+  }
+  if (ba_snapshot_max_cases < 0 || (ba_snapshot_capture_failures != 0 &&
+                                    ba_snapshot_capture_failures != 1)) {
+    std::cerr << "Error: invalid BA snapshot option\n\n";
     cmd.printHelp(std::cerr, argv[0]);
     return 1;
   }
@@ -1147,6 +1164,8 @@ int main(int argc, char* argv[]) {
       return 1;
     }
   }
+  if (cmd.used("ba-snapshot") && ba_snapshot_dir.empty())
+    ba_snapshot_dir = (work_path / "ba_snapshot").string();
 
   fs::path input_path;
   if (!existing_task_mode) {
@@ -1695,6 +1714,13 @@ int main(int argc, char* argv[]) {
                                               std::to_string(seed_eval_max_images),
                                               "--incremental-sfm-bin",
                                               tool_path("isat_incremental_sfm")};
+    if (!ba_snapshot_dir.empty()) {
+      seed_eval_cmd.insert(seed_eval_cmd.end(),
+                           {"--ba-snapshot-dir", ba_snapshot_dir,
+                            "--ba-snapshot-max-cases", std::to_string(ba_snapshot_max_cases),
+                            "--ba-snapshot-capture-failures",
+                            std::to_string(ba_snapshot_capture_failures)});
+    }
 
     run_or_die("seed-eval", seed_eval_cmd);
     end_pipeline_step("seed_eval", true);
@@ -1757,6 +1783,14 @@ int main(int argc, char* argv[]) {
     if (ba_threads > 0) {
       sfm_cmd.push_back("--ba-threads");
       sfm_cmd.push_back(std::to_string(ba_threads));
+    }
+    if (!ba_snapshot_dir.empty()) {
+      sfm_cmd.push_back("--ba-snapshot-dir");
+      sfm_cmd.push_back(ba_snapshot_dir);
+      sfm_cmd.push_back("--ba-snapshot-max-cases");
+      sfm_cmd.push_back(std::to_string(ba_snapshot_max_cases));
+      sfm_cmd.push_back("--ba-snapshot-capture-failures");
+      sfm_cmd.push_back(std::to_string(ba_snapshot_capture_failures));
     }
     if (cmd.used("output-interval-sfm")) {
       const fs::path sfm_interval_dir = work_path / "sfm_interval";

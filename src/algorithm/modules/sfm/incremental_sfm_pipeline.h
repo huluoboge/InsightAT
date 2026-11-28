@@ -328,6 +328,12 @@ struct GlobalBAOptions {
   double periodic_global_spacing_a = 22.0;
   double periodic_global_spacing_b = 0.06;
   BASolverOverrides solver_overrides; ///< Ceres solver parameter overrides.
+  /// Optional BA corpus capture. Each global BA call is written below this
+  /// directory as ba_NNNNNN/problem.isat_ba when explicitly enabled.
+  std::string ba_snapshot_dir;
+  bool ba_snapshot_capture_failures = false;
+  int ba_snapshot_max_cases = 0; ///< 0 = unlimited.
+  std::string ba_snapshot_tag;
   /// Conservative early phase: limit to 1 new camera per SfM iteration (identical to local-BA
   /// behaviour) until this many images are registered.  0 = disabled.  Improves stability when
   /// intrinsics are still converging in the first ~100 frames.

@@ -54,10 +54,6 @@ set(ALGORITHM_SOURCES
     export/point_color_utils.cpp
     
     # I/O
-    io/idc_writer.h
-    io/idc_writer.cpp
-    io/idc_reader.h
-    io/idc_reader.cpp
     io/geopack_index.h
     io/geopack_index.cpp
     io/track_store_idc.h
@@ -170,6 +166,21 @@ include_directories(
 
 add_library(InsightATAlgorithm STATIC ${ALGORITHM_SOURCES})
 
+# Project-native IDC container implementation. Keep it independent from the
+# higher-level algorithm library so sfm_module can serialize BA cases without
+# introducing a dependency cycle.
+add_library(insightat_io STATIC
+    io/idc_writer.h
+    io/idc_writer.cpp
+    io/idc_reader.h
+    io/idc_reader.cpp
+)
+target_include_directories(insightat_io
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/..
+)
+target_link_libraries(insightat_io PUBLIC glog::glog)
+
 # ─────────────────────────────────────────────────────────────
 # 链接依赖
 # ─────────────────────────────────────────────────────────────
@@ -184,6 +195,7 @@ target_include_directories(InsightATAlgorithm
 target_link_libraries(InsightATAlgorithm
     PUBLIC
         glog::glog
+        insightat_io
         InsightATDatabase
         util
         algorithm_camera

@@ -164,6 +164,9 @@ int main(int argc, char* argv[]) {
   std::string strategy_name;
   std::string log_level;
   std::string isat_incremental_sfm_bin = "isat_incremental_sfm";
+  std::string ba_snapshot_dir;
+  int ba_snapshot_max_cases = 0;
+  int ba_snapshot_capture_failures = 0;
   int max_eval_images = 6;
 
   CmdLine cmd("Seed evaluation: short-window SfM across strategy profiles");
@@ -178,6 +181,14 @@ int main(int argc, char* argv[]) {
               .doc("Early-stop registration cap for each strategy (default: 6)"));
   cmd.add(make_option(0, isat_incremental_sfm_bin, "incremental-sfm-bin")
               .doc("Path to isat_incremental_sfm binary (default: isat_incremental_sfm in PATH)"));
+  cmd.add(make_switch(0, "ba-snapshot")
+              .doc("Write each strategy's BA problems/results under <output>/ba_snapshot/"));
+  cmd.add(make_option(0, ba_snapshot_dir, "ba-snapshot-dir")
+              .doc("Explicit directory for per-call BA problem/result snapshots."));
+  cmd.add(make_option(0, ba_snapshot_max_cases, "ba-snapshot-max-cases")
+              .doc("Maximum BA snapshots to write (0=unlimited)."));
+  cmd.add(make_option(0, ba_snapshot_capture_failures, "ba-snapshot-capture-failures")
+              .doc("Keep failed BA problems too (1=on, 0=off)."));
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
   cmd.add(make_switch('v', "verbose").doc("Verbose (INFO)"));
   cmd.add(make_switch('q', "quiet").doc("Quiet (ERROR only)"));
@@ -204,6 +215,14 @@ int main(int argc, char* argv[]) {
     cmd.printHelp(std::cerr, argv[0]);
     return 2;
   }
+  if (ba_snapshot_max_cases < 0 || (ba_snapshot_capture_failures != 0 &&
+                                    ba_snapshot_capture_failures != 1)) {
+    std::cerr << "Error: invalid BA snapshot option\n\n";
+    cmd.printHelp(std::cerr, argv[0]);
+    return 2;
+  }
+  if (cmd.used("ba-snapshot") && ba_snapshot_dir.empty())
+    ba_snapshot_dir = (fs::path(output_dir) / "ba_snapshot").string();
 
   insight::tools::apply_log_level(cmd.used('v'), cmd.used('q'), log_level);
 
@@ -264,6 +283,15 @@ int main(int argc, char* argv[]) {
         "--init-min-median-angle-deg", std::to_string(p.init_min_median_angle_deg),
         "--resection-min-inliers", std::to_string(p.resection_min_inliers),
         "--fix-intrinsics"};
+    if (!ba_snapshot_dir.empty()) {
+      const fs::path strategy_snapshot_dir =
+          fs::path(ba_snapshot_dir) / ("strategy_" + p.id);
+      eval_cmd.insert(eval_cmd.end(),
+                      {"--ba-snapshot-dir", strategy_snapshot_dir.string(),
+                       "--ba-snapshot-max-cases", std::to_string(ba_snapshot_max_cases),
+                       "--ba-snapshot-capture-failures",
+                       std::to_string(ba_snapshot_capture_failures)});
+    }
 
     const auto t0 = std::chrono::steady_clock::now();
     const int rc = run_cmd(eval_cmd, row.log_path.string(), verbosity_args);
