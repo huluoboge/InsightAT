@@ -66,7 +66,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && (test -d "${CUDSS_ROOT}/lib/cmake/cudss" || test -d "${CUDSS_ROOT}/lib64/cmake/cudss") \
     && echo "cuDSS ${CUDSS_VERSION} installed at ${CUDSS_ROOT}"
 
-# Custom Ceres-Solver (CUDA 12 + cuDSS 0.7) — release GPU BA only.
+# Custom Ceres-Solver (CUDA 12 + cuDSS 0.7) — CUDA BA fallback.
 RUN git clone --branch hy --depth 1 --recurse-submodules https://github.com/huluoboge/ceres-solver.git /tmp/ceres-solver \
     && cd /tmp/ceres-solver \
     && chmod +x build_cuda12.sh \

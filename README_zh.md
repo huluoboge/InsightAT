@@ -20,7 +20,7 @@ Release 下载文件名规则见 [packaging/RELEASE_ASSETS.md](packaging/RELEASE
 ### 本地编译（Linux）
 
 ```bash
-git clone https://github.com/huluoboge/InsightAT.git
+git clone --recurse-submodules https://github.com/huluoboge/InsightAT.git
 cd InsightAT
 ./packaging/linux/build.sh
 # 产物：./build/isat_*
@@ -30,13 +30,17 @@ cd InsightAT
 
 ### 发布镜像（Docker）
 
-Ubuntu 22.04 + CUDA 12.8，含 GPU BA（自建 Ceres + cuDSS）：
+Ubuntu 22.04 + CUDA 12.8，含 GPU BA（cuda-ba；Ceres + cuDSS 回退）：
 
 ```bash
 ./packaging/docker-build.sh run
 # → ./build-appimage/*.AppImage
 # → ./build-deb/*.deb
 ```
+
+CUDA 12.4 及以上版本可用时，增量 BA 优先使用内置 `cuda-ba` backend
+（FP32 + CUDA Graph）；GPU backend 无法运行时回退到 Ceres。克隆时请初始化
+submodule；不满足 CUDA 条件的构建仍使用 Ceres。
 
 ### 使用说明
 

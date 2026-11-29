@@ -22,7 +22,7 @@
 
 - **System shape:** a CLI-first, file-driven, single-machine sparse-reconstruction pipeline. `isat_sfm` orchestrates stages, and each algorithmic stage runs as an independent `isat_*` process.
 - **Input contract:** the project is frozen into `ATTask::InputSnapshot`; `extract -t` and `intrinsics -t` export the image list and intrinsics from that snapshot, making each reconstruction input reproducible.
-- **GPU boundary:** feature extraction, cascade-hash matching, and two-view geometry use the GPU by default. BA still runs in CPU Ceres, with `CUDA_SPARSE` used when the linear solver is available.
+- **GPU boundary:** feature extraction, cascade-hash matching, and two-view geometry use the GPU by default. Incremental BA prefers cuda-ba FP32 + CUDA Graph when CUDA 12.4+ and a device are available, then falls back to Ceres.
 - **Measured gains:** the ETH3D 13-scene end-to-end total time falls from 761.3 s in v0.1 to 523.1 s in v0.2. The IPI path in the GPU geometric degenerate-model solver is 34-76x faster than Jacobi.
 - **Main current boundary:** there is no cluster partitioning, Sim3 merging, pose-graph optimization, or multi-node scheduling. CRS, GNSS, IMU, and GCP data do not enter the default solve.
 
@@ -109,7 +109,7 @@ InsightAT/
 | Area | Selection |
 |------|-----------|
 | Language | C++17 (`CMAKE_CXX_EXTENSIONS OFF`) |
-| Math | Eigen3; Ceres Solver for BA |
+| Math | Eigen3; cuda-ba for preferred BA; Ceres for BA fallback and other optimization |
 | Vision | OpenCV (only required modules such as `calib3d`) |
 | Features | PopSift by default; SiftGPU through `--use-sift-gpu` |
 | GPU | CUDA 12.8; custom CUDA kernels; EGL + OpenGL 4.3 compute shaders |
@@ -137,7 +137,7 @@ Backend defaults are compile-time decisions. When CUDA Toolkit is found, `isat_s
 |-----------|------------------------|
 | Single machine / single GPU | One local GPU device per pipeline run; no multi-GPU or cross-node scheduling |
 | GPU stages | PopSift extraction, cascade-hash matching, and F / E / H RANSAC use CUDA by default; GLSL / EGL is the fallback without CUDA or when explicitly selected |
-| CPU stages | Incremental SfM main loop, track-state management, and Ceres BA |
+| CPU stages | Incremental SfM main loop and track-state management; Ceres BA fallback |
 | Threads | `--io-threads` for stage I/O, `--ba-threads` for BA, and OpenMP in selected SfM loops |
 | Concurrency limit | The GL / EGL geometry path owns global context and static SSBO state and is not thread-safe; parallelism is mainly across processes or batches |
 
@@ -535,7 +535,7 @@ See Section 6.3: IPI is 34-76x faster than Jacobi for `n=100..1000`, reducing ge
 
 ### 9.3 Full-CUDA Incremental SfM (Design Target, Not Integrated)
 
-The tree contains CUDA SfM primitive files (`src/algorithm/modules/sfm/cuda/cuda_triangulation.*`, `cuda_resection.*`, and `cuda_reproj.*`), but they are not in the `sfm_module` CMake source list and are not called by `incremental_sfm_pipeline`. The compiled and integrated CUDA path is the two-view `gpu_twoview_sfm_cuda.cu`. BA still runs in CPU Ceres. "Full-CUDA incremental SfM" is a design target, not a current capability.
+The tree contains CUDA SfM primitive files (`src/algorithm/modules/sfm/cuda/cuda_triangulation.*`, `cuda_resection.*`, and `cuda_reproj.*`), but they are not in the `sfm_module` CMake source list and are not called by `incremental_sfm_pipeline`. Integrated GPU paths include two-view `gpu_twoview_sfm_cuda.cu` and the third-party cuda-ba BA backend. The incremental SfM main loop, track-state management, and Ceres fallback still run on CPU, so "Full-CUDA incremental SfM" remains a design target.
 
 The archived design proposes:
 
