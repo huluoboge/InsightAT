@@ -129,7 +129,8 @@ int main(int argc, char** argv) {
       continue;
     }
     const double reference_rmse = reference.success ? reference.rmse_px : 0.0;
-    std::cout << "snapshot=" << metadata.snapshot_id << " backend=ceres"
+    std::cout << "snapshot=" << metadata.snapshot_id << " backend="
+              << (result.backend.empty() ? "unknown" : result.backend)
               << " rmse_px=" << result.rmse_px << " reference_rmse_px=" << reference_rmse
               << " residuals=" << result.num_residuals << "\n";
     if (refresh_reference) {

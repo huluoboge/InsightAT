@@ -311,11 +311,14 @@ rmse_px       = sqrt(2 · F(x_ref) / num_residuals)
 # Python：查看快照并按文件内容重算参考解的目标函数（验证读取方实现是否正确）
 python3 scripts/isat_ba_snapshot.py <ba_snapshot 根目录 | case 目录 | problem.isat_ba> [--limit N]
 
-# Ceres 回放：单个或整个目录递归回放，并检查固定变量未被修改
+# 自动回放：CUDA Toolkit 12.4+ 且 GPU 可用时使用 cuda-ba FP32 + Graph，失败回退 Ceres
 isat_ba_replay --snapshot <case 目录> [--max-iterations 500]
 isat_ba_replay --snapshot-root <ba_snapshot 根目录>
-isat_ba_replay --snapshot <case 目录> --refresh-reference   # 用当前 Ceres 结果重写参考解
+isat_ba_replay --snapshot <case 目录> --refresh-reference   # 用当前 backend 结果重写参考解
 ```
+
+`isat_ba_replay` 默认不改写快照。`--refresh-reference` 会覆盖所选快照中的参考结果；
+只在明确需要更新基线时使用。
 
 C++ 接口（`src/algorithm/modules/sfm/ba_snapshot.h`）：
 

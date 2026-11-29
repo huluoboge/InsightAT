@@ -5,6 +5,7 @@ CMAKE_MINIMUM_REQUIRED(VERSION 3.10)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" INSIGHTAT_VERSION_RAW)
 string(STRIP "${INSIGHTAT_VERSION_RAW}" INSIGHTAT_VERSION)
 project(InsightAT VERSION ${INSIGHTAT_VERSION} LANGUAGES C CXX)
+include(CTest)
 
 
 # guard against in-source builds
@@ -48,6 +49,7 @@ find_package(Threads REQUIRED)
 
 # Default: enable SiftGPU (+ CUDA backend when toolkit is present).
 find_package(CUDAToolkit QUIET)
+option(INSIGHTAT_ENABLE_CUDA_BA "Prefer the cuda-ba FP32 + CUDA Graph BA backend when supported" ${CUDAToolkit_FOUND})
 if(CUDAToolkit_FOUND)
     option(INSIGHTAT_ENABLE_SIFTGPU "Build and enable SiftGPU backend" ON)
     option(SIFTGPU_ENABLE_CUDA "Build SiftGPU with CUDA backend (third_party/SiftGPU)" ON)
