@@ -72,6 +72,9 @@ add_library(sfm_module STATIC
     # incremental_sfm_helpers.cpp
     # incremental_sfm_helpers.h
 )
+if(INSIGHTAT_HAS_CUDA_BA)
+    target_sources(sfm_module PRIVATE cuda_ba_backend.cpp cuda_ba_backend.h)
+endif()
 target_link_libraries(sfm_module PUBLIC insightat_io)
 
 # Add CUDA kernels only if CUDA is available
@@ -101,6 +104,7 @@ target_link_libraries(test_ba_analytic
         glog::glog
 )
 set_property(TARGET test_ba_analytic PROPERTY FOLDER InsightAT/Tests)
+add_test(NAME ba_analytic_contracts COMMAND test_ba_analytic)
 
 # ── Unit test: solver-independent BA snapshot round-trip ────────────────────
 add_executable(test_ba_snapshot ba_snapshot_test.cpp)
@@ -113,6 +117,7 @@ target_link_libraries(test_ba_snapshot
         glog::glog
 )
 set_property(TARGET test_ba_snapshot PROPERTY FOLDER InsightAT/Tests)
+add_test(NAME ba_snapshot_round_trip COMMAND test_ba_snapshot)
 
 # ── Unit test: GLOMAP-style ray + λ per track (Ceres) ─────────────────────
 add_executable(test_track_ray_lambda_ceres test_track_ray_lambda_ceres.cpp)
@@ -170,12 +175,30 @@ target_link_libraries(sfm_module
         OpenMP::OpenMP_CXX
 )
 
+if(INSIGHTAT_HAS_CUDA_BA)
+    target_link_libraries(sfm_module PUBLIC cba::cba)
+    target_compile_definitions(sfm_module PUBLIC INSIGHTAT_HAS_CUDA_BA=1)
+endif()
+
 # Link CUDA libraries only if CUDA is available
 if(CUDAToolkit_FOUND AND DEFINED CUDA_LIBRARIES)
     target_link_libraries(sfm_module PUBLIC ${CUDA_LIBRARIES})
 endif()
+if(CUDAToolkit_FOUND)
+    target_link_libraries(sfm_module PUBLIC CUDA::cudart)
+    target_compile_definitions(sfm_module PRIVATE INSIGHTAT_HAS_CUDA_RUNTIME=1)
+endif()
 
 target_compile_features(sfm_module PUBLIC cxx_std_17)
 set_property(TARGET sfm_module PROPERTY FOLDER "InsightAT/Modules")
+
+if(INSIGHTAT_HAS_CUDA_BA AND BUILD_TESTING)
+    add_executable(test_cuda_ba_backend cuda_ba_backend_test.cpp)
+    target_link_libraries(test_cuda_ba_backend PRIVATE sfm_module CUDA::cudart)
+    add_test(NAME cuda_ba_backend_problem_mapping COMMAND test_cuda_ba_backend)
+    add_test(NAME cuda_ba_backend_gpu_solve COMMAND test_cuda_ba_backend --solve)
+    set_tests_properties(cuda_ba_backend_gpu_solve PROPERTIES SKIP_RETURN_CODE 77)
+    set_property(TARGET test_cuda_ba_backend PROPERTY FOLDER "InsightAT/Tests")
+endif()
 
 message(STATUS "sfm_module: Eigen3 ${EIGEN3_VERSION_STRING}")

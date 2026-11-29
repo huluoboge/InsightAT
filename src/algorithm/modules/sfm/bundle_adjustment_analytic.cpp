@@ -20,6 +20,10 @@
  */
 
 #include "bundle_adjustment_analytic.h"
+#ifdef INSIGHTAT_HAS_CUDA_BA
+#include "ba_snapshot.h"
+#include "cuda_ba_backend.h"
+#endif
 
 #include "../camera/camera_utils.h"
 #include <chrono>
@@ -29,11 +33,15 @@
 #include <limits>
 #include <sstream>
 #include <thread>
+#include <utility>
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <ceres/ceres.h>
 #include <ceres/version.h>
+#ifdef INSIGHTAT_HAS_CUDA_RUNTIME
+#include <cuda_runtime_api.h>
+#endif
 
 // Ceres 2.1+ introduced the Manifold API; the old *Parameterization classes
 // were deprecated in 2.1 and removed in 2.2+.
@@ -55,6 +63,18 @@ namespace sfm {
 // ─────────────────────────────────────────────────────────────────────────────
 
 namespace {
+
+bool has_runtime_cuda_device() {
+#ifdef INSIGHTAT_HAS_CUDA_RUNTIME
+  static const bool available = [] {
+    int count = 0;
+    return cudaGetDeviceCount(&count) == cudaSuccess && count > 0;
+  }();
+  return available;
+#else
+  return false;
+#endif
+}
 
 inline void sola_dRp_dq(double px, double py, double pz, double qx, double qy, double qz, double qw,
                         double J[3][4]) {
@@ -719,7 +739,7 @@ void configure_dense_schur_small_camera(ceres::Solver::Options* o) {
   o->linear_solver_type = ceres::DENSE_SCHUR;
   o->preconditioner_type = ceres::JACOBI;
 #if CERES_VERSION_MAJOR > 2 || (CERES_VERSION_MAJOR == 2 && CERES_VERSION_MINOR >= 2)
-  if (ceres::IsDenseLinearAlgebraLibraryTypeAvailable(ceres::CUDA)) {
+  if (has_runtime_cuda_device() && ceres::IsDenseLinearAlgebraLibraryTypeAvailable(ceres::CUDA)) {
     o->dense_linear_algebra_library_type = ceres::CUDA;
     LOG(INFO) << "global_bundle_analytic: DENSE_SCHUR + dense CUDA (Ceres " << CERES_VERSION_STRING
               << ")";
@@ -743,7 +763,8 @@ void configure_sparse_schur_large_camera(ceres::Solver::Options* o) {
   };
 
 #if INSIGHTAT_CERES_HAS_CUDA_SPARSE
-  if (try_sparse_lib(ceres::CUDA_SPARSE, "CUDA_SPARSE (cuDSS/cuSPARSE)"))
+  if (has_runtime_cuda_device() &&
+      try_sparse_lib(ceres::CUDA_SPARSE, "CUDA_SPARSE (cuDSS/cuSPARSE)"))
     return;
 #endif
   if (try_sparse_lib(ceres::SUITE_SPARSE, "SUITE_SPARSE (CHOLMOD)"))
@@ -758,7 +779,7 @@ void configure_iterative_schur_retry(ceres::Solver::Options* o) {
   o->max_linear_solver_iterations = 500;
   o->eta = 0.01;
 #if CERES_VERSION_MAJOR > 2 || (CERES_VERSION_MAJOR == 2 && CERES_VERSION_MINOR >= 2)
-  if (ceres::IsDenseLinearAlgebraLibraryTypeAvailable(ceres::CUDA)) {
+  if (has_runtime_cuda_device() && ceres::IsDenseLinearAlgebraLibraryTypeAvailable(ceres::CUDA)) {
     o->dense_linear_algebra_library_type = ceres::CUDA;
     LOG(INFO) << "global_bundle_analytic: ITERATIVE_SCHUR + JACOBI + dense CUDA (retry; Ceres "
               << CERES_VERSION_STRING << ")";
@@ -780,7 +801,7 @@ void configure_iterative_schur_retry(ceres::Solver::Options* o) {
 // global_bundle_analytic
 // ─────────────────────────────────────────────────────────────────────────────
 
-bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iterations) {
+bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterations) {
   if (!result)
     return false;
   if (input.poses_R.size() != input.poses_C.size() || input.poses_R.empty() ||
@@ -1154,9 +1175,31 @@ bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iter
 
   // points are already in result->points3d (optimised in-place)
   result->success = true;
+  result->backend = "ceres";
   result->num_residuals = static_cast<int>(summary.num_residuals);
   result->rmse_px = rmse_after;
   return true;
+}
+
+bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iterations) {
+  if (!result)
+    return false;
+#ifdef INSIGHTAT_HAS_CUDA_BA
+  BAResult cuda_result;
+  BAFactorGraph graph;
+  std::string error;
+  const BAProblem problem = make_ba_problem(input);
+  if (!has_runtime_cuda_device()) {
+    error = "no CUDA-capable device is detected";
+  } else if (build_ba_factor_graph(problem, &graph, &error) &&
+      solve_cuda_ba(graph, &cuda_result, max_iterations, &error)) {
+    *result = std::move(cuda_result);
+    return true;
+  }
+  LOG(WARNING) << "global_bundle_analytic: cuda-ba failed; falling back to Ceres: "
+               << (error.empty() ? "could not construct BA factor graph" : error);
+#endif
+  return global_bundle_ceres(input, result, max_iterations);
 }
 
 } // namespace sfm
