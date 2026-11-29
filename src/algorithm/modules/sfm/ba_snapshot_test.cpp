@@ -122,7 +122,7 @@ void test_factor_graph_is_explicit() {
 void test_ceres_equivalence_after_round_trip() {
   const BAInput input = make_scene();
   BAResult reference;
-  check(global_bundle_analytic(input, &reference, 50) && reference.success, "reference solve");
+  check(global_bundle_ceres(input, &reference, 50) && reference.success, "reference solve");
 
   BASnapshotMetadata metadata;
   metadata.snapshot_id = "fixture";
@@ -157,7 +157,7 @@ void test_ceres_equivalence_after_round_trip() {
         "solver options must not leak into the snapshot");
 
   BAResult replay;
-  check(global_bundle_analytic(decoded, &replay, 50) && replay.success, "replay solve");
+  check(global_bundle_ceres(decoded, &replay, 50) && replay.success, "replay solve");
   check(nearly_equal(replay.rmse_px, reference.rmse_px, 1e-9) &&
             replay.num_residuals == reference.num_residuals,
         "Ceres on the decoded graph must reproduce the reference objective");

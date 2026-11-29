@@ -22,7 +22,7 @@
 
 - **系统形态**：CLI-first、文件驱动、单机稀疏重建流水线；`isat_sfm` 负责编排，算法阶段各自作为独立 `isat_*` 进程运行。
 - **输入契约**：项目先冻结为 `ATTask::InputSnapshot`，再由 `extract -t` / `intrinsics -t` 导出图像清单与内参，保证一次重建的输入可复现。
-- **GPU 边界**：特征提取、级联哈希匹配、两视图几何默认走 GPU；BA 当前仍是 CPU Ceres，线性求解器可在可用时使用 `CUDA_SPARSE`。
+- **GPU 边界**：特征提取、级联哈希匹配、两视图几何默认走 GPU；CUDA 12.4+ 且设备可用时，增量 BA 优先走 `cuda-ba` FP32 + CUDA Graph，失败回退 Ceres。
 - **已验证收益**：ETH3D 13 场景端到端总耗时由 v0.1 的 761.3 s 降至 v0.2 的 523.1 s；GPU 几何退化模型求解器的 IPI 路径相对 Jacobi 提速 34–76×。
 - **当前主要边界**：没有簇划分、Sim3 合并、位姿图优化或跨机调度；CRS、GNSS、IMU、GCP 尚不进入默认求解链路。
 
@@ -111,7 +111,7 @@ InsightAT/
 | 层次 | 选型 |
 |------|------|
 | 语言 | C++17（`CMAKE_CXX_EXTENSIONS OFF`） |
-| 数学 | Eigen3；Ceres Solver（BA） |
+| 数学 | Eigen3；`cuda-ba`（优先 BA）；Ceres（BA 回退及其他优化） |
 | 视觉 | OpenCV（只用 `calib3d` 等必要模块） |
 | 特征 | PopSift（默认）、SiftGPU（`--use-sift-gpu`） |
 | GPU | CUDA 12.8；自定义 CUDA kernel；EGL + OpenGL 4.3 Compute Shader |
@@ -139,7 +139,7 @@ CMake 选项默认值：
 |------|----------|
 | 单机 / 单卡 | 一次流水线使用本机一个 GPU 设备；没有多 GPU 或跨机调度 |
 | GPU 阶段 | PopSift 提取、级联哈希匹配、F / E / H RANSAC 默认使用 CUDA；GLSL / EGL 路径作为无 CUDA 或显式选择时的回退 |
-| CPU 阶段 | 增量 SfM 主循环、轨迹状态管理、Ceres BA 求解 |
+| CPU 阶段 | 增量 SfM 主循环、轨迹状态管理；Ceres BA 回退 |
 | 线程 | 阶段内 I/O 使用 `--io-threads`，BA 使用 `--ba-threads`，部分 SfM 循环使用 OpenMP |
 | 并发限制 | GL / EGL 几何路径持有全局上下文和静态 SSBO，不是线程安全；并行通常落在多个进程或批次上 |
 
@@ -537,7 +537,7 @@ ETH3D 训练子集 13 个场景批跑，全部 `code=0`：
 
 ### 9.3 全 CUDA 增量 SfM（设计目标，尚未接入）
 
-当前代码中已经存在若干 CUDA SfM 基础文件（`src/algorithm/modules/sfm/cuda/cuda_triangulation.*`、`cuda_resection.*`、`cuda_reproj.*`），但它们没有被 `sfm_module` 的 CMake 源列表编译，也没有被 `incremental_sfm_pipeline` 调用；实际编译和接入的是 `gpu_twoview_sfm_cuda.cu` 这条两视图路径。当前 BA 仍由 CPU Ceres 承担，所谓“全 CUDA 增量 SfM”是设计目标，不是现有能力。
+当前代码中已经存在若干 CUDA SfM 基础文件（`src/algorithm/modules/sfm/cuda/cuda_triangulation.*`、`cuda_resection.*`、`cuda_reproj.*`），但它们没有被 `sfm_module` 的 CMake 源列表编译，也没有被 `incremental_sfm_pipeline` 调用；已接入的 GPU 路径包括 `gpu_twoview_sfm_cuda.cu` 和基于第三方 `cuda-ba` 的 BA。其余增量 SfM 主循环、轨迹状态管理和 Ceres 回退仍在 CPU 上运行，因此“全 CUDA 增量 SfM”仍是设计目标。
 
 归档设计稿给出的核心方案是：
 

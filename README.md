@@ -22,7 +22,7 @@ Release downloads use a fixed name scheme — see [packaging/RELEASE_ASSETS.md](
 ### Local build (Linux)
 
 ```bash
-git clone https://github.com/huluoboge/InsightAT.git
+git clone --recurse-submodules https://github.com/huluoboge/InsightAT.git
 cd InsightAT
 ./packaging/linux/build.sh
 # binaries: ./build/isat_*
@@ -32,13 +32,18 @@ Full packaging (AppImage, deb, Docker, Windows zip): see [packaging/README.md](p
 
 ### Release image (Docker)
 
-Ubuntu 22.04 + CUDA 12.8, with GPU BA (custom Ceres + cuDSS):
+Ubuntu 22.04 + CUDA 12.8, with GPU BA (cuda-ba; Ceres + cuDSS fallback):
 
 ```bash
 ./packaging/docker-build.sh run
 # → ./build-appimage/*.AppImage
 # → ./build-deb/*.deb
 ```
+
+When CUDA 12.4+ is available, incremental BA prefers the bundled `cuda-ba`
+backend (FP32 with CUDA Graph) and falls back to Ceres when the GPU backend
+cannot run. Initialize submodules when cloning; builds without the required
+CUDA runtime continue to use Ceres.
 
 ### Basic usage
 

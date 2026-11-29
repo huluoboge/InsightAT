@@ -31,7 +31,8 @@ detected toolkit (CUDA 12 → cuDSS 12). Do not rely on the unversioned
 INSIGHTAT_USE_SYSTEM_CERES=1 ./packaging/linux/build.sh   # force apt Ceres
 ```
 
-CI/Docker release images still build their own Ceres + cuDSS.
+CI/Docker release images still build their own Ceres + cuDSS for BA fallback.
+When cloning manually, use `git clone --recurse-submodules` to include `cuda-ba`.
 
 Windows: open the repo with vcpkg toolchain + `vcpkg.json` (ordinary `ceres`), configure with `-DINSIGHTAT_BUILD_QT_UI=OFF`.
 

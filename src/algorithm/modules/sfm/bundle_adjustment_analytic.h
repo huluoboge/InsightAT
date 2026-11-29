@@ -36,6 +36,7 @@
 #include <Eigen/Core>
 #include <ceres/ceres.h>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace insight {
@@ -146,6 +147,7 @@ struct BAInput {
 
 struct BAResult {
   bool success = false;
+  std::string backend;
   std::vector<Eigen::Matrix3d> poses_R;
   std::vector<Eigen::Vector3d> poses_C;
   std::vector<Eigen::Vector3d> points3d;
@@ -238,6 +240,9 @@ private:
  * @return true if Ceres reports a usable solution.
  */
 bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iterations = 500);
+
+/// Explicit Ceres implementation for reference comparisons and deterministic replay.
+bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterations = 500);
 
 // ─── Tikhonov regularization cost functions (exposed for unit testing) ───────
 
