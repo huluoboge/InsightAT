@@ -102,6 +102,9 @@ int main() {
           o.observation_id!=obs[i] || o.u!=original.u || o.v!=original.v) return 1;
     }
   }
+  // These tracks are outside the local window. Local results must not depend on
+  // the size of the global store, and builders should not allocate maps for them.
+  for (int t=0;t<100000;++t) store.add_track(0,0,0);
   {
     sfm::BAInput ba; std::vector<int> images,tracks;
     if(!sfm::build_ba_input_colmap_local(store,R,C,registered,camera_index,cameras,{16},4,8,
