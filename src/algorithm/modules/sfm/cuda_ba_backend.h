@@ -9,7 +9,8 @@ namespace insight {
 namespace sfm {
 
 /// Translate the solver-independent BA factor graph into cuda-ba's in-memory
-/// problem. Exposed so the adapter's field/constraint mapping can be unit tested.
+/// problem. Retains output buffer capacity; output is valid only on success.
+/// Exposed so the adapter's field/constraint mapping can be unit tested.
 bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
                           std::string* error = nullptr);
 
