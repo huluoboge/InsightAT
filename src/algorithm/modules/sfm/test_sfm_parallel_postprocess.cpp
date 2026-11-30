@@ -180,6 +180,81 @@ int main() {
     return 1;
   }
 
+  // Cached squared errors must preserve threshold and cheirality decisions exactly.
+  sfm::ReprojectionEvaluationCache cache;
+  for (int workers : {1,4}) {
+    omp_set_num_threads(workers);
+    auto cached = scene.store;
+    auto reference = scene.store;
+    auto errors=sfm::collect_reproj_errors(cached,scene.R,scene.C,scene.registered,
+                                           scene.cameras,scene.cam_index,&cache);
+    std::sort(errors.begin(),errors.end());
+    if (errors!=serial_errors || !cache.matches(cached,scene.R,scene.C,scene.registered,
+                                                 scene.cameras,scene.cam_index)) return 1;
+    const int actual=sfm::reject_outliers_multiview(&cached,scene.R,scene.C,scene.registered,
+                                                   scene.cameras,scene.cam_index,4.0,&cache);
+    const int expected=sfm::reject_outliers_multiview(&reference,scene.R,scene.C,scene.registered,
+                                                     scene.cameras,scene.cam_index,4.0);
+    if (actual!=expected || !same_state(cached,reference) ||
+        cache.matches(cached,scene.R,scene.C,scene.registered,scene.cameras,scene.cam_index)) {
+      std::cerr<<"Cached rejection differs from direct evaluation\n"; return 1;
+    }
+    // The subsequent angle/depth passes must see exactly the same surviving graph.
+    sfm::reject_outliers_angle_multiview(&cached,scene.R,scene.C,scene.registered,0.5,120.0);
+    sfm::reject_outliers_angle_multiview(&reference,scene.R,scene.C,scene.registered,0.5,120.0);
+    sfm::reject_outliers_depth(&cached,scene.R,scene.C,scene.registered,20.0);
+    sfm::reject_outliers_depth(&reference,scene.R,scene.C,scene.registered,20.0);
+    if (!same_state(cached,reference)) return 1;
+  }
+  const double boundary=serial_errors[serial_errors.size()/2];
+  for (double threshold : {0.0,std::nextafter(boundary,0.0),boundary,
+                            std::nextafter(boundary,1.0),10000.0}) {
+    auto cached=scene.store; auto reference=scene.store;
+    sfm::collect_reproj_errors(cached,scene.R,scene.C,scene.registered,
+                                scene.cameras,scene.cam_index,&cache);
+    const int actual=sfm::reject_outliers_multiview(&cached,scene.R,scene.C,scene.registered,
+                                                   scene.cameras,scene.cam_index,threshold,&cache);
+    const int expected=sfm::reject_outliers_multiview(&reference,scene.R,scene.C,scene.registered,
+                                                     scene.cameras,scene.cam_index,threshold);
+    if (actual!=expected || !same_state(cached,reference)) {
+      std::cerr<<"Cached rejection differs at a threshold boundary\n"; return 1;
+    }
+  }
+  // Any input mutation invalidates reuse. The rejection API must then evaluate afresh.
+  for (int mutation=0;mutation<12;++mutation) {
+    Scene changed=scene;
+    sfm::collect_reproj_errors(changed.store,changed.R,changed.C,changed.registered,
+                                changed.cameras,changed.cam_index,&cache);
+    if (mutation==0) changed.C[0].x()+=0.5;
+    if (mutation==1) changed.R[0](0,0)=0.9;
+    if (mutation==2) changed.cameras[0].fx+=100;
+    if (mutation==3) changed.cameras[0].k2+=0.1;
+    if (mutation==4) changed.registered[0]=false;
+    if (mutation==5) {
+      changed.cameras.push_back(changed.cameras[0]); changed.cameras.back().cx+=100;
+      changed.cam_index[0]=1;
+    }
+    if (mutation==6) changed.store.set_track_xyz(1,0.0f,0.0f,-1.0f);
+    if (mutation==7) changed.store.mark_observation_deleted_restorable(24);
+    if (mutation==8) changed.store.mark_track_deleted(1);
+    if (mutation==9) changed.store.add_observation(1,0,99999,1.0f,1.0f);
+    if (mutation==10) changed.store.clear_track_xyz(1);
+    if (mutation==11) {
+      for (int oid : changed.store.track_all_obs_ids_view(19))
+        if (changed.store.obs_image_index(oid)==1) changed.store.mark_observation_restored(oid);
+    }
+    if (cache.matches(changed.store,changed.R,changed.C,changed.registered,
+                        changed.cameras,changed.cam_index)) {
+      std::cerr<<"Stale reprojection cache after mutation "<<mutation<<'\n'; return 1;
+    }
+    auto reference=changed.store;
+    const int expected=sfm::reject_outliers_multiview(&reference,changed.R,changed.C,changed.registered,
+                                                     changed.cameras,changed.cam_index,4.0);
+    const int actual=sfm::reject_outliers_multiview(&changed.store,changed.R,changed.C,changed.registered,
+                                                   changed.cameras,changed.cam_index,4.0,&cache);
+    if (actual!=expected || !same_state(reference,changed.store)) return 1;
+  }
+
   const auto process = [&](int step, sfm::TrackStore* store) {
     if (step == 0)
       return sfm::reject_outliers_multiview(store, scene.R, scene.C, scene.registered,
