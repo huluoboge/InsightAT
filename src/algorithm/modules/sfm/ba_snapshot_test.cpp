@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <tuple>
 
 using namespace insight::sfm;
 
@@ -71,6 +72,62 @@ BAInput make_scene() {
   input.relax_intrinsics_obs_threshold = 50000;
   input.huber_loss_delta = 2.0;
   return input;
+}
+
+bool same_graph(const BAFactorGraph& a, const BAFactorGraph& b) {
+  if (a.intrinsics != b.intrinsics || a.intrinsics_image_size != b.intrinsics_image_size ||
+      a.intrinsics_fixed_mask != b.intrinsics_fixed_mask ||
+      a.intrinsics_lower != b.intrinsics_lower || a.intrinsics_upper != b.intrinsics_upper ||
+      a.pose_R != b.pose_R || a.pose_C != b.pose_C || a.pose_camera != b.pose_camera ||
+      a.pose_fixed != b.pose_fixed || a.gauge_anchor_added != b.gauge_anchor_added ||
+      a.points != b.points || a.point_fixed != b.point_fixed || a.huber_delta != b.huber_delta ||
+      a.tikhonov_lambda != b.tikhonov_lambda || a.tikhonov_poses != b.tikhonov_poses ||
+      a.tikhonov_intrinsics != b.tikhonov_intrinsics ||
+      a.reprojection.size() != b.reprojection.size() ||
+      a.focal_priors.size() != b.focal_priors.size() ||
+      a.center_distance_priors.size() != b.center_distance_priors.size()) return false;
+  for (size_t i=0;i<a.reprojection.size();++i) {
+    const auto& x=a.reprojection[i]; const auto& y=b.reprojection[i];
+    if (std::tie(x.intrinsics,x.pose,x.point,x.observation_id,x.u,x.v,x.sigma_px,x.source_sigma_px) !=
+        std::tie(y.intrinsics,y.pose,y.point,y.observation_id,y.u,y.v,y.sigma_px,y.source_sigma_px))
+      return false;
+  }
+  for (size_t i=0;i<a.focal_priors.size();++i) {
+    const auto& x=a.focal_priors[i]; const auto& y=b.focal_priors[i];
+    if (std::tie(x.intrinsics,x.target_fx,x.weight) != std::tie(y.intrinsics,y.target_fx,y.weight))
+      return false;
+  }
+  for (size_t i=0;i<a.center_distance_priors.size();++i) {
+    const auto& x=a.center_distance_priors[i]; const auto& y=b.center_distance_priors[i];
+    if (std::tie(x.pose_a,x.pose_b,x.distance,x.weight) != std::tie(y.pose_a,y.pose_b,y.distance,y.weight))
+      return false;
+  }
+  return true;
+}
+
+void test_direct_input_and_workspace_reuse() {
+  BAFactorGraph reused;
+  for (int variant=0;variant<8;++variant) {
+    BAInput input=make_scene();
+    if (variant==1) input.fix_intrinsics_flags.clear();
+    if (variant==2) input.fix_intrinsics_flags={0u,0u};
+    if (variant==3) {
+      input.focal_prior_weight=0; input.tikhonov_lambda=0; input.camera_distance_priors.clear();
+      input.fix_pose={true,true,true}; input.optimize_intrinsics=false;
+    }
+    if (variant==4) { input.camera_total_obs.clear(); input.relax_intrinsics_obs_threshold=100; }
+    if (variant==5) { input.observations.push_back({-1,0}); input.observations.push_back({0,-1}); }
+    if (variant==6) { input.huber_loss_delta=0; input.fix_point.clear(); input.fix_pose.clear(); }
+    BAFactorGraph reference;
+    std::string error;
+    check(build_ba_factor_graph(make_ba_problem(input),&reference,&error),"reference graph");
+    const auto* previous_data=reused.reprojection.data();
+    const size_t previous_capacity=reused.reprojection.capacity();
+    check(build_ba_factor_graph(input,&reused,&error),"direct input graph");
+    check(same_graph(reference,reused),"direct BAInput and BAProblem graphs match, including reused priors");
+    if (previous_capacity>=input.observations.size())
+      check(reused.reprojection.data()==previous_data,"reuse reprojection storage");
+  }
 }
 
 void test_factor_graph_is_explicit() {
@@ -203,6 +260,7 @@ void test_session_numbering() {
 } // namespace
 
 int main() {
+  test_direct_input_and_workspace_reuse();
   test_factor_graph_is_explicit();
   test_ceres_equivalence_after_round_trip();
   test_session_numbering();

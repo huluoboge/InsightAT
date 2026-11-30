@@ -149,6 +149,10 @@ struct BAFactorGraph {
 /// Make every implicit Ceres rule explicit. Fails on structurally invalid input.
 bool build_ba_factor_graph(const BAProblem& problem, BAFactorGraph* graph,
                            std::string* error = nullptr);
+// Runtime path: read BAInput directly, retaining the same normalization as make_ba_problem.
+// Existing graph buffers are reused; the graph is only valid when this returns true.
+bool build_ba_factor_graph(const BAInput& input, BAFactorGraph* graph,
+                           std::string* error = nullptr);
 
 /// Inverse of build_ba_factor_graph for graphs global_bundle_analytic can express.
 /// Fails (with a reason) for graphs using constraints Ceres replay cannot represent.

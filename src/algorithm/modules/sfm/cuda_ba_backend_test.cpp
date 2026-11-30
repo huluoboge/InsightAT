@@ -62,9 +62,23 @@ bool check_mapping() {
       problem.calibration_bounds[0].lower[cba::K1] != -0.3 ||
       problem.calibration_bounds[0].upper[cba::K2] != 0.25)
     return false;
+  const auto* observations=problem.observations.data();
+  graph.focal_priors.clear(); graph.center_distance_priors.clear();
+  graph.tikhonov_poses.clear(); graph.tikhonov_intrinsics.clear(); graph.tikhonov_lambda=0;
+  graph.pose_fixed={0,1}; graph.point_fixed={1}; graph.reprojection.resize(1);
+  if (!make_cuda_ba_problem(graph,&problem,&error) ||
+      problem.observations.data()!=observations || problem.observations.size()!=1 ||
+      !problem.focal_priors.empty() || !problem.center_distance_priors.empty() ||
+      !problem.pose_regularization.empty() || !problem.calibration_regularization.empty() ||
+      problem.poses[0].fixed || !problem.poses[1].fixed || !problem.points[0].fixed)
+    return false;
   graph.intrinsics_fixed_mask[0] = 0xffffffffu;
   if (make_cuda_ba_problem(graph, &problem, &error))
     return false;
+  graph=make_problem();
+  if (!make_cuda_ba_problem(graph,&problem,&error) || problem.observations.size()!=2 ||
+      problem.pose_regularization.size()!=1 || problem.calibration_regularization.size()!=1 ||
+      problem.points[0].fixed) return false;
   return true;
 }
 
@@ -94,7 +108,7 @@ BAFactorGraph make_point_refinement_problem() {
   return graph;
 }
 
-int check_gpu_solve() {
+int check_gpu_solve(double target_x) {
   int device_count = 0;
   const cudaError_t status = cudaGetDeviceCount(&device_count);
   if (status != cudaSuccess || device_count == 0) {
@@ -102,6 +116,7 @@ int check_gpu_solve() {
     return 77;
   }
   BAFactorGraph graph = make_point_refinement_problem();
+  for (auto& observation : graph.reprojection) observation.u += 800.0 * target_x / 5.0;
   BAResult result;
   std::string error;
   if (!solve_cuda_ba(graph, &result, 40, &error)) {
@@ -110,7 +125,7 @@ int check_gpu_solve() {
   }
   if (!result.success || result.backend != "cuda-ba(fp32,graph)" || result.num_residuals != 6 ||
       !std::isfinite(result.rmse_px) || result.rmse_px >= 0.1 ||
-      (result.points3d[0] - Eigen::Vector3d(0.0, 0.0, 5.0)).norm() >= 1e-2)
+      (result.points3d[0] - Eigen::Vector3d(target_x, 0.0, 5.0)).norm() >= 1e-2)
     return 1;
   for (size_t i = 0; i < graph.pose_C.size(); ++i)
     if ((result.poses_C[i] - graph.pose_C[i]).norm() != 0.0 ||
@@ -125,8 +140,10 @@ int check_gpu_solve() {
 } // namespace
 
 int main(int argc, char** argv) {
-  if (argc > 1 && std::string(argv[1]) == "--solve")
-    return check_gpu_solve();
+  if (argc > 1 && std::string(argv[1]) == "--solve") {
+    const int first=check_gpu_solve(0.0);
+    return first ? first : check_gpu_solve(0.5);
+  }
   if (!check_mapping()) {
     std::cerr << "cuda-ba problem mapping assertion failed\n";
     return 1;
