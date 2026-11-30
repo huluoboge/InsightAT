@@ -13,6 +13,7 @@
 #include "bundle_adjustment_analytic.h"
 #include "resection.h"
 #include "scene_normalization.h"
+#include "sfm_cpu_postprocess.h"
 #include "track_store.h"
 #include "two_view_reconstruction.h"
 #include "view_graph.h"
@@ -25,6 +26,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <glog/logging.h>
 #include <iomanip>
 #include <map>
@@ -85,6 +87,34 @@ IntrinsicsSchedule::fix_masks_per_camera(const std::vector<bool>& registered,
 }
 
 namespace {
+
+struct BAPhaseTimings {
+  using Clock = std::chrono::steady_clock;
+  const Clock::time_point start = Clock::now();
+  double stability = 0.0, subset = 0.0, input_build = 0.0, input_cache = 0.0;
+  double solve_call = 0.0, writeback = 0.0, collect = 0.0, statistics = 0.0;
+  double reject_reproj = 0.0, reject_angle = 0.0, reject_depth = 0.0, skipped = 0.0;
+  int ba_calls = 0;
+
+  static double elapsed_ms(Clock::time_point since) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - since).count();
+  }
+
+  ~BAPhaseTimings() {
+    const double wall = elapsed_ms(start);
+    const double accounted = stability + subset + input_build + input_cache + solve_call +
+                             writeback + collect + statistics + reject_reproj + reject_angle +
+                             reject_depth + skipped;
+    LOG(INFO) << "[ba_outlier][detail_ms] wall=" << wall
+              << " stability=" << stability << " subset=" << subset
+              << " input_build=" << input_build << " input_cache=" << input_cache
+              << " solve_call=" << solve_call << " writeback=" << writeback
+              << " collect_reproj=" << collect << " statistics=" << statistics
+              << " reject_reproj=" << reject_reproj << " reject_angle=" << reject_angle
+              << " reject_depth=" << reject_depth << " skipped_tracks=" << skipped
+              << " other=" << std::max(0.0, wall - accounted) << " ba_calls=" << ba_calls;
+  }
+};
 
 enum class GeoLoadStatus { kOk, kFileNotFound, kNoTwoview, kBadBlobs };
 
@@ -194,6 +224,8 @@ int reject_outliers_two_view(TrackStore* store, const Eigen::Matrix3d& R, const 
   }
   return marked;
 }
+
+} // namespace
 
 /// Multi-view: mark observations with reprojection error > threshold_px.
 /// Image-indexed traversal (only registered images) + parallel collect / serial apply.
@@ -597,7 +629,7 @@ int reject_outliers_depth(TrackStore* store, const std::vector<Eigen::Matrix3d>&
 /// Collect per-observation reprojection errors (px) for all valid triangulated observations
 /// across registered images.  Image-indexed traversal (skips unregistered images entirely).
 /// Thread-parallel via OpenMP.
-static std::vector<double> collect_reproj_errors(const TrackStore& store,
+std::vector<double> collect_reproj_errors(const TrackStore& store,
                                                  const std::vector<Eigen::Matrix3d>& poses_R,
                                                  const std::vector<Eigen::Vector3d>& poses_C,
                                                  const std::vector<bool>& registered,
@@ -657,6 +689,8 @@ static std::vector<double> collect_reproj_errors(const TrackStore& store,
     errors.insert(errors.end(), v.begin(), v.end());
   return errors;
 }
+
+namespace {
 
 struct BAObsCandidate {
   Observation obs;
@@ -4072,6 +4106,7 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
                                    double* rmse_px_out, int initial_pair_im1_global,
                                    BASnapshotSession* snapshot_session) {
   using Clock = std::chrono::steady_clock;
+  BAPhaseTimings timing; // Also reports failed/early-return calls.
   double rmse = 0.0;
   bool ok = false;
   const bool do_reject = (num_registered >= opts.outlier.min_registered_images);
@@ -4089,9 +4124,11 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
   // Precompute per-image stability for 2-degree track pruning once; reused across all fine rounds.
   std::vector<bool> precomputed_image_stable_2deg;
   if (opts.global_ba.skip_2degree_tracks) {
+    const auto t_stability = Clock::now();
     precomputed_image_stable_2deg = compute_image_stability(
         *store, *poses_C, registered, opts.global_ba.skip_2degree_min_angle_score,
         opts.global_ba.skip_2degree_min_stable_obs, opts.global_ba.skip_2degree_stable_ratio);
+    timing.stability += BAPhaseTimings::elapsed_ms(t_stability);
     int n_stable = 0;
     for (bool b : precomputed_image_stable_2deg)
       if (b)
@@ -4115,6 +4152,7 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
       auto t0 = Clock::now();
       select_ba_subset(*store, *poses_C, registered, image_to_camera_index, *cameras,
                        opts.global_ba, store);
+      timing.subset += BAPhaseTimings::elapsed_ms(t0);
       LOG(INFO) << "  [ba_grid] reselect done in "
                 << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count()
                 << " ms";
@@ -4233,6 +4271,8 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
   const auto run_one_ba = [&](BASolverOverrides ov, bool force_rebuild = false) -> bool {
     auto t_ba = Clock::now();
     ++n_ba_calls;
+    timing.ba_calls = n_ba_calls;
+    const auto t_input = Clock::now();
 
     // Decide rebuild vs. incremental-update.
     const int cache_obs_before = gba_cache.valid
@@ -4303,6 +4343,11 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
                 << gba_cache.ba_in.observations.size() << " obs  (rej_rate=" << (rej_rate * 100.0f)
                 << "%, skipped rebuild)";
     }
+
+    if (do_rebuild)
+      timing.input_build += BAPhaseTimings::elapsed_ms(t_input);
+    else
+      timing.input_cache += BAPhaseTimings::elapsed_ms(t_input);
 
     // Apply solver overrides.
     BAInput& ba = gba_cache.ba_in;
@@ -4391,11 +4436,14 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     const auto t_ceres0 = Clock::now();
     BAResult ba_out;
     const bool step_ok = global_bundle_analytic(ba, &ba_out, opts.global_ba.max_iterations);
+    // Includes graph conversion, transfers and solver work; not GPU-kernel-only time.
+    timing.solve_call += BAPhaseTimings::elapsed_ms(t_ceres0);
     const int ms_ceres = static_cast<int>(
         std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t_ceres0).count());
     LOG(INFO) << "run_global_ba: RMSE=" << ba_out.rmse_px << " px  ceres=" << ms_ceres << "ms";
 
     if (step_ok) {
+      const auto t_writeback = Clock::now();
       // Update cache in-place from Ceres results (fast: avoids re-reading from store next round).
       for (size_t bi = 0; bi < ba_out.poses_R.size() && bi < ba.poses_R.size(); ++bi) {
         ba.poses_R[bi] = ba_out.poses_R[bi];
@@ -4408,6 +4456,7 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
       // Write results back to the external state (store XYZ, poses_R/C, cameras).
       write_ba_result_back(ba_out, gba_cache.ba_image_index_to_global,
                            gba_cache.point_index_to_track_id, store, poses_R, poses_C, cameras);
+      timing.writeback += BAPhaseTimings::elapsed_ms(t_writeback);
       log_cameras(*cameras, "run_global_ba");
       rmse = ba_out.rmse_px;
     }
@@ -4445,7 +4494,9 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     auto t0 = Clock::now();
     std::vector<double> errs = collect_reproj_errors(*store, *poses_R, *poses_C, registered,
                                                      *cameras, image_to_camera_index);
+    timing.collect += BAPhaseTimings::elapsed_ms(t0);
     add_ms_u(&ms_collect_reproj, t0, Clock::now());
+    const auto t_statistics = Clock::now();
     if (!errs.empty()) {
       const double delta =
           compute_huber_delta(errs, opts.outlier.huber_delta_lo_px, opts.outlier.huber_delta_hi_px);
@@ -4454,6 +4505,7 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     } else {
       ov->huber_loss_delta = 4.0;
     }
+    timing.statistics += BAPhaseTimings::elapsed_ms(t_statistics);
     return errs;
   };
 
@@ -4593,9 +4645,11 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     std::vector<double> errs = collect_and_set_huber(&ov_next);
     next_huber_delta = ov_next.huber_loss_delta;
 
+    const auto t_mad = Clock::now();
     const double thr =
         compute_mad_threshold_from_errors(errs, opts.outlier.mad_k, opts.outlier.threshold_px);
     const double outlier_threshold = std::max(thr, 4.0);
+    timing.statistics += BAPhaseTimings::elapsed_ms(t_mad);
 
     auto t_rej = Clock::now();
     int rejected = 0;
@@ -4610,6 +4664,9 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     rejected +=
         reject_outliers_depth(store, *poses_R, *poses_C, registered, opts.outlier.max_depth_factor);
     auto t_r3 = Clock::now();
+    timing.reject_reproj += std::chrono::duration<double, std::milli>(t_r1 - t_r0).count();
+    timing.reject_angle += std::chrono::duration<double, std::milli>(t_r2 - t_r1).count();
+    timing.reject_depth += std::chrono::duration<double, std::milli>(t_r3 - t_r2).count();
     add_ms_u(&ms_outlier_reject, t_rej, Clock::now());
     const int ms_multiview = static_cast<int>(
         std::chrono::duration_cast<std::chrono::milliseconds>(t_r1 - t_r0).count());
@@ -4639,11 +4696,13 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
   // Fixed-pose solve for skipped tracks (after main BA converges).
   if (ok && opts.global_ba.ba_fixed_pose_optimize_skipped &&
       (opts.global_ba.ba_grid_subset || opts.global_ba.skip_2degree_tracks)) {
+    const auto t_skipped = Clock::now();
     double skip_rmse = 0.0;
     retri_skipped_tracks_fixed_pose(store, *poses_R, *poses_C, registered, image_to_camera_index,
                                     *cameras, opts.global_ba.ba_fixed_pose_max_iterations,
                                     &skip_rmse, opts.global_ba.solver_overrides.num_threads,
                                     snapshot_session);
+    timing.skipped += BAPhaseTimings::elapsed_ms(t_skipped);
   }
 
   // ms_run_global_ba covers: build_ba_input + Ceres solve + write_ba_result_back.
@@ -5027,6 +5086,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       bool preferred = false;
       bool adaptive = false;
       bool acceptable = false;
+      bool solved = false;
       double score = -1.0;
     };
     const int resection_minliers = opts.resection.min_inliers;
@@ -5041,35 +5101,68 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     const int max_trials = std::max(
         1, std::min(opts.resection.max_trials_before_accept,
                     static_cast<int>(resection_candidates.size())));
-    std::vector<ResectionTrial> trials;
-    trials.reserve(static_cast<size_t>(max_trials));
-    for (int ti = 0; ti < max_trials; ++ti) {
+    // Dry runs only read the map. Give each candidate its own result slot; evaluate
+    // PoseLib candidates concurrently, then score/select/commit in candidate order.
+    // The OpenGL backend has a shared context and must remain serial.
+    std::vector<ResectionTrial> trial_results(static_cast<size_t>(max_trials));
+    const int trial_threads = opts.resection.backend == ResectionBackend::kPoseLib
+                                  ? std::max(1, std::min(max_trials, omp_get_max_threads()))
+                                  : 1;
+    const auto evaluate_trial = [&](int ti) {
       const ResectionCandidate& cand = resection_candidates[static_cast<size_t>(ti)];
       const int im = cand.image_index;
       if (im < 0 || static_cast<size_t>(im) >= image_to_camera_index.size())
-        continue;
+        return;
       if (static_cast<size_t>(im) < registered_out->size() &&
           (*registered_out)[static_cast<size_t>(im)])
-        continue;
+        return;
       const camera::Intrinsics& K =
           (*cameras)[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
-      ResectionTrial tr;
+      ResectionTrial& tr = trial_results[static_cast<size_t>(ti)];
       tr.image_index = im;
       tr.n_3d2d = cand.num_3d2d > 0 ? cand.num_3d2d : store_out->image_tri_count(im);
-      auto t_resect_cand0 = Clock::now();
-      const bool ok = resection_single_image(
+      tr.solved = resection_single_image(
           K, *store_out, im, &tr.R, &tr.t, resection_minliers,
           opts.resection.ransac_max_error_px,
           &tr.inliers, &tr.rmse_px, /*min_inlier_ratio=*/0.0, /*commit_outliers=*/false,
           &tr.pnp_obs_ids, &tr.inlier_mask);
-      add_ms(&ms_resection, t_resect_cand0, Clock::now());
-      if (!ok) {
+    };
+    const auto evaluate_worker = [&](int worker) {
+      for (int ti = worker; ti < max_trials; ti += trial_threads)
+        evaluate_trial(ti);
+    };
+    const auto t_trials0 = Clock::now();
+    std::vector<std::future<void>> trial_workers;
+    trial_workers.reserve(static_cast<size_t>(trial_threads - 1));
+    for (int worker = 1; worker < trial_threads; ++worker)
+      trial_workers.push_back(std::async(std::launch::async, evaluate_worker, worker));
+    evaluate_worker(0);
+    for (auto& worker : trial_workers)
+      worker.get();
+    // Record wall time, not the sum of concurrent candidate solve times.
+    add_ms(&ms_resection, t_trials0, Clock::now());
+    VLOG(1) << "[PERF] resection_trials: "
+            << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t_trials0)
+                   .count()
+            << "ms  candidates=" << max_trials << " workers=" << trial_threads;
+
+    std::vector<ResectionTrial> trials;
+    trials.reserve(static_cast<size_t>(max_trials));
+    for (int ti = 0; ti < max_trials; ++ti) {
+      ResectionTrial& tr = trial_results[static_cast<size_t>(ti)];
+      const int im = tr.image_index;
+      if (im < 0)
+        continue;
+      if (!tr.solved) {
         LOG(INFO) << "  resection image " << im << ": FAILED (trial, 3D-2D=" << tr.n_3d2d
                   << ", inliers=" << tr.inliers << ", rmse=" << tr.rmse_px
                   << ", need " << resection_minliers << ", ratio>=" << resection_min_inlier_ratio
                   << ")";
         continue;
       }
+      const ResectionCandidate& cand = resection_candidates[static_cast<size_t>(ti)];
+      const camera::Intrinsics& K =
+          (*cameras)[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
       tr.ratio =
           !tr.pnp_obs_ids.empty()
               ? static_cast<double>(tr.inliers) /
@@ -5172,7 +5265,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       LOG(INFO) << "  [resection] picked im=" << best.image_index << " among " << trials.size()
                 << "/" << max_trials << " trials (inliers=" << best.inliers
                 << ", ratio=" << best.ratio << ", rmse=" << best.rmse_px
-                << ", preferred=" << (best.preferred ? 1 : 0) << ")";
+                << ", preferred=" << (best.preferred ? 1 : 0) << ")"
+                << " trial_workers=" << trial_threads;
       if (n > 0) {
         num_registered += n;
         for (int idx : registered_images_buf)
