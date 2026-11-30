@@ -9,6 +9,12 @@ contextBridge.exposeInMainWorld('sfmViewer', {
   chooseImagesRoot: () => ipcRenderer.invoke('viewer:chooseImagesRoot'),
   clearImagesRoot: () => ipcRenderer.invoke('viewer:clearImagesRoot'),
   load: (dir) => ipcRenderer.invoke('viewer:load', dir),
+  onLoadProgress: (callback) => {
+    const listener = (_event, progress) => callback(progress);
+    ipcRenderer.on('viewer:loadProgress', listener);
+    return () => ipcRenderer.removeListener('viewer:loadProgress', listener);
+  },
+  getTrack: (index) => ipcRenderer.invoke('viewer:getTrack', index),
   resolveImage: (name) => ipcRenderer.invoke('viewer:resolveImage', name),
 
   openTrackGallery: () => ipcRenderer.invoke('gallery:open'),
