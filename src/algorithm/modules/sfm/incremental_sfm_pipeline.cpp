@@ -729,6 +729,21 @@ static std::vector<int> make_global_to_ba_index(int n_images, const std::vector<
   return index;
 }
 
+// Visit selected tracks in the legacy observation order without an O(all tracks) map.
+static std::vector<int> ba_points_in_track_order(const std::vector<int>& point_to_track) {
+  std::vector<int> order(point_to_track.size());
+  std::iota(order.begin(), order.end(), 0);
+  std::sort(order.begin(), order.end(), [&](int a, int b) {
+    if (point_to_track[a] != point_to_track[b])
+      return point_to_track[a] < point_to_track[b];
+    return a > b; // Legacy map used the last point when callers supplied duplicate track IDs.
+  });
+  order.erase(std::unique(order.begin(), order.end(), [&](int a, int b) {
+    return point_to_track[a] == point_to_track[b];
+  }), order.end());
+  return order;
+}
+
 static std::vector<BAObsCandidate> select_track_observations_for_ba(
     const std::vector<Observation>& obs_buf, const std::vector<int>& global_to_ba_index,
     const std::vector<Eigen::Matrix3d>& poses_R, const std::vector<Eigen::Vector3d>& poses_C,
@@ -2575,26 +2590,23 @@ bool build_ba_input_colmap_local(
   if (!ba_input_out || !ba_image_index_to_global_out || !point_index_to_track_id_out)
     return false;
   const int n_images = store.num_images();
-  const size_t n_tracks = store.num_tracks();
 
   // ── Hop 1: seed tracks visible from at least one batch image ─────────────
   std::set<int> batch_set(batch.begin(), batch.end());
   std::vector<int> seed_track_ids;
-  seed_track_ids.reserve(n_tracks / 4);
-  for (size_t ti = 0; ti < n_tracks; ++ti) {
-    const int track_id = static_cast<int>(ti);
-    if (!store.is_track_valid(track_id) || !store.track_has_triangulated_xyz(track_id))
+  for (int image : batch_set) {
+    if (image < 0 || image >= n_images)
       continue;
-    const auto& track_obs_ids = store.track_all_obs_ids_view(track_id);
-    for (int obs_id : track_obs_ids) {
+    for (int obs_id : store.image_all_obs_ids_view(image)) {
       if (!store.is_obs_valid(obs_id))
         continue;
-      if (batch_set.count(static_cast<int>(store.obs_image_index(obs_id)))) {
+      const int track_id = store.obs_track_id(obs_id);
+      if (store.is_track_valid(track_id) && store.track_has_triangulated_xyz(track_id))
         seed_track_ids.push_back(track_id);
-        break;
-      }
     }
   }
+  std::sort(seed_track_ids.begin(), seed_track_ids.end());
+  seed_track_ids.erase(std::unique(seed_track_ids.begin(), seed_track_ids.end()), seed_track_ids.end());
   if (seed_track_ids.empty())
     return false;
 
@@ -2699,7 +2711,6 @@ bool build_ba_input_colmap_local(
   // camera parameters (their Jacobian rows only affect constant blocks).
   // Filtering them out reduces BA scale without losing any information for the
   // variables we actually want to optimize.
-  std::vector<int> track_id_to_point_index(n_tracks, -1);
   point_index_to_track_id_out->clear();
   std::vector<Observation> obs_buf;
   for (int track_id : seed_track_ids) {
@@ -2718,8 +2729,6 @@ bool build_ba_input_colmap_local(
     }
     if (visible_in_ba < 2 || visible_in_variable < 1)
       continue;
-    const int pt_idx = static_cast<int>(point_index_to_track_id_out->size());
-    track_id_to_point_index[track_id] = pt_idx;
     point_index_to_track_id_out->push_back(track_id);
     float x, y, z;
     store.get_track_xyz(track_id, &x, &y, &z);
@@ -2738,11 +2747,8 @@ bool build_ba_input_colmap_local(
   int required_obs_after_sampling = 0;
   int tracks_sampled = 0;
   int tracks_with_required = 0;
-  for (size_t ti = 0; ti < n_tracks; ++ti) {
-    const int track_id = static_cast<int>(ti);
-    const int pt_idx = track_id_to_point_index[track_id];
-    if (pt_idx < 0)
-      continue;
+  for (int pt_idx : ba_points_in_track_order(*point_index_to_track_id_out)) {
+    const int track_id = (*point_index_to_track_id_out)[static_cast<size_t>(pt_idx)];
     obs_buf.clear();
     const auto& track_obs_ids = store.track_all_obs_ids_view(track_id);
     obs_buf.reserve(track_obs_ids.size());
@@ -3439,7 +3445,6 @@ bool build_ba_input_batch_neighbor(
   if (!ba_input_out || !ba_image_index_to_global_out || !point_index_to_track_id_out)
     return false;
   const int n_images = store.num_images();
-  const size_t n_tracks = store.num_tracks();
   std::set<int> batch_set(batch.begin(), batch.end());
   std::set<int> new_track_set(new_track_ids.begin(), new_track_ids.end());
   std::vector<uint8_t> batch_image_mask(static_cast<size_t>(n_images), 0);
@@ -3527,7 +3532,6 @@ bool build_ba_input_batch_neighbor(
   // ── Points ────────────────────────────────────────────────────────────────
   // Variable: new_track_ids (just triangulated, XYZ needs refinement).
   // Constant: old tracks visible from ≥1 batch AND ≥1 constant camera (anchors).
-  std::vector<int> track_id_to_point_index(n_tracks, -1);
   point_index_to_track_id_out->clear();
 
   // Helper: add a track if ≥2 obs in all_image_set. Returns true if added.
@@ -3544,8 +3548,6 @@ bool build_ba_input_batch_neighbor(
     }
     if (vis < 2)
       return false;
-    const int pt_idx = static_cast<int>(point_index_to_track_id_out->size());
-    track_id_to_point_index[track_id] = pt_idx;
     point_index_to_track_id_out->push_back(track_id);
     float x, y, z;
     store.get_track_xyz(track_id, &x, &y, &z);
@@ -3600,11 +3602,8 @@ bool build_ba_input_batch_neighbor(
   int required_obs_after_sampling = 0;
   int tracks_sampled = 0;
   int tracks_with_required = 0;
-  for (size_t ti = 0; ti < n_tracks; ++ti) {
-    const int track_id = static_cast<int>(ti);
-    const int pt_idx = track_id_to_point_index[track_id];
-    if (pt_idx < 0)
-      continue;
+  for (int pt_idx : ba_points_in_track_order(*point_index_to_track_id_out)) {
+    const int track_id = (*point_index_to_track_id_out)[static_cast<size_t>(pt_idx)];
     obs_buf.clear();
     const auto& track_obs_ids = store.track_all_obs_ids_view(track_id);
     obs_buf.reserve(track_obs_ids.size());
