@@ -690,6 +690,23 @@ std::vector<double> collect_reproj_errors(const TrackStore& store,
   return errors;
 }
 
+ReprojectionErrorStatistics compute_reproj_error_statistics(
+    const std::vector<double>& errors, std::vector<double>* scratch) {
+  ReprojectionErrorStatistics result;
+  result.count = errors.size();
+  if (errors.empty())
+    return result;
+  scratch->assign(errors.begin(), errors.end());
+  auto mid = scratch->begin() + static_cast<ptrdiff_t>(scratch->size() / 2);
+  std::nth_element(scratch->begin(), mid, scratch->end());
+  result.median = *mid;
+  for (double& value : *scratch)
+    value = std::abs(value - result.median);
+  std::nth_element(scratch->begin(), mid, scratch->end());
+  result.mad = *mid;
+  return result;
+}
+
 namespace {
 
 struct BAObsCandidate {
@@ -1015,25 +1032,6 @@ static void agent_log_pipeline_reproj_step(const char* step, int sfm_iter, int n
     << ",\"max_euclidean_px\":" << st.max_euclidean_px << "},\"timestamp\":" << ms << "}\n";
 }
 // #endregion
-
-/// Compute MAD-based adaptive threshold from a pre-collected error vector.
-/// threshold = median(e) + k_sigma * 1.4826 * MAD(e), clamped to >= floor_px.
-static double compute_mad_threshold_from_errors(const std::vector<double>& errors, double k_sigma,
-                                                double floor_px) {
-  if (errors.empty())
-    return floor_px;
-  std::vector<double> sorted = errors;
-  std::sort(sorted.begin(), sorted.end());
-  const double median_e = sorted[sorted.size() / 2];
-  std::vector<double> abs_dev;
-  abs_dev.reserve(sorted.size());
-  for (double e : sorted)
-    abs_dev.push_back(std::abs(e - median_e));
-  std::sort(abs_dev.begin(), abs_dev.end());
-  const double mad = abs_dev[abs_dev.size() / 2];
-  const double sigma_hat = 1.4826 * mad;
-  return std::max(floor_px, median_e + k_sigma * sigma_hat);
-}
 
 /// Return image indices to optimize for local BA: new_registered + most connected neighbors (by
 /// shared tracks), up to local_ba_window.
@@ -3785,33 +3783,6 @@ bool run_local_ba_dispatch(const LocalBAOptions& opts, int anchor_image, int sce
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Huber δ estimation from reprojection errors via robust MAD.
-//
-//   σ_est = 1.4826 × MAD(e)
-//   δ     = clip(1.345 × σ_est, lo_px, hi_px)   ≈ clip(1.993 × MAD(e), lo, hi)
-//
-// The 1.345 factor gives ≈95% efficiency vs. OLS for normal residuals.
-// lo/hi clips prevent the Huber kernel from becoming too narrow (aggressive
-// outlier treatment when σ is underestimated) or too wide (no robustness).
-// ─────────────────────────────────────────────────────────────────────────────
-static double compute_huber_delta(const std::vector<double>& errors, double lo_px, double hi_px) {
-  if (errors.empty())
-    return hi_px;
-  const size_t n = errors.size();
-  std::vector<double> tmp(errors);
-  auto mid = tmp.begin() + static_cast<ptrdiff_t>(n / 2);
-  std::nth_element(tmp.begin(), mid, tmp.end());
-  const double med = *mid;
-  for (double& v : tmp)
-    v = std::abs(v - med);
-  std::nth_element(tmp.begin(), mid, tmp.end());
-  const double mad = *mid;
-  const double sigma = 1.4826 * mad;
-  const double delta = 1.345 * sigma;
-  return std::max(lo_px, std::min(hi_px, delta));
-}
-
 // ── Track structure diagnostics (called on BA failure to understand JtJ degeneracy) ──────────
 static void diagnose_track_structure(const TrackStore& store, const std::vector<bool>& registered,
                                      const std::vector<int>& image_to_camera_index) {
@@ -4490,16 +4461,23 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
 
   // Collect reproj errors once; returns errors AND sets huber delta on ov.
   // Result is reused for both Huber-delta (next round) and MAD threshold (current round).
-  const auto collect_and_set_huber = [&](BASolverOverrides* ov) -> std::vector<double> {
+  std::vector<double> statistics_scratch;
+  const auto collect_and_set_huber = [&](BASolverOverrides* ov,
+                                         ReprojectionErrorStatistics* stats_out = nullptr)
+      -> std::vector<double> {
     auto t0 = Clock::now();
     std::vector<double> errs = collect_reproj_errors(*store, *poses_R, *poses_C, registered,
                                                      *cameras, image_to_camera_index);
     timing.collect += BAPhaseTimings::elapsed_ms(t0);
     add_ms_u(&ms_collect_reproj, t0, Clock::now());
     const auto t_statistics = Clock::now();
-    if (!errs.empty()) {
-      const double delta =
-          compute_huber_delta(errs, opts.outlier.huber_delta_lo_px, opts.outlier.huber_delta_hi_px);
+    const auto stats = compute_reproj_error_statistics(errs, &statistics_scratch);
+    if (stats_out)
+      *stats_out = stats;
+    if (stats.count > 0) {
+      const double sigma = 1.4826 * stats.mad;
+      const double delta = std::max(opts.outlier.huber_delta_lo_px,
+                                   std::min(opts.outlier.huber_delta_hi_px, 1.345 * sigma));
       ov->huber_loss_delta = std::max(delta, 4.0);
       LOG(INFO) << "  [ba_outlier] Huber \xce\xb4=" << ov->huber_loss_delta << " px";
     } else {
@@ -4642,12 +4620,16 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
 
     // Single post-BA collect: errors used for both MAD threshold and next-round Huber delta.
     BASolverOverrides ov_next = opts.global_ba.solver_overrides;
-    std::vector<double> errs = collect_and_set_huber(&ov_next);
+    ReprojectionErrorStatistics error_stats;
+    collect_and_set_huber(&ov_next, &error_stats);
     next_huber_delta = ov_next.huber_loss_delta;
 
     const auto t_mad = Clock::now();
-    const double thr =
-        compute_mad_threshold_from_errors(errs, opts.outlier.mad_k, opts.outlier.threshold_px);
+    const double sigma_hat = 1.4826 * error_stats.mad;
+    const double thr = error_stats.count > 0
+                           ? std::max(opts.outlier.threshold_px,
+                                      error_stats.median + opts.outlier.mad_k * sigma_hat)
+                           : opts.outlier.threshold_px;
     const double outlier_threshold = std::max(thr, 4.0);
     timing.statistics += BAPhaseTimings::elapsed_ms(t_mad);
 

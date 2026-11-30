@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <random>
 #include <vector>
 
 #ifndef _OPENMP
@@ -132,6 +133,30 @@ bool same_state(sfm::TrackStore a, sfm::TrackStore b) {
 } // namespace
 
 int main() {
+  std::vector<std::vector<double>> error_cases = {
+      {}, {0.0}, {1.0, 4.0}, {9.0, 2.0, 3.0}, {0.0, 0.0, 0.0, 1000.0},
+      {8.0, 2.0, 2.0, 8.0, 2.0, 100.0}};
+  std::mt19937 rng(42);
+  std::vector<double> large_errors(100001);
+  for (double& value : large_errors)
+    value = static_cast<double>(rng() % 100000) / 37.0;
+  error_cases.push_back(std::move(large_errors));
+  std::vector<double> scratch;
+  for (const auto& errors : error_cases) {
+    auto sorted = errors;
+    std::sort(sorted.begin(), sorted.end());
+    const double median = sorted.empty() ? 0.0 : sorted[sorted.size() / 2];
+    for (double& value : sorted)
+      value = std::abs(value - median);
+    std::sort(sorted.begin(), sorted.end());
+    const double mad = sorted.empty() ? 0.0 : sorted[sorted.size() / 2];
+    const auto stats = sfm::compute_reproj_error_statistics(errors, &scratch);
+    if (stats.count != errors.size() || stats.median != median || stats.mad != mad) {
+      std::cerr << "Median/MAD differs from the full-sort reference\n";
+      return 1;
+    }
+  }
+
   omp_set_dynamic(0);
   int observed_workers = 0;
 #pragma omp parallel num_threads(4) reduction(+ : observed_workers)
