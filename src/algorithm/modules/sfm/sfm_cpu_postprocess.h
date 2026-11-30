@@ -8,6 +8,16 @@
 namespace insight {
 namespace sfm {
 
+struct ReprojectionErrorStatistics {
+  size_t count = 0;
+  double median = 0.0;
+  double mad = 0.0;
+};
+
+// Exact upper median and MAD; scratch capacity is retained for the next BA round.
+ReprojectionErrorStatistics compute_reproj_error_statistics(
+    const std::vector<double>& errors, std::vector<double>* scratch);
+
 // Read-only parallel evaluation; returned errors are not ordered by observation ID.
 std::vector<double> collect_reproj_errors(
     const TrackStore& store, const std::vector<Eigen::Matrix3d>& poses_R,
