@@ -333,6 +333,10 @@ if(BUILD_TESTING)
         PRIVATE InsightATAlgorithm OpenMP::OpenMP_CXX)
     add_test(NAME sfm_parallel_postprocess COMMAND test_sfm_parallel_postprocess)
     set_property(TARGET test_sfm_parallel_postprocess PROPERTY FOLDER InsightAT/Tests)
+    add_executable(test_sfm_ba_input modules/sfm/test_sfm_ba_input.cpp)
+    target_link_libraries(test_sfm_ba_input PRIVATE InsightATAlgorithm)
+    add_test(NAME sfm_ba_input COMMAND test_sfm_ba_input)
+    set_property(TARGET test_sfm_ba_input PROPERTY FOLDER InsightAT/Tests)
 endif()
 
 # ── CPU cascade hash test ──
