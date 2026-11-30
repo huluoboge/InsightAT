@@ -1,5 +1,6 @@
 #include "cuda_ba_backend.h"
 
+#include <chrono>
 #include <cmath>
 #include <algorithm>
 #include <limits>
@@ -44,7 +45,14 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
       graph.point_fixed.size() != n_points || graph.reprojection.empty())
     return fail(error, "invalid BA factor-graph array sizes");
 
-  cba::Problem converted;
+  auto& converted = *problem;
+  converted.observations.clear();
+  converted.focal_priors.clear();
+  converted.center_distance_priors.clear();
+  converted.pose_regularization.clear();
+  converted.calibration_regularization.clear();
+  converted.pose_regularization.reserve(graph.tikhonov_poses.size());
+  converted.calibration_regularization.reserve(graph.tikhonov_intrinsics.size());
   converted.calibrations.resize(n_intrinsics);
   converted.calibration_bounds.resize(n_intrinsics);
   for (size_t i = 0; i < n_intrinsics; ++i) {
@@ -141,7 +149,6 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
         {static_cast<uint32_t>(calibration), graph.tikhonov_lambda});
   }
 
-  *problem = std::move(converted);
   if (error)
     error->clear();
   return true;
@@ -158,10 +165,13 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
   if (cudaGetDeviceCount(&device_count) != cudaSuccess || device_count == 0)
     return fail(error, "no CUDA-capable device is detected");
 
-  cba::Problem problem;
+  // The solver mutates state, so refill every field on each call while retaining capacity.
+  thread_local cba::Problem problem;
+  const auto convert_start = std::chrono::steady_clock::now();
   if (!make_cuda_ba_problem(graph, &problem, error))
     return false;
 
+  const auto solve_start = std::chrono::steady_clock::now();
   cba::Options options;
   options.max_steps = max_iterations;
   options.linear_solver = cba::LinearSolver::SchurPCG;
@@ -177,6 +187,7 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
       summary.final_cost > summary.initial_cost + 1e-8 * std::max(1.0, summary.initial_cost))
     return fail(error, "cuda-ba returned invalid or increased objective");
 
+  const auto writeback_start = std::chrono::steady_clock::now();
   BAResult solved;
   solved.poses_R.resize(problem.poses.size());
   solved.poses_C.resize(problem.poses.size());
@@ -234,6 +245,13 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
   *result = std::move(solved);
   if (error)
     error->clear();
+  const auto finish = std::chrono::steady_clock::now();
+  LOG(INFO) << "  [cuda_ba][detail_ms] input_convert="
+            << std::chrono::duration<double, std::milli>(solve_start - convert_start).count()
+            << " solve="
+            << std::chrono::duration<double, std::milli>(writeback_start - solve_start).count()
+            << " writeback="
+            << std::chrono::duration<double, std::milli>(finish - writeback_start).count();
   LOG(INFO) << "global_bundle_analytic: cuda-ba FP32 + CUDA Graph; cost "
             << summary.initial_cost << " -> " << summary.final_cost << ", accepted steps="
             << summary.accepted_steps << ", CG iterations=" << summary.cg_iterations;

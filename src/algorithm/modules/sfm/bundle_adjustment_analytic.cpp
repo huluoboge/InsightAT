@@ -1186,15 +1186,20 @@ bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iter
     return false;
 #ifdef INSIGHTAT_HAS_CUDA_BA
   BAResult cuda_result;
-  BAFactorGraph graph;
+  // One workspace per calling thread; no full BAProblem copy on the runtime path.
+  thread_local BAFactorGraph graph;
   std::string error;
-  const BAProblem problem = make_ba_problem(input);
+  const auto graph_start = std::chrono::steady_clock::now();
   if (!has_runtime_cuda_device()) {
     error = "no CUDA-capable device is detected";
-  } else if (build_ba_factor_graph(problem, &graph, &error) &&
-      solve_cuda_ba(graph, &cuda_result, max_iterations, &error)) {
-    *result = std::move(cuda_result);
-    return true;
+  } else if (build_ba_factor_graph(input, &graph, &error)) {
+    LOG(INFO) << "  [cuda_ba][detail_ms] factor_graph="
+              << std::chrono::duration<double, std::milli>(
+                     std::chrono::steady_clock::now() - graph_start).count();
+    if (solve_cuda_ba(graph, &cuda_result, max_iterations, &error)) {
+      *result = std::move(cuda_result);
+      return true;
+    }
   }
   LOG(WARNING) << "global_bundle_analytic: cuda-ba failed; falling back to Ceres: "
                << (error.empty() ? "could not construct BA factor graph" : error);

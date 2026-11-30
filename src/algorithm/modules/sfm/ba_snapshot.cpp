@@ -1059,7 +1059,9 @@ void apply_ba_problem(const BAProblem& problem, BAInput* input) {
 // ─── BAProblem <-> BAFactorGraph ─────────────────────────────────────────────
 // Every rule below mirrors global_bundle_analytic; keep them in sync.
 
-bool build_ba_factor_graph(const BAProblem& problem, BAFactorGraph* graph, std::string* error) {
+template <typename Problem>
+static bool build_ba_factor_graph_impl(const Problem& problem, BAFactorGraph* graph,
+                                       std::string* error, bool normalize_input_flags) {
   if (!graph)
     return fail(error, "null graph");
   const int n_cam = static_cast<int>(problem.cameras.size());
@@ -1072,8 +1074,39 @@ bool build_ba_factor_graph(const BAProblem& problem, BAFactorGraph* graph, std::
     if (camera < 0 || camera >= n_cam)
       return fail(error, "image_camera_index out of range");
 
-  *graph = BAFactorGraph{};
   auto& g = *graph;
+  // Keep capacity across BA rounds. Reset every factor/constraint, including those
+  // absent from the next problem (e.g. local BA after a global solve with priors).
+  g.intrinsics.clear();
+  g.intrinsics_image_size.clear();
+  g.intrinsics_fixed_mask.clear();
+  g.intrinsics_lower.clear();
+  g.intrinsics_upper.clear();
+  g.pose_R.clear();
+  g.pose_C.clear();
+  g.pose_camera.clear();
+  g.pose_fixed.clear();
+  g.points.clear();
+  g.point_fixed.clear();
+  g.reprojection.clear();
+  g.focal_priors.clear();
+  g.center_distance_priors.clear();
+  g.tikhonov_poses.clear();
+  g.tikhonov_intrinsics.clear();
+  g.gauge_anchor_added = false;
+  g.tikhonov_lambda = 0.0;
+  g.intrinsics.reserve(n_cam);
+  g.intrinsics_image_size.reserve(n_cam);
+  g.intrinsics_fixed_mask.reserve(n_cam);
+  g.intrinsics_lower.reserve(n_cam);
+  g.intrinsics_upper.reserve(n_cam);
+  g.pose_R.reserve(n_pose);
+  g.pose_C.reserve(n_pose);
+  g.pose_camera.reserve(n_pose);
+  g.pose_fixed.reserve(n_pose);
+  g.points.reserve(n_point);
+  g.point_fixed.reserve(n_point);
+  g.reprojection.reserve(problem.observations.size());
 
   // Factors referencing out-of-range indices are skipped by Ceres, so they do not exist here.
   std::vector<bool> camera_present(n_cam, false);
@@ -1115,7 +1148,8 @@ bool build_ba_factor_graph(const BAProblem& problem, BAFactorGraph* graph, std::
     g.intrinsics.push_back(intrinsics_to_block(camera));
     g.intrinsics_image_size.push_back({camera.width, camera.height});
     uint32_t mask = static_cast<uint32_t>(kFixIntrAll);
-    if (problem.optimize_intrinsics)
+    if (problem.optimize_intrinsics &&
+        !(normalize_input_flags && problem.fix_intrinsics_flags.size() != problem.cameras.size()))
       mask = problem.fix_intrinsics_flags.size() > static_cast<size_t>(c)
                  ? (problem.fix_intrinsics_flags[static_cast<size_t>(c)] & kFixIntrAll)
                  : 0u;
@@ -1189,6 +1223,14 @@ bool build_ba_factor_graph(const BAProblem& problem, BAFactorGraph* graph, std::
         g.tikhonov_intrinsics.push_back(c);
   }
   return true;
+}
+
+bool build_ba_factor_graph(const BAProblem& problem, BAFactorGraph* graph, std::string* error) {
+  return build_ba_factor_graph_impl(problem, graph, error, false);
+}
+
+bool build_ba_factor_graph(const BAInput& input, BAFactorGraph* graph, std::string* error) {
+  return build_ba_factor_graph_impl(input, graph, error, true);
 }
 
 bool ba_factor_graph_to_problem(const BAFactorGraph& g, BAProblem* problem, std::string* error) {
