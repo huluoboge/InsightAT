@@ -53,6 +53,12 @@ html, body {
   display: none;
 }
 
+#loading progress {
+  width: min(320px, 70%);
+  height: 8px;
+  accent-color: #8ab4f8;
+}
+
 .loading-spinner {
   width: 28px;
   height: 28px;

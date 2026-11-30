@@ -27,6 +27,8 @@ const obsImage = document.getElementById('obsImage');
 const crosshair = document.getElementById('crosshair');
 const hintEl = document.getElementById('hint');
 const loadingEl = document.getElementById('loading');
+const loadingText = document.getElementById('loadingText');
+const loadingProgress = document.getElementById('loadingProgress');
 const openBtn = document.getElementById('openBtn');
 
 /** @type {'none'|'point'|'camera'} */
@@ -42,6 +44,7 @@ let visibleIndices = [];
 let pickIndex = -1;
 let sceneRadius = 1;
 let filteredOutCount = 0;
+let selectedTrackObservations = [];
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -290,7 +293,7 @@ function resize() {
   const rect = viewport.getBoundingClientRect();
   const w = Math.max(1, Math.round(rect.width));
   const h = Math.max(1, Math.round(rect.height));
-  const pr = Math.min(window.devicePixelRatio || 1, 2);
+  const pr = Math.min(window.devicePixelRatio || 1, sceneData && sceneData.points.count > 500000 ? 1 : 2);
   if (
     renderer.getPixelRatio() === pr &&
     canvas.width === Math.floor(w * pr) &&
@@ -354,19 +357,27 @@ function rebuildPoints() {
   const col = sceneData.points.colors;
   const lens = sceneData.points.trackLengths;
   const n = sceneData.points.count;
-  const outPos = [];
-  const outCol = [];
-  visibleIndices = [];
+  const outPos = new Float32Array(n * 3);
+  const outCol = new Float32Array(n * 3);
+  const indexBuffer = new Uint32Array(n);
+  let cursor = 0;
   for (let i = 0; i < n; i++) {
     if ((lens[i] || 0) < minObs) continue;
-    visibleIndices.push(i);
-    outPos.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
-    outCol.push(col[i * 3], col[i * 3 + 1], col[i * 3 + 2]);
+    indexBuffer[cursor] = i;
+    outPos[cursor * 3] = pos[i * 3];
+    outPos[cursor * 3 + 1] = pos[i * 3 + 1];
+    outPos[cursor * 3 + 2] = pos[i * 3 + 2];
+    outCol[cursor * 3] = col[i * 3];
+    outCol[cursor * 3 + 1] = col[i * 3 + 1];
+    outCol[cursor * 3 + 2] = col[i * 3 + 2];
+    cursor++;
   }
+  visibleIndices = indexBuffer.subarray(0, cursor);
   disposeObject(pointsMesh);
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(outCol, 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(outCol, 3));
+  geo.setDrawRange(0, cursor);
   pointsMesh = new THREE.Points(
     geo,
     new THREE.PointsMaterial({
@@ -471,7 +482,17 @@ function setPickMode(mode) {
 function setLoading(on) {
   loadingEl.hidden = !on;
   if (openBtn) openBtn.disabled = on;
+  if (on) {
+    loadingText.textContent = 'Loading…';
+    loadingProgress.value = 0;
+  }
 }
+
+window.sfmViewer.onLoadProgress((progress) => {
+  if (!progress) return;
+  loadingText.textContent = `${progress.stage || 'Loading'} · ${progress.percent || 0}%`;
+  loadingProgress.value = progress.percent || 0;
+});
 
 async function loadDirectory(dir) {
   showError(null);
@@ -484,7 +505,15 @@ async function loadDirectory(dir) {
       pathLabel.textContent = 'No model loaded';
       return;
     }
-    sceneData = filterOutlierPoints(result.scene);
+    if (!result.scene.points.observations || result.scene.points.count > 500000) {
+      const s = result.scene;
+      const min = s.summary.bbox.min, max = s.summary.bbox.max;
+      const center = min.map((v, i) => (v + max[i]) * 0.5);
+      const radius = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) * 0.5;
+      sceneData = { ...s, filteredOut: 0, robustCenter: center, sceneRadius: Math.max(radius, 1e-3) };
+    } else {
+      sceneData = filterOutlierPoints(result.scene);
+    }
     filteredOutCount = sceneData.filteredOut || 0;
     sceneRadius = sceneData.sceneRadius || 1;
     cameraById = new Map(sceneData.cameras.map((c) => [c.id, c]));
@@ -535,6 +564,34 @@ function findNearestVisiblePoint(clientX, clientY, maxPixel = null) {
   // Match on-screen point size (sizeAttenuation:false) plus a small click slop.
   const pointPx = Number(pointSizeInput.value) || 3;
   const pixelLimit = maxPixel == null ? Math.max(pointPx * 0.5 + 4, 8) : maxPixel;
+  if (visibleIndices.length > 500000) {
+    // THREE.Raycaster materializes a hit object for every point near the ray;
+    // dense models can generate millions of hits and exhaust renderer memory.
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+    const pos = sceneData.points.positions;
+    const projected = new THREE.Vector3();
+    let bestIndex = -1;
+    let bestDistance = pixelLimit;
+    for (let i = 0; i < visibleIndices.length; i++) {
+      const index = visibleIndices[i];
+      projected.set(pos[index * 3], pos[index * 3 + 1], pos[index * 3 + 2]).project(camera);
+      if (projected.z < -1 || projected.z > 1) continue;
+      const dx = (projected.x * 0.5 + 0.5) * w - localX;
+      const dy = (-projected.y * 0.5 + 0.5) * h - localY;
+      const distance = Math.hypot(dx, dy);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = index;
+      }
+    }
+    if (bestIndex < 0) return null;
+    return {
+      index: bestIndex,
+      point: new THREE.Vector3(pos[bestIndex * 3], pos[bestIndex * 3 + 1], pos[bestIndex * 3 + 2]),
+      pixelDist: bestDistance
+    };
+  }
   const mouse = new THREE.Vector2(
     ((clientX - rect.left) / w) * 2 - 1,
     -((clientY - rect.top) / h) * 2 + 1
@@ -621,14 +678,18 @@ function pickCamera(clientX, clientY) {
   selectCamera(best);
 }
 
-function selectTrack(pointIndex) {
+async function selectTrack(pointIndex) {
   clearHighlight();
   pickIndex = pointIndex;
+  selectedTrackObservations = sceneData.points.observations
+    ? (sceneData.points.observations[pointIndex] || [])
+    : await window.sfmViewer.getTrack(pointIndex);
+  if (pickIndex !== pointIndex || !sceneData) return;
   const pos = sceneData.points.positions;
   const px = pos[pointIndex * 3];
   const py = pos[pointIndex * 3 + 1];
   const pz = pos[pointIndex * 3 + 2];
-  const obs = sceneData.points.observations[pointIndex] || [];
+  const obs = selectedTrackObservations;
 
   highlightGroup = new THREE.Group();
   const ptGeo = new THREE.BufferGeometry();
@@ -727,33 +788,12 @@ function selectCamera(cam) {
     )
   );
 
-  // Lines to all tracks seen by this camera
-  const linePos = [];
-  const pos = sceneData.points.positions;
-  let trackHits = 0;
-  for (let i = 0; i < sceneData.points.count; i++) {
-    const obs = sceneData.points.observations[i] || [];
-    if (!obs.some((o) => o.imageId === cam.id)) continue;
-    trackHits += 1;
-    linePos.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], cam.center[0], cam.center[1], cam.center[2]);
-  }
-  if (linePos.length) {
-    highlightGroup.add(
-      new THREE.LineSegments(
-        new THREE.BufferGeometry().setAttribute(
-          'position',
-          new THREE.Float32BufferAttribute(linePos, 3)
-        ),
-        new THREE.LineBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.35 })
-      )
-    );
-  }
   scene.add(highlightGroup);
 
   pickPanel.hidden = false;
   imagePanel.hidden = true;
   pickTitle.textContent = 'Selected camera';
-  pickInfo.textContent = `${cam.name} · id ${cam.id} · ${trackHits} tracks · ${cam.width}×${cam.height}`;
+  pickInfo.textContent = `${cam.name} · id ${cam.id} · ${cam.width}×${cam.height}`;
   obsList.innerHTML = '';
   const li = document.createElement('li');
   li.textContent = `Center (${cam.center.map((v) => v.toFixed(3)).join(', ')})`;
@@ -842,7 +882,7 @@ trackGalleryBtn.addEventListener('click', async () => {
   await window.sfmViewer.openTrackGallery();
   if (pickIndex >= 0 && sceneData) {
     const pos = sceneData.points.positions;
-    const obs = sceneData.points.observations[pickIndex] || [];
+    const obs = selectedTrackObservations;
     await publishTrackToGallery(
       pickIndex,
       [pos[pickIndex * 3], pos[pickIndex * 3 + 1], pos[pickIndex * 3 + 2]],

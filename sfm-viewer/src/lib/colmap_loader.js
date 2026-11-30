@@ -477,9 +477,104 @@ function loadColmapDirectory(dir) {
   };
 }
 
+// Large-scene path: keep point data in typed arrays and retain only file offsets
+// for tracks/2D observations. Expanding tens of millions of observations into JS
+// objects makes a 3k-image COLMAP model exceed the renderer's memory budget.
+function loadCompactBinary(dir) {
+  const detected = detectFormat(dir);
+  if (!detected || detected.format !== 'binary') throw new Error(`Not a binary COLMAP model: ${dir}`);
+  const { root } = detected;
+  const camerasMap = loadCamerasBinary(path.join(root, 'cameras.bin'));
+  const imagePath = path.join(root, 'images.bin');
+  const imageFd = fs.openSync(imagePath, 'r');
+  const imageFileSize = fs.fstatSync(imageFd).size;
+  const readAt = (fd, length, position) => {
+    if (length <= 0) throw new Error('Unexpected end of COLMAP model file');
+    const out = Buffer.allocUnsafe(length);
+    let done = 0;
+    while (done < length) {
+      const read = fs.readSync(fd, out, done, length - done, position + done);
+      if (!read) throw new Error('Unexpected end of COLMAP model file');
+      done += read;
+    }
+    return out;
+  };
+  const imageCount = Number(readAt(imageFd, 8, 0).readBigUInt64LE(0));
+  let imageOffset = 8;
+  const images = [];
+  const imageFeatureRanges = new Map();
+  for (let i = 0; i < imageCount; i++) {
+    const record = readAt(imageFd, 64, imageOffset);
+    let o = 0;
+    const imageId = record.readInt32LE(o); o += 4;
+    const qw = record.readDoubleLE(o); o += 8;
+    const qx = record.readDoubleLE(o); o += 8;
+    const qy = record.readDoubleLE(o); o += 8;
+    const qz = record.readDoubleLE(o); o += 8;
+    const tx = record.readDoubleLE(o); o += 8;
+    const ty = record.readDoubleLE(o); o += 8;
+    const tz = record.readDoubleLE(o); o += 8;
+    const cameraId = record.readInt32LE(o);
+    imageOffset += 64;
+    let nameBytes = Buffer.alloc(0);
+    while (true) {
+      const chunk = readAt(imageFd, Math.min(128, imageFileSize - imageOffset), imageOffset);
+      const end = chunk.indexOf(0);
+      if (end >= 0) {
+        nameBytes = Buffer.concat([nameBytes, chunk.subarray(0, end)]);
+        imageOffset += end + 1;
+        break;
+      }
+      nameBytes = Buffer.concat([nameBytes, chunk]);
+      imageOffset += chunk.length;
+      if (nameBytes.length > 4096) throw new Error('COLMAP image name exceeds 4096 bytes');
+    }
+    const name = nameBytes.toString('utf8');
+    const count = Number(readAt(imageFd, 8, imageOffset).readBigUInt64LE(0));
+    imageOffset += 8;
+    const offset = imageOffset;
+    imageFeatureRanges.set(imageId, { offset, count });
+    imageOffset += count * 24;
+    const cam = camerasMap.get(cameraId);
+    if (cam) images.push(makeImageRecord(imageId, name, cameraId, cam, qw, qx, qy, qz, tx, ty, tz));
+  }
+  fs.closeSync(imageFd);
+
+  const pointPath = path.join(root, 'points3D.bin');
+  const pointReader = new BinaryReader(fs.readFileSync(pointPath));
+  const count = pointReader.readUint64();
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const trackLengths = new Uint32Array(count);
+  const trackOffsets = new Float64Array(count); // exact integer offsets for files larger than 4 GiB
+  for (let i = 0; i < count; i++) {
+    pointReader.offset += 8;
+    positions[i * 3] = pointReader.readDouble();
+    positions[i * 3 + 1] = pointReader.readDouble();
+    positions[i * 3 + 2] = pointReader.readDouble();
+    colors[i * 3] = pointReader.readUint8() / 255;
+    colors[i * 3 + 1] = pointReader.readUint8() / 255;
+    colors[i * 3 + 2] = pointReader.readUint8() / 255;
+    pointReader.offset += 8;
+    const trackLength = pointReader.readUint64();
+    trackLengths[i] = trackLength;
+    trackOffsets[i] = pointReader.offset;
+    pointReader.offset += trackLength * 8;
+  }
+  const summary = summarize({ count, positions }, images);
+  return {
+    root, format: 'binary', cameras: images,
+    points: { count, positions, colors, trackLengths },
+    summary,
+    // Private worker metadata, never sent to the renderer.
+    pointPath, imagePath, trackOffsets, imageFeatureRanges
+  };
+}
+
 module.exports = {
   detectFormat,
   loadColmapDirectory,
+  loadCompactBinary,
   quatToRotationMatrix,
   cameraCenterFromRt,
   applyCvToViewerRotation

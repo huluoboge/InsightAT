@@ -12,7 +12,8 @@
       <canvas id="c"></canvas>
       <div id="loading" hidden>
         <div class="loading-spinner" aria-hidden="true"></div>
-        <p>Loading…</p>
+        <p id="loadingText">Loading…</p>
+        <progress id="loadingProgress" max="100" value="0"></progress>
       </div>
       <div id="hint">MeshLab trackball: LMB rotate · Scroll ×0.9/×1.1 · RMB pan · Double-click to center</div>
     </div>
@@ -57,7 +58,7 @@
       </label>
       <label class="ctrl">
         <span>Frustum scale</span>
-        <input id="frustumScale" type="range" min="0.02" max="1.5" step="0.02" value="0.2" />
+        <input id="frustumScale" type="range" min="0.001" max="1.5" step="0.001" value="0.2" />
       </label>
       <label class="check"><input id="showPoints" type="checkbox" checked /> Points</label>
       <label class="check"><input id="showCameras" type="checkbox" checked /> Cameras</label>
