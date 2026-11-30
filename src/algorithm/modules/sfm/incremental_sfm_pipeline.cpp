@@ -36,6 +36,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -228,13 +229,37 @@ int reject_outliers_two_view(TrackStore* store, const Eigen::Matrix3d& R, const 
 
 } // namespace
 
+bool ReprojectionEvaluationCache::matches(
+    const TrackStore& store, const std::vector<Eigen::Matrix3d>& R,
+    const std::vector<Eigen::Vector3d>& C, const std::vector<bool>& reg,
+    const std::vector<camera::Intrinsics>& intrinsics, const std::vector<int>& camera_index) const {
+  if (!valid || source != &store || obs_epoch != store.obs_epoch() ||
+      xyz_epoch != store.xyz_epoch() || registration_epoch != store.registration_epoch() ||
+      tri_status_epoch != store.tri_status_epoch() || poses_R != R || poses_C != C ||
+      registered != reg || image_to_camera_index != camera_index || cameras.size() != intrinsics.size() ||
+      squared_errors.size() != static_cast<size_t>(store.num_images()))
+    return false;
+  for (size_t i = 0; i < cameras.size(); ++i) {
+    const auto& a = cameras[i]; const auto& b = intrinsics[i];
+    if (std::tie(a.fx,a.fy,a.cx,a.cy,a.k1,a.k2,a.k3,a.p1,a.p2,a.width,a.height) !=
+        std::tie(b.fx,b.fy,b.cx,b.cy,b.k1,b.k2,b.k3,b.p1,b.p2,b.width,b.height))
+      return false;
+  }
+  for (int image = 0; image < store.num_images(); ++image)
+    if (reg[static_cast<size_t>(image)] &&
+        squared_errors[static_cast<size_t>(image)].size() != store.image_all_obs_ids_view(image).size())
+      return false;
+  return true;
+}
+
 /// Multi-view: mark observations with reprojection error > threshold_px.
 /// Image-indexed traversal (only registered images) + parallel collect / serial apply.
 int reject_outliers_multiview(TrackStore* store, const std::vector<Eigen::Matrix3d>& poses_R,
                               const std::vector<Eigen::Vector3d>& poses_C,
                               const std::vector<bool>& registered,
                               const std::vector<camera::Intrinsics>& cameras,
-                              const std::vector<int>& image_to_camera_index, double threshold_px) {
+                              const std::vector<int>& image_to_camera_index, double threshold_px,
+                              const ReprojectionEvaluationCache* cache) {
   if (!store)
     return 0;
   const int n_images = store->num_images();
@@ -244,6 +269,8 @@ int reject_outliers_multiview(TrackStore* store, const std::vector<Eigen::Matrix
       static_cast<int>(image_to_camera_index.size()) != n_images)
     return 0;
   const double thresh_sq = threshold_px * threshold_px;
+  const bool reuse_evaluation = cache && cache->matches(
+      *store, poses_R, poses_C, registered, cameras, image_to_camera_index);
 
   // ── Parallel phase: collect obs to delete ──────────────────────────────────
   // Each entry: (obs_id, restorable).  TrackStore writes happen in the serial phase.
@@ -254,6 +281,18 @@ int reject_outliers_multiview(TrackStore* store, const std::vector<Eigen::Matrix
   for (int im = 0; im < n_images; ++im) {
     if (!registered[static_cast<size_t>(im)])
       continue;
+    if (reuse_evaluation) {
+      const auto& ids = store->image_all_obs_ids_view(im);
+      const auto& squared = cache->squared_errors[static_cast<size_t>(im)];
+      auto& local = to_delete[static_cast<size_t>(omp_get_thread_num())];
+      for (size_t oi = 0; oi < ids.size(); ++oi) {
+        if (squared[oi] == -1.0)
+          local.emplace_back(ids[oi], false);
+        else if (squared[oi] > thresh_sq)
+          local.emplace_back(ids[oi], true);
+      }
+      continue;
+    }
     const Eigen::Matrix3d& R = poses_R[static_cast<size_t>(im)];
     const Eigen::Vector3d& C = poses_C[static_cast<size_t>(im)];
     const camera::Intrinsics& K =
@@ -635,14 +674,30 @@ std::vector<double> collect_reproj_errors(const TrackStore& store,
                                                  const std::vector<Eigen::Vector3d>& poses_C,
                                                  const std::vector<bool>& registered,
                                                  const std::vector<camera::Intrinsics>& cameras,
-                                                 const std::vector<int>& image_to_camera_index) {
+                                                 const std::vector<int>& image_to_camera_index,
+                                                 ReprojectionEvaluationCache* cache) {
   std::vector<double> errors;
+  if (cache) cache->valid = false;
   const int n_images = store.num_images();
   if (static_cast<int>(poses_R.size()) != n_images ||
       static_cast<int>(poses_C.size()) != n_images ||
       static_cast<int>(registered.size()) != n_images ||
       static_cast<int>(image_to_camera_index.size()) != n_images)
     return errors;
+
+  if (cache) {
+    cache->source = &store;
+    cache->obs_epoch = store.obs_epoch();
+    cache->xyz_epoch = store.xyz_epoch();
+    cache->registration_epoch = store.registration_epoch();
+    cache->tri_status_epoch = store.tri_status_epoch();
+    cache->poses_R = poses_R;
+    cache->poses_C = poses_C;
+    cache->registered = registered;
+    cache->cameras = cameras;
+    cache->image_to_camera_index = image_to_camera_index;
+    cache->squared_errors.resize(static_cast<size_t>(n_images));
+  }
 
   const int n_threads = omp_get_max_threads();
   std::vector<std::vector<double>> per_thread(static_cast<size_t>(n_threads));
@@ -655,12 +710,14 @@ std::vector<double> collect_reproj_errors(const TrackStore& store,
     const Eigen::Vector3d& C = poses_C[static_cast<size_t>(im)];
     const camera::Intrinsics& K =
         cameras[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
-    // Reuse per-thread vector to avoid repeated heap allocation across OMP iterations.
-    thread_local std::vector<int> obs_ids;
-    obs_ids.clear();
-    store.get_image_observation_indices(im, &obs_ids);
+    const auto& obs_ids = store.image_all_obs_ids_view(im);
+    auto* squared = cache ? &cache->squared_errors[static_cast<size_t>(im)] : nullptr;
+    if (squared) squared->assign(obs_ids.size(), -2.0);
     auto& local = per_thread[static_cast<size_t>(omp_get_thread_num())];
-    for (int obs_id : obs_ids) {
+    for (size_t oi = 0; oi < obs_ids.size(); ++oi) {
+      const int obs_id = obs_ids[oi];
+      if (!store.is_obs_valid(obs_id))
+        continue;
       const int tid = store.obs_track_id(obs_id);
       if (!store.is_track_valid(tid) || !store.track_has_triangulated_xyz(tid))
         continue;
@@ -669,8 +726,10 @@ std::vector<double> collect_reproj_errors(const TrackStore& store,
       const Eigen::Vector3d X(static_cast<double>(tx), static_cast<double>(ty),
                               static_cast<double>(tz));
       const Eigen::Vector3d p = R * (X - C);
-      if (p(2) <= 1e-12)
+      if (p(2) <= 1e-12) {
+        if (squared) (*squared)[oi] = -1.0;
         continue;
+      }
       const double xn = p(0) / p(2), yn = p(1) / p(2);
       double xd, yd;
       camera::apply_distortion(xn, yn, K, &xd, &yd);
@@ -678,7 +737,9 @@ std::vector<double> collect_reproj_errors(const TrackStore& store,
       store.get_obs(obs_id, &obs);
       const double du = static_cast<double>(obs.u) - (K.fx * xd + K.cx);
       const double dv = static_cast<double>(obs.v) - (K.fy * yd + K.cy);
-      local.push_back(std::sqrt(du * du + dv * dv));
+      const double error_sq = du * du + dv * dv;
+      if (squared) (*squared)[oi] = error_sq;
+      local.push_back(std::sqrt(error_sq));
     }
   }
 
@@ -688,6 +749,7 @@ std::vector<double> collect_reproj_errors(const TrackStore& store,
   errors.reserve(total);
   for (auto& v : per_thread)
     errors.insert(errors.end(), v.begin(), v.end());
+  if (cache) cache->valid = true;
   return errors;
 }
 
@@ -4475,12 +4537,14 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
   // Collect reproj errors once; returns errors AND sets huber delta on ov.
   // Result is reused for both Huber-delta (next round) and MAD threshold (current round).
   std::vector<double> statistics_scratch;
+  ReprojectionEvaluationCache reprojection_cache;
   const auto collect_and_set_huber = [&](BASolverOverrides* ov,
-                                         ReprojectionErrorStatistics* stats_out = nullptr)
+                                         ReprojectionErrorStatistics* stats_out = nullptr,
+                                         ReprojectionEvaluationCache* cache_out = nullptr)
       -> std::vector<double> {
     auto t0 = Clock::now();
     std::vector<double> errs = collect_reproj_errors(*store, *poses_R, *poses_C, registered,
-                                                     *cameras, image_to_camera_index);
+                                                     *cameras, image_to_camera_index, cache_out);
     timing.collect += BAPhaseTimings::elapsed_ms(t0);
     add_ms_u(&ms_collect_reproj, t0, Clock::now());
     const auto t_statistics = Clock::now();
@@ -4634,7 +4698,7 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     // Single post-BA collect: errors used for both MAD threshold and next-round Huber delta.
     BASolverOverrides ov_next = opts.global_ba.solver_overrides;
     ReprojectionErrorStatistics error_stats;
-    collect_and_set_huber(&ov_next, &error_stats);
+    collect_and_set_huber(&ov_next, &error_stats, &reprojection_cache);
     next_huber_delta = ov_next.huber_loss_delta;
 
     const auto t_mad = Clock::now();
@@ -4650,7 +4714,7 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     int rejected = 0;
     auto t_r0 = Clock::now();
     rejected += reject_outliers_multiview(store, *poses_R, *poses_C, registered, *cameras,
-                                          image_to_camera_index, outlier_threshold);
+                                          image_to_camera_index, outlier_threshold, &reprojection_cache);
     auto t_r1 = Clock::now();
     rejected +=
         reject_outliers_angle_multiview(store, *poses_R, *poses_C, registered,
