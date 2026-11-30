@@ -14,6 +14,7 @@
 #include "resection.h"
 #include "scene_normalization.h"
 #include "sfm_cpu_postprocess.h"
+#include "sfm_ba_input.h"
 #include "track_store.h"
 #include "two_view_reconstruction.h"
 #include "view_graph.h"
@@ -711,6 +712,7 @@ namespace {
 
 struct BAObsCandidate {
   Observation obs;
+  int observation_id = -1;
   int ba_image_index = -1;
   int global_image_index = -1;
   int camera_index = -1;
@@ -718,13 +720,23 @@ struct BAObsCandidate {
   Eigen::Vector3d ray = Eigen::Vector3d::Zero();
 };
 
+// Preserve lower_bound's first-index behavior even for duplicate subset entries.
+static std::vector<int> make_global_to_ba_index(int n_images, const std::vector<int>& images) {
+  std::vector<int> index(static_cast<size_t>(n_images), -1);
+  for (size_t bi = 0; bi < images.size(); ++bi)
+    if (index[static_cast<size_t>(images[bi])] < 0)
+      index[static_cast<size_t>(images[bi])] = static_cast<int>(bi);
+  return index;
+}
+
 static std::vector<BAObsCandidate> select_track_observations_for_ba(
-    const std::vector<Observation>& obs_buf, const std::vector<int>& global_indices,
+    const std::vector<Observation>& obs_buf, const std::vector<int>& global_to_ba_index,
     const std::vector<Eigen::Matrix3d>& poses_R, const std::vector<Eigen::Vector3d>& poses_C,
     const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
     const Eigen::Vector3d& X, int max_observations_per_track,
     const std::vector<uint8_t>* required_image_mask = nullptr, int* n_considered_out = nullptr,
-    int* n_required_considered_out = nullptr, int* n_required_selected_out = nullptr) {
+    int* n_required_considered_out = nullptr, int* n_required_selected_out = nullptr,
+    const std::vector<int>* observation_ids = nullptr) {
   if (n_considered_out)
     *n_considered_out = 0;
   if (n_required_considered_out)
@@ -739,14 +751,16 @@ static std::vector<BAObsCandidate> select_track_observations_for_ba(
 
   std::vector<BAObsCandidate> cands;
   cands.reserve(obs_buf.size());
-  for (const auto& o : obs_buf) {
+  for (size_t oi = 0; oi < obs_buf.size(); ++oi) {
+    const auto& o = obs_buf[oi];
     const int g = static_cast<int>(o.image_index);
-    auto it = std::lower_bound(global_indices.begin(), global_indices.end(), g);
-    if (it == global_indices.end() || *it != g)
+    if (g < 0 || static_cast<size_t>(g) >= global_to_ba_index.size() ||
+        global_to_ba_index[static_cast<size_t>(g)] < 0)
       continue;
     BAObsCandidate c;
     c.obs = o;
-    c.ba_image_index = static_cast<int>(it - global_indices.begin());
+    c.observation_id = observation_ids ? (*observation_ids)[oi] : -1;
+    c.ba_image_index = global_to_ba_index[static_cast<size_t>(g)];
     c.global_image_index = g;
     c.camera_index = image_to_camera_index[static_cast<size_t>(g)];
     if (c.camera_index >= 0 && c.camera_index < static_cast<int>(cameras.size())) {
@@ -2125,9 +2139,11 @@ static void select_ba_subset(const TrackStore& store, const std::vector<Eigen::V
 // Fixed-pose point optimisation for kSkipFromBA tracks
 // ─────────────────────────────────────────────────────────────────────────────
 
+} // namespace
+
 /// Build a BAInput containing only the kSkipFromBA tracks.
 /// ALL poses and intrinsics are fixed; ONLY 3D points are free.
-static bool build_ba_input_skipped_tracks_fixed_pose(
+bool build_ba_input_skipped_tracks_fixed_pose(
     const TrackStore& store, const std::vector<Eigen::Matrix3d>& poses_R,
     const std::vector<Eigen::Vector3d>& poses_C, const std::vector<bool>& registered,
     const std::vector<int>& image_to_camera_index, const std::vector<camera::Intrinsics>& cameras,
@@ -2288,7 +2304,7 @@ bool build_ba_input_from_store(
     const std::vector<bool>* skip_2deg_image_stable, // nullptr = disabled
     double skip_2deg_min_angle_score, int max_observations_per_track, int* n_skipped_2deg_out,
     int* n_skipped_grid_out, // nullptr = don't report grid-skip count
-    std::vector<int>* observation_id_out = nullptr) {
+    std::vector<int>* observation_id_out) {
   if (!ba_input_out || !point_index_to_track_id_out || !ba_image_index_to_global_out)
     return false;
   const int n_images = store.num_images();
@@ -2335,6 +2351,7 @@ bool build_ba_input_from_store(
     ba.image_camera_index.push_back(
         cam_idx >= 0 && cam_idx < static_cast<int>(cameras.size()) ? cam_idx : 0);
   }
+  const auto global_to_ba_index = make_global_to_ba_index(n_images, global_indices);
   const int n_ba_images = static_cast<int>(global_indices.size());
 
   // ── Image-indexed two-pass approach ──────────────────────────────────────────────────────────
@@ -2397,6 +2414,7 @@ bool build_ba_input_from_store(
 
   point_index_to_track_id_out->clear();
   std::vector<Observation> obs_buf;
+  std::vector<int> obs_ids_buf;
 
   int obs_before_sampling = 0;
   int obs_after_sampling = 0;
@@ -2435,8 +2453,10 @@ bool build_ba_input_from_store(
 
     // Load all obs for this accepted track (needed by select_track_observations_for_ba).
     obs_buf.clear();
+    obs_ids_buf.clear();
     const auto& track_obs_ids = store.track_all_obs_ids_view(track_id);
     obs_buf.reserve(track_obs_ids.size());
+    obs_ids_buf.reserve(track_obs_ids.size());
     for (int obs_id : track_obs_ids) {
       if (!store.is_obs_valid(obs_id))
         continue;
@@ -2447,6 +2467,7 @@ bool build_ba_input_from_store(
       o.v = store.obs_v(obs_id);
       o.scale = store.obs_scale(obs_id);
       obs_buf.push_back(o);
+      obs_ids_buf.push_back(obs_id);
     }
 
     // Register point.
@@ -2460,23 +2481,14 @@ bool build_ba_input_from_store(
     const Eigen::Vector3d X = ba.points3d.back();
     int n_considered = 0;
     const auto selected_obs = select_track_observations_for_ba(
-        obs_buf, global_indices, poses_R, poses_C, cameras, image_to_camera_index, X,
-        max_observations_per_track, nullptr, &n_considered, nullptr, nullptr);
+        obs_buf, global_to_ba_index, poses_R, poses_C, cameras, image_to_camera_index, X,
+        max_observations_per_track, nullptr, &n_considered, nullptr, nullptr, &obs_ids_buf);
     obs_before_sampling += n_considered;
     obs_after_sampling += static_cast<int>(selected_obs.size());
     ++tracks_sampled;
     for (const auto& c : selected_obs) {
       const double scale = (c.obs.scale > 1e-6f) ? static_cast<double>(c.obs.scale) : 1.0;
-      int observation_id = -1;
-      for (int obs_id : track_obs_ids) {
-        if (!store.is_obs_valid(obs_id))
-          continue;
-        if (store.obs_image_index(obs_id) == c.obs.image_index &&
-            store.obs_feature_id(obs_id) == c.obs.feature_id) {
-          observation_id = obs_id;
-          break;
-        }
-      }
+      const int observation_id = c.observation_id;
       BAObservation bo;
       bo.image_index = c.ba_image_index;
       bo.point_index = pt_idx;
@@ -2553,7 +2565,7 @@ static void log_cameras(const std::vector<camera::Intrinsics>& cameras, const ch
 ///   points  = seed_points with ≥2 observations in that image set
 ///   fix_pose: false for variable, true for constant
 ///   fix_intrinsics: all fixed (local BA never touches intrinsics)
-static bool build_ba_input_colmap_local(
+bool build_ba_input_colmap_local(
     const TrackStore& store, const std::vector<Eigen::Matrix3d>& poses_R,
     const std::vector<Eigen::Vector3d>& poses_C, const std::vector<bool>& registered,
     const std::vector<int>& image_to_camera_index, const std::vector<camera::Intrinsics>& cameras,
@@ -2663,6 +2675,7 @@ static bool build_ba_input_colmap_local(
     ba.image_camera_index.push_back(
         cam_idx >= 0 && cam_idx < static_cast<int>(cameras.size()) ? cam_idx : 0);
   }
+  const auto global_to_ba_index = make_global_to_ba_index(n_images, global_indices);
   const int n_ba_images = static_cast<int>(global_indices.size());
   // variable cameras free, constant cameras frozen.
   ba.fix_pose.resize(static_cast<size_t>(n_ba_images), false);
@@ -2752,7 +2765,7 @@ static bool build_ba_input_colmap_local(
     int n_required_considered = 0;
     int n_required_selected = 0;
     const auto selected_obs = select_track_observations_for_ba(
-        obs_buf, global_indices, poses_R, poses_C, cameras, image_to_camera_index, X,
+        obs_buf, global_to_ba_index, poses_R, poses_C, cameras, image_to_camera_index, X,
         max_observations_per_track, &variable_image_mask, &n_considered, &n_required_considered,
         &n_required_selected);
     obs_before_sampling += n_considered;
@@ -2792,8 +2805,6 @@ static bool build_ba_input_colmap_local(
   }
   return !ba.observations.empty();
 }
-
-} // namespace
 
 namespace {
 /// Weight for soft prior ‖C_anchor − C_im1‖ (distance target = current baseline at BA entry).
@@ -3418,7 +3429,7 @@ bool run_local_ba_colmap(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_
 /// Constant cameras : union of per-batch-image top-neighbor_k historical neighbors
 ///                    (ranked by shared triangulated point count).
 /// Constant 3D points: old triangulated tracks visible from ≥1 batch AND ≥1 constant camera.
-static bool build_ba_input_batch_neighbor(
+bool build_ba_input_batch_neighbor(
     const TrackStore& store, const std::vector<Eigen::Matrix3d>& poses_R,
     const std::vector<Eigen::Vector3d>& poses_C, const std::vector<bool>& registered,
     const std::vector<int>& image_to_camera_index, const std::vector<camera::Intrinsics>& cameras,
@@ -3505,6 +3516,7 @@ static bool build_ba_input_batch_neighbor(
     ba.image_camera_index.push_back(
         cam_idx >= 0 && cam_idx < static_cast<int>(cameras.size()) ? cam_idx : 0);
   }
+  const auto global_to_ba_index = make_global_to_ba_index(n_images, global_indices);
   const int n_ba_images = static_cast<int>(global_indices.size());
   ba.fix_pose.resize(static_cast<size_t>(n_ba_images), false);
   for (int bi = 0; bi < n_ba_images; ++bi)
@@ -3615,7 +3627,7 @@ static bool build_ba_input_batch_neighbor(
     int n_required_considered = 0;
     int n_required_selected = 0;
     const auto selected_obs = select_track_observations_for_ba(
-        obs_buf, global_indices, poses_R, poses_C, cameras, image_to_camera_index, X,
+        obs_buf, global_to_ba_index, poses_R, poses_C, cameras, image_to_camera_index, X,
         max_observations_per_track, &batch_image_mask, &n_considered, &n_required_considered,
         &n_required_selected);
     obs_before_sampling += n_considered;
