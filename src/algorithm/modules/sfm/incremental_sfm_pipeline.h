@@ -478,12 +478,10 @@ struct TriangulationOptions {
   int retriangulation_every_n_iters = 3;  ///< Periodic kPendingOnly re-triangulation every N SfM iterations.
 
   /// Periodic kFullScan re-triangulation every N SfM iterations, independent of global BA.
-  /// kFullScan visits ALL unresolved tracks and can recover tracks whose supporting cameras
-  /// were registered in recent iterations but whose cross-image tracks were not yet
-  /// triangulable at the time of the last full scan.  Set to 0 to disable.
-  /// Typical cost: ~20 ms at 200 registered images, ~600 ms at 600 registered images.
-  /// Setting = 10 adds ~30 s overhead for a 700-image dataset; setting = 5 adds ~60 s.
-  int full_scan_every_n_iters = 10;
+  /// Disabled by default: new-image and pending-track passes handle incremental changes;
+  /// full scans run after global BA and during stalled-registration rescue instead.
+  /// Set to a positive interval to additionally scan all unresolved tracks periodically.
+  int full_scan_every_n_iters = 0;
 
   /// After GN: reject view if reproj > this (px). Loosen if too few points pass incremental tri
   /// (logs show many `two_reproj` / robust fails at 4px while BA RMSE is ~0.5px).

@@ -11,6 +11,8 @@ project(InsightATAlgorithm)
 # ─────────────────────────────────────────────────────────────
 
 find_package(Glog REQUIRED)
+find_package(Threads REQUIRED)
+find_package(OpenMP REQUIRED COMPONENTS CXX)
 
 # Optional CUDA for PCA training (cuBLAS + cuSOLVER)
 set(INSIGHTAT_USE_CUDA_PCA FALSE)
@@ -166,6 +168,18 @@ include_directories(
 
 add_library(InsightATAlgorithm STATIC ${ALGORITHM_SOURCES})
 
+# Enable the audited SfM loops without changing OpenMP behavior in other modules
+# or passing host compiler flags to CUDA sources.
+separate_arguments(INSIGHTAT_SFM_OPENMP_OPTIONS NATIVE_COMMAND "${OpenMP_CXX_FLAGS}")
+set_property(SOURCE
+    modules/sfm/incremental_sfm_pipeline.cpp
+    modules/sfm/incremental_triangulation.cpp
+    APPEND PROPERTY COMPILE_OPTIONS ${INSIGHTAT_SFM_OPENMP_OPTIONS})
+set_property(SOURCE
+    modules/sfm/incremental_sfm_pipeline.cpp
+    modules/sfm/incremental_triangulation.cpp
+    APPEND PROPERTY INCLUDE_DIRECTORIES ${OpenMP_CXX_INCLUDE_DIRS})
+
 # Project-native IDC container implementation. Keep it independent from the
 # higher-level algorithm library so sfm_module can serialize BA cases without
 # introducing a dependency cycle.
@@ -203,6 +217,9 @@ target_link_libraries(InsightATAlgorithm
         PoseLib
         PoseLib::PoseLib
         ${OpenCV_LIBS}
+    PRIVATE
+        Threads::Threads
+        ${OpenMP_CXX_LIBRARIES}
 )
 
 if(TARGET sift_gpu)
@@ -302,6 +319,21 @@ target_include_directories(test_resection_candidate_cache
         ${CMAKE_SOURCE_DIR}/third_party
 )
 set_property(TARGET test_resection_candidate_cache PROPERTY FOLDER InsightAT/Tests)
+
+if(BUILD_TESTING)
+    add_executable(test_poselib_parallel_resection modules/sfm/test_poselib_parallel_resection.cpp)
+    target_link_libraries(test_poselib_parallel_resection
+        PRIVATE InsightATAlgorithm Threads::Threads
+    )
+    add_test(NAME poselib_parallel_resection COMMAND test_poselib_parallel_resection)
+    set_property(TARGET test_poselib_parallel_resection PROPERTY FOLDER InsightAT/Tests)
+
+    add_executable(test_sfm_parallel_postprocess modules/sfm/test_sfm_parallel_postprocess.cpp)
+    target_link_libraries(test_sfm_parallel_postprocess
+        PRIVATE InsightATAlgorithm OpenMP::OpenMP_CXX)
+    add_test(NAME sfm_parallel_postprocess COMMAND test_sfm_parallel_postprocess)
+    set_property(TARGET test_sfm_parallel_postprocess PROPERTY FOLDER InsightAT/Tests)
+endif()
 
 # ── CPU cascade hash test ──
 add_executable(test_cpu_cascade_hash
