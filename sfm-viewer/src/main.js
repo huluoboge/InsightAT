@@ -3,6 +3,8 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
+const { Worker } = require('worker_threads');
 const { loadColmapDirectory, detectFormat } = require('./lib/colmap_loader');
 
 let mainWindow = null;
@@ -11,6 +13,65 @@ let currentRoot = null;
 let imagesRoot = null;
 let initialPath = null;
 let lastGalleryTrack = null;
+let modelWorker = null;
+let workerRequestId = 0;
+const workerRequests = new Map();
+
+function startModelWorker() {
+  if (modelWorker) {
+    modelWorker.terminate();
+    modelWorker = null;
+    for (const pending of workerRequests.values()) pending.reject(new Error('Model load was replaced'));
+    workerRequests.clear();
+  }
+  const worker = new Worker(path.join(__dirname, 'lib', 'colmap_worker.js'));
+  modelWorker = worker;
+  worker.on('message', (message) => {
+    if (modelWorker !== worker) return;
+    const pending = workerRequests.get(message.id);
+    if (!pending) return;
+    if (message.progress) {
+      if (pending.onProgress) pending.onProgress(message.progress);
+      return;
+    }
+    workerRequests.delete(message.id);
+    if (message.ok) pending.resolve(message);
+    else pending.reject(new Error(message.error || 'COLMAP loader failed'));
+  });
+  worker.on('error', (error) => {
+    if (modelWorker !== worker) return;
+    for (const pending of workerRequests.values()) pending.reject(error);
+    workerRequests.clear();
+    modelWorker = null;
+  });
+  worker.on('exit', (code) => {
+    if (modelWorker !== worker || code === 0) return;
+    const error = new Error(`COLMAP loader worker exited (${code})`);
+    for (const pending of workerRequests.values()) pending.reject(error);
+    workerRequests.clear();
+    modelWorker = null;
+  });
+}
+
+function workerRequest(type, payload, onProgress = null) {
+  if (!modelWorker) startModelWorker();
+  const id = ++workerRequestId;
+  return new Promise((resolve, reject) => {
+    workerRequests.set(id, { resolve, reject, onProgress });
+    modelWorker.postMessage({ id, type, ...payload });
+  });
+}
+
+function textCacheDirectory(sourceDir) {
+  const names = ['cameras.txt', 'images.txt', 'points3D.txt'];
+  const hash = crypto.createHash('sha256').update(path.resolve(sourceDir));
+  for (const name of names) {
+    const filePath = path.join(sourceDir, name);
+    const stat = fs.statSync(filePath);
+    hash.update(`${name}:${stat.size}:${stat.mtimeMs};`);
+  }
+  return path.join(app.getPath('userData'), 'model-cache', hash.digest('hex'));
+}
 
 function parseArgvPath() {
   const args = process.argv.slice(1);
@@ -169,7 +230,7 @@ ipcMain.handle('viewer:clearImagesRoot', async () => {
   return null;
 });
 
-ipcMain.handle('viewer:load', async (_event, dir) => {
+ipcMain.handle('viewer:load', async (event, dir) => {
   try {
     const target = dir || initialPath;
     if (!target) {
@@ -178,12 +239,29 @@ ipcMain.handle('viewer:load', async (_event, dir) => {
     if (!detectFormat(target)) {
       return { ok: false, error: `Not a COLMAP sparse model: ${target}` };
     }
-    const scene = loadColmapDirectory(target);
+    let scene;
+    const format = detectFormat(target).format;
+    if (format === 'binary' || format === 'text') {
+      startModelWorker();
+      const cacheDir = format === 'text' ? textCacheDirectory(target) : null;
+      const loaded = await workerRequest('load', { dir: target, format, cacheDir }, (progress) => {
+        if (!event.sender.isDestroyed()) event.sender.send('viewer:loadProgress', progress);
+      });
+      scene = loaded.scene;
+      if (format === 'text') scene.format = 'text (cached as binary)';
+    } else {
+      scene = loadColmapDirectory(target);
+    }
     currentRoot = scene.root;
     return { ok: true, scene, imagesRoot };
   } catch (err) {
     return { ok: false, error: err.message || String(err) };
   }
+});
+
+ipcMain.handle('viewer:getTrack', async (_event, index) => {
+  const result = await workerRequest('track', { index });
+  return result.track;
 });
 
 ipcMain.handle('viewer:resolveImage', async (_event, name) => {
@@ -219,6 +297,10 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   initialPath = parseArgvPath();
   createWindow();
+});
+
+app.on('before-quit', () => {
+  if (modelWorker) modelWorker.terminate();
 });
 
 app.on('window-all-closed', () => {
