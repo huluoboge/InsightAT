@@ -2172,10 +2172,11 @@ bool build_ba_input_skipped_tracks_fixed_pose(
   struct SkipEntry {
     int track_id;
     float x, y, z;
-    std::vector<std::pair<int, Observation>> obs; // (global_img_idx, obs)
+    size_t observation_count = 0;
   };
   std::vector<SkipEntry> entries;
-  std::unordered_set<int> relevant_imgs;
+  std::vector<uint8_t> relevant_imgs(static_cast<size_t>(n_images), 0);
+  size_t total_observations = 0;
 
   for (size_t ti = 0; ti < store.num_tracks(); ++ti) {
     const int tid = static_cast<int>(ti);
@@ -2189,20 +2190,16 @@ bool build_ba_input_skipped_tracks_fixed_pose(
     for (int obs_id : track_obs_ids) {
       if (!store.is_obs_valid(obs_id))
         continue;
-      Observation o;
-      o.image_index = store.obs_image_index(obs_id);
-      o.feature_id = store.obs_feature_id(obs_id);
-      o.u = store.obs_u(obs_id);
-      o.v = store.obs_v(obs_id);
-      o.scale = store.obs_scale(obs_id);
-      const int im = static_cast<int>(o.image_index);
+      const int im = static_cast<int>(store.obs_image_index(obs_id));
       if (im >= 0 && im < n_images && registered[static_cast<size_t>(im)]) {
-        e.obs.emplace_back(im, o);
-        relevant_imgs.insert(im);
+        ++e.observation_count;
+        // Keep observers of single-view skipped tracks too, matching the old builder.
+        relevant_imgs[static_cast<size_t>(im)] = 1;
       }
     }
-    if (e.obs.size() < 2)
+    if (e.observation_count < 2)
       continue;
+    total_observations += e.observation_count;
     store.get_track_xyz(tid, &e.x, &e.y, &e.z);
     entries.push_back(std::move(e));
   }
@@ -2210,17 +2207,18 @@ bool build_ba_input_skipped_tracks_fixed_pose(
     return false;
 
   // Build global→ba index.
-  std::vector<int> global_indices(relevant_imgs.begin(), relevant_imgs.end());
-  std::sort(global_indices.begin(), global_indices.end());
-  std::unordered_map<int, int> g2ba;
-  for (int bi = 0; bi < static_cast<int>(global_indices.size()); ++bi)
-    g2ba[global_indices[bi]] = bi;
+  std::vector<int> global_indices;
+  for (int image = 0; image < n_images; ++image)
+    if (relevant_imgs[static_cast<size_t>(image)])
+      global_indices.push_back(image);
+  const auto g2ba = make_global_to_ba_index(n_images, global_indices);
 
   BAInput& ba = *ba_input_out;
   ba.poses_R.clear();
   ba.poses_C.clear();
   ba.points3d.clear();
   ba.observations.clear();
+  ba.observations.reserve(total_observations);
   ba.image_camera_index.clear();
   ba.cameras = cameras;
   for (int g : global_indices) {
@@ -2241,16 +2239,20 @@ bool build_ba_input_skipped_tracks_fixed_pose(
     point_index_to_track_id_out->push_back(e.track_id);
     ba.points3d.emplace_back(static_cast<double>(e.x), static_cast<double>(e.y),
                              static_cast<double>(e.z));
-    for (const auto& [g, o] : e.obs) {
-      auto it = g2ba.find(g);
-      if (it == g2ba.end())
+    // Count first, then fill directly from TrackStore: no per-track observation arrays.
+    for (int obs_id : store.track_all_obs_ids_view(e.track_id)) {
+      if (!store.is_obs_valid(obs_id))
         continue;
-      const double sc = (o.scale > 1e-6f) ? static_cast<double>(o.scale) : 1.0;
+      const int g = static_cast<int>(store.obs_image_index(obs_id));
+      if (g < 0 || g >= n_images || !registered[static_cast<size_t>(g)])
+        continue;
+      const float scale = store.obs_scale(obs_id);
+      const double sc = (scale > 1e-6f) ? static_cast<double>(scale) : 1.0;
       BAObservation bo;
-      bo.image_index = it->second;
+      bo.image_index = g2ba[static_cast<size_t>(g)];
       bo.point_index = pt_idx;
-      bo.u = static_cast<double>(o.u);
-      bo.v = static_cast<double>(o.v);
+      bo.u = static_cast<double>(store.obs_u(obs_id));
+      bo.v = static_cast<double>(store.obs_v(obs_id));
       bo.std_sigma_obs_px = sc;
       ba.observations.push_back(bo);
     }
