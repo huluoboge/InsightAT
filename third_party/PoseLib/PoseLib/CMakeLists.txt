@@ -140,5 +140,20 @@ set(HEADERS_PRIVATE )
 # library configuration
 include(${PROJECT_SOURCE_DIR}/cmake/LibraryConfig.cmake)
 
+# Optional experimental batched CUDA MSAC scorer for calibrated PnP. The normal
+# PoseLib path remains the default and does not touch CUDA at runtime.
+if(CUDAToolkit_FOUND)
+  enable_language(CUDA)
+  # PoseLib's C++-only -Werror/-fPIC flags are not valid nvcc command-line
+  # switches. Keep the CUDA translation unit in a separate object target.
+  add_library(poselib_cuda_msac OBJECT robust/cuda_pnp_msac.cu robust/cuda_pnp_msac.h)
+  set_target_properties(poselib_cuda_msac PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  target_compile_options(poselib_cuda_msac PRIVATE --fmad=false)
+  target_link_libraries(poselib_cuda_msac PRIVATE CUDA::cudart)
+  target_sources(${LIBRARY_NAME} PRIVATE $<TARGET_OBJECTS:poselib_cuda_msac>)
+  target_compile_definitions(${LIBRARY_NAME} PRIVATE POSELIB_HAS_CUDA_PNP_MSAC=1)
+  target_link_libraries(${LIBRARY_NAME} CUDA::cudart)
+endif()
+
 # Eigen
 target_link_libraries(${LIBRARY_NAME} Eigen3::Eigen)
