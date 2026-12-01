@@ -397,13 +397,12 @@ int reject_outliers_angle_multiview(TrackStore* store, const std::vector<Eigen::
   // Pass 0: count registered valid triangulated obs per track.
   std::vector<int> track_obs_count(static_cast<size_t>(n_tracks), 0);
   {
-    std::vector<int> img_obs;
     for (int im = 0; im < n_images; ++im) {
       if (!registered[static_cast<size_t>(im)])
         continue;
-      img_obs.clear();
-      store->get_image_observation_indices(im, &img_obs);
-      for (int obs_id : img_obs) {
+      for (int obs_id : store->image_all_obs_ids_view(im)) {
+        if (!store->is_obs_valid(obs_id))
+          continue;
         const int tid = store->obs_track_id(obs_id);
         if (tid < 0 || tid >= n_tracks)
           continue;
@@ -436,13 +435,12 @@ int reject_outliers_angle_multiview(TrackStore* store, const std::vector<Eigen::
   // during Pass B, saving ~8 bytes × total_obs of memory and the fill pass bandwidth.
   {
     std::vector<int> fill_ptr(track_start.begin(), track_start.begin() + n_tracks);
-    std::vector<int> img_obs;
     for (int im = 0; im < n_images; ++im) {
       if (!registered[static_cast<size_t>(im)])
         continue;
-      img_obs.clear();
-      store->get_image_observation_indices(im, &img_obs);
-      for (int obs_id : img_obs) {
+      for (int obs_id : store->image_all_obs_ids_view(im)) {
+        if (!store->is_obs_valid(obs_id))
+          continue;
         const int tid = store->obs_track_id(obs_id);
         if (tid < 0 || tid >= n_tracks)
           continue;
@@ -577,12 +575,10 @@ int reject_outliers_depth(TrackStore* store, const std::vector<Eigen::Matrix3d>&
   for (int im = 0; im < n_images; ++im) {
     if (!registered[static_cast<size_t>(im)])
       continue;
-    // Reuse per-thread vector to avoid repeated heap allocation across OMP iterations.
-    thread_local std::vector<int> obs_ids;
-    obs_ids.clear();
-    store->get_image_observation_indices(im, &obs_ids);
     auto& local = per_thread_depths[static_cast<size_t>(omp_get_thread_num())];
-    for (int obs_id : obs_ids) {
+    for (int obs_id : store->image_all_obs_ids_view(im)) {
+      if (!store->is_obs_valid(obs_id))
+        continue;
       const int tid = store->obs_track_id(obs_id);
       if (!store->is_track_valid(tid) || !store->track_has_triangulated_xyz(tid))
         continue;
@@ -617,13 +613,12 @@ int reject_outliers_depth(TrackStore* store, const std::vector<Eigen::Matrix3d>&
   // Pass 2 (serial): mark observations violating depth bounds.
   int marked = 0;
   std::unordered_set<int> dirty_tracks;
-  std::vector<int> obs_ids; // hoisted outside loop — reused across images
   for (int im = 0; im < n_images; ++im) {
     if (!registered[static_cast<size_t>(im)])
       continue;
-    obs_ids.clear();
-    store->get_image_observation_indices(im, &obs_ids);
-    for (int obs_id : obs_ids) {
+    for (int obs_id : store->image_all_obs_ids_view(im)) {
+      if (!store->is_obs_valid(obs_id))
+        continue;
       const int tid = store->obs_track_id(obs_id);
       if (!store->is_track_valid(tid) || !store->track_has_triangulated_xyz(tid))
         continue;
@@ -782,6 +777,18 @@ struct BAObsCandidate {
   Eigen::Vector3d ray = Eigen::Vector3d::Zero();
 };
 
+// Reused for every track while assembling one BA problem. A scene may contribute
+// hundreds of thousands of tracks to a local BA, so keeping these buffers alive
+// avoids repeated small heap allocations in the observation-selection loop.
+struct BAObservationSelectionWorkspace {
+  std::vector<BAObsCandidate> candidates;
+  std::vector<BAObsCandidate> selected_observations;
+  std::vector<int> order;
+  std::vector<int> selected;
+  std::vector<int> selected_cameras;
+  std::vector<uint8_t> selected_mark;
+};
+
 // Preserve lower_bound's first-index behavior even for duplicate subset entries.
 static std::vector<int> make_global_to_ba_index(int n_images, const std::vector<int>& images) {
   std::vector<int> index(static_cast<size_t>(n_images), -1);
@@ -806,11 +813,12 @@ static std::vector<int> ba_points_in_track_order(const std::vector<int>& point_t
   return order;
 }
 
-static std::vector<BAObsCandidate> select_track_observations_for_ba(
+static const std::vector<BAObsCandidate>& select_track_observations_for_ba(
     const std::vector<Observation>& obs_buf, const std::vector<int>& global_to_ba_index,
     const std::vector<Eigen::Matrix3d>& poses_R, const std::vector<Eigen::Vector3d>& poses_C,
     const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
     const Eigen::Vector3d& X, int max_observations_per_track,
+    BAObservationSelectionWorkspace* workspace,
     const std::vector<uint8_t>* required_image_mask = nullptr, int* n_considered_out = nullptr,
     int* n_required_considered_out = nullptr, int* n_required_selected_out = nullptr,
     const std::vector<int>* observation_ids = nullptr) {
@@ -826,7 +834,11 @@ static std::vector<BAObsCandidate> select_track_observations_for_ba(
            (*required_image_mask)[static_cast<size_t>(g)] != 0;
   };
 
-  std::vector<BAObsCandidate> cands;
+  BAObservationSelectionWorkspace fallback_workspace;
+  if (!workspace)
+    workspace = &fallback_workspace;
+  auto& cands = workspace->candidates;
+  cands.clear();
   cands.reserve(obs_buf.size());
   for (size_t oi = 0; oi < obs_buf.size(); ++oi) {
     const auto& o = obs_buf[oi];
@@ -874,22 +886,43 @@ static std::vector<BAObsCandidate> select_track_observations_for_ba(
           ++n;
       *n_required_selected_out = n;
     }
-    return cands;
+    workspace->selected_observations.assign(cands.begin(), cands.end());
+    return workspace->selected_observations;
   }
 
   const int cap = std::max(2, max_observations_per_track);
   const int keep_min = std::min({3, cap, static_cast<int>(cands.size())});
-  std::vector<int> order(cands.size());
+  auto& order = workspace->order;
+  order.resize(cands.size());
   std::iota(order.begin(), order.end(), 0);
-  std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+  // Most tracks have only a few observations. Stable insertion sort avoids
+  // stable_sort's temporary heap buffer for every sampled track while keeping
+  // the exact tie order used by the observation-selection policy.
+  const auto lower_reproj_error = [&](int a, int b) {
     return cands[a].reproj_error_px < cands[b].reproj_error_px;
-  });
+  };
+  if (order.size() <= 64) {
+    for (size_t i = 1; i < order.size(); ++i) {
+      const int value = order[i];
+      size_t j = i;
+      while (j > 0 && lower_reproj_error(value, order[j - 1])) {
+        order[j] = order[j - 1];
+        --j;
+      }
+      order[j] = value;
+    }
+  } else {
+    std::stable_sort(order.begin(), order.end(), lower_reproj_error);
+  }
 
-  std::vector<int> selected;
+  auto& selected = workspace->selected;
+  selected.clear();
   selected.reserve(cap);
-  std::vector<int> selected_cam;
+  auto& selected_cam = workspace->selected_cameras;
+  selected_cam.clear();
   selected_cam.reserve(cap);
-  std::vector<uint8_t> selected_mark(cands.size(), 0);
+  auto& selected_mark = workspace->selected_mark;
+  selected_mark.assign(cands.size(), 0);
   auto has_selected_cam = [&](int cam_idx) -> bool {
     return std::find(selected_cam.begin(), selected_cam.end(), cam_idx) != selected_cam.end();
   };
@@ -1014,7 +1047,8 @@ static std::vector<BAObsCandidate> select_track_observations_for_ba(
       selected_cam.push_back(cands[static_cast<size_t>(best_idx)].camera_index);
   }
 
-  std::vector<BAObsCandidate> out;
+  auto& out = workspace->selected_observations;
+  out.clear();
   out.reserve(selected.size());
   for (int idx : selected)
     out.push_back(cands[static_cast<size_t>(idx)]);
@@ -2423,6 +2457,9 @@ bool build_ba_input_from_store(
   if (observation_id_out)
     observation_id_out->clear();
 
+  ba.poses_R.reserve(global_indices.size());
+  ba.poses_C.reserve(global_indices.size());
+  ba.image_camera_index.reserve(global_indices.size());
   for (int g : global_indices) {
     ba.poses_R.push_back(poses_R[static_cast<size_t>(g)]);
     ba.poses_C.push_back(poses_C[static_cast<size_t>(g)]);
@@ -2454,14 +2491,14 @@ bool build_ba_input_from_store(
   std::vector<int8_t> track_ba_degree(static_cast<size_t>(n_tracks), 0);
   std::vector<int> track_ba_im_a(static_cast<size_t>(n_tracks), -1);
   std::vector<int> track_ba_im_b(static_cast<size_t>(n_tracks), -1);
+  size_t n_candidate_tracks = 0;
 
   // Pass A: accumulate per-track BA-window degree by iterating registered images.
   {
-    std::vector<int> img_obs_ids;
     for (int im : global_indices) {
-      img_obs_ids.clear();
-      store.get_image_observation_indices(im, &img_obs_ids);
-      for (int obs_id : img_obs_ids) {
+      for (int obs_id : store.image_all_obs_ids_view(im)) {
+        if (!store.is_obs_valid(obs_id))
+          continue;
         const int tid = store.obs_track_id(obs_id);
         if (tid < 0 || tid >= n_tracks)
           continue;
@@ -2474,6 +2511,7 @@ bool build_ba_input_from_store(
           track_ba_im_a[static_cast<size_t>(tid)] = im;
         } else if (deg == 1) {
           track_ba_im_b[static_cast<size_t>(tid)] = im;
+          ++n_candidate_tracks;
         }
         // Cap at 127 to avoid int8_t overflow (only degree < 2 and == 2 matter for logic).
         if (deg < 127)
@@ -2492,12 +2530,20 @@ bool build_ba_input_from_store(
   }
 
   point_index_to_track_id_out->clear();
+  point_index_to_track_id_out->reserve(n_candidate_tracks);
+  ba.points3d.reserve(n_candidate_tracks);
+  const size_t min_ba_observations = std::min(
+      n_candidate_tracks * 2, static_cast<size_t>(store.num_valid_observations()));
+  ba.observations.reserve(min_ba_observations);
+  if (observation_id_out)
+    observation_id_out->reserve(min_ba_observations);
   std::vector<Observation> obs_buf;
   std::vector<int> obs_ids_buf;
 
   int obs_before_sampling = 0;
   int obs_after_sampling = 0;
   int tracks_sampled = 0;
+  BAObservationSelectionWorkspace selection_workspace;
 
   // Pass B: process only tracks with BA-window degree >= 2.
   for (int track_id = 0; track_id < n_tracks; ++track_id) {
@@ -2559,9 +2605,10 @@ bool build_ba_input_from_store(
 
     const Eigen::Vector3d X = ba.points3d.back();
     int n_considered = 0;
-    const auto selected_obs = select_track_observations_for_ba(
+    const auto& selected_obs = select_track_observations_for_ba(
         obs_buf, global_to_ba_index, poses_R, poses_C, cameras, image_to_camera_index, X,
-        max_observations_per_track, nullptr, &n_considered, nullptr, nullptr, &obs_ids_buf);
+        max_observations_per_track, &selection_workspace, nullptr, &n_considered, nullptr, nullptr,
+        &obs_ids_buf);
     obs_before_sampling += n_considered;
     obs_after_sampling += static_cast<int>(selected_obs.size());
     ++tracks_sampled;
@@ -2744,6 +2791,9 @@ bool build_ba_input_colmap_local(
   ba.fix_point.clear();
   ba.fix_intrinsics_flags.clear();
   ba.optimize_intrinsics = false;
+  ba.poses_R.reserve(global_indices.size());
+  ba.poses_C.reserve(global_indices.size());
+  ba.image_camera_index.reserve(global_indices.size());
   for (int g : global_indices) {
     ba.poses_R.push_back(poses_R[static_cast<size_t>(g)]);
     ba.poses_C.push_back(poses_C[static_cast<size_t>(g)]);
@@ -2776,7 +2826,10 @@ bool build_ba_input_colmap_local(
   // Filtering them out reduces BA scale without losing any information for the
   // variables we actually want to optimize.
   point_index_to_track_id_out->clear();
+  point_index_to_track_id_out->reserve(seed_track_ids.size());
+  ba.points3d.reserve(seed_track_ids.size());
   std::vector<Observation> obs_buf;
+  BAObservationSelectionWorkspace selection_workspace;
   for (int track_id : seed_track_ids) {
     int visible_in_ba = 0;
     int visible_in_variable = 0;
@@ -2834,10 +2887,10 @@ bool build_ba_input_colmap_local(
     int n_considered = 0;
     int n_required_considered = 0;
     int n_required_selected = 0;
-    const auto selected_obs = select_track_observations_for_ba(
+    const auto& selected_obs = select_track_observations_for_ba(
         obs_buf, global_to_ba_index, poses_R, poses_C, cameras, image_to_camera_index, X,
-        max_observations_per_track, &variable_image_mask, &n_considered, &n_required_considered,
-        &n_required_selected);
+        max_observations_per_track, &selection_workspace, &variable_image_mask, &n_considered,
+        &n_required_considered, &n_required_selected);
     obs_before_sampling += n_considered;
     obs_after_sampling += static_cast<int>(selected_obs.size());
     required_obs_before_sampling += n_required_considered;
@@ -3194,29 +3247,16 @@ static int reject_outliers_local_colmap(
   // Pass 1: collect batch-camera errors to estimate tight threshold via MAD
   std::vector<double> batch_errors;
   batch_errors.reserve(1024);
-  std::vector<Observation> obs_buf;
   for (int track_id : point_index_to_track_id) {
     if (!store->is_track_valid(track_id) || !store->track_has_triangulated_xyz(track_id))
       continue;
-    obs_buf.clear();
-    const auto& track_obs_ids = store->track_all_obs_ids_view(track_id);
-    obs_buf.reserve(track_obs_ids.size());
-    for (int obs_id : track_obs_ids) {
+    for (int obs_id : store->track_all_obs_ids_view(track_id)) {
       if (!store->is_obs_valid(obs_id))
         continue;
-      Observation o;
-      o.image_index = store->obs_image_index(obs_id);
-      o.feature_id = store->obs_feature_id(obs_id);
-      o.u = store->obs_u(obs_id);
-      o.v = store->obs_v(obs_id);
-      o.scale = store->obs_scale(obs_id);
-      obs_buf.push_back(o);
-    }
-    for (const auto& o : obs_buf) {
-      const int g = static_cast<int>(o.image_index);
+      const int g = static_cast<int>(store->obs_image_index(obs_id));
       if (!global_to_ba_local.count(g) || !batch_global_set.count(g))
         continue;
-      const double err = compute_error(g, o.u, o.v, track_id);
+      const double err = compute_error(g, store->obs_u(obs_id), store->obs_v(obs_id), track_id);
       if (err >= 0.0 && err < 1e8)
         batch_errors.push_back(err);
     }
@@ -3508,11 +3548,12 @@ bool build_ba_input_batch_neighbor(
     BAInput* ba_input_out, std::vector<int>* point_index_to_track_id_out) {
   if (!ba_input_out || !ba_image_index_to_global_out || !point_index_to_track_id_out)
     return false;
+  using Clock = std::chrono::steady_clock;
+  const auto t_neighbors0 = Clock::now();
   const int n_images = store.num_images();
-  std::set<int> batch_set(batch.begin(), batch.end());
-  std::set<int> new_track_set(new_track_ids.begin(), new_track_ids.end());
+  std::unordered_set<int> new_track_set(new_track_ids.begin(), new_track_ids.end());
   std::vector<uint8_t> batch_image_mask(static_cast<size_t>(n_images), 0);
-  for (int g : batch_set) {
+  for (int g : batch) {
     if (g >= 0 && g < n_images)
       batch_image_mask[static_cast<size_t>(g)] = 1;
   }
@@ -3535,7 +3576,8 @@ bool build_ba_input_batch_neighbor(
         if (!store.is_obs_valid(track_obs_id))
           continue;
         const int g = static_cast<int>(store.obs_image_index(track_obs_id));
-        if (g >= 0 && g < n_images && registered[static_cast<size_t>(g)] && !batch_set.count(g))
+        if (g >= 0 && g < n_images && registered[static_cast<size_t>(g)] &&
+            !batch_image_mask[static_cast<size_t>(g)])
           neighbor_score[g]++;
       }
     }
@@ -3553,6 +3595,7 @@ bool build_ba_input_batch_neighbor(
       ++taken;
     }
   }
+  const auto t_neighbors1 = Clock::now();
 
   // ── Image sets ────────────────────────────────────────────────────────────
   std::set<int> all_image_set;
@@ -3562,6 +3605,11 @@ bool build_ba_input_batch_neighbor(
     all_image_set.insert(g);
   if (all_image_set.empty())
     return false;
+  std::vector<uint8_t> all_image_mask(static_cast<size_t>(n_images), 0);
+  for (int g : all_image_set) {
+    if (g >= 0 && g < n_images)
+      all_image_mask[static_cast<size_t>(g)] = 1;
+  }
 
   std::vector<int>& global_indices = *ba_image_index_to_global_out;
   global_indices.assign(all_image_set.begin(), all_image_set.end());
@@ -3578,6 +3626,9 @@ bool build_ba_input_batch_neighbor(
   ba.fix_point.clear();
   ba.fix_intrinsics_flags.clear();
   ba.optimize_intrinsics = false;
+  ba.poses_R.reserve(global_indices.size());
+  ba.poses_C.reserve(global_indices.size());
+  ba.image_camera_index.reserve(global_indices.size());
   for (int g : global_indices) {
     ba.poses_R.push_back(poses_R[static_cast<size_t>(g)]);
     ba.poses_C.push_back(poses_C[static_cast<size_t>(g)]);
@@ -3607,7 +3658,8 @@ bool build_ba_input_batch_neighbor(
     for (int obs_id : track_obs_ids) {
       if (!store.is_obs_valid(obs_id))
         continue;
-      if (all_image_set.count(static_cast<int>(store.obs_image_index(obs_id))))
+      const int g = static_cast<int>(store.obs_image_index(obs_id));
+      if (g >= 0 && g < n_images && all_image_mask[static_cast<size_t>(g)])
         ++vis;
     }
     if (vis < 2)
@@ -3620,10 +3672,6 @@ bool build_ba_input_batch_neighbor(
     ba.fix_point.push_back(fix_pt);
     return true;
   };
-
-  // Variable points: new tracks (order matters for readability only).
-  for (int tid : new_track_ids)
-    try_add_track(tid, false);
 
   // Constant anchor points: old tracks shared between batch and constant cameras.
   // Collect candidates from constant cameras' reverse index, then check batch visibility.
@@ -3638,6 +3686,17 @@ bool build_ba_input_batch_neighbor(
         old_candidates.insert(tid);
     }
   }
+  // The candidate sets give an upper bound before point filtering. Reserve once
+  // so point vectors do not repeatedly grow while building this BA problem.
+  const size_t max_points = new_track_ids.size() + old_candidates.size();
+  point_index_to_track_id_out->reserve(max_points);
+  ba.points3d.reserve(max_points);
+  ba.fix_point.reserve(max_points);
+
+  // Variable points: new tracks (order matters for readability only).
+  for (int tid : new_track_ids)
+    try_add_track(tid, false);
+
   for (int tid : old_candidates) {
     // Must also be visible from at least one batch image to constrain the new camera pose.
     bool seen_from_batch = false;
@@ -3645,7 +3704,8 @@ bool build_ba_input_batch_neighbor(
     for (int obs_id : track_obs_ids) {
       if (!store.is_obs_valid(obs_id))
         continue;
-      if (batch_set.count(static_cast<int>(store.obs_image_index(obs_id)))) {
+      const int g = static_cast<int>(store.obs_image_index(obs_id));
+      if (g >= 0 && g < n_images && batch_image_mask[static_cast<size_t>(g)]) {
         seen_from_batch = true;
         break;
       }
@@ -3656,6 +3716,7 @@ bool build_ba_input_batch_neighbor(
 
   if (ba.points3d.empty())
     return false;
+  const auto t_points1 = Clock::now();
 
   ba.observations.reserve(ba.points3d.size() * static_cast<size_t>(max_observations_per_track));
 
@@ -3666,6 +3727,7 @@ bool build_ba_input_batch_neighbor(
   int required_obs_after_sampling = 0;
   int tracks_sampled = 0;
   int tracks_with_required = 0;
+  BAObservationSelectionWorkspace selection_workspace;
   for (int pt_idx : ba_points_in_track_order(*point_index_to_track_id_out)) {
     const int track_id = (*point_index_to_track_id_out)[static_cast<size_t>(pt_idx)];
     obs_buf.clear();
@@ -3689,10 +3751,10 @@ bool build_ba_input_batch_neighbor(
     int n_considered = 0;
     int n_required_considered = 0;
     int n_required_selected = 0;
-    const auto selected_obs = select_track_observations_for_ba(
+    const auto& selected_obs = select_track_observations_for_ba(
         obs_buf, global_to_ba_index, poses_R, poses_C, cameras, image_to_camera_index, X,
-        max_observations_per_track, &batch_image_mask, &n_considered, &n_required_considered,
-        &n_required_selected);
+        max_observations_per_track, &selection_workspace, &batch_image_mask, &n_considered,
+        &n_required_considered, &n_required_selected);
     obs_before_sampling += n_considered;
     obs_after_sampling += static_cast<int>(selected_obs.size());
     required_obs_before_sampling += n_required_considered;
@@ -3728,6 +3790,14 @@ bool build_ba_input_batch_neighbor(
               << " required_kept_ratio=" << required_kept_ratio
               << "% max_per_track=" << max_observations_per_track;
   }
+  const auto t_observations1 = Clock::now();
+  const auto elapsed_ms = [](Clock::time_point t0, Clock::time_point t1) {
+    return std::chrono::duration<double, std::milli>(t1 - t0).count();
+  };
+  LOG(INFO) << "[timing][local_ba_build] neighbors="
+            << elapsed_ms(t_neighbors0, t_neighbors1)
+            << "ms points=" << elapsed_ms(t_neighbors1, t_points1)
+            << "ms observations=" << elapsed_ms(t_points1, t_observations1) << "ms";
   return !ba.observations.empty();
 }
 
@@ -3740,6 +3810,8 @@ bool run_local_ba_batch_neighbor(
     double constant_cam_gross_outlier_px, int constant_cam_gross_outlier_min_registered) {
   if (!store || !poses_R || !poses_C || batch.empty())
     return false;
+  using Clock = std::chrono::steady_clock;
+  const auto t_build0 = Clock::now();
   std::vector<int> ba_image_index_to_global;
   std::vector<int> point_index_to_track_id;
   BAInput ba_in;
@@ -3748,6 +3820,7 @@ bool run_local_ba_batch_neighbor(
                                      max_observations_per_track, &ba_image_index_to_global, &ba_in,
                                      &point_index_to_track_id))
     return false;
+  const auto t_build1 = Clock::now();
   int n_variable_cams = 0, n_constant_cams = 0, n_variable_pts = 0, n_constant_pts = 0;
   for (bool f : ba_in.fix_pose) {
     if (f)
@@ -3785,7 +3858,9 @@ bool run_local_ba_batch_neighbor(
   snapshot_metadata.reference_is_ceres = true;
   snapshot_metadata.tags["backend"] = "ceres";
   snapshot_metadata.tags["strategy"] = "batch_neighbor";
+  const auto t_solve0 = Clock::now();
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
+  const auto t_solve1 = Clock::now();
   capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
                                   snapshot_metadata);
   if (!ba_ok) {
@@ -3793,12 +3868,15 @@ bool run_local_ba_batch_neighbor(
     return false;
   }
   LOG(INFO) << "run_local_ba_batch_neighbor: RMSE=" << ba_out.rmse_px << " px";
+  const auto t_write0 = Clock::now();
   write_ba_result_back(ba_out, ba_image_index_to_global, point_index_to_track_id, store, poses_R,
                        poses_C, nullptr);
+  const auto t_write1 = Clock::now();
 
   // Outlier rejection: batch cameras — MAD tight thresh on all tracks; constant cameras — optional
   // gross-outlier path when scene_num_registered is past intrinsics convergence (see
   // LocalBAOptions).
+  const auto t_reject0 = Clock::now();
   const std::unordered_set<int> batch_global_set(batch.begin(), batch.end());
   std::unordered_set<int> variable_track_set;
   for (size_t pi = 0; pi < point_index_to_track_id.size(); ++pi) {
@@ -3810,8 +3888,16 @@ bool run_local_ba_batch_neighbor(
       ba_image_index_to_global, point_index_to_track_id, ba_in.fix_pose, batch_global_set,
       variable_track_set, scene_num_registered, constant_cam_gross_outlier_px,
       constant_cam_gross_outlier_min_registered);
+  const auto t_reject1 = Clock::now();
   LOG(INFO) << "run_local_ba_batch_neighbor: outlier_rejected=" << n_rejected
             << " (variable_tracks=" << variable_track_set.size() << ")";
+  const auto elapsed_ms = [](Clock::time_point t0, Clock::time_point t1) {
+    return std::chrono::duration<double, std::milli>(t1 - t0).count();
+  };
+  LOG(INFO) << "[timing][local_ba_batch_neighbor] build=" << elapsed_ms(t_build0, t_build1)
+            << "ms solve=" << elapsed_ms(t_solve0, t_solve1)
+            << "ms writeback=" << elapsed_ms(t_write0, t_write1)
+            << "ms reject=" << elapsed_ms(t_reject0, t_reject1) << "ms";
 
   if (rmse_px_out)
     *rmse_px_out = ba_out.rmse_px;
@@ -4941,6 +5027,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   int sfm_iter = 0;
   uint64_t ms_choose_candidates = 0;
   uint64_t ms_resection = 0;
+  uint64_t ms_resection_trials = 0;
+  uint64_t ms_resection_commit = 0;
   uint64_t ms_triangulation = 0;
   uint64_t ms_local_ba = 0;
   uint64_t ms_global_ba = 0;
@@ -5199,7 +5287,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     for (auto& worker : trial_workers)
       worker.get();
     // Record wall time, not the sum of concurrent candidate solve times.
-    add_ms(&ms_resection, t_trials0, Clock::now());
+    const auto t_trials1 = Clock::now();
+    add_ms(&ms_resection, t_trials0, t_trials1);
+    add_ms(&ms_resection_trials, t_trials0, t_trials1);
     VLOG(1) << "[PERF] resection_trials: "
             << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t_trials0)
                    .count()
@@ -5320,7 +5410,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         registered_images_buf.push_back(best_im);
         n = 1;
       }
-      add_ms(&ms_resection, t_resect_commit0, Clock::now());
+      const auto t_resect_commit1 = Clock::now();
+      add_ms(&ms_resection, t_resect_commit0, t_resect_commit1);
+      add_ms(&ms_resection_commit, t_resect_commit0, t_resect_commit1);
       LOG(INFO) << "  [resection] picked im=" << best.image_index << " among " << trials.size()
                 << "/" << max_trials << " trials (inliers=" << best.inliers
                 << ", ratio=" << best.ratio << ", rmse=" << best.rmse_px
@@ -5718,6 +5810,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
               << "%) global_ba=" << ms_global_ba << "ms(" << pct(ms_global_ba)
               << "%) retriangulation=" << ms_retriangulation << "ms(" << pct(ms_retriangulation)
               << "%)";
+    LOG(INFO) << "[timing][resection] trials=" << ms_resection_trials
+              << "ms commit=" << ms_resection_commit << "ms";
   }
 
   // Drain any remaining pending-queue tracks before final BA.
