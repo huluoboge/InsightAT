@@ -1,6 +1,6 @@
 {
   "name": "insightat-sfm-viewer",
-  "version": "0.2.6",
+  "version": "0.3.0",
   "private": true,
   "description": "WebGL SfM reconstruction viewer for COLMAP sparse models (tracks + cameras).",
   "homepage": "https://github.com/huluoboge/InsightAT",
