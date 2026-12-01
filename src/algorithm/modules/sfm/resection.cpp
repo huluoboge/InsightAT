@@ -720,37 +720,41 @@ bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int 
   if (inlier_mask_out)
     inlier_mask_out->clear();
 
-  std::vector<float> u_raw(static_cast<size_t>(n)), v_raw(static_cast<size_t>(n));
-  for (int i = 0; i < n; ++i) {
-    Observation o;
-    store.get_obs(obs_ids_all[static_cast<size_t>(i)], &o);
-    u_raw[static_cast<size_t>(i)] = o.u;
-    v_raw[static_cast<size_t>(i)] = o.v;
-  }
-  std::vector<float> u_und(static_cast<size_t>(n)), v_und(static_cast<size_t>(n));
-  camera::undistort_points(K, u_raw.data(), v_raw.data(), u_und.data(), v_und.data(), n);
-
   std::vector<int> pnp_obs_ids;
   std::vector<Point3D2D> pts_pnp;
+  std::vector<float> u_raw, v_raw;
   pnp_obs_ids.reserve(static_cast<size_t>(n));
   pts_pnp.reserve(static_cast<size_t>(n));
+  u_raw.reserve(static_cast<size_t>(n));
+  v_raw.reserve(static_cast<size_t>(n));
   for (int i = 0; i < n; ++i) {
     const int tid = store.obs_track_id(obs_ids_all[static_cast<size_t>(i)]);
     if (!store.track_has_triangulated_xyz(tid))
       continue;
+    Observation o;
+    store.get_obs(obs_ids_all[static_cast<size_t>(i)], &o);
     float x, y, z;
     store.get_track_xyz(tid, &x, &y, &z);
     Point3D2D pt;
     pt.x = x;
     pt.y = y;
     pt.z = z;
-    pt.u = u_und[static_cast<size_t>(i)];
-    pt.v = v_und[static_cast<size_t>(i)];
+    pt.u = o.u;
+    pt.v = o.v;
     pnp_obs_ids.push_back(obs_ids_all[static_cast<size_t>(i)]);
     pts_pnp.push_back(pt);
+    u_raw.push_back(o.u);
+    v_raw.push_back(o.v);
   }
   if (static_cast<int>(pts_pnp.size()) < min_inliers)
     return false;
+  const int num_pts = static_cast<int>(pts_pnp.size());
+  std::vector<float> u_und(static_cast<size_t>(num_pts)), v_und(static_cast<size_t>(num_pts));
+  camera::undistort_points(K, u_raw.data(), v_raw.data(), u_und.data(), v_und.data(), num_pts);
+  for (int i = 0; i < num_pts; ++i) {
+    pts_pnp[static_cast<size_t>(i)].u = u_und[static_cast<size_t>(i)];
+    pts_pnp[static_cast<size_t>(i)].v = v_und[static_cast<size_t>(i)];
+  }
   if (pnp_obs_ids_out)
     *pnp_obs_ids_out = pnp_obs_ids;
 
@@ -776,7 +780,6 @@ bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int 
     return true;
   }
 
-  const int num_pts = static_cast<int>(pts_pnp.size());
   const float fx = static_cast<float>(K.fx), fy = static_cast<float>(K.fy);
   const float cx = static_cast<float>(K.cx), cy = static_cast<float>(K.cy);
   float K_mat[9] = {fx, 0.f, cx, 0.f, fy, cy, 0.f, 0.f, 1.f};

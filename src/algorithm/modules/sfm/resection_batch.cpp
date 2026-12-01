@@ -170,6 +170,12 @@ std::vector<ResectionCandidate> choose_resection_candidates(
       }
     }
   }
+  if (score_cache) {
+    std::fill(score_cache->dirty_image_mask.begin(), score_cache->dirty_image_mask.end(), 0);
+    for (int im : dirty_images)
+      if (im >= 0 && im < n_images)
+        score_cache->dirty_image_mask[static_cast<size_t>(im)] = 1;
+  }
   VLOG(1) << "[choose_diag] full_refresh=" << full_refresh
           << "  n_dirty=" << dirty_images.size()
           << "  n_reg=" << n_registed << "/"  << n_images
@@ -258,7 +264,7 @@ std::vector<ResectionCandidate> choose_resection_candidates(
       const auto& entry = score_cache->entries[static_cast<size_t>(im)];
       n_tri = entry.n_tri;
       coverage = entry.score;
-      if (!full_refresh && std::find(dirty_images.begin(), dirty_images.end(), im) == dirty_images.end())
+      if (!full_refresh && !score_cache->dirty_image_mask[static_cast<size_t>(im)])
         ++cache_hits;
     } else {
       // No cache: read O(1) count, build pyramid only if above threshold.
