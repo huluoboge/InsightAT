@@ -7,6 +7,26 @@ For the current implemented baseline, see the
 [English technical status](docs/TECHNICAL_STATUS_EN.md) and
 [Chinese technical status](docs/TECHNICAL_STATUS.md).
 
+## 0.3.0 - Unreleased
+
+### 中文（要点）
+
+- **新增 CUDA-BA 全局优化后端**：在 CUDA 可用时使用 FP32 + CUDA Graph；CUDA 不可用或求解失败时回退 Ceres。
+- **加速重定位与全局 BA 外点过滤**：PoseLib 将 PnP 假设批量送到 CUDA 评分；全局 BA 的重投影统计以及重投影误差、角度和深度过滤可在 GPU 上执行，并保留 CPU 回退。
+- **降低大规模 BA 构造开销**：并行构造全局 BA 输入和网格子集，按需构造局部 BA 轨迹，复用 BA 输入、重投影结果和 CUDA 缓冲区，减少临时分配与数据复制。
+- **优化 CUDA Schur 点消元**：按轨迹观测数打包雅可比，使 warp 访问更连续；保留原累加和求解顺序。
+- **基准结果**：在同一 3,930 张图场景上，增量 SFM 主流程计时依次为旧 Ceres 版 50 分 22.3 秒、初版 CUDA-BA 43 分 24.7 秒、最初 bal-fast 24 分 47.8 秒、当前 15 分 06.6 秒。相对最初 bal-fast 缩短 9 分 41.1 秒（约 39.1%）；相对旧 Ceres 版缩短 35 分 15.7 秒（约 70.0%）。这些历史版本使用的代码和参数不完全相同，反映累计进展，不是单一变量的后端 A/B。最后一次点消元内核对照将 16 分 34.1 秒降到 15 分 06.6 秒（87.5 秒，约 8.8%），位姿、轨迹和 COLMAP 点云校验一致。计时采用 `run_incremental_sfm_pipeline`，不含结果导出。
+- **自动选择计算后端**：CUDA 构建且设备可用时启用已验证的 GPU 加速；不支持或运行失败时使用 CPU 路径。
+
+### English (highlights)
+
+- **Added a CUDA-BA global optimization backend:** uses FP32 and CUDA Graphs when CUDA is available, with Ceres fallback if CUDA initialization or solving fails.
+- **Accelerated resection and global BA outlier filtering:** PoseLib batches PnP hypothesis scoring on CUDA. Global BA reprojection statistics and reprojection, angle, and depth filtering can run on the GPU, with CPU fallback.
+- **Reduced large-scene BA construction overhead:** parallelized global BA input and grid-subset construction, builds local BA from selected tracks, and reuses BA inputs, reprojection results, and CUDA buffers to reduce temporary allocations and copies.
+- **Optimized CUDA Schur point elimination:** packs point Jacobians by track degree for more coalesced warp access while preserving the original accumulation and solve order.
+- **Benchmark:** on the same 3,930-image scene, incremental SfM pipeline time progressed from 50m22.3s with the older Ceres build, to 43m24.7s with the first CUDA-BA build, 24m47.8s with the first bal-fast build, and 15m06.6s in the current build. This is 9m41.1s (about 39.1%) faster than the first bal-fast run and 35m15.7s (about 70.0%) faster than the older Ceres run. Those historical runs used different code and settings, so they show cumulative progress rather than an isolated backend A/B. In the controlled point-elimination comparison, time fell from 16m34.1s to 15m06.6s (87.5s, about 8.8%), with matching pose, track, and COLMAP point-cloud checksums. Timings use `run_incremental_sfm_pipeline` and exclude result export.
+- **Automatic backend selection:** verified GPU acceleration is selected when the build and runtime support CUDA; unsupported or failed CUDA operations use the CPU path.
+
 ## 0.2.5 - 2026-09-29
 
 ### 中文（要点）
