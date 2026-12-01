@@ -6,6 +6,14 @@
 namespace insight {
 namespace sfm {
 
+// Visibility collected while selecting the global BA grid subset. Valid only for the
+// immediately following build, before the TrackStore observation graph changes.
+struct BARegisteredVisibility {
+  std::vector<int> degree;
+  std::vector<int> first_image;
+  std::vector<int> second_image;
+};
+
 // Internal input builders, shared with objective-preservation regression tests.
 bool build_ba_input_from_store(
     const TrackStore& store, const std::vector<Eigen::Matrix3d>& poses_R,
@@ -15,7 +23,8 @@ bool build_ba_input_from_store(
     BAInput* ba_input_out, std::vector<int>* point_index_to_track_id_out,
     const std::vector<bool>* skip_2deg_image_stable, double skip_2deg_min_angle_score,
     int max_observations_per_track, int* n_skipped_2deg_out, int* n_skipped_grid_out,
-    std::vector<int>* observation_id_out = nullptr);
+    std::vector<int>* observation_id_out = nullptr,
+    const BARegisteredVisibility* registered_visibility = nullptr);
 
 bool build_ba_input_colmap_local(
     const TrackStore& store, const std::vector<Eigen::Matrix3d>& poses_R,

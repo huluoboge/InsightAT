@@ -174,6 +174,11 @@ public:
   /// Zero-copy views over flat SoA arrays.  Avoids function-call + assert overhead of the
   /// scalar accessors (obs_image_index, get_track_xyz) in hot loops (e.g. outlier rejection).
   const std::vector<uint32_t>& obs_image_id_view() const { return obs_image_id_; }
+  const std::vector<int>& obs_track_id_view() const { return obs_track_id_; }
+  const std::vector<float>& obs_u_view() const { return obs_u_; }
+  const std::vector<float>& obs_v_view() const { return obs_v_; }
+  const std::vector<uint8_t>& obs_flags_view() const { return obs_flags_; }
+  const std::vector<uint8_t>& track_flags_view() const { return track_flags_; }
   const float* track_xyz_data() const { return track_xyz_.data(); }
 
   /// Zero-copy scalar accessors for observation SoA fields.
