@@ -2104,13 +2104,12 @@ static void select_ba_subset(const TrackStore& store, const std::vector<Eigen::V
   std::vector<int> track_reg_im0(static_cast<size_t>(n_tracks), -1);
   std::vector<int> track_reg_im1(static_cast<size_t>(n_tracks), -1);
   {
-    std::vector<int> img_obs_ids;
     for (int im = 0; im < n_images; ++im) {
       if (!registered[static_cast<size_t>(im)])
         continue;
-      img_obs_ids.clear();
-      store.get_image_observation_indices(im, &img_obs_ids);
-      for (int obs_id : img_obs_ids) {
+      for (int obs_id : store.image_all_obs_ids_view(im)) {
+        if (!store.is_obs_valid(obs_id))
+          continue;
         const int tid = store.obs_track_id(obs_id);
         if (tid < 0 || tid >= n_tracks)
           continue;
@@ -2152,11 +2151,11 @@ static void select_ba_subset(const TrackStore& store, const std::vector<Eigen::V
   const double deg_cap_d = static_cast<double>(opts.ba_grid_degree_cap);
   const int target = std::max(1, opts.ba_grid_target_per_image);
 
-  std::unordered_set<int> selected;
-
-  std::vector<int> track_ids_im;
-  std::vector<Observation> obs_im;
-
+  // Each image has independent grid cells. Keep its winners in a separate slot,
+  // then merge in image order so ties within a cell retain the original result.
+  std::vector<std::vector<int>> image_winners(static_cast<size_t>(n_images));
+  const int n_workers = std::max(1, std::min(8, omp_get_max_threads()));
+#pragma omp parallel for schedule(static) num_threads(n_workers)
   for (int im = 0; im < n_images; ++im) {
     if (!registered[static_cast<size_t>(im)])
       continue;
@@ -2174,16 +2173,18 @@ static void select_ba_subset(const TrackStore& store, const std::vector<Eigen::V
         H = static_cast<int>(cameras[static_cast<size_t>(cam_idx)].cy * 2.0);
     }
 
-    track_ids_im.clear();
-    obs_im.clear();
-    store.get_image_track_observations(im, &track_ids_im, &obs_im);
+    const auto& obs_ids = store.image_all_obs_ids_view(im);
+    auto& winners = image_winners[static_cast<size_t>(im)];
 
     if (W <= 0 || H <= 0) {
       // Unknown image size: select all tracks for this image (safe fallback).
-      for (int tid : track_ids_im) {
+      for (int obs_id : obs_ids) {
+        if (!store.is_obs_valid(obs_id))
+          continue;
+        const int tid = store.obs_track_id(obs_id);
         if (store.is_track_valid(tid) && store.track_has_triangulated_xyz(tid) &&
-            track_degree[static_cast<size_t>(tid)] >= 2)
-          selected.insert(tid);
+          track_degree[static_cast<size_t>(tid)] >= 2)
+          winners.push_back(tid);
       }
       continue;
     }
@@ -2198,8 +2199,10 @@ static void select_ba_subset(const TrackStore& store, const std::vector<Eigen::V
     // Per-cell winner: (score, track_id), initialised empty.
     std::vector<std::pair<float, int>> grid(static_cast<size_t>(n_cells), {-1.0f, -1});
 
-    for (size_t k = 0; k < track_ids_im.size(); ++k) {
-      const int tid = track_ids_im[k];
+    for (int obs_id : obs_ids) {
+      if (!store.is_obs_valid(obs_id))
+        continue;
+      const int tid = store.obs_track_id(obs_id);
       if (!store.is_track_valid(tid) || !store.track_has_triangulated_xyz(tid))
         continue;
       const int deg = track_degree[static_cast<size_t>(tid)];
@@ -2208,8 +2211,8 @@ static void select_ba_subset(const TrackStore& store, const std::vector<Eigen::V
       const double deg_contrib = std::min(1.0, static_cast<double>(deg) / deg_cap_d);
       const float score =
           static_cast<float>(w_deg * deg_contrib + w_S * track_S[static_cast<size_t>(tid)]);
-      const float u = obs_im[k].u;
-      const float v = obs_im[k].v;
+      const float u = store.obs_u(obs_id);
+      const float v = store.obs_v(obs_id);
       const int cx_cell = std::min(static_cast<int>(u / gridsize), gw - 1);
       const int cy_cell = std::min(static_cast<int>(v / gridsize), gh - 1);
       const int cell_idx = cy_cell * gw + cx_cell;
@@ -2220,7 +2223,19 @@ static void select_ba_subset(const TrackStore& store, const std::vector<Eigen::V
 
     for (const auto& [sc, tid] : grid) {
       if (tid >= 0)
-        selected.insert(tid);
+        winners.push_back(tid);
+    }
+  }
+
+  std::vector<uint8_t> selected(static_cast<size_t>(n_tracks), 0);
+  size_t n_selected = 0;
+  for (const auto& winners : image_winners) {
+    for (int tid : winners) {
+      uint8_t& flag = selected[static_cast<size_t>(tid)];
+      if (!flag) {
+        flag = 1;
+        ++n_selected;
+      }
     }
   }
 
@@ -2232,12 +2247,12 @@ static void select_ba_subset(const TrackStore& store, const std::vector<Eigen::V
       continue;
     if (track_degree[static_cast<size_t>(tid)] < 2)
       continue;
-    if (selected.find(tid) == selected.end()) {
+    if (!selected[static_cast<size_t>(tid)]) {
       store_mut->set_track_skip_ba(tid, true);
       ++n_skip;
     }
   }
-  LOG(INFO) << "  [ba_grid] select_ba_subset: " << selected.size() << " in BA, " << n_skip
+  LOG(INFO) << "  [ba_grid] select_ba_subset: " << n_selected << " in BA, " << n_skip
             << " marked kSkipFromBA  (target/img=" << target << "  gridsize≈"
             << std::max(
                    1, static_cast<int>(std::ceil(std::sqrt(
