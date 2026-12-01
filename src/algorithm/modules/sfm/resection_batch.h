@@ -34,6 +34,7 @@ struct ResectionScoreCache {
     float score = 0.0f;
   };
   std::vector<Entry> entries;
+  std::vector<uint8_t> dirty_image_mask;
   std::vector<ResectionCandidate> cached_candidates;
   uint64_t last_obs_epoch = std::numeric_limits<uint64_t>::max();
   uint64_t last_tri_status_epoch = std::numeric_limits<uint64_t>::max();
@@ -47,6 +48,8 @@ struct ResectionScoreCache {
   void ensure_size(int n_images) {
     if (static_cast<int>(entries.size()) < n_images)
       entries.resize(static_cast<size_t>(n_images));
+    if (static_cast<int>(dirty_image_mask.size()) < n_images)
+      dirty_image_mask.resize(static_cast<size_t>(n_images));
   }
   void invalidate_all() {
     for (auto& e : entries)

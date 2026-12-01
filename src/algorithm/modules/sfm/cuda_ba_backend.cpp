@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <sstream>
 #include <utility>
@@ -165,6 +166,27 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
   if (cudaGetDeviceCount(&device_count) != cudaSuccess || device_count == 0)
     return fail(error, "no CUDA-capable device is detected");
 
+  // Keep freed BA buffers in CUDA's pool across solves. The default release
+  // threshold is zero, which returns them to the driver at every synchronize.
+  thread_local int configured_pool_device = -1;
+  thread_local bool pool_ready = false;
+  int device = -1;
+  if (cudaGetDevice(&device) == cudaSuccess && device != configured_pool_device) {
+    configured_pool_device = device;
+    pool_ready = false;
+    cudaMemPool_t pool = nullptr;
+    size_t free_bytes = 0, total_bytes = 0;
+    if (cudaDeviceGetDefaultMemPool(&pool, device) == cudaSuccess &&
+        cudaMemGetInfo(&free_bytes, &total_bytes) == cudaSuccess) {
+      uint64_t release_threshold =
+          std::min<uint64_t>(uint64_t{4} << 30, static_cast<uint64_t>(total_bytes) / 4);
+      pool_ready = cudaMemPoolSetAttribute(
+                       pool, cudaMemPoolAttrReleaseThreshold, &release_threshold) == cudaSuccess;
+    }
+    if (!pool_ready)
+      LOG(WARNING) << "CUDA BA memory pool unavailable; using synchronous allocation";
+  }
+
   // The solver mutates state, so refill every field on each call while retaining capacity.
   thread_local cba::Problem problem;
   const auto convert_start = std::chrono::steady_clock::now();
@@ -177,6 +199,8 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
   options.linear_solver = cba::LinearSolver::SchurPCG;
   options.linear_precision = cba::LinearPrecision::Float32;
   options.execution_mode = cba::ExecutionMode::AsyncStream;
+  options.allocation_mode = pool_ready ? cba::AllocationMode::CudaAsyncPool
+                                       : cba::AllocationMode::Synchronous;
   options.cg_control = cba::CgControl::DeviceGraph;
   options.huber_pixels = graph.huber_delta;
 
