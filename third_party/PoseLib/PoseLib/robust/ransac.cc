@@ -50,12 +50,14 @@ namespace poselib {
 #ifdef POSELIB_HAS_CUDA_PNP_MSAC
 namespace {
 
-// GPU scoring is opt-in because its parallel sum can differ slightly from the
-// CPU's left-to-right floating-point sum. All RANSAC decisions and local
-// optimization still run in the original iteration/model order.
+// Use GPU scoring by default when it was compiled in. Set the environment
+// variable to "0" to force the CPU path. Parallel sums can differ slightly
+// from the CPU's left-to-right sum, while RANSAC decisions and local
+// optimization still run in the original iteration/model order. Any CUDA
+// setup or scoring failure retries the deterministic CPU implementation.
 bool cuda_pnp_requested() {
     const char *value = std::getenv("POSELIB_EXPERIMENTAL_CUDA_PNP");
-    return value && std::strcmp(value, "1") == 0;
+    return !value || std::strcmp(value, "0") != 0;
 }
 
 bool ransac_pnp_cuda_batched(AbsolutePoseEstimator &estimator, const std::vector<Point2D> &x,
