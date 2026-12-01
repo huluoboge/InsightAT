@@ -2532,100 +2532,140 @@ bool build_ba_input_from_store(
   point_index_to_track_id_out->clear();
   point_index_to_track_id_out->reserve(n_candidate_tracks);
   ba.points3d.reserve(n_candidate_tracks);
-  const size_t min_ba_observations = std::min(
-      n_candidate_tracks * 2, static_cast<size_t>(store.num_valid_observations()));
+  const size_t min_ba_observations =
+      std::min(n_candidate_tracks * 2, static_cast<size_t>(store.num_valid_observations()));
   ba.observations.reserve(min_ba_observations);
   if (observation_id_out)
     observation_id_out->reserve(min_ba_observations);
-  std::vector<Observation> obs_buf;
-  std::vector<int> obs_ids_buf;
+  // Each worker owns a contiguous track-ID range. Merge in range order below so the
+  // point and observation indices presented to BA are identical to the serial build.
+  struct BABuildChunk {
+    std::vector<Eigen::Vector3d> points;
+    std::vector<int> track_ids;
+    std::vector<BAObservation> observations;
+    std::vector<int> observation_ids;
+    int obs_before_sampling = 0;
+    int obs_after_sampling = 0;
+    int tracks_sampled = 0;
+    int skipped_2deg = 0;
+  };
+  const int n_chunks = std::max(1, std::min(8, omp_get_max_threads()));
+  std::vector<BABuildChunk> chunks(static_cast<size_t>(n_chunks));
+#pragma omp parallel for schedule(static) num_threads(n_chunks)
+  for (int chunk_index = 0; chunk_index < n_chunks; ++chunk_index) {
+    BABuildChunk& chunk = chunks[static_cast<size_t>(chunk_index)];
+    std::vector<Observation> obs_buf;
+    std::vector<int> obs_ids_buf;
+    BAObservationSelectionWorkspace selection_workspace;
+    const int first_track =
+        static_cast<int>((static_cast<int64_t>(n_tracks) * chunk_index) / n_chunks);
+    const int end_track =
+        static_cast<int>((static_cast<int64_t>(n_tracks) * (chunk_index + 1)) / n_chunks);
+    // Pass B: process only tracks with BA-window degree >= 2.
+    for (int track_id = first_track; track_id < end_track; ++track_id) {
+      if (track_ba_degree[static_cast<size_t>(track_id)] < 2)
+        continue;
+
+      const int im_a = track_ba_im_a[static_cast<size_t>(track_id)];
+      const int im_b = track_ba_im_b[static_cast<size_t>(track_id)];
+      const int visible_in_ba = static_cast<int>(track_ba_degree[static_cast<size_t>(track_id)]);
+
+      // 2-degree track pruning: only when exactly 2 BA images see the track.
+      if (skip_2deg_image_stable && !skip_2deg_image_stable->empty() && visible_in_ba == 2) {
+        if (im_a >= 0 && im_b >= 0 && static_cast<size_t>(im_a) < skip_2deg_image_stable->size() &&
+            static_cast<size_t>(im_b) < skip_2deg_image_stable->size() &&
+            (*skip_2deg_image_stable)[static_cast<size_t>(im_a)] &&
+            (*skip_2deg_image_stable)[static_cast<size_t>(im_b)]) {
+          float tx, ty, tz;
+          store.get_track_xyz(track_id, &tx, &ty, &tz);
+          const Eigen::Vector3d X(static_cast<double>(tx), static_cast<double>(ty),
+                                  static_cast<double>(tz));
+          const Eigen::Vector3d r0 = (X - poses_C[static_cast<size_t>(im_a)]).normalized();
+          const Eigen::Vector3d r1 = (X - poses_C[static_cast<size_t>(im_b)]).normalized();
+          const double cos_a = std::max(-1.0, std::min(1.0, r0.dot(r1)));
+          const double sin_a_sq = 1.0 - cos_a * cos_a;
+          if (sin_a_sq >= skip_2deg_min_angle_score) {
+            ++chunk.skipped_2deg;
+            continue;
+          }
+        }
+      }
+
+      // Load all obs for this accepted track (needed by select_track_observations_for_ba).
+      obs_buf.clear();
+      obs_ids_buf.clear();
+      const auto& track_obs_ids = store.track_all_obs_ids_view(track_id);
+      obs_buf.reserve(track_obs_ids.size());
+      obs_ids_buf.reserve(track_obs_ids.size());
+      for (int obs_id : track_obs_ids) {
+        if (!store.is_obs_valid(obs_id))
+          continue;
+        Observation o;
+        o.image_index = store.obs_image_index(obs_id);
+        o.feature_id = store.obs_feature_id(obs_id);
+        o.u = store.obs_u(obs_id);
+        o.v = store.obs_v(obs_id);
+        o.scale = store.obs_scale(obs_id);
+        obs_buf.push_back(o);
+        obs_ids_buf.push_back(obs_id);
+      }
+
+      // Register point.
+      const int pt_idx = static_cast<int>(chunk.track_ids.size());
+      chunk.track_ids.push_back(track_id);
+      float x, y, z;
+      store.get_track_xyz(track_id, &x, &y, &z);
+      chunk.points.emplace_back(static_cast<double>(x), static_cast<double>(y),
+                                static_cast<double>(z));
+
+      const Eigen::Vector3d X = chunk.points.back();
+      int n_considered = 0;
+      const auto& selected_obs = select_track_observations_for_ba(
+          obs_buf, global_to_ba_index, poses_R, poses_C, cameras, image_to_camera_index, X,
+          max_observations_per_track, &selection_workspace, nullptr, &n_considered, nullptr,
+          nullptr, &obs_ids_buf);
+      chunk.obs_before_sampling += n_considered;
+      chunk.obs_after_sampling += static_cast<int>(selected_obs.size());
+      ++chunk.tracks_sampled;
+      for (const auto& c : selected_obs) {
+        const double scale = (c.obs.scale > 1e-6f) ? static_cast<double>(c.obs.scale) : 1.0;
+        const int observation_id = c.observation_id;
+        BAObservation bo;
+        bo.image_index = c.ba_image_index;
+        bo.point_index = pt_idx;
+        bo.observation_id = observation_id;
+        bo.u = static_cast<double>(c.obs.u);
+        bo.v = static_cast<double>(c.obs.v);
+        bo.std_sigma_obs_px = scale;
+        chunk.observations.push_back(bo);
+        if (observation_id_out)
+          chunk.observation_ids.push_back(observation_id);
+      }
+    }
+  }
 
   int obs_before_sampling = 0;
   int obs_after_sampling = 0;
   int tracks_sampled = 0;
-  BAObservationSelectionWorkspace selection_workspace;
-
-  // Pass B: process only tracks with BA-window degree >= 2.
-  for (int track_id = 0; track_id < n_tracks; ++track_id) {
-    if (track_ba_degree[static_cast<size_t>(track_id)] < 2)
-      continue;
-
-    const int im_a = track_ba_im_a[static_cast<size_t>(track_id)];
-    const int im_b = track_ba_im_b[static_cast<size_t>(track_id)];
-    const int visible_in_ba = static_cast<int>(track_ba_degree[static_cast<size_t>(track_id)]);
-
-    // 2-degree track pruning: only when exactly 2 BA images see the track.
-    if (skip_2deg_image_stable && !skip_2deg_image_stable->empty() && visible_in_ba == 2) {
-      if (im_a >= 0 && im_b >= 0 && static_cast<size_t>(im_a) < skip_2deg_image_stable->size() &&
-          static_cast<size_t>(im_b) < skip_2deg_image_stable->size() &&
-          (*skip_2deg_image_stable)[static_cast<size_t>(im_a)] &&
-          (*skip_2deg_image_stable)[static_cast<size_t>(im_b)]) {
-        float tx, ty, tz;
-        store.get_track_xyz(track_id, &tx, &ty, &tz);
-        const Eigen::Vector3d X(static_cast<double>(tx), static_cast<double>(ty),
-                                static_cast<double>(tz));
-        const Eigen::Vector3d r0 = (X - poses_C[static_cast<size_t>(im_a)]).normalized();
-        const Eigen::Vector3d r1 = (X - poses_C[static_cast<size_t>(im_b)]).normalized();
-        const double cos_a = std::max(-1.0, std::min(1.0, r0.dot(r1)));
-        const double sin_a_sq = 1.0 - cos_a * cos_a;
-        if (sin_a_sq >= skip_2deg_min_angle_score) {
-          if (n_skipped_2deg_out)
-            ++(*n_skipped_2deg_out);
-          continue;
-        }
-      }
-    }
-
-    // Load all obs for this accepted track (needed by select_track_observations_for_ba).
-    obs_buf.clear();
-    obs_ids_buf.clear();
-    const auto& track_obs_ids = store.track_all_obs_ids_view(track_id);
-    obs_buf.reserve(track_obs_ids.size());
-    obs_ids_buf.reserve(track_obs_ids.size());
-    for (int obs_id : track_obs_ids) {
-      if (!store.is_obs_valid(obs_id))
-        continue;
-      Observation o;
-      o.image_index = store.obs_image_index(obs_id);
-      o.feature_id = store.obs_feature_id(obs_id);
-      o.u = store.obs_u(obs_id);
-      o.v = store.obs_v(obs_id);
-      o.scale = store.obs_scale(obs_id);
-      obs_buf.push_back(o);
-      obs_ids_buf.push_back(obs_id);
-    }
-
-    // Register point.
-    const int pt_idx = static_cast<int>(point_index_to_track_id_out->size());
-    point_index_to_track_id_out->push_back(track_id);
-    float x, y, z;
-    store.get_track_xyz(track_id, &x, &y, &z);
-    ba.points3d.emplace_back(static_cast<double>(x), static_cast<double>(y),
-                             static_cast<double>(z));
-
-    const Eigen::Vector3d X = ba.points3d.back();
-    int n_considered = 0;
-    const auto& selected_obs = select_track_observations_for_ba(
-        obs_buf, global_to_ba_index, poses_R, poses_C, cameras, image_to_camera_index, X,
-        max_observations_per_track, &selection_workspace, nullptr, &n_considered, nullptr, nullptr,
-        &obs_ids_buf);
-    obs_before_sampling += n_considered;
-    obs_after_sampling += static_cast<int>(selected_obs.size());
-    ++tracks_sampled;
-    for (const auto& c : selected_obs) {
-      const double scale = (c.obs.scale > 1e-6f) ? static_cast<double>(c.obs.scale) : 1.0;
-      const int observation_id = c.observation_id;
-      BAObservation bo;
-      bo.image_index = c.ba_image_index;
-      bo.point_index = pt_idx;
-      bo.observation_id = observation_id;
-      bo.u = static_cast<double>(c.obs.u);
-      bo.v = static_cast<double>(c.obs.v);
-      bo.std_sigma_obs_px = scale;
-      ba.observations.push_back(bo);
-      if (observation_id_out)
-        observation_id_out->push_back(observation_id);
-    }
+  for (auto& chunk : chunks) {
+    const int point_offset = static_cast<int>(ba.points3d.size());
+    for (auto& observation : chunk.observations)
+      observation.point_index += point_offset;
+    ba.points3d.insert(ba.points3d.end(), std::make_move_iterator(chunk.points.begin()),
+                       std::make_move_iterator(chunk.points.end()));
+    point_index_to_track_id_out->insert(point_index_to_track_id_out->end(), chunk.track_ids.begin(),
+                                        chunk.track_ids.end());
+    ba.observations.insert(ba.observations.end(),
+                           std::make_move_iterator(chunk.observations.begin()),
+                           std::make_move_iterator(chunk.observations.end()));
+    if (observation_id_out)
+      observation_id_out->insert(observation_id_out->end(), chunk.observation_ids.begin(),
+                                 chunk.observation_ids.end());
+    obs_before_sampling += chunk.obs_before_sampling;
+    obs_after_sampling += chunk.obs_after_sampling;
+    tracks_sampled += chunk.tracks_sampled;
+    if (n_skipped_2deg_out)
+      *n_skipped_2deg_out += chunk.skipped_2deg;
   }
 
   ba.fix_point.resize(ba.points3d.size(), false);
