@@ -11,6 +11,7 @@
 #include "../camera/camera_utils.h"
 #include "../geometry/gpu_geo_ransac.h"
 #include "bundle_adjustment_analytic.h"
+#include "cuda/ba_outlier_filter.h"
 #include "resection.h"
 #include "scene_normalization.h"
 #include "sfm_cpu_postprocess.h"
@@ -25,6 +26,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -252,6 +256,126 @@ bool ReprojectionEvaluationCache::matches(
   return true;
 }
 
+#ifdef HAVE_CUDA
+namespace {
+thread_local std::vector<cuda::BAFilterDeletion>* ba_filter_reference = nullptr;
+
+cuda::BAFilterImage make_ba_filter_image(const Eigen::Matrix3d& R, const Eigen::Vector3d& C,
+                                        const camera::Intrinsics& K) {
+  cuda::BAFilterImage image{};
+  for (int row = 0; row < 3; ++row) {
+    image.center[row] = C[row];
+    for (int col = 0; col < 3; ++col)
+      image.rotation[3 * row + col] = R(row, col);
+  }
+  image.fx = K.fx;
+  image.fy = K.fy;
+  image.cx = K.cx;
+  image.cy = K.cy;
+  image.k1 = K.k1;
+  image.k2 = K.k2;
+  image.k3 = K.k3;
+  image.p1 = K.p1;
+  image.p2 = K.p2;
+  image.registered = true;
+  image.distorted = K.has_distortion();
+  return image;
+}
+
+bool project_scene_on_gpu(cuda::BAOutlierFilter& filter, const TrackStore& store,
+                          const std::vector<Eigen::Matrix3d>& poses_R,
+                          const std::vector<Eigen::Vector3d>& poses_C,
+                          const std::vector<bool>& registered,
+                          const std::vector<int>& image_to_camera_index,
+                          const std::vector<camera::Intrinsics>& cameras,
+                          std::vector<cuda::BAFilterImage>* images,
+                          cuda::BAFilterStatistics* stats) {
+  images->resize(registered.size());
+  for (size_t i = 0; i < registered.size(); ++i) {
+    auto& image = (*images)[i];
+    image.registered = registered[i];
+    if (!image.registered)
+      continue;
+    const int ci = image_to_camera_index[i];
+    if (ci < 0 || ci >= static_cast<int>(cameras.size()))
+      return false;
+    image = make_ba_filter_image(poses_R[i], poses_C[i], cameras[ci]);
+  }
+  return filter.project(store, *images, stats);
+}
+
+void record_ba_filter_deletion(int observation, bool restorable) {
+  if (ba_filter_reference)
+    ba_filter_reference->push_back({observation, restorable});
+}
+
+// Depth clears a point only when it loses support across all images. Reprojection
+// and angle use the registered images. Keep these TrackStore changes on the host.
+int apply_ba_filter_deletions(TrackStore& store, const std::vector<bool>& registered,
+                             std::vector<cuda::BAFilterDeletion>* deletions, bool depth) {
+  const auto& images = store.obs_image_id_view();
+  std::sort(deletions->begin(), deletions->end(), [&](const auto& a, const auto& b) {
+    return std::tie(images[a.observation], a.observation) <
+           std::tie(images[b.observation], b.observation);
+  });
+  std::unordered_set<int> dirty;
+  for (const auto& d : *deletions) {
+    dirty.insert(store.obs_track_id(d.observation));
+    if (d.restorable)
+      store.mark_observation_deleted_restorable(d.observation);
+    else
+      store.mark_observation_deleted(d.observation);
+  }
+  for (int tid : dirty) {
+    if (!store.is_track_valid(tid) || !store.track_has_triangulated_xyz(tid))
+      continue;
+    int support = 0;
+    for (int oid : store.track_all_obs_ids_view(tid)) {
+      if (store.is_obs_valid(oid) && (depth || registered[images[oid]]) && ++support == 2)
+        break;
+    }
+    if (support < 2)
+      store.clear_track_xyz(tid);
+  }
+  return static_cast<int>(deletions->size());
+}
+
+template <typename CPUFilter>
+int apply_scene_filter(TrackStore& store, const std::vector<bool>& registered, const char* stage,
+                       bool gpu_ok, bool verify, bool depth,
+                       std::vector<cuda::BAFilterDeletion>* gpu_deletions,
+                       std::vector<cuda::BAFilterDeletion>* cpu_deletions,
+                       const CPUFilter& cpu_filter) {
+  if (!gpu_ok)
+    return cpu_filter();
+  if (!verify)
+    return apply_ba_filter_deletions(store, registered, gpu_deletions, depth);
+
+  cpu_deletions->clear();
+  struct ReferenceScope {
+    explicit ReferenceScope(std::vector<cuda::BAFilterDeletion>* out)
+        : previous(ba_filter_reference) { ba_filter_reference = out; }
+    ~ReferenceScope() { ba_filter_reference = previous; }
+    std::vector<cuda::BAFilterDeletion>* previous;
+  } reference(cpu_deletions);
+  const int rejected = cpu_filter();
+  const auto by_id = [](const auto& a, const auto& b) {
+    return std::tie(a.observation, a.restorable) < std::tie(b.observation, b.restorable);
+  };
+  std::sort(cpu_deletions->begin(), cpu_deletions->end(), by_id);
+  std::sort(gpu_deletions->begin(), gpu_deletions->end(), by_id);
+  const bool match = std::equal(cpu_deletions->begin(), cpu_deletions->end(),
+                                gpu_deletions->begin(), gpu_deletions->end(),
+      [](const auto& a, const auto& b) {
+        return a.observation == b.observation && a.restorable == b.restorable;
+      });
+  LOG(INFO) << "[gpu_ba_filter] verify " << stage << " match=" << match
+            << " cpu=" << cpu_deletions->size() << " gpu=" << gpu_deletions->size();
+  return rejected;
+}
+} // namespace
+#endif
+
 /// Multi-view: mark observations with reprojection error > threshold_px.
 /// Image-indexed traversal (only registered images) + parallel collect / serial apply.
 int reject_outliers_multiview(TrackStore* store, const std::vector<Eigen::Matrix3d>& poses_R,
@@ -332,6 +456,9 @@ int reject_outliers_multiview(TrackStore* store, const std::vector<Eigen::Matrix
   std::unordered_set<int> dirty_tracks;
   for (auto& local : to_delete) {
     for (const auto& [obs_id, restorable] : local) {
+#ifdef HAVE_CUDA
+      record_ba_filter_deletion(obs_id, restorable);
+#endif
       const int tid = store->obs_track_id(obs_id);
       if (restorable)
         store->mark_observation_deleted_restorable(obs_id);
@@ -528,6 +655,9 @@ int reject_outliers_angle_multiview(TrackStore* store, const std::vector<Eigen::
   std::vector<bool> track_dirty(static_cast<size_t>(n_tracks), false);
   for (int th = 0; th < n_threads; ++th) {
     for (int oid : per_thread_marked[static_cast<size_t>(th)]) {
+#ifdef HAVE_CUDA
+      record_ba_filter_deletion(oid, true);
+#endif
       store->mark_observation_deleted_restorable(oid);
       ++marked;
     }
@@ -629,10 +759,16 @@ int reject_outliers_depth(TrackStore* store, const std::vector<Eigen::Matrix3d>&
       const double depth =
           (poses_R[static_cast<size_t>(im)] * (X - poses_C[static_cast<size_t>(im)]))(2);
       if (depth <= 0.0) {
+#ifdef HAVE_CUDA
+        record_ba_filter_deletion(obs_id, false);
+#endif
         store->mark_observation_deleted(obs_id);
         dirty_tracks.insert(tid);
         ++marked;
       } else if (depth > max_depth) {
+#ifdef HAVE_CUDA
+        record_ba_filter_deletion(obs_id, true);
+#endif
         store->mark_observation_deleted_restorable(obs_id);
         dirty_tracks.insert(tid);
         ++marked;
@@ -777,6 +913,12 @@ struct BAObsCandidate {
   Eigen::Vector3d ray = Eigen::Vector3d::Zero();
 };
 
+struct BAObservationScore {
+  double error;
+  double time_gap = 0.0;
+  double angle_gap = 0.0;
+};
+
 // Reused for every track while assembling one BA problem. A scene may contribute
 // hundreds of thousands of tracks to a local BA, so keeping these buffers alive
 // avoids repeated small heap allocations in the observation-selection loop.
@@ -787,6 +929,7 @@ struct BAObservationSelectionWorkspace {
   std::vector<int> selected;
   std::vector<int> selected_cameras;
   std::vector<uint8_t> selected_mark;
+  std::vector<BAObservationScore> scores;
 };
 
 // Preserve lower_bound's first-index behavior even for duplicate subset entries.
@@ -852,20 +995,6 @@ static const std::vector<BAObsCandidate>& select_track_observations_for_ba(
     c.ba_image_index = global_to_ba_index[static_cast<size_t>(g)];
     c.global_image_index = g;
     c.camera_index = image_to_camera_index[static_cast<size_t>(g)];
-    if (c.camera_index >= 0 && c.camera_index < static_cast<int>(cameras.size())) {
-      const Eigen::Vector3d p =
-          poses_R[static_cast<size_t>(g)] * (X - poses_C[static_cast<size_t>(g)]);
-      if (p(2) > 1e-12) {
-        const camera::Intrinsics& K = cameras[static_cast<size_t>(c.camera_index)];
-        const double xn = p(0) / p(2), yn = p(1) / p(2);
-        double xd, yd;
-        camera::apply_distortion(xn, yn, K, &xd, &yd);
-        const double du = static_cast<double>(o.u) - (K.fx * xd + K.cx);
-        const double dv = static_cast<double>(o.v) - (K.fy * yd + K.cy);
-        c.reproj_error_px = std::sqrt(du * du + dv * dv);
-      }
-    }
-    c.ray = (X - poses_C[static_cast<size_t>(g)]).normalized();
     cands.push_back(c);
   }
   if (n_considered_out)
@@ -888,6 +1017,26 @@ static const std::vector<BAObsCandidate>& select_track_observations_for_ba(
     }
     workspace->selected_observations.assign(cands.begin(), cands.end());
     return workspace->selected_observations;
+  }
+
+  // Reprojection error and viewing ray affect only the sampling decision. Most short tracks
+  // keep every observation, so avoid that geometry work for them entirely.
+  for (auto& c : cands) {
+    const int g = c.global_image_index;
+    if (c.camera_index >= 0 && c.camera_index < static_cast<int>(cameras.size())) {
+      const Eigen::Vector3d p =
+          poses_R[static_cast<size_t>(g)] * (X - poses_C[static_cast<size_t>(g)]);
+      if (p(2) > 1e-12) {
+        const camera::Intrinsics& K = cameras[static_cast<size_t>(c.camera_index)];
+        const double xn = p(0) / p(2), yn = p(1) / p(2);
+        double xd, yd;
+        camera::apply_distortion(xn, yn, K, &xd, &yd);
+        const double du = static_cast<double>(c.obs.u) - (K.fx * xd + K.cx);
+        const double dv = static_cast<double>(c.obs.v) - (K.fy * yd + K.cy);
+        c.reproj_error_px = std::sqrt(du * du + dv * dv);
+      }
+    }
+    c.ray = (X - poses_C[static_cast<size_t>(g)]).normalized();
   }
 
   const int cap = std::max(2, max_observations_per_track);
@@ -1008,6 +1157,36 @@ static const std::vector<BAObsCandidate>& select_track_observations_for_ba(
     }
   }
 
+  auto& scores = workspace->scores;
+  const auto update_gaps = [&](int selected_index) {
+    const auto& s = cands[static_cast<size_t>(selected_index)];
+    for (size_t i = 0; i < cands.size(); ++i) {
+      if (selected_mark[i])
+        continue;
+      auto& score = scores[i];
+      const auto& c = cands[i];
+      if (score.time_gap < 1.0) {
+        score.time_gap =
+            std::max(score.time_gap,
+                     std::min(1.0, std::abs(c.global_image_index - s.global_image_index) / 50.0));
+      }
+      if (score.angle_gap < 1.0) {
+        const double cosv = std::max(-1.0, std::min(1.0, c.ray.dot(s.ray)));
+        constexpr double kRad2Deg = 57.2957795130823208768;
+        const double ang = std::acos(cosv) * kRad2Deg;
+        score.angle_gap = std::max(score.angle_gap, std::min(1.0, ang / 20.0));
+      }
+    }
+  };
+  if (static_cast<int>(selected.size()) < cap) {
+    scores.clear();
+    scores.reserve(cands.size());
+    for (const auto& c : cands)
+      scores.push_back({-std::min(1.0, c.reproj_error_px / 8.0)});
+    for (int idx : selected)
+      update_gaps(idx);
+  }
+
   while (static_cast<int>(selected.size()) < cap) {
     int best_idx = -1;
     double best_score = -1e18;
@@ -1015,25 +1194,10 @@ static const std::vector<BAObsCandidate>& select_track_observations_for_ba(
       if (selected_mark[i])
         continue;
       const BAObsCandidate& c = cands[i];
-      const double err_term = -std::min(1.0, c.reproj_error_px / 8.0);
       const double cam_term = has_selected_cam(c.camera_index) ? 0.0 : 0.8;
-      double time_gap = 1.0;
-      double angle_gap = 1.0;
-      if (!selected.empty()) {
-        time_gap = 0.0;
-        angle_gap = 0.0;
-        for (int sidx : selected) {
-          const BAObsCandidate& s = cands[sidx];
-          time_gap =
-              std::max(time_gap,
-                       std::min(1.0, std::abs(c.global_image_index - s.global_image_index) / 50.0));
-          const double cosv = std::max(-1.0, std::min(1.0, c.ray.dot(s.ray)));
-          constexpr double kRad2Deg = 57.2957795130823208768;
-          const double ang = std::acos(cosv) * kRad2Deg;
-          angle_gap = std::max(angle_gap, std::min(1.0, ang / 20.0));
-        }
-      }
-      const double score = 1.0 + err_term + cam_term + 0.35 * time_gap + 0.45 * angle_gap;
+      const auto& parts = scores[i];
+      const double score =
+          1.0 + parts.error + cam_term + 0.35 * parts.time_gap + 0.45 * parts.angle_gap;
       if (score > best_score) {
         best_score = score;
         best_idx = static_cast<int>(i);
@@ -1045,6 +1209,9 @@ static const std::vector<BAObsCandidate>& select_track_observations_for_ba(
     selected_mark[static_cast<size_t>(best_idx)] = 1;
     if (!has_selected_cam(cands[static_cast<size_t>(best_idx)].camera_index))
       selected_cam.push_back(cands[static_cast<size_t>(best_idx)].camera_index);
+    // Existing maxima stay valid. Evaluate only pairs involving the new selection.
+    if (static_cast<int>(selected.size()) < cap)
+      update_gaps(best_idx);
   }
 
   auto& out = workspace->selected_observations;
@@ -2090,7 +2257,8 @@ static void select_ba_subset(const TrackStore& store, const std::vector<Eigen::V
                              const std::vector<bool>& registered,
                              const std::vector<int>& image_to_camera_index,
                              const std::vector<camera::Intrinsics>& cameras,
-                             const GlobalBAOptions& opts, TrackStore* store_mut) {
+                             const GlobalBAOptions& opts, TrackStore* store_mut,
+                             BARegisteredVisibility* visibility_out) {
   if (!store_mut)
     return;
   const int n_images = store.num_images();
@@ -2259,6 +2427,11 @@ static void select_ba_subset(const TrackStore& store, const std::vector<Eigen::V
                           static_cast<double>(std::max(1, cameras.empty() ? 1 : cameras[0].width)) *
                           std::max(1, cameras.empty() ? 1 : cameras[0].height) / target))))
             << "px)";
+  if (visibility_out) {
+    visibility_out->degree = std::move(track_degree);
+    visibility_out->first_image = std::move(track_reg_im0);
+    visibility_out->second_image = std::move(track_reg_im1);
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2432,7 +2605,8 @@ bool build_ba_input_from_store(
     const std::vector<bool>* skip_2deg_image_stable, // nullptr = disabled
     double skip_2deg_min_angle_score, int max_observations_per_track, int* n_skipped_2deg_out,
     int* n_skipped_grid_out, // nullptr = don't report grid-skip count
-    std::vector<int>* observation_id_out) {
+    std::vector<int>* observation_id_out,
+    const BARegisteredVisibility* registered_visibility) {
   if (!ba_input_out || !point_index_to_track_id_out || !ba_image_index_to_global_out)
     return false;
   const int n_images = store.num_images();
@@ -2503,13 +2677,28 @@ bool build_ba_input_from_store(
   // Per-track BA-window visibility counters. -1 = unseen. Use a flat vector for O(1) access.
   // We also store the first two BA images that see each track (needed for 2-deg check and
   // select_track_observations_for_ba which sorts by view angle).
-  std::vector<int8_t> track_ba_degree(static_cast<size_t>(n_tracks), 0);
-  std::vector<int> track_ba_im_a(static_cast<size_t>(n_tracks), -1);
-  std::vector<int> track_ba_im_b(static_cast<size_t>(n_tracks), -1);
+  const bool reuse_visibility = registered_visibility && (!image_subset || image_subset->empty()) &&
+      registered_visibility->degree.size() == static_cast<size_t>(n_tracks) &&
+      registered_visibility->first_image.size() == static_cast<size_t>(n_tracks) &&
+      registered_visibility->second_image.size() == static_cast<size_t>(n_tracks);
+  std::vector<int8_t> track_ba_degree;
+  std::vector<int> track_ba_im_a;
+  std::vector<int> track_ba_im_b;
   size_t n_candidate_tracks = 0;
 
-  // Pass A: accumulate per-track BA-window degree by iterating registered images.
-  {
+  // Grid selection has already scanned the same registered observations. Its counts include
+  // grid-skipped tracks, so apply the skip flag here exactly as the original pass did.
+  if (reuse_visibility) {
+    for (int tid = 0; tid < n_tracks; ++tid) {
+      if (registered_visibility->degree[static_cast<size_t>(tid)] >= 2 &&
+          !store.is_track_skip_ba(tid))
+        ++n_candidate_tracks;
+    }
+  } else {
+    track_ba_degree.assign(static_cast<size_t>(n_tracks), 0);
+    track_ba_im_a.assign(static_cast<size_t>(n_tracks), -1);
+    track_ba_im_b.assign(static_cast<size_t>(n_tracks), -1);
+    // Pass A: accumulate per-track BA-window degree by iterating registered images.
     for (int im : global_indices) {
       for (int obs_id : store.image_all_obs_ids_view(im)) {
         if (!store.is_obs_valid(obs_id))
@@ -2578,12 +2767,19 @@ bool build_ba_input_from_store(
         static_cast<int>((static_cast<int64_t>(n_tracks) * (chunk_index + 1)) / n_chunks);
     // Pass B: process only tracks with BA-window degree >= 2.
     for (int track_id = first_track; track_id < end_track; ++track_id) {
-      if (track_ba_degree[static_cast<size_t>(track_id)] < 2)
+      const int visible_in_ba = reuse_visibility
+          ? registered_visibility->degree[static_cast<size_t>(track_id)]
+          : static_cast<int>(track_ba_degree[static_cast<size_t>(track_id)]);
+      if (visible_in_ba < 2 ||
+          (reuse_visibility && store.is_track_skip_ba(track_id)))
         continue;
 
-      const int im_a = track_ba_im_a[static_cast<size_t>(track_id)];
-      const int im_b = track_ba_im_b[static_cast<size_t>(track_id)];
-      const int visible_in_ba = static_cast<int>(track_ba_degree[static_cast<size_t>(track_id)]);
+      const int im_a = reuse_visibility
+          ? registered_visibility->first_image[static_cast<size_t>(track_id)]
+          : track_ba_im_a[static_cast<size_t>(track_id)];
+      const int im_b = reuse_visibility
+          ? registered_visibility->second_image[static_cast<size_t>(track_id)]
+          : track_ba_im_b[static_cast<size_t>(track_id)];
 
       // 2-degree track pruning: only when exactly 2 BA images see the track.
       if (skip_2deg_image_stable && !skip_2deg_image_stable->empty() && visible_in_ba == 2) {
@@ -2615,9 +2811,11 @@ bool build_ba_input_from_store(
       for (int obs_id : track_obs_ids) {
         if (!store.is_obs_valid(obs_id))
           continue;
+        const uint32_t image = store.obs_image_index(obs_id);
+        if (image >= global_to_ba_index.size() || global_to_ba_index[image] < 0)
+          continue;
         Observation o;
-        o.image_index = store.obs_image_index(obs_id);
-        o.feature_id = store.obs_feature_id(obs_id);
+        o.image_index = image;
         o.u = store.obs_u(obs_id);
         o.v = store.obs_v(obs_id);
         o.scale = store.obs_scale(obs_id);
@@ -2927,9 +3125,11 @@ bool build_ba_input_colmap_local(
     for (int obs_id : track_obs_ids) {
       if (!store.is_obs_valid(obs_id))
         continue;
+      const uint32_t image = store.obs_image_index(obs_id);
+      if (image >= global_to_ba_index.size() || global_to_ba_index[image] < 0)
+        continue;
       Observation o;
-      o.image_index = store.obs_image_index(obs_id);
-      o.feature_id = store.obs_feature_id(obs_id);
+      o.image_index = image;
       o.u = store.obs_u(obs_id);
       o.v = store.obs_v(obs_id);
       o.scale = store.obs_scale(obs_id);
@@ -3335,163 +3535,151 @@ static int reject_outliers_local_colmap(
   // prevent cascading observation loss.  Tight = for batch cameras only.
   const double loose_thresh = std::max(2.0 * tight_thresh, 8.0);
 
-  // Precompute valid-obs count for variable historical cameras so we can protect
-  // cameras that are close to losing all constraints.
-  // kMinObsProtect: once a historical camera has ≤ this many valid triangulated
-  // observations, local BA will not delete any more of its observations.
-  // Global BA will perform final cleanup with full scene context.
-  const int kMinObsProtect = 50;
-  std::unordered_map<int, int> cam_valid_obs;
-  {
-    std::vector<int> img_obs_ids;
-    for (const auto& kv : global_to_ba_local) {
-      const int g = kv.first;
-      if (batch_global_set.count(g))
-        continue; // batch cameras don't need this protection
-      const int ba_local = kv.second;
-      if (ba_local < static_cast<int>(fix_pose.size()) && fix_pose[static_cast<size_t>(ba_local)])
-        continue; // constant cameras are already protected
-      img_obs_ids.clear();
-      store->get_image_observation_indices(g, &img_obs_ids);
-      int cnt = 0;
-      for (int oid : img_obs_ids) {
-        if (!store->is_obs_valid(oid))
-          continue;
-        const int tid = store->obs_track_id(oid);
-        if (store->is_track_valid(tid) && store->track_has_triangulated_xyz(tid))
-          ++cnt;
-      }
-      cam_valid_obs[g] = cnt;
-    }
-  }
-
   const bool gross_constant = constant_cam_gross_outlier_px > 0.0 &&
                               constant_cam_gross_outlier_min_registered > 0 &&
                               scene_num_registered >= constant_cam_gross_outlier_min_registered;
-
-  // Valid triangulated obs count per constant camera in the BA window (for gross-outlier path).
-  std::unordered_map<int, int> constant_cam_valid_obs;
-  if (gross_constant) {
-    std::vector<int> img_obs_ids_gc;
-    for (const auto& kv : global_to_ba_local) {
-      const int g = kv.first;
-      const int ba_local = kv.second;
-      if (!(ba_local < static_cast<int>(fix_pose.size()) &&
-            fix_pose[static_cast<size_t>(ba_local)]))
-        continue;
-      img_obs_ids_gc.clear();
-      store->get_image_observation_indices(g, &img_obs_ids_gc);
-      int cnt = 0;
-      for (int oid : img_obs_ids_gc) {
-        if (!store->is_obs_valid(oid))
-          continue;
-        const int tid = store->obs_track_id(oid);
-        if (store->is_track_valid(tid) && store->track_has_triangulated_xyz(tid))
-          ++cnt;
-      }
-      constant_cam_valid_obs[g] = cnt;
-    }
-  }
-
-  // Pass 2: delete outlier observations.
-  // Iterate only over BA-window images (not the full global obs array) to stay O(N_window_obs).
+  constexpr int kMinObsProtect = 50;
   int marked = 0;
   std::unordered_set<int> dirty_tracks;
-  {
-    std::vector<int> img_obs_ids_p2;
-    for (const auto& kv : global_to_ba_local) {
-      const int g = kv.first;
-      const int ba_local = kv.second;
-      const bool is_constant =
-          (ba_local < static_cast<int>(fix_pose.size())) && fix_pose[static_cast<size_t>(ba_local)];
+  const auto apply_outlier = [&](int oid, int tid, int* support) {
+    if (support && *support <= kMinObsProtect)
+      return;
+    store->mark_observation_deleted_restorable(oid);
+    if (support)
+      --*support;
+    dirty_tracks.insert(tid);
+    ++marked;
+  };
 
-      img_obs_ids_p2.clear();
-      store->get_image_observation_indices(g, &img_obs_ids_p2);
-      for (int obs_id : img_obs_ids_p2) {
-        if (!store->is_obs_valid(obs_id))
-          continue;
-        const int track_id = store->obs_track_id(obs_id);
-        if (!store->is_track_valid(track_id) || !store->track_has_triangulated_xyz(track_id))
-          continue;
-        const double err = compute_error(g, store->obs_u(obs_id), store->obs_v(obs_id), track_id);
-        if (err < 0.0)
-          continue;
+#ifdef HAVE_CUDA
+  const char* gpu_mode = std::getenv("ISAT_GPU_LOCAL_BA_FILTER");
+  const bool verify_gpu = gpu_mode && std::strcmp(gpu_mode, "verify") == 0;
+  const bool use_gpu = verify_gpu || (gpu_mode && std::strcmp(gpu_mode, "1") == 0);
+  struct LocalImagePolicy {
+    int global_image;
+    double threshold;
+    bool constant;
+    bool protected_image;
+    int support;
+  };
+  struct LocalObservation {
+    int id;
+    int track;
+  };
+  struct LocalFilterBuffers {
+    std::vector<cuda::BAFilterImage> images;
+    std::vector<LocalImagePolicy> policies;
+    std::vector<cuda::BAProjectionSample> samples;
+    std::vector<LocalObservation> observations;
+    std::vector<double> errors;
+  };
+  thread_local LocalFilterBuffers workspace;
+  workspace.images.clear();
+  workspace.policies.clear();
+  workspace.samples.clear();
+  workspace.observations.clear();
+#endif
 
-        if (is_constant) {
-          if (!gross_constant || err <= constant_cam_gross_outlier_px)
-            continue;
-          auto gc_it = constant_cam_valid_obs.find(g);
-          if (gc_it != constant_cam_valid_obs.end() && gc_it->second <= kMinObsProtect)
-            continue;
-          store->mark_observation_deleted_restorable(obs_id);
-          if (gc_it != constant_cam_valid_obs.end())
-            gc_it->second--;
-          dirty_tracks.insert(track_id);
-          ++marked;
-          continue;
-        }
+  // Pass 2 keeps the existing image and observation order. Geometry is needed only
+  // when policy allows rejecting the observation. Image support is maintained by TrackStore.
+  for (const auto& [g, ba_local] : global_to_ba_local) {
+    if (g < 0 || g >= n_global || !registered[static_cast<size_t>(g)])
+      continue;
+    const bool is_constant = ba_local < static_cast<int>(fix_pose.size()) &&
+                             fix_pose[static_cast<size_t>(ba_local)];
+    if (is_constant && !gross_constant)
+      continue;
+    const bool is_batch = batch_global_set.count(g) > 0;
+    const bool protected_image = is_constant || !is_batch;
+    int support = protected_image ? store->image_tri_count(g) : 0;
+    if (protected_image && support <= kMinObsProtect)
+      continue;
+    const double threshold = is_constant ? constant_cam_gross_outlier_px :
+                             is_batch ? tight_thresh : loose_thresh;
+#ifdef HAVE_CUDA
+    const int camera_slot = static_cast<int>(workspace.images.size());
+    if (use_gpu) {
+      workspace.images.push_back(make_ba_filter_image(
+          poses_R[g], poses_C[g], cameras[image_to_camera_index[g]]));
+      workspace.policies.push_back({g, threshold, is_constant, protected_image, support});
+    }
+#endif
+    for (int oid : store->image_all_obs_ids_view(g)) {
+      if (!store->is_obs_valid(oid))
+        continue;
+      const int tid = store->obs_track_id(oid);
+      if (!store->is_track_valid(tid) || !store->track_has_triangulated_xyz(tid))
+        continue;
+      if (!is_constant && !is_batch && !variable_track_set.count(tid))
+        continue;
 
-        const bool is_batch = batch_global_set.count(g) > 0;
-        const bool is_variable_track = variable_track_set.count(track_id) > 0;
-
-        // Historical cameras only get pruned for VARIABLE (newly triangulated) tracks.
-        // Observations on CONSTANT (old established) tracks are left for global BA to evaluate.
-        // Batch cameras are always pruned for all tracks (their PnP pose may have errors anywhere).
-        if (!is_batch && !is_variable_track)
-          continue;
-
-        const double thresh = is_batch ? tight_thresh : loose_thresh;
-        if (err > thresh) {
-          // Protect historical cameras with few remaining valid observations.
-          if (!is_batch) {
-            auto cnt_it = cam_valid_obs.find(g);
-            if (cnt_it != cam_valid_obs.end() && cnt_it->second <= kMinObsProtect)
-              continue; // protected: let global BA handle this camera
-          }
-          // Mark as kRestorable (not permanently deleted) so that kPendingOnly/kFullScan
-          // retriangulation can still use this observation via include_deleted_restorable_obs=true.
-          //
-          // Why: local-BA reproj errors can be inflated by a poor initial focal-length estimate —
-          // observations rejected here might be geometrically correct but show up as outliers
-          // only because intrinsics haven't converged yet.  Permanently deleting them cuts off the
-          // observation chain for unregistered images whose tracks rely on these registered views,
-          // causing those images to be missed by choose_resection_candidates and never registered.
-          //
-          // With kRestorable the observation is excluded from BA (deleted) but is still used
-          // by triangulate_track_common(include_deleted_restorable=true), allowing kPendingOnly
-          // to re-triangulate the track once better poses/intrinsics are available.  Truly bad
-          // matches will still fail the robust triangulation angle/reproj test.
-          store->mark_observation_deleted_restorable(obs_id);
-          // Track remaining valid obs count for the protection check above.
-          if (!is_batch) {
-            auto cnt_it = cam_valid_obs.find(g);
-            if (cnt_it != cam_valid_obs.end())
-              cnt_it->second--;
-          }
-          dirty_tracks.insert(track_id);
-          ++marked;
-        }
+      const float u = store->obs_u(oid);
+      const float v = store->obs_v(oid);
+#ifdef HAVE_CUDA
+      if (use_gpu) {
+        cuda::BAProjectionSample sample{{}, u, v, camera_slot};
+        store->get_track_xyz(tid, &sample.xyz[0], &sample.xyz[1], &sample.xyz[2]);
+        workspace.samples.push_back(sample);
+        workspace.observations.push_back({oid, tid});
+        continue;
+      }
+#endif
+      const double err = compute_error(g, u, v, tid);
+      if (is_constant ? !(err <= threshold) : err > threshold) {
+        apply_outlier(oid, tid, protected_image ? &support : nullptr);
+        if (protected_image && support <= kMinObsProtect)
+          break;
       }
     }
   }
+
+#ifdef HAVE_CUDA
+  if (use_gpu && !workspace.samples.empty()) {
+    const auto project_start = std::chrono::steady_clock::now();
+    const bool projected = cuda::project_ba_samples(workspace.samples, workspace.images,
+                                                     &workspace.errors);
+    const double project_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - project_start).count();
+    size_t mismatches = 0;
+    for (size_t i = 0; i < workspace.samples.size(); ++i) {
+      const auto& sample = workspace.samples[i];
+      const auto& obs = workspace.observations[i];
+      auto& policy = workspace.policies[sample.image];
+      const auto is_outlier = [&](double err) {
+        return policy.constant ? !(err <= policy.threshold) : err > policy.threshold;
+      };
+      bool reject = projected && is_outlier(workspace.errors[i]);
+      // Check near-threshold cases with the original host arithmetic.
+      if (!projected || verify_gpu ||
+          std::abs(workspace.errors[i] - policy.threshold) <=
+              1e-10 * std::max(1.0, std::abs(policy.threshold))) {
+        const bool cpu_reject = is_outlier(compute_error(
+            policy.global_image, sample.u, sample.v, obs.track));
+        if (projected && verify_gpu && cpu_reject != reject)
+          ++mismatches;
+        reject = cpu_reject;
+      }
+      if (reject)
+        apply_outlier(obs.id, obs.track, policy.protected_image ? &policy.support : nullptr);
+    }
+    LOG(INFO) << "[gpu_local_ba_filter] samples=" << workspace.samples.size()
+              << " projected=" << projected << " projection_ms=" << project_ms
+              << " verify=" << verify_gpu << " mismatches=" << mismatches;
+  }
+#endif
 
   // Clear XYZ for tracks that now lack ≥2 valid registered observations
   const int n_total = static_cast<int>(registered.size());
-  std::vector<int> obs_ids_chk;
   for (int tid : dirty_tracks) {
     if (!store->is_track_valid(tid) || !store->track_has_triangulated_xyz(tid))
       continue;
-    obs_ids_chk.clear();
-    store->get_track_obs_ids(tid, &obs_ids_chk);
     int valid_reg = 0;
-    for (int oid : obs_ids_chk) {
+    for (int oid : store->track_all_obs_ids_view(tid)) {
       if (!store->is_obs_valid(oid))
         continue;
-      Observation o;
-      store->get_obs(oid, &o);
-      const int im = static_cast<int>(o.image_index);
-      if (im >= 0 && im < n_total && registered[static_cast<size_t>(im)])
-        ++valid_reg;
+      const int im = static_cast<int>(store->obs_image_index(oid));
+      if (im >= 0 && im < n_total && registered[static_cast<size_t>(im)] && ++valid_reg == 2)
+        break;
     }
     if (valid_reg < 2)
       store->clear_track_xyz(tid);
@@ -3607,6 +3795,19 @@ bool build_ba_input_batch_neighbor(
   const auto t_neighbors0 = Clock::now();
   const int n_images = store.num_images();
   std::unordered_set<int> new_track_set(new_track_ids.begin(), new_track_ids.end());
+  // Each call records only the triangulated tracks seen by its batch, without
+  // clearing an array the size of the scene on every local BA.
+  struct BatchVisibility {
+    std::vector<uint32_t> stamps;
+    uint32_t epoch = 0;
+  };
+  thread_local BatchVisibility batch_visibility;
+  if (++batch_visibility.epoch == 0) {
+    std::fill(batch_visibility.stamps.begin(), batch_visibility.stamps.end(), 0);
+    ++batch_visibility.epoch;
+  }
+  if (batch_visibility.stamps.size() < store.num_tracks())
+    batch_visibility.stamps.resize(store.num_tracks(), 0);
   std::vector<uint8_t> batch_image_mask(static_cast<size_t>(n_images), 0);
   for (int g : batch) {
     if (g >= 0 && g < n_images)
@@ -3626,6 +3827,7 @@ bool build_ba_input_batch_neighbor(
       const int tid = store.obs_track_id(obs_id);
       if (!store.is_track_valid(tid) || !store.track_has_triangulated_xyz(tid))
         continue;
+      batch_visibility.stamps[static_cast<size_t>(tid)] = batch_visibility.epoch;
       const auto& track_obs_ids = store.track_all_obs_ids_view(tid);
       for (int track_obs_id : track_obs_ids) {
         if (!store.is_obs_valid(track_obs_id))
@@ -3704,6 +3906,15 @@ bool build_ba_input_batch_neighbor(
   // Constant: old tracks visible from ≥1 batch AND ≥1 constant camera (anchors).
   point_index_to_track_id_out->clear();
 
+  const auto append_track = [&](int track_id, bool fix_pt) {
+    point_index_to_track_id_out->push_back(track_id);
+    float x, y, z;
+    store.get_track_xyz(track_id, &x, &y, &z);
+    ba.points3d.emplace_back(static_cast<double>(x), static_cast<double>(y),
+                             static_cast<double>(z));
+    ba.fix_point.push_back(fix_pt);
+  };
+
   // Helper: add a track if ≥2 obs in all_image_set. Returns true if added.
   auto try_add_track = [&](int track_id, bool fix_pt) -> bool {
     if (!store.is_track_valid(track_id) || !store.track_has_triangulated_xyz(track_id))
@@ -3714,17 +3925,12 @@ bool build_ba_input_batch_neighbor(
       if (!store.is_obs_valid(obs_id))
         continue;
       const int g = static_cast<int>(store.obs_image_index(obs_id));
-      if (g >= 0 && g < n_images && all_image_mask[static_cast<size_t>(g)])
-        ++vis;
+      if (g >= 0 && g < n_images && all_image_mask[static_cast<size_t>(g)] && ++vis == 2)
+        break;
     }
     if (vis < 2)
       return false;
-    point_index_to_track_id_out->push_back(track_id);
-    float x, y, z;
-    store.get_track_xyz(track_id, &x, &y, &z);
-    ba.points3d.emplace_back(static_cast<double>(x), static_cast<double>(y),
-                             static_cast<double>(z));
-    ba.fix_point.push_back(fix_pt);
+    append_track(track_id, fix_pt);
     return true;
   };
 
@@ -3753,20 +3959,10 @@ bool build_ba_input_batch_neighbor(
     try_add_track(tid, false);
 
   for (int tid : old_candidates) {
-    // Must also be visible from at least one batch image to constrain the new camera pose.
-    bool seen_from_batch = false;
-    const auto& track_obs_ids = store.track_all_obs_ids_view(tid);
-    for (int obs_id : track_obs_ids) {
-      if (!store.is_obs_valid(obs_id))
-        continue;
-      const int g = static_cast<int>(store.obs_image_index(obs_id));
-      if (g >= 0 && g < n_images && batch_image_mask[static_cast<size_t>(g)]) {
-        seen_from_batch = true;
-        break;
-      }
-    }
-    if (seen_from_batch)
-      try_add_track(tid, true);
+    // A valid observation in each of the disjoint camera sets gives two views.
+    // Keep the original candidate traversal to preserve point indices.
+    if (batch_visibility.stamps[static_cast<size_t>(tid)] == batch_visibility.epoch)
+      append_track(tid, true);
   }
 
   if (ba.points3d.empty())
@@ -3791,9 +3987,11 @@ bool build_ba_input_batch_neighbor(
     for (int obs_id : track_obs_ids) {
       if (!store.is_obs_valid(obs_id))
         continue;
+      const uint32_t image = store.obs_image_index(obs_id);
+      if (image >= global_to_ba_index.size() || global_to_ba_index[image] < 0)
+        continue;
       Observation o;
-      o.image_index = store.obs_image_index(obs_id);
-      o.feature_id = store.obs_feature_id(obs_id);
+      o.image_index = image;
       o.u = store.obs_u(obs_id);
       o.v = store.obs_v(obs_id);
       o.scale = store.obs_scale(obs_id);
@@ -4291,7 +4489,8 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
                                    std::vector<camera::Intrinsics>* cameras, int anchor_image,
                                    int num_registered, const IncrementalSfMOptions& opts,
                                    double* rmse_px_out, int initial_pair_im1_global,
-                                   BASnapshotSession* snapshot_session) {
+                                   BASnapshotSession* snapshot_session,
+                                   cuda::BAOutlierFilter* gpu_filter, bool verify_gpu_filter) {
   using Clock = std::chrono::steady_clock;
   BAPhaseTimings timing; // Also reports failed/early-return calls.
   double rmse = 0.0;
@@ -4331,6 +4530,8 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
       registered, image_to_camera_index, static_cast<int>(cameras->size()));
 
   // Grid-NMS BA subset selection: recompute every ba_grid_reselect_every_n calls.
+  BARegisteredVisibility selected_visibility;
+  bool selected_visibility_available = false;
   if (opts.global_ba.ba_grid_subset && num_registered > 50) {
     static thread_local int ba_grid_call_count = 0;
     ++ba_grid_call_count;
@@ -4338,7 +4539,8 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
       using Clock = std::chrono::steady_clock;
       auto t0 = Clock::now();
       select_ba_subset(*store, *poses_C, registered, image_to_camera_index, *cameras,
-                       opts.global_ba, store);
+                       opts.global_ba, store, &selected_visibility);
+      selected_visibility_available = true;
       timing.subset += BAPhaseTimings::elapsed_ms(t0);
       LOG(INFO) << "  [ba_grid] reselect done in "
                 << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count()
@@ -4347,8 +4549,8 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
   }
 
   // ── Fix C: BA input cache ─────────────────────────────────────────────────────────────────────
-  // When the observation graph is unchanged, skip build_ba_input_from_store (O(N_tracks), ~33 s
-  // at 3000 images) and update only poses/XYZ in the cached BAInput. After deletions, compact the
+  // When the observation graph is unchanged, skip build_ba_input_from_store and update only
+  // poses/XYZ in the cached BAInput. After deletions, compact the
   // affected cached observations/points instead of rebuilding the full graph.
   //
   // Cache layout: BAInput + index mappings from the most recent full rebuild.
@@ -4493,10 +4695,14 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
                                      opts.global_ba.skip_2degree_min_angle_score,
                                      opts.global_ba.max_observations_per_track,
                                      &gba_cache.n_skipped_2deg, &gba_cache.n_skipped_grid,
-                                     &gba_cache.observation_id)) {
+                                     &gba_cache.observation_id,
+                                     selected_visibility_available ? &selected_visibility : nullptr)) {
         CHECK(false) << "Failed to build BA input from store";
         return false;
       }
+      // Rejected observations can change visibility before a later fine round.
+      selected_visibility_available = false;
+      selected_visibility = BARegisteredVisibility{};
       gba_cache.valid = true;
       last_rejected_count = 0;
       const int ms_build = static_cast<int>(
@@ -4679,17 +4885,63 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
   // Result is reused for both Huber-delta (next round) and MAD threshold (current round).
   std::vector<double> statistics_scratch;
   ReprojectionEvaluationCache reprojection_cache;
+#ifdef HAVE_CUDA
+  bool gpu_projection_ready = false;
+  std::vector<cuda::BAFilterImage> filter_images;
+  std::vector<cuda::BAFilterDeletion> gpu_deletions, cpu_deletions;
+  const auto apply_filter = [&](const char* stage, bool gpu_ok, bool depth,
+                                const auto& cpu_filter) {
+    if (gpu_projection_ready && !gpu_ok)
+      LOG(WARNING) << "[gpu_ba_filter] " << stage << " failed; using CPU";
+    return apply_scene_filter(*store, registered, stage, gpu_ok, verify_gpu_filter, depth,
+                              &gpu_deletions, &cpu_deletions, cpu_filter);
+  };
+#else
+  (void)gpu_filter;
+  (void)verify_gpu_filter;
+#endif
   const auto collect_and_set_huber = [&](BASolverOverrides* ov,
                                          ReprojectionErrorStatistics* stats_out = nullptr,
-                                         ReprojectionEvaluationCache* cache_out = nullptr)
-      -> std::vector<double> {
-    auto t0 = Clock::now();
-    std::vector<double> errs = collect_reproj_errors(*store, *poses_R, *poses_C, registered,
-                                                     *cameras, image_to_camera_index, cache_out);
-    timing.collect += BAPhaseTimings::elapsed_ms(t0);
-    add_ms_u(&ms_collect_reproj, t0, Clock::now());
-    const auto t_statistics = Clock::now();
-    const auto stats = compute_reproj_error_statistics(errs, &statistics_scratch);
+                                         ReprojectionEvaluationCache* cache_out = nullptr) {
+    ReprojectionErrorStatistics stats;
+    bool use_cpu = true;
+#ifdef HAVE_CUDA
+    cuda::BAFilterStatistics gpu_stats;
+    gpu_projection_ready = false;
+    if (gpu_filter && num_registered >= 100) {
+      const auto t0 = Clock::now();
+      gpu_projection_ready = project_scene_on_gpu(*gpu_filter, *store, *poses_R, *poses_C,
+                                                  registered, image_to_camera_index, *cameras,
+                                                  &filter_images, &gpu_stats);
+      timing.collect += BAPhaseTimings::elapsed_ms(t0);
+      add_ms_u(&ms_collect_reproj, t0, Clock::now());
+      if (!gpu_projection_ready) {
+        LOG(WARNING) << "[gpu_ba_filter] projection or statistics failed; using CPU";
+      } else if (!verify_gpu_filter) {
+        stats.count = gpu_stats.count;
+        stats.median = gpu_stats.median;
+        stats.mad = gpu_stats.mad;
+        use_cpu = false;
+      }
+    }
+#endif
+    if (use_cpu) {
+      const auto t0 = Clock::now();
+      const auto errs = collect_reproj_errors(*store, *poses_R, *poses_C, registered,
+                                             *cameras, image_to_camera_index, cache_out);
+      timing.collect += BAPhaseTimings::elapsed_ms(t0);
+      add_ms_u(&ms_collect_reproj, t0, Clock::now());
+      const auto t_statistics = Clock::now();
+      stats = compute_reproj_error_statistics(errs, &statistics_scratch);
+      timing.statistics += BAPhaseTimings::elapsed_ms(t_statistics);
+    }
+#ifdef HAVE_CUDA
+    if (gpu_projection_ready && verify_gpu_filter) {
+      LOG(INFO) << "[gpu_ba_filter] verify statistics count_match=" << (stats.count == gpu_stats.count)
+                << " median_delta=" << (gpu_stats.median - stats.median)
+                << " mad_delta=" << (gpu_stats.mad - stats.mad);
+    }
+#endif
     if (stats_out)
       *stats_out = stats;
     if (stats.count > 0) {
@@ -4701,8 +4953,6 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     } else {
       ov->huber_loss_delta = 4.0;
     }
-    timing.statistics += BAPhaseTimings::elapsed_ms(t_statistics);
-    return errs;
   };
 
   // No outlier pass: single BA (Huber δ from residuals when possible).
@@ -4854,15 +5104,43 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     auto t_rej = Clock::now();
     int rejected = 0;
     auto t_r0 = Clock::now();
-    rejected += reject_outliers_multiview(store, *poses_R, *poses_C, registered, *cameras,
-                                          image_to_camera_index, outlier_threshold, &reprojection_cache);
+    const auto cpu_reproject = [&]() {
+      return reject_outliers_multiview(store, *poses_R, *poses_C, registered, *cameras,
+                                        image_to_camera_index, outlier_threshold, &reprojection_cache);
+    };
+#ifdef HAVE_CUDA
+    rejected += apply_filter("reprojection", gpu_projection_ready &&
+        gpu_filter->reprojection(outlier_threshold, &gpu_deletions), false, cpu_reproject);
+#else
+    rejected += cpu_reproject();
+#endif
     auto t_r1 = Clock::now();
-    rejected +=
-        reject_outliers_angle_multiview(store, *poses_R, *poses_C, registered,
-                                        opts.outlier.min_angle_deg, opts.outlier.max_angle_deg);
+    const auto cpu_angle = [&]() {
+      return reject_outliers_angle_multiview(store, *poses_R, *poses_C, registered,
+                                             opts.outlier.min_angle_deg, opts.outlier.max_angle_deg);
+    };
+#ifdef HAVE_CUDA
+    if (opts.outlier.min_angle_deg > 0) {
+      constexpr double radians_per_degree = 3.141592653589793 / 180.0;
+      rejected += apply_filter("angle", gpu_projection_ready &&
+          gpu_filter->angle(*store, std::cos(opts.outlier.min_angle_deg * radians_per_degree),
+                             std::cos(opts.outlier.max_angle_deg * radians_per_degree),
+                             &gpu_deletions), false, cpu_angle);
+    }
+#else
+    rejected += cpu_angle();
+#endif
     auto t_r2 = Clock::now();
-    rejected +=
-        reject_outliers_depth(store, *poses_R, *poses_C, registered, opts.outlier.max_depth_factor);
+    const auto cpu_depth = [&]() {
+      return reject_outliers_depth(store, *poses_R, *poses_C, registered,
+                                   opts.outlier.max_depth_factor);
+    };
+#ifdef HAVE_CUDA
+    rejected += apply_filter("depth", gpu_projection_ready &&
+        gpu_filter->depth(*store, opts.outlier.max_depth_factor, &gpu_deletions), true, cpu_depth);
+#else
+    rejected += cpu_depth();
+#endif
     auto t_r3 = Clock::now();
     timing.reject_reproj += std::chrono::duration<double, std::milli>(t_r1 - t_r0).count();
     timing.reject_angle += std::chrono::duration<double, std::milli>(t_r2 - t_r1).count();
@@ -4944,6 +5222,18 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     LOG(ERROR) << "run_incremental_sfm_pipeline: failed to load tracks from " << tracks_idc_path;
     return false;
   }
+  cuda::BAOutlierFilter* gpu_filter = nullptr;
+  bool verify_gpu_filter = false;
+#ifdef HAVE_CUDA
+  std::unique_ptr<cuda::BAOutlierFilter> gpu_filter_storage;
+  const char* gpu_filter_mode = std::getenv("ISAT_GPU_BA_FILTER");
+  if (gpu_filter_mode && (std::strcmp(gpu_filter_mode, "1") == 0 ||
+                          std::strcmp(gpu_filter_mode, "verify") == 0)) {
+    verify_gpu_filter = std::strcmp(gpu_filter_mode, "verify") == 0;
+    gpu_filter_storage = std::make_unique<cuda::BAOutlierFilter>();
+    gpu_filter = gpu_filter_storage.get();
+  }
+#endif
   const int n_images = store_out->num_images();
   if (n_images == 0 || static_cast<int>(image_to_camera_index.size()) != n_images) {
     LOG(ERROR) << "run_incremental_sfm_pipeline: num_images mismatch";
@@ -5146,7 +5436,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       if (!run_ba_with_outlier_detection(
               store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
               anchor_image, num_registered, opts, &rmse_retry, static_cast<int>(*im1_ptr),
-              &snapshot_session)) {
+              &snapshot_session, gpu_filter, verify_gpu_filter)) {
         LOG(WARNING) << "  [no_cand_retry] BA failed (RMSE=" << rmse_retry << " px)";
       } else {
         LOG(INFO) << "  [no_cand_retry] BA ok (RMSE=" << rmse_retry << " px); "
@@ -5537,7 +5827,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       if (!run_ba_with_outlier_detection(
               store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
               anchor_image, num_registered, opts, &rmse_rescue, static_cast<int>(*im1_ptr),
-              &snapshot_session)) {
+              &snapshot_session, gpu_filter, verify_gpu_filter)) {
         LOG(WARNING) << "  [resection_fail_retry] BA failed (RMSE=" << rmse_rescue << " px)";
       } else {
         LOG(INFO) << "  [resection_fail_retry] BA ok (RMSE=" << rmse_rescue << " px), "
@@ -5601,7 +5891,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       const bool ok_scheduled_global = run_ba_with_outlier_detection(
           store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
           anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
-          &snapshot_session);
+          &snapshot_session, gpu_filter, verify_gpu_filter);
       if (!ok_scheduled_global) {
         LOG(ERROR) << "Global BA with outlier detection failed.";
       }
@@ -5648,7 +5938,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         if (!run_ba_with_outlier_detection(
                 store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index,
                 cameras, anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
-                &snapshot_session)) {
+                &snapshot_session, gpu_filter, verify_gpu_filter)) {
           LOG(ERROR) << "Fallback global BA also failed.";
         }
         add_ms(&ms_global_ba, t_fallback_gba0, Clock::now());
@@ -5705,7 +5995,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         const bool periodic_ok = run_ba_with_outlier_detection(
             store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
             anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
-            &snapshot_session);
+            &snapshot_session, gpu_filter, verify_gpu_filter);
         if (!periodic_ok) {
           LOG(ERROR) << "Periodic global BA failed.";
         }
@@ -5883,7 +6173,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   double rmse = 0.0;
   run_ba_with_outlier_detection(store_out, poses_R_out, poses_C_out, *registered_out,
                                 image_to_camera_index, cameras, anchor_image, num_registered, opts,
-                                &rmse, static_cast<int>(*im1_ptr), &snapshot_session);
+                                &rmse, static_cast<int>(*im1_ptr), &snapshot_session, gpu_filter, verify_gpu_filter);
   LOG(INFO) << "Final BA RMSE=" << rmse << " px";
 
   // ── Post-BA cleanup ───────────────────────────────────────────────────────
@@ -5909,14 +6199,55 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   }
 
   {
+    const auto cleanup_start = std::chrono::steady_clock::now();
     const double strict_thr = opts.outlier.threshold_px;
+    const auto cpu_reproj = [&]() {
+      return reject_outliers_multiview(store_out, *poses_R_out, *poses_C_out, *registered_out,
+                                       *cameras, image_to_camera_index, strict_thr);
+    };
+    const auto cpu_angle = [&]() {
+      return reject_outliers_angle_multiview(store_out, *poses_R_out, *poses_C_out, *registered_out,
+                                             opts.outlier.min_angle_deg, opts.outlier.max_angle_deg);
+    };
+    const auto cpu_depth = [&]() {
+      return reject_outliers_depth(store_out, *poses_R_out, *poses_C_out, *registered_out,
+                                   opts.outlier.max_depth_factor);
+    };
     int rej = 0;
-    rej += reject_outliers_multiview(store_out, *poses_R_out, *poses_C_out, *registered_out,
-                                     *cameras, image_to_camera_index, strict_thr);
-    rej += reject_outliers_angle_multiview(store_out, *poses_R_out, *poses_C_out, *registered_out,
-                                           opts.outlier.min_angle_deg, opts.outlier.max_angle_deg);
-    rej += reject_outliers_depth(store_out, *poses_R_out, *poses_C_out, *registered_out,
-                                 opts.outlier.max_depth_factor);
+#ifdef HAVE_CUDA
+    if (gpu_filter && num_registered >= 100) {
+      std::vector<cuda::BAFilterImage> images;
+      std::vector<cuda::BAFilterDeletion> gpu_deletions, cpu_deletions;
+      const bool projected = project_scene_on_gpu(*gpu_filter, *store_out, *poses_R_out,
+          *poses_C_out, *registered_out, image_to_camera_index, *cameras, &images, nullptr);
+      const auto filter = [&](const char* stage, bool ok, bool depth, const auto& cpu) {
+        if (!ok)
+          LOG(WARNING) << "[gpu_ba_filter] " << stage << " failed; using CPU";
+        return apply_scene_filter(*store_out, *registered_out, stage, ok, verify_gpu_filter,
+                                  depth, &gpu_deletions, &cpu_deletions, cpu);
+      };
+      rej += filter("final reprojection", projected &&
+          gpu_filter->reprojection(strict_thr, &gpu_deletions), false, cpu_reproj);
+      if (opts.outlier.min_angle_deg > 0.0) {
+        constexpr double radians_per_degree = 3.141592653589793 / 180.0;
+        rej += filter("final angle", projected && gpu_filter->angle(*store_out,
+            std::cos(opts.outlier.min_angle_deg * radians_per_degree),
+            std::cos(opts.outlier.max_angle_deg * radians_per_degree), &gpu_deletions),
+            false, cpu_angle);
+      }
+      rej += filter("final depth", projected &&
+          gpu_filter->depth(*store_out, opts.outlier.max_depth_factor, &gpu_deletions),
+          true, cpu_depth);
+    } else
+#endif
+    {
+      rej += cpu_reproj();
+      rej += cpu_angle();
+      rej += cpu_depth();
+    }
+    LOG(INFO) << "[timing][final_outlier_cleanup] elapsed="
+              << std::chrono::duration<double, std::milli>(
+                     std::chrono::steady_clock::now() - cleanup_start).count() << "ms";
     LOG(INFO) << "Post-final outlier cleanup: strict_thr=" << strict_thr << " px  rejected=" << rej
               << "  total_tri=" << count_tri_tracks();
   }
