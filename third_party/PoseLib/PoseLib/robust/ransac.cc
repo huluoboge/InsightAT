@@ -38,8 +38,156 @@
 #include "PoseLib/solvers/p3p.h"
 #include "PoseLib/solvers/relpose_5pt.h"
 #include "ransac_impl.h"
+#ifdef POSELIB_HAS_CUDA_PNP_MSAC
+#include "cuda_pnp_msac.h"
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#endif
 
 namespace poselib {
+
+#ifdef POSELIB_HAS_CUDA_PNP_MSAC
+namespace {
+
+// GPU scoring is opt-in because its parallel sum can differ slightly from the
+// CPU's left-to-right floating-point sum. All RANSAC decisions and local
+// optimization still run in the original iteration/model order.
+bool cuda_pnp_requested() {
+    const char *value = std::getenv("POSELIB_EXPERIMENTAL_CUDA_PNP");
+    return value && std::strcmp(value, "1") == 0;
+}
+
+bool ransac_pnp_cuda_batched(AbsolutePoseEstimator &estimator, const std::vector<Point2D> &x,
+                             const std::vector<Point3D> &X, const AbsolutePoseOptions &opt,
+                             CameraPose *best_model, RansacStats *out) {
+    if (estimator.num_data < estimator.sample_sz)
+        return false;
+
+    struct ContextDeleter {
+        void operator()(CudaPnpMsacContext *p) const { cuda_pnp_msac_destroy(p); }
+    };
+    // A pipeline may score several images in parallel. Give each worker its
+    // own stream and persistent buffers; only the point upload changes per image.
+    static thread_local std::unique_ptr<CudaPnpMsacContext, ContextDeleter> ctx(cuda_pnp_msac_create());
+    if (!ctx)
+        return false;
+    std::vector<double> points(x.size() * 5);
+    for (size_t i = 0; i < x.size(); ++i) {
+        points[i * 5 + 0] = X[i](0);
+        points[i * 5 + 1] = X[i](1);
+        points[i * 5 + 2] = X[i](2);
+        points[i * 5 + 3] = x[i](0);
+        points[i * 5 + 4] = x[i](1);
+    }
+    if (!cuda_pnp_msac_upload(ctx.get(), points.data(), x.size()))
+        return false;
+
+    constexpr size_t kIterationsPerBatch = 32;
+    RansacStats stats;
+    stats.num_inliers = 0;
+    stats.model_score = std::numeric_limits<double>::max();
+    RansacState state;
+    state.dynamic_max_iter = opt.ransac.max_iterations;
+    state.log_prob_missing_model = std::log(1.0 - opt.ransac.success_prob);
+    if (opt.ransac.score_initial_model)
+        score_models(estimator, {*best_model}, opt.ransac, state, stats, best_model);
+
+    while (stats.iterations < opt.ransac.max_iterations) {
+        const size_t batch_size = std::min(kIterationsPerBatch,
+                                            opt.ransac.max_iterations - stats.iterations);
+        std::vector<std::vector<CameraPose>> batch(batch_size);
+        std::vector<CameraPose> flat_models;
+        for (size_t i = 0; i < batch_size; ++i) {
+            estimator.generate_models(&batch[i]);
+            flat_models.insert(flat_models.end(), batch[i].begin(), batch[i].end());
+        }
+
+        std::vector<double> scores(flat_models.size());
+        std::vector<size_t> counts(flat_models.size());
+        if (!flat_models.empty()) {
+            std::vector<double> poses(flat_models.size() * 12);
+            for (size_t m = 0; m < flat_models.size(); ++m) {
+                const Eigen::Matrix3d R = flat_models[m].R();
+                for (size_t row = 0; row < 3; ++row)
+                    for (size_t col = 0; col < 3; ++col)
+                        poses[m * 12 + row * 3 + col] = R(row, col);
+                poses[m * 12 + 9] = flat_models[m].t(0);
+                poses[m * 12 + 10] = flat_models[m].t(1);
+                poses[m * 12 + 11] = flat_models[m].t(2);
+            }
+            if (!cuda_pnp_msac_score(ctx.get(), poses.data(), flat_models.size(),
+                                     opt.max_error * opt.max_error, scores.data(), counts.data()))
+                return false;
+        }
+
+        size_t offset = 0;
+        for (size_t i = 0; i < batch_size; ++i) {
+            // PoseLib checks this at the beginning of each iteration. We may
+            // have pre-generated unused samples in this batch; their results
+            // never influence selection or the final output.
+            if (stats.iterations > opt.ransac.min_iterations &&
+                stats.iterations > state.dynamic_max_iter) {
+                goto final_refinement;
+            }
+            const auto &models = batch[i];
+            int best_model_ind = -1;
+            size_t inlier_count = 0;
+            for (size_t j = 0; j < models.size(); ++j) {
+                const double score_msac = scores[offset + j];
+                inlier_count = counts[offset + j];
+                const bool more_inliers = inlier_count > state.best_minimal_inlier_count;
+                const bool better_score = score_msac < state.best_minimal_msac_score;
+                if (more_inliers || better_score) {
+                    if (more_inliers)
+                        state.best_minimal_inlier_count = inlier_count;
+                    if (better_score)
+                        state.best_minimal_msac_score = score_msac;
+                    best_model_ind = static_cast<int>(j);
+                    if (score_msac < stats.model_score) {
+                        stats.model_score = score_msac;
+                        *best_model = models[j];
+                        stats.num_inliers = inlier_count;
+                    }
+                }
+            }
+            offset += models.size();
+            if (best_model_ind >= 0) {
+                CameraPose refined_model = models[best_model_ind];
+                estimator.refine_model(&refined_model);
+                ++stats.refinements;
+                const double refined_score = estimator.score_model(refined_model, &inlier_count);
+                if (refined_score < stats.model_score) {
+                    stats.model_score = refined_score;
+                    stats.num_inliers = inlier_count;
+                    *best_model = refined_model;
+                }
+                stats.inlier_ratio = static_cast<double>(stats.num_inliers) / estimator.num_data;
+                state.dynamic_max_iter = detail::compute_dynamic_max_iter(
+                    stats.num_inliers, estimator.num_data, estimator.sample_sz,
+                    state.log_prob_missing_model, opt.ransac.dyn_num_trials_mult,
+                    opt.ransac.min_iterations, opt.ransac.max_iterations);
+            }
+            ++stats.iterations;
+        }
+    }
+
+final_refinement:
+    CameraPose refined_model = *best_model;
+    estimator.refine_model(&refined_model);
+    ++stats.refinements;
+    size_t inlier_count = 0;
+    const double refined_score = estimator.score_model(refined_model, &inlier_count);
+    if (refined_score < stats.model_score) {
+        *best_model = refined_model;
+        stats.num_inliers = inlier_count;
+    }
+    *out = stats;
+    return true;
+}
+
+} // namespace
+#endif
 
 RansacStats ransac_pnp(const std::vector<Point2D> &x, const std::vector<Point3D> &X, const AbsolutePoseOptions &opt,
                        CameraPose *best_model, std::vector<char> *best_inliers) {
@@ -48,8 +196,22 @@ RansacStats ransac_pnp(const std::vector<Point2D> &x, const std::vector<Point3D>
         best_model->q << 1.0, 0.0, 0.0, 0.0;
         best_model->t.setZero();
     }
-    AbsolutePoseEstimator estimator(opt, x, X);
-    RansacStats stats = ransac<AbsolutePoseEstimator>(estimator, opt.ransac, best_model);
+    RansacStats stats;
+#ifdef POSELIB_HAS_CUDA_PNP_MSAC
+    if (cuda_pnp_requested()) {
+        const CameraPose initial_model = *best_model;
+        AbsolutePoseEstimator cuda_estimator(opt, x, X);
+        if (ransac_pnp_cuda_batched(cuda_estimator, x, X, opt, best_model, &stats)) {
+            get_inliers(*best_model, x, X, opt.max_error * opt.max_error, best_inliers);
+            return stats;
+        }
+        // CUDA failure retries the entire deterministic solve with the
+        // original initial pose and a fresh sampler.
+        *best_model = initial_model;
+    }
+#endif
+    AbsolutePoseEstimator cpu_estimator(opt, x, X);
+    stats = ransac<AbsolutePoseEstimator>(cpu_estimator, opt.ransac, best_model);
 
     get_inliers(*best_model, x, X, opt.max_error * opt.max_error, best_inliers);
 

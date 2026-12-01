@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <glog/logging.h>
 #include <limits>
 #include <unordered_set>
@@ -344,7 +345,7 @@ static bool resection_poselib_pinhole(const std::vector<Eigen::Vector3d>& pts3d,
                                       double ransac_thresh_px, Eigen::Matrix3d* R_out,
                                       Eigen::Vector3d* t_out, int* inliers_out, double* rmse_px_out,
                                       std::vector<char>* inlier_mask_full_out,
-                                      double min_inlier_ratio) {
+                                      double min_inlier_ratio, int image_index) {
   if (!R_out || !t_out || pts3d.size() != pts2d.size() || pts3d.empty())
     return false;
 
@@ -376,6 +377,14 @@ static bool resection_poselib_pinhole(const std::vector<Eigen::Vector3d>& pts3d,
 
   auto t1 = Clock::now();
   const int n_inliers = static_cast<int>(stats.num_inliers);
+  static const bool diag_pnp_calls = [] {
+    const char* value = std::getenv("ISAT_DIAG_PNP_CALLS");
+    return value && value[0] == '1';
+  }();
+  if (diag_pnp_calls)
+    LOG(INFO) << "[pnp_call] image=" << image_index << " points=" << pts3d.size()
+              << " inliers=" << n_inliers << " ms="
+              << std::chrono::duration<double, std::milli>(t1 - t0).count();
   if (inliers_out)
     *inliers_out = n_inliers;
   if (n_inliers < min_inliers) {
@@ -595,7 +604,7 @@ bool resection_single_image(TrackStore& store, int image_index, double fx, doubl
     std::vector<char> inlier_full;
     if (!resection_poselib_pinhole(pts3d, pts2d, fx, fy, cx, cy, min_inliers, ransac_thresh_px,
                                    R_out, t_out, inliers_out, rmse_px_out, &inlier_full,
-                                   min_inlier_ratio))
+                                   min_inlier_ratio, image_index))
       return false;
     if (inlier_mask_out)
       *inlier_mask_out = inlier_full;
@@ -771,7 +780,7 @@ bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int 
     std::vector<char> inlier_full;
     if (!resection_poselib_pinhole(pts3d, pts2d, K.fx, K.fy, K.cx, K.cy, min_inliers,
                                    ransac_thresh_px, R_out, t_out, inliers_out, rmse_px_out,
-                                   &inlier_full, min_inlier_ratio))
+                                   &inlier_full, min_inlier_ratio, image_index))
       return false;
     if (inlier_mask_out)
       *inlier_mask_out = inlier_full;
