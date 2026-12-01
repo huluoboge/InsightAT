@@ -5228,9 +5228,12 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
 #ifdef HAVE_CUDA
   std::unique_ptr<cuda::BAOutlierFilter> gpu_filter_storage;
   const char* gpu_filter_mode = std::getenv("ISAT_GPU_BA_FILTER");
-  if (gpu_filter_mode && (std::strcmp(gpu_filter_mode, "1") == 0 ||
-                          std::strcmp(gpu_filter_mode, "verify") == 0)) {
-    verify_gpu_filter = std::strcmp(gpu_filter_mode, "verify") == 0;
+  // Use the CUDA filter by default in CUDA builds. Keep an explicit CPU-only
+  // override for diagnosing device-specific differences; verification mode
+  // compares the CUDA statistics with the CPU implementation.
+  if (!gpu_filter_mode || std::strcmp(gpu_filter_mode, "1") == 0 ||
+      std::strcmp(gpu_filter_mode, "verify") == 0) {
+    verify_gpu_filter = gpu_filter_mode && std::strcmp(gpu_filter_mode, "verify") == 0;
     gpu_filter_storage = std::make_unique<cuda::BAOutlierFilter>();
     gpu_filter = gpu_filter_storage.get();
   }
