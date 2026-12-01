@@ -569,6 +569,7 @@ int main(int argc, char* argv[]) {
   int bundler_max_cameras = -1;
   int ba_grid_target = 1000;
   int ba_threads = 0;
+  std::string global_ba_schedule = "growth";
   std::string ba_snapshot_dir;
   int ba_snapshot_max_cases = 0;
   int ba_snapshot_capture_failures = 0;
@@ -610,6 +611,8 @@ int main(int argc, char* argv[]) {
                    "0=off)."));
   cmd.add(make_option(0, ba_threads, "ba-threads")
               .doc("Ceres num_threads for BA solves (default: 0 = use hardware concurrency)."));
+  cmd.add(make_option(0, global_ba_schedule, "global-ba-schedule")
+              .doc("Global BA schedule: growth (default), legacy, or adaptive (experimental)."));
   cmd.add(make_switch(0, "ba-snapshot")
               .doc("Write BA problems/results under a unique run below <output>/ba_snapshot/"));
   cmd.add(make_option(0, ba_snapshot_dir, "ba-snapshot-dir")
@@ -642,6 +645,11 @@ int main(int argc, char* argv[]) {
   }
   if (cmd.checkHelp(argv[0]))
     return 0;
+  if (global_ba_schedule != "legacy" && global_ba_schedule != "growth" &&
+      global_ba_schedule != "adaptive") {
+    std::cerr << "Error: --global-ba-schedule must be legacy, growth, or adaptive\n";
+    return 1;
+  }
   if (tracks_path.empty() || project_path.empty() || pairs_path.empty() || geo_dir.empty() ||
       output_dir.empty()) {
     std::cerr << "Error: -t, -p, -m, -g, -o are required\n\n";
@@ -718,15 +726,16 @@ int main(int argc, char* argv[]) {
   std::vector<bool> registered;
   IncrementalSfMOptions opts;
   opts.global_ba.max_iterations = 500;
+  if (global_ba_schedule == "legacy")
+    opts.global_ba.schedule = GlobalBASchedule::kLegacy;
+  else if (global_ba_schedule == "adaptive")
+    opts.global_ba.schedule = GlobalBASchedule::kAdaptive;
   opts.global_ba.ba_snapshot_dir = ba_snapshot_dir;
   opts.global_ba.ba_snapshot_max_cases = ba_snapshot_max_cases;
   opts.global_ba.ba_snapshot_capture_failures = ba_snapshot_capture_failures != 0;
   opts.global_ba.early_phase_max_cameras = 100;
-  // ── Global BA cadence (three phases; see incremental_sfm_pipeline.cpp [ba_phase]) ──────────
-  // Intrinsics: per-camera n∈[3,10) → fx+k1; n≥10 → +k2 (see IntrinsicsSchedule).
-  // n < early_phase_global_only_images (=41): global BA every registration (first 40 registered
-  // imgs). n ≥ 41: mid-phase linear globals + local BA until switch_after_n_images; then late
-  // periodic.
+  // Growth mode uses this early phase boundary. The experimental dynamic early BA also
+  // uses it to begin checking intrinsics stability when the legacy schedule is selected.
   opts.global_ba.early_phase_global_only_images = 41;
   opts.global_ba.periodic_every_n_images = 100; ///< Late-phase fallback when periodic linear off.
   opts.global_ba.every_n_images =
@@ -790,15 +799,13 @@ int main(int argc, char* argv[]) {
             << " max_obs_per_track(global/local)=" << opts.global_ba.max_observations_per_track
             << "/" << opts.local_ba.max_observations_per_track
             << " fixed_pose_skip=" << opts.global_ba.ba_fixed_pose_optimize_skipped;
-  LOG(INFO) << "[opts][ba_cadence] early_global_until_n<"
-            << opts.global_ba.early_phase_global_only_images
-            << " | mid: linear_gap=max(1,ceil(a+b*n)) a=" << opts.global_ba.mid_global_spacing_a
-            << " b=" << opts.global_ba.mid_global_spacing_b
-            << " (fallback fixed step=" << opts.global_ba.every_n_images
-            << ") until n=" << opts.local_ba.switch_after_n_images
-            << " | late: periodic linear late_spacing a="
-            << opts.global_ba.periodic_global_spacing_a
-            << " b=" << opts.global_ba.periodic_global_spacing_b;
+  if (opts.global_ba.schedule == GlobalBASchedule::kLegacy) {
+    LOG(INFO) << "[opts][ba_cadence] legacy: global every registration through n="
+              << opts.local_ba.switch_after_n_images + 1
+              << " | then local with periodic global gap=ceil(a+b*n), a="
+              << opts.global_ba.periodic_global_spacing_a
+              << " b=" << opts.global_ba.periodic_global_spacing_b;
+  }
   if (opts.local_ba.constant_cam_gross_outlier_px > 0.0) {
     const int gross_min = opts.local_ba.constant_cam_gross_outlier_min_registered > 0
                               ? opts.local_ba.constant_cam_gross_outlier_min_registered

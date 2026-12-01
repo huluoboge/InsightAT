@@ -824,6 +824,7 @@ int main(int argc, char* argv[]) {
   int io_threads = -1;
   /// isat_incremental_sfm Ceres BA threads (0 = 子进程默认，按硬件并发).
   int ba_threads = 0;
+  std::string global_ba_schedule = "growth";
   std::string ba_snapshot_dir;
   int ba_snapshot_max_cases = 0;
   int ba_snapshot_capture_failures = 0;
@@ -923,6 +924,8 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, ba_threads, "ba-threads")
               .doc("Ceres thread count for incremental SfM bundle adjustment (default: 0 = use "
                    "isat_incremental_sfm hardware default). Set >0 to cap or fix parallelism."));
+  cmd.add(make_option(0, global_ba_schedule, "global-ba-schedule")
+              .doc("Global BA schedule: growth (default), legacy, or adaptive (experimental)."));
   cmd.add(make_switch(0, "ba-snapshot")
               .doc("Write BA problems/results under a unique run below <work-dir>/ba_snapshot/"));
   cmd.add(make_option(0, ba_snapshot_dir, "ba-snapshot-dir")
@@ -956,6 +959,11 @@ int main(int argc, char* argv[]) {
   }
   if (cmd.checkHelp(argv[0]))
     return 0;
+  if (global_ba_schedule != "legacy" && global_ba_schedule != "growth" &&
+      global_ba_schedule != "adaptive") {
+    std::cerr << "Error: --global-ba-schedule must be legacy, growth, or adaptive\n";
+    return 1;
+  }
 
   // ── Mode validation ──────────────────────────────────────────────────────
   const bool existing_task_mode = cmd.used("existing-task");
@@ -1780,6 +1788,10 @@ int main(int argc, char* argv[]) {
     }
     if (fix_intrinsics)
       sfm_cmd.push_back("--fix-intrinsics");
+    if (cmd.used("global-ba-schedule")) {
+      sfm_cmd.push_back("--global-ba-schedule");
+      sfm_cmd.push_back(global_ba_schedule);
+    }
     if (ba_threads > 0) {
       sfm_cmd.push_back("--ba-threads");
       sfm_cmd.push_back(std::to_string(ba_threads));

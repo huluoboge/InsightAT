@@ -313,9 +313,12 @@ bool run_local_ba_dispatch(const LocalBAOptions& opts, int anchor_image, int sce
                            const std::vector<int>& batch, const std::vector<int>& new_track_ids,
                            const BASolverOverrides& ov, double* rmse_px_out);
 
+enum class GlobalBASchedule { kLegacy, kGrowth, kAdaptive };
+
 /// Options for global BA.
 struct GlobalBAOptions {
   bool enabled = true;
+  GlobalBASchedule schedule = GlobalBASchedule::kGrowth;
   bool optimize_intrinsics = true;
   int max_iterations = 500;
   int every_n_images = 1; ///< Early-phase: run global BA every N registrations.

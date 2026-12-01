@@ -35,9 +35,11 @@
 #include <future>
 #include <glog/logging.h>
 #include <iomanip>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <omp.h>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -94,6 +96,160 @@ IntrinsicsSchedule::fix_masks_per_camera(const std::vector<bool>& registered,
 }
 
 namespace {
+
+// Measure calibration changes in pixels on fixed rays, including near the edge
+// of the image. Focal length and distortion coefficients can compensate for
+// each other, so separate coefficient thresholds can be misleading.
+double max_intrinsics_projection_shift(const camera::Intrinsics& before,
+                                       const camera::Intrinsics& after) {
+  if (!(before.fx > 0.0 && before.fy > 0.0 && after.fx > 0.0 && after.fy > 0.0))
+    return std::numeric_limits<double>::infinity();
+  const double edge_x = 0.45 * (before.width > 0 ? before.width : 2 * before.cx) / before.fx;
+  const double edge_y = 0.45 * (before.height > 0 ? before.height : 2 * before.cy) / before.fy;
+  double max_shift = 0.0;
+  for (double y : {-edge_y, 0.0, edge_y}) {
+    for (double x : {-edge_x, 0.0, edge_x}) {
+      double ax, ay, bx, by;
+      camera::apply_distortion(x, y, before, &ax, &ay);
+      camera::apply_distortion(x, y, after, &bx, &by);
+      const double shift = std::hypot(after.fx * bx + after.cx - (before.fx * ax + before.cx),
+                                      after.fy * by + after.cy - (before.fy * ay + before.cy));
+      if (!std::isfinite(shift))
+        return std::numeric_limits<double>::infinity();
+      max_shift = std::max(max_shift, shift);
+    }
+  }
+  return max_shift;
+}
+
+class AdaptiveGlobalBASchedule {
+public:
+  AdaptiveGlobalBASchedule(const std::vector<camera::Intrinsics>& cameras,
+                           const std::vector<uint32_t>& masks)
+      : previous_cameras_(cameras), previous_masks_(masks), groups_(cameras.size()),
+        group_votes_(cameras.size()), seen_on_track_(cameras.size()) {}
+
+  void observe_registration(int n, int image, const TrackStore& store,
+                            const std::vector<bool>& registered,
+                            const std::vector<int>& image_to_camera,
+                            const std::vector<int>& pnp_obs_ids,
+                            const std::vector<char>& inlier_mask) {
+    const int own_group = image_to_camera[image];
+    if (groups_.size() == 1) {
+      ++groups_.front().registrations;
+      return;
+    }
+
+    // Sample the winning PnP correspondences only. Use each surviving track
+    // once and count at most one vote per observing group for that track.
+    constexpr size_t kMaxSamples = 1024;
+    const size_t num_inliers = std::count(inlier_mask.begin(), inlier_mask.end(), 1);
+    const size_t stride = std::max<size_t>(1, (num_inliers + kMaxSamples - 1) / kMaxSamples);
+    track_ids_.clear();
+    size_t accepted = 0;
+    for (size_t i = 0; i < pnp_obs_ids.size(); ++i) {
+      const int oid = pnp_obs_ids[i];
+      if (inlier_mask[i] && store.is_obs_valid(oid) && (accepted++ % stride == 0))
+        track_ids_.push_back(store.obs_track_id(oid));
+    }
+    std::sort(track_ids_.begin(), track_ids_.end());
+    track_ids_.erase(std::unique(track_ids_.begin(), track_ids_.end()), track_ids_.end());
+    std::fill(group_votes_.begin(), group_votes_.end(), 0);
+    std::fill(seen_on_track_.begin(), seen_on_track_.end(), -1);
+    int supported_tracks = 0;
+    for (size_t t = 0; t < track_ids_.size(); ++t) {
+      bool has_support = false;
+      for (int oid : store.track_all_obs_ids_view(track_ids_[t])) {
+        const auto other_image = store.obs_image_index(oid);
+        if (other_image == static_cast<uint32_t>(image) || !registered[other_image] ||
+            !store.is_obs_valid(oid))
+          continue;
+        const int group = image_to_camera[other_image];
+        if (seen_on_track_[group] != static_cast<int>(t)) {
+          seen_on_track_[group] = static_cast<int>(t);
+          ++group_votes_[group];
+        }
+        has_support = true;
+      }
+      supported_tracks += has_support;
+    }
+
+    const int min_votes = std::max(12, (supported_tracks + 9) / 10);
+    bool cross_group = false;
+    std::ostringstream votes;
+    for (size_t g = 0; g < groups_.size(); ++g) {
+      if (group_votes_[g] > 0)
+        votes << ' ' << g << ':' << group_votes_[g];
+      if (static_cast<int>(g) != own_group && group_votes_[g] >= min_votes) {
+        cross_group = true;
+        ++groups_[g].registrations;
+        groups_[g].has_cross_group_support = true;
+      }
+    }
+    ++groups_[own_group].registrations;
+    groups_[own_group].has_cross_group_support |= cross_group;
+    has_cross_group_support_ |= cross_group;
+    LOG(INFO) << "[ba_group_support] n=" << n << " image=" << image << " own_group=" << own_group
+              << " sampled_tracks=" << track_ids_.size() << " supported_tracks=" << supported_tracks
+              << " cross_group=" << cross_group << " min_votes=" << min_votes << " votes="
+              << votes.str();
+  }
+
+  int unsettled_group() const {
+    for (size_t g = 0; g < groups_.size(); ++g) {
+      const auto& group = groups_[g];
+      if (group.stable_checks < kRequiredStableChecks &&
+          group.registrations >= (group.has_cross_group_support ? 4 : 8))
+        return static_cast<int>(g);
+    }
+    return -1;
+  }
+
+  bool has_cross_group_support() const { return has_cross_group_support_; }
+
+  void record_global_ba(int n, const std::vector<camera::Intrinsics>& cameras,
+                        const std::vector<uint32_t>& masks) {
+    constexpr double kStableProjectionShiftPx = 0.75;
+    const auto fixed = static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrAll);
+    for (size_t g = 0; g < groups_.size(); ++g) {
+      auto& group = groups_[g];
+      const bool phase_changed = previous_masks_[g] != masks[g];
+      const double shift = max_intrinsics_projection_shift(previous_cameras_[g], cameras[g]);
+      if (masks[g] == fixed) {
+        group.stable_checks = kRequiredStableChecks;
+      } else if (phase_changed || shift >= kStableProjectionShiftPx) {
+        group.stable_checks = 0;
+      } else if (group.registrations > 0) {
+        group.stable_checks = std::min(kRequiredStableChecks, group.stable_checks + 1);
+      }
+      LOG(INFO) << "[ba_group_calibration] n=" << n << " group=" << g
+                << " phase_changed=" << phase_changed << " projection_shift_px=" << shift
+                << " stable_checks=" << group.stable_checks
+                << " supported_registrations=" << group.registrations;
+      group.registrations = 0;
+      group.has_cross_group_support = false;
+    }
+    previous_cameras_ = cameras;
+    previous_masks_ = masks;
+    has_cross_group_support_ = false;
+  }
+
+private:
+  static constexpr int kRequiredStableChecks = 2;
+  struct GroupState {
+    int registrations = 0;
+    int stable_checks = 0;
+    bool has_cross_group_support = false;
+  };
+
+  std::vector<camera::Intrinsics> previous_cameras_;
+  std::vector<uint32_t> previous_masks_;
+  std::vector<GroupState> groups_;
+  std::vector<int> group_votes_;
+  std::vector<int> seen_on_track_;
+  std::vector<int> track_ids_;
+  bool has_cross_group_support_ = false;
+};
 
 struct BAPhaseTimings {
   using Clock = std::chrono::steady_clock;
@@ -5378,12 +5534,58 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     degree_rank_value.resize(store_out->num_tracks(), 0);
     LOG(INFO) << "[degree_rank] enabled: degree>=3 full weight, degree=2 weight=0.75";
   }
+  const bool growth_ba = opts.global_ba.schedule != GlobalBASchedule::kLegacy &&
+                         opts.global_ba.enabled &&
+                         opts.local_ba.enable;
+  const int early_end = opts.global_ba.early_phase_global_only_images;
+  const int mid_end = opts.local_ba.switch_after_n_images;
+  constexpr double kGrowthImageFraction = 0.15;
+  constexpr double kCrossGroupImageFraction = 0.10;
+  constexpr double kGrowthPointFraction = 0.25;
+  constexpr double kPointTriggerMinImageFraction = 0.12;
+  constexpr int kGrowthMinImageGap = 30;
+  constexpr int kGrowthMaxImageGap = 500;
+  int growth_last_global_n = 0;
+  int growth_last_global_points = 0;
+  std::vector<uint32_t> growth_last_intrinsics_masks;
+  const auto current_intrinsics_masks = [&]() {
+    if (!opts.global_ba.optimize_intrinsics)
+      return std::vector<uint32_t>(cameras->size(),
+                                   static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrAll));
+    return opts.intrinsics.fix_masks_per_camera(
+        *registered_out, image_to_camera_index, static_cast<int>(cameras->size()));
+  };
+  std::optional<AdaptiveGlobalBASchedule> adaptive_schedule;
+  if (growth_ba && opts.global_ba.schedule == GlobalBASchedule::kAdaptive)
+    adaptive_schedule.emplace(*cameras, current_intrinsics_masks());
+  const auto record_growth_baseline = [&]() {
+    if (!growth_ba)
+      return;
+    growth_last_global_n = num_registered;
+    growth_last_global_points = count_tri_tracks();
+    if (opts.global_ba.optimize_intrinsics || adaptive_schedule)
+      growth_last_intrinsics_masks = current_intrinsics_masks();
+    if (adaptive_schedule)
+      adaptive_schedule->record_global_ba(num_registered, *cameras, growth_last_intrinsics_masks);
+  };
+  if (growth_ba) {
+    LOG(INFO) << "[opts][ba_cadence] " << (adaptive_schedule ? "adaptive" : "growth")
+              << ": global every registration for n<" << early_end
+              << ", then local each registration, global at image growth=" << kGrowthImageFraction
+              << " (gap " << kGrowthMinImageGap << ".." << kGrowthMaxImageGap << ")"
+              << " or point growth=" << kGrowthPointFraction
+              << " after image growth=" << kPointTriggerMinImageFraction
+              << " with the same gap limits, or on intrinsics phase change";
+    if (adaptive_schedule)
+      LOG(INFO) << "[opts][ba_cadence] group support: cross-group image growth="
+                << kCrossGroupImageFraction << ", earlier BA while supported intrinsics settle";
+  }
   const char* dynamic_ba_env = std::getenv("ISAT_EXPERIMENTAL_DYNAMIC_EARLY_BA");
-  const bool dynamic_early_ba = dynamic_ba_env && dynamic_ba_env[0] == '1';
+  const bool dynamic_early_ba = !growth_ba && dynamic_ba_env && dynamic_ba_env[0] == '1';
   const char* ba_correction_env = std::getenv("ISAT_DIAG_BA_CORRECTION");
   const bool ba_correction_diag = ba_correction_env && ba_correction_env[0] == '1';
   const char* dynamic_late_env = std::getenv("ISAT_EXPERIMENTAL_DYNAMIC_LATE_BA");
-  const bool dynamic_late_ba = dynamic_late_env && dynamic_late_env[0] == '1';
+  const bool dynamic_late_ba = !growth_ba && dynamic_late_env && dynamic_late_env[0] == '1';
   int dynamic_late_stable_count = 0;
   int dynamic_last_global_n = 0;
   int dynamic_stable_ba_count = 0;
@@ -5460,10 +5662,11 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       // ── Retry BA ─────────────────────────────────────────────────────────
       double rmse_retry = 0.0;
       auto t_retry_ba = Clock::now();
-      if (!run_ba_with_outlier_detection(
-              store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
-              anchor_image, num_registered, opts, &rmse_retry, static_cast<int>(*im1_ptr),
-              &snapshot_session, gpu_filter, verify_gpu_filter)) {
+      const bool retry_ba_ok = run_ba_with_outlier_detection(
+          store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
+          anchor_image, num_registered, opts, &rmse_retry, static_cast<int>(*im1_ptr),
+          &snapshot_session, gpu_filter, verify_gpu_filter);
+      if (!retry_ba_ok) {
         LOG(WARNING) << "  [no_cand_retry] BA failed (RMSE=" << rmse_retry << " px)";
       } else {
         LOG(INFO) << "  [no_cand_retry] BA ok (RMSE=" << rmse_retry << " px); "
@@ -5499,6 +5702,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                   << "ms";
         add_ms(&ms_retriangulation, t_retry_fs, Clock::now());
       }
+      if (retry_ba_ok)
+        record_growth_baseline();
       // Invalidate score cache so choose_resection_candidates re-evaluates all images.
       resection_score_cache.invalidate_all();
 
@@ -5626,23 +5831,13 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                 << " n2=" << ranked.front().n2 << " n3=" << ranked.front().n3
                 << " coverage3=" << ranked.front().coverage3;
     }
-    // Determine whether to use local BA for this iteration BEFORE the resection loop,
-    // because local BA mode processes one image at a time (breaks after first success).
-    //
-    // Three-phase progressive BA strategy:
-    //   Phase 1 (n_registered < early_phase_global_only_images): global BA every registration.
-    //   Phase 2 [early_phase_global_only_images, switch_after_n_images): mid-phase; typically local
-    //   BA
-    //     most iterations with full global BA when n_registered hits a milestone — either linear
-    //     spacing (mid_phase_global_linear_spacing) or legacy every_n_images modulo.
-    //   Phase 3 (>= switch_after_n_images): local-BA-per-iter + periodic global BA.
-    const int early_end = opts.global_ba.early_phase_global_only_images;
-    const int mid_end = opts.local_ba.switch_after_n_images;
+    // Registration commits one image. In growth mode, use local BA starting at the
+    // first registration whose resulting image count reaches the early phase boundary.
     const bool in_late_phase = opts.local_ba.enable && num_registered >= mid_end;
     const bool in_mid_phase = opts.local_ba.enable && early_end > 0 &&
                               num_registered >= early_end && num_registered < mid_end;
-    // bool use_local_ba = false;
-    bool use_local_ba = num_registered > opts.local_ba.switch_after_n_images;
+    bool use_local_ba = growth_ba ? num_registered >= std::max(0, early_end - 1)
+                                  : num_registered > mid_end;
     if (dynamic_early_ba && opts.local_ba.enable &&
         num_registered >= early_end && num_registered <= mid_end) {
       const int max_gap = std::max(2, static_cast<int>(std::ceil(
@@ -5651,24 +5846,10 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       use_local_ba = dynamic_stable_ba_count >= 3 &&
                      num_registered - dynamic_last_global_n < max_gap;
     }
-    // if (in_late_phase) {
-    //   use_local_ba = true;
-    // } else if (in_mid_phase) {
-    //   const bool mid_lin =
-    //       opts.global_ba.mid_phase_global_linear_spacing &&
-    //       (opts.global_ba.mid_global_spacing_a > 0.0 || opts.global_ba.mid_global_spacing_b > 0.0);
-    //   if (mid_lin) {
-    //     if (next_mid_global_registered < 0)
-    //       next_mid_global_registered = early_end;
-    //     // Full global when registration count reaches milestone; otherwise local BA only.
-    //     use_local_ba = (num_registered < next_mid_global_registered);
-    //   } else {
-    //     const int n = std::max(1, opts.global_ba.every_n_images);
-    //     use_local_ba = ((num_registered - early_end) % n != n - 1);
-    //   }
-    // }
     VLOG(1) << "  [ba_phase] n_reg=" << num_registered
-            << (in_late_phase  ? " late"
+            << (adaptive_schedule ? " adaptive"
+                : growth_ba   ? " growth"
+                : in_late_phase  ? " late"
                 : in_mid_phase ? " mid"
                                : " early")
             << " use_local=" << use_local_ba;
@@ -5872,6 +6053,11 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         (*poses_R_out)[static_cast<size_t>(best_im)] = best.R;
         (*poses_C_out)[static_cast<size_t>(best_im)] = C;
         (*registered_out)[static_cast<size_t>(best_im)] = true;
+        if (adaptive_schedule) {
+          adaptive_schedule->observe_registration(
+              num_registered + 1, best_im, *store_out, *registered_out, image_to_camera_index,
+              best.pnp_obs_ids, best.inlier_mask);
+        }
         registered_images_buf.push_back(best_im);
         n = 1;
       }
@@ -5944,10 +6130,11 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       // ── Retry BA ─────────────────────────────────────────────────────────
       double rmse_rescue = 0.0;
       auto t_rescue_ba = Clock::now();
-      if (!run_ba_with_outlier_detection(
-              store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
-              anchor_image, num_registered, opts, &rmse_rescue, static_cast<int>(*im1_ptr),
-              &snapshot_session, gpu_filter, verify_gpu_filter)) {
+      const bool rescue_ba_ok = run_ba_with_outlier_detection(
+          store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
+          anchor_image, num_registered, opts, &rmse_rescue, static_cast<int>(*im1_ptr),
+          &snapshot_session, gpu_filter, verify_gpu_filter);
+      if (!rescue_ba_ok) {
         LOG(WARNING) << "  [resection_fail_retry] BA failed (RMSE=" << rmse_rescue << " px)";
       } else {
         LOG(INFO) << "  [resection_fail_retry] BA ok (RMSE=" << rmse_rescue << " px), "
@@ -5978,6 +6165,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                   << "ms";
         add_ms(&ms_retriangulation, t_rescue_fs, Clock::now());
       }
+      if (rescue_ba_ok)
+        record_growth_baseline();
 
       // Invalidate score cache so choose_resection_candidates re-evaluates all images.
       resection_score_cache.invalidate_all();
@@ -6010,6 +6199,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     };
 
     bool ran_global_ba_this_iter = false;
+    bool global_ba_ok_this_iter = false;
+    if (growth_ba)
+      ba_cameras_snapshot.clear();
     if (!use_local_ba) {
       // ── Global-only phase ─────────────────────────────────────────────────
       ran_global_ba_this_iter = true;
@@ -6021,6 +6213,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
           anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
           &snapshot_session, gpu_filter, verify_gpu_filter);
+      global_ba_ok_this_iter = ok_scheduled_global;
       if (!ok_scheduled_global) {
         LOG(ERROR) << "Global BA with outlier detection failed.";
       }
@@ -6097,12 +6290,15 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         if (dynamic_early_ba) dynamic_stable_ba_count = 0;
         if (dynamic_late_ba) dynamic_late_stable_count = 0;
         maybe_normalize();
+        if (growth_ba)
+          ba_cameras_snapshot = *cameras;
         ran_global_ba_this_iter = true;
         auto t_fallback_gba0 = Clock::now();
-        if (!run_ba_with_outlier_detection(
-                store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index,
-                cameras, anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
-                &snapshot_session, gpu_filter, verify_gpu_filter)) {
+        global_ba_ok_this_iter = run_ba_with_outlier_detection(
+            store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index,
+            cameras, anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
+            &snapshot_session, gpu_filter, verify_gpu_filter);
+        if (!global_ba_ok_this_iter) {
           LOG(ERROR) << "Fallback global BA also failed.";
         }
         add_ms(&ms_global_ba, t_fallback_gba0, Clock::now());
@@ -6131,13 +6327,46 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
             << "ms  score=" << n_rn << "  total_tri=" << count_tri_tracks();
       }
 
-      // Periodic global BA in the local-BA phase (late cadence only: milestone-based linear spacing
-      // or fixed n % periodic_every_n_images).
-      const bool periodic_extra = periodic_global_ba_should_run_after_local(
-          num_registered, in_late_phase, opts.global_ba, opts.local_ba.switch_after_n_images,
-          &next_periodic_global_registered);
+      const char* growth_trigger = nullptr;
+      int unsettled_group = -1;
+      if (growth_ba && local_ba_ok) {
+        const auto image_gap = [&](double fraction) {
+          return std::clamp(static_cast<int>(std::ceil(growth_last_global_n * fraction)),
+                            kGrowthMinImageGap, kGrowthMaxImageGap);
+        };
+        const int added_images = num_registered - growth_last_global_n;
+        if (growth_last_global_n == 0) {
+          growth_trigger = "initial_baseline";
+        } else if (opts.global_ba.optimize_intrinsics &&
+                   current_intrinsics_masks() != growth_last_intrinsics_masks) {
+          growth_trigger = "intrinsics_phase";
+        } else if (adaptive_schedule && opts.global_ba.optimize_intrinsics &&
+                   (unsettled_group = adaptive_schedule->unsettled_group()) >= 0) {
+          growth_trigger = "intrinsics_unsettled";
+        } else if (adaptive_schedule && adaptive_schedule->has_cross_group_support() &&
+                   added_images >= image_gap(kCrossGroupImageFraction)) {
+          growth_trigger = "cross_group_growth";
+        } else if (added_images >= image_gap(kGrowthImageFraction)) {
+          growth_trigger = "image_growth";
+        } else if (added_images >= image_gap(kPointTriggerMinImageFraction) &&
+                   count_tri_tracks() >= (1.0 + kGrowthPointFraction) *
+                                            std::max(1, growth_last_global_points)) {
+          growth_trigger = "point_growth";
+        }
+      }
+      const bool periodic_extra = growth_ba ? growth_trigger != nullptr
+          : periodic_global_ba_should_run_after_local(
+                num_registered, in_late_phase, opts.global_ba, mid_end,
+                &next_periodic_global_registered);
       if (periodic_extra) {
-        if (opts.global_ba.periodic_global_linear_spacing &&
+        if (growth_trigger) {
+          LOG(INFO) << "Running " << (adaptive_schedule ? "adaptive" : "growth")
+                    << " global BA (n=" << num_registered << ") trigger=" << growth_trigger
+                    << " unsettled_group=" << unsettled_group
+                    << " last_global_n=" << growth_last_global_n
+                    << " points=" << count_tri_tracks()
+                    << " last_global_points=" << growth_last_global_points;
+        } else if (opts.global_ba.periodic_global_linear_spacing &&
             (opts.global_ba.periodic_global_spacing_a > 0.0 ||
              opts.global_ba.periodic_global_spacing_b > 0.0)) {
           const double raw_lin =
@@ -6168,6 +6397,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
             store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
             anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
             &snapshot_session, gpu_filter, verify_gpu_filter);
+        global_ba_ok_this_iter = periodic_ok;
         if (!periodic_ok) {
           LOG(ERROR) << "Periodic global BA failed.";
           if (dynamic_late_ba) dynamic_late_stable_count = 0;
@@ -6244,7 +6474,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
             << "[PERF] periodic_global_ba: "
             << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t_gba0).count()
             << "ms  n=" << num_registered << "  RMSE=" << rmse << " px";
-        if (periodic_ok && opts.global_ba.periodic_global_linear_spacing &&
+        if (!growth_ba && periodic_ok && opts.global_ba.periodic_global_linear_spacing &&
             (opts.global_ba.periodic_global_spacing_a > 0.0 ||
              opts.global_ba.periodic_global_spacing_b > 0.0)) {
           bump_periodic_global_milestone_linear(num_registered, opts.global_ba,
@@ -6357,6 +6587,10 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t_pfs2).count()
           << "ms";
     }
+
+    // Use the post-cleanup point count so points restored by this BA do not trigger the next one.
+    if (global_ba_ok_this_iter)
+      record_growth_baseline();
 
     // Debug snapshot callback — fires every N iters if configured.
     if (opts.debug.snapshot_every_n_iters > 0 &&
