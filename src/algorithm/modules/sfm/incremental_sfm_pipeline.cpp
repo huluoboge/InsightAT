@@ -20,6 +20,7 @@
 #include "two_view_reconstruction.h"
 #include "view_graph.h"
 #include "view_graph_loader.h"
+#include "visibility_pyramid.h"
 
 #include <Eigen/Dense>
 #include <PoseLib/robust.h>
@@ -5363,6 +5364,29 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   // n_tri watermark ensures automatic invalidation after triangulation without explicit
   // bookkeeping.
   ResectionScoreCache resection_score_cache;
+  // Experimental ranking is isolated from the PoseLib CUDA PnP switch.
+  const char* degree_rank_env = std::getenv("ISAT_EXPERIMENTAL_DEGREE_RANK");
+  const bool degree_rank_enabled = degree_rank_env && degree_rank_env[0] == '1';
+  std::vector<uint16_t> degree_rank_stamp;
+  std::vector<uint8_t> degree_rank_value;
+  uint16_t degree_rank_epoch = 0;
+  if (degree_rank_enabled) {
+    degree_rank_stamp.resize(store_out->num_tracks(), 0);
+    degree_rank_value.resize(store_out->num_tracks(), 0);
+    LOG(INFO) << "[degree_rank] enabled: degree>=3 full weight, degree=2 weight=0.75";
+  }
+  const char* dynamic_ba_env = std::getenv("ISAT_EXPERIMENTAL_DYNAMIC_EARLY_BA");
+  const bool dynamic_early_ba = dynamic_ba_env && dynamic_ba_env[0] == '1';
+  const char* ba_correction_env = std::getenv("ISAT_DIAG_BA_CORRECTION");
+  const bool ba_correction_diag = ba_correction_env && ba_correction_env[0] == '1';
+  const char* dynamic_late_env = std::getenv("ISAT_EXPERIMENTAL_DYNAMIC_LATE_BA");
+  const bool dynamic_late_ba = dynamic_late_env && dynamic_late_env[0] == '1';
+  int dynamic_late_stable_count = 0;
+  int dynamic_last_global_n = 0;
+  int dynamic_stable_ba_count = 0;
+  std::vector<uint32_t> dynamic_last_intr_masks;
+  if (dynamic_early_ba)
+    LOG(INFO) << "[dynamic_early_ba] enabled for n=41..100";
 
   // Snapshot of camera intrinsics taken just before each global BA.
   // Used to detect significant focal-length changes that warrant re-evaluating kRestorable obs.
@@ -5514,6 +5538,91 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     // outer iterations). Counter resets on successful resection below (no_candidate_consecutive
     // = 0 after new_registered_image_indices non-empty).
   has_candidates:
+    if (degree_rank_enabled && resection_candidates.size() > 1) {
+      // Recompute support degree once per track in this iteration; BA/outlier deletion
+      // can change the valid observations, so support cannot be cached across iterations.
+      if (degree_rank_stamp.size() < store_out->num_tracks()) {
+        degree_rank_stamp.resize(store_out->num_tracks(), 0);
+        degree_rank_value.resize(store_out->num_tracks(), 0);
+      }
+      if (++degree_rank_epoch == 0) {
+        std::fill(degree_rank_stamp.begin(), degree_rank_stamp.end(), 0);
+        degree_rank_epoch = 1;
+      }
+      const uint16_t stamp = degree_rank_epoch;
+      const auto& obs_image_ids = store_out->obs_image_id_view();
+      const size_t pyramid_levels =
+          static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels));
+      struct DegreeRankRow {
+        ResectionCandidate candidate;
+        double score = 0.0;
+        int n2 = 0;
+        int n3 = 0;
+        double coverage3 = 0.0;
+      };
+      std::vector<DegreeRankRow> ranked;
+      ranked.reserve(resection_candidates.size());
+      auto t_degree_rank = Clock::now();
+      for (const auto& cand : resection_candidates) {
+        const int im = cand.image_index;
+        const int cam_idx = image_to_camera_index[static_cast<size_t>(im)];
+        const auto& K = (*cameras)[static_cast<size_t>(cam_idx)];
+        const int width = K.width > 0 ? K.width : static_cast<int>(std::ceil(2.0 * K.cx));
+        const int height = K.height > 0 ? K.height : static_cast<int>(std::ceil(2.0 * K.cy));
+        if (width <= 0 || height <= 0) {
+          ranked.push_back({cand, static_cast<double>(cand.num_3d2d), 0, 0, 0.0});
+          continue;
+        }
+        VisibilityPyramid pyramid3(pyramid_levels, static_cast<size_t>(width),
+                                   static_cast<size_t>(height));
+        DegreeRankRow row;
+        row.candidate = cand;
+        for (int oid : store_out->image_all_obs_ids_view(im)) {
+          if (!store_out->is_obs_valid(oid)) continue;
+          const int tid = store_out->obs_track_id(oid);
+          if (!store_out->is_track_valid(tid) ||
+              !store_out->track_has_triangulated_xyz(tid)) continue;
+          const size_t track_index = static_cast<size_t>(tid);
+          if (degree_rank_stamp[track_index] != stamp) {
+            int support = 0;
+            for (int other_oid : store_out->track_all_obs_ids_view(tid)) {
+              if (!store_out->is_obs_valid(other_oid)) continue;
+              const size_t other_im = static_cast<size_t>(obs_image_ids[static_cast<size_t>(other_oid)]);
+              support += other_im < registered_out->size() && (*registered_out)[other_im];
+              if (support >= 3) break;
+            }
+            degree_rank_stamp[track_index] = stamp;
+            degree_rank_value[track_index] = static_cast<uint8_t>(support);
+          }
+          if (degree_rank_value[track_index] >= 3) {
+            ++row.n3;
+            pyramid3.SetPoint(store_out->obs_u(oid), store_out->obs_v(oid));
+          } else {
+            ++row.n2;
+          }
+        }
+        row.coverage3 = pyramid3.MaxScore() > 0
+                            ? static_cast<double>(pyramid3.Score()) / pyramid3.MaxScore()
+                            : 0.0;
+        // Sparse early maps have few high-support points: retain the existing
+        // coverage estimate until the high-support subset can resolve the pyramid.
+        const double coverage = row.n3 >= 100 ? row.coverage3 : cand.coverage;
+        row.score = (row.n3 + 0.75 * row.n2) * (0.5 + 0.5 * coverage);
+        ranked.push_back(std::move(row));
+      }
+      std::stable_sort(ranked.begin(), ranked.end(), [](const DegreeRankRow& a,
+                                                        const DegreeRankRow& b) {
+        return a.score > b.score;
+      });
+      for (size_t i = 0; i < ranked.size(); ++i)
+        resection_candidates[i] = ranked[i].candidate;
+      const auto degree_rank_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+          Clock::now() - t_degree_rank).count();
+      LOG(INFO) << "[degree_rank] iter=" << sfm_iter << " cost_ms=" << degree_rank_ms
+                << " best_image=" << ranked.front().candidate.image_index
+                << " n2=" << ranked.front().n2 << " n3=" << ranked.front().n3
+                << " coverage3=" << ranked.front().coverage3;
+    }
     // Determine whether to use local BA for this iteration BEFORE the resection loop,
     // because local BA mode processes one image at a time (breaks after first success).
     //
@@ -5530,7 +5639,15 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     const bool in_mid_phase = opts.local_ba.enable && early_end > 0 &&
                               num_registered >= early_end && num_registered < mid_end;
     // bool use_local_ba = false;
-    bool use_local_ba = num_registered >  opts.local_ba.switch_after_n_images;
+    bool use_local_ba = num_registered > opts.local_ba.switch_after_n_images;
+    if (dynamic_early_ba && opts.local_ba.enable &&
+        num_registered >= early_end && num_registered <= mid_end) {
+      const int max_gap = std::max(2, static_cast<int>(std::ceil(
+          opts.global_ba.mid_global_spacing_a +
+          opts.global_ba.mid_global_spacing_b * num_registered)));
+      use_local_ba = dynamic_stable_ba_count >= 3 &&
+                     num_registered - dynamic_last_global_n < max_gap;
+    }
     // if (in_late_phase) {
     //   use_local_ba = true;
     // } else if (in_mid_phase) {
@@ -5865,6 +5982,15 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     }
     no_candidate_consecutive = 0; // reset on successful resection
     double rmse = 0.0;
+    if (dynamic_early_ba && use_local_ba && num_registered <= mid_end) {
+      const auto masks = opts.intrinsics.fix_masks_per_camera(
+          *registered_out, image_to_camera_index, static_cast<int>(cameras->size()));
+      if (masks != dynamic_last_intr_masks) {
+        use_local_ba = false;
+        LOG(INFO) << "[dynamic_early_ba] n=" << num_registered
+                  << " global BA: camera intrinsics phase changed";
+      }
+    }
     // Scene normalization helper (shared between both branches).
     auto maybe_normalize = [&]() {
       const auto& sn = opts.scene_normalization;
@@ -5894,6 +6020,39 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           &snapshot_session, gpu_filter, verify_gpu_filter);
       if (!ok_scheduled_global) {
         LOG(ERROR) << "Global BA with outlier detection failed.";
+      }
+      if (dynamic_early_ba && num_registered <= mid_end) {
+        const auto masks = opts.intrinsics.fix_masks_per_camera(
+            *registered_out, image_to_camera_index, static_cast<int>(cameras->size()));
+        bool stable = ok_scheduled_global && masks == dynamic_last_intr_masks;
+        double max_focal_change = 0.0;
+        double max_distortion_change = 0.0;
+        for (size_t c = 0; c < cameras->size() && c < ba_cameras_snapshot.size(); ++c) {
+          const auto& before = ba_cameras_snapshot[c];
+          const auto& after = (*cameras)[c];
+          if (before.fx > 1.0 && before.fy > 1.0) {
+            max_focal_change = std::max(max_focal_change,
+                std::max(std::abs(after.fx - before.fx) / before.fx,
+                         std::abs(after.fy - before.fy) / before.fy));
+          }
+          max_distortion_change = std::max(max_distortion_change,
+              std::max({std::abs(after.k1 - before.k1),
+                        std::abs(after.k2 - before.k2),
+                        std::abs(after.k3 - before.k3)}));
+          if (std::abs(after.cx - before.cx) > 1.0 ||
+              std::abs(after.cy - before.cy) > 1.0 ||
+              std::abs(after.p1 - before.p1) > 0.0001 ||
+              std::abs(after.p2 - before.p2) > 0.0001)
+            stable = false;
+        }
+        stable = stable && max_focal_change < 0.0005 && max_distortion_change < 0.001;
+        dynamic_stable_ba_count = stable ? std::min(3, dynamic_stable_ba_count + 1) : 0;
+        dynamic_last_global_n = num_registered;
+        dynamic_last_intr_masks = masks;
+        LOG(INFO) << "[dynamic_early_ba] n=" << num_registered
+                  << " stable_count=" << dynamic_stable_ba_count
+                  << " max_focal_delta_pct=" << max_focal_change * 100.0
+                  << " max_distortion_delta=" << max_distortion_change;
       }
       if (ok_scheduled_global && opts.local_ba.enable &&
           opts.global_ba.mid_phase_global_linear_spacing &&
@@ -5932,6 +6091,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       add_ms(&ms_local_ba, t_lba0, Clock::now());
       if (!local_ba_ok) {
         LOG(WARNING) << "Local BA failed; falling back to global BA";
+        if (dynamic_early_ba) dynamic_stable_ba_count = 0;
+        if (dynamic_late_ba) dynamic_late_stable_count = 0;
         maybe_normalize();
         ran_global_ba_this_iter = true;
         auto t_fallback_gba0 = Clock::now();
@@ -5990,6 +6151,14 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         }
         ran_global_ba_this_iter = true;
         maybe_normalize();
+        std::vector<Eigen::Matrix3d> before_ba_R;
+        std::vector<Eigen::Vector3d> before_ba_C;
+        if (ba_correction_diag || dynamic_late_ba) {
+          before_ba_R = *poses_R_out;
+          before_ba_C = *poses_C_out;
+        }
+        const int valid_obs_before_ba = dynamic_late_ba
+                                            ? store_out->num_valid_observations() : 0;
         ba_cameras_snapshot = *cameras; // snapshot before periodic BA
         auto t_gba0 = Clock::now();
         const bool periodic_ok = run_ba_with_outlier_detection(
@@ -5998,6 +6167,74 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
             &snapshot_session, gpu_filter, verify_gpu_filter);
         if (!periodic_ok) {
           LOG(ERROR) << "Periodic global BA failed.";
+          if (dynamic_late_ba) dynamic_late_stable_count = 0;
+        }
+        if ((ba_correction_diag || dynamic_late_ba) && periodic_ok) {
+          std::vector<double> shifts;
+          std::vector<double> angles;
+          shifts.reserve(static_cast<size_t>(num_registered));
+          angles.reserve(static_cast<size_t>(num_registered));
+          for (size_t i = 0; i < registered_out->size() && i < before_ba_C.size() &&
+                             i < poses_C_out->size() && i < before_ba_R.size() &&
+                             i < poses_R_out->size(); ++i) {
+            if (!(*registered_out)[i]) continue;
+            shifts.push_back(((*poses_C_out)[i] - before_ba_C[i]).norm());
+            const Eigen::Matrix3d delta_R = (*poses_R_out)[i] * before_ba_R[i].transpose();
+            const double cos_angle = std::clamp((delta_R.trace() - 1.0) * 0.5, -1.0, 1.0);
+            angles.push_back(std::acos(cos_angle) * 180.0 / 3.14159265358979323846);
+          }
+          auto quantile = [](std::vector<double>* values, double fraction) {
+            if (values->empty()) return 0.0;
+            auto pos = values->begin() + static_cast<size_t>(fraction * (values->size() - 1));
+            std::nth_element(values->begin(), pos, values->end());
+            return *pos;
+          };
+          const double median_shift = quantile(&shifts, 0.5);
+          const double median_angle = quantile(&angles, 0.5);
+          const double p90_shift = quantile(&shifts, 0.9);
+          const double p90_angle = quantile(&angles, 0.9);
+          if (ba_correction_diag)
+            LOG(INFO) << "[ba_correction] n=" << num_registered
+                      << " median_center_shift=" << median_shift
+                      << " median_angle_deg=" << median_angle
+                      << " p90_center_shift=" << p90_shift
+                      << " p90_angle_deg=" << p90_angle;
+          if (dynamic_late_ba) {
+            double max_focal_change = 0.0;
+            double max_distortion_change = 0.0;
+            for (size_t c = 0; c < cameras->size() && c < ba_cameras_snapshot.size(); ++c) {
+              const auto& before = ba_cameras_snapshot[c];
+              const auto& after = (*cameras)[c];
+              if (before.fx > 1.0 && before.fy > 1.0)
+                max_focal_change = std::max(max_focal_change,
+                    std::max(std::abs(after.fx - before.fx) / before.fx,
+                             std::abs(after.fy - before.fy) / before.fy));
+              max_distortion_change = std::max(max_distortion_change,
+                  std::max({std::abs(after.k1 - before.k1),
+                            std::abs(after.k2 - before.k2),
+                            std::abs(after.k3 - before.k3)}));
+            }
+            const double rejected_obs_fraction = valid_obs_before_ba > 0
+                ? static_cast<double>(std::max(
+                      0, valid_obs_before_ba - store_out->num_valid_observations())) /
+                      valid_obs_before_ba
+                : 0.0;
+            const bool stable = num_registered >= 1000 && median_shift < 0.0001 &&
+                                p90_shift < 0.001 && median_angle < 0.005 &&
+                                p90_angle < 0.05 && max_focal_change < 0.0001 &&
+                                max_distortion_change < 0.001 &&
+                                rejected_obs_fraction < 0.005;
+            dynamic_late_stable_count = stable
+                                            ? std::min(2, dynamic_late_stable_count + 1)
+                                            : 0;
+            LOG(INFO) << "[dynamic_late_ba] n=" << num_registered
+                      << " stable_count=" << dynamic_late_stable_count
+                      << " median_shift=" << median_shift
+                      << " p90_shift=" << p90_shift
+                      << " max_focal_delta_pct=" << max_focal_change * 100.0
+                      << " max_distortion_delta=" << max_distortion_change
+                      << " rejected_obs_pct=" << rejected_obs_fraction * 100.0;
+          }
         }
         add_ms(&ms_global_ba, t_gba0, Clock::now());
         VLOG(1)
@@ -6009,6 +6246,14 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
              opts.global_ba.periodic_global_spacing_b > 0.0)) {
           bump_periodic_global_milestone_linear(num_registered, opts.global_ba,
                                                 &next_periodic_global_registered);
+          if (dynamic_late_ba && dynamic_late_stable_count >= 2) {
+            const int baseline_gap = next_periodic_global_registered - num_registered;
+            next_periodic_global_registered =
+                num_registered + static_cast<int>(std::ceil(1.5 * baseline_gap));
+            LOG(INFO) << "[dynamic_late_ba] next_global_n="
+                      << next_periodic_global_registered
+                      << " baseline_gap=" << baseline_gap;
+          }
         }
       }
     }
