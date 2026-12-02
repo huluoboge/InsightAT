@@ -9,7 +9,7 @@ MODE="${1:-dir}"
 echo "[build_sfm_viewer] repo=$ROOT mode=$MODE"
 chmod +x "$ROOT/scripts/package/sync_electron_version.sh"
 "$ROOT/scripts/package/sync_electron_version.sh"
-(cd "$SFM_VIEWER" && npm install)
+bash "$ROOT/scripts/package/npm_ci_with_retry.sh" "$SFM_VIEWER" "sfm-viewer"
 (cd "$SFM_VIEWER" && npm run check)
 
 case "$MODE" in
@@ -26,7 +26,7 @@ case "$MODE" in
     (cd "$SFM_VIEWER" && npm run pack:win)
     ;;
   linux-all)
-    (cd "$SFM_VIEWER" && npx electron-builder --linux dir AppImage deb)
+    (cd "$SFM_VIEWER" && bash ../scripts/package/run_electron_builder.sh --linux dir AppImage deb)
     ;;
   *)
     echo "Usage: $0 [dir|appimage|deb|win|linux-all]" >&2

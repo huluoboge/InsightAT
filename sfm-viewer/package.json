@@ -10,10 +10,10 @@
   "scripts": {
     "start": "electron --no-sandbox .",
     "check": "node --check src/main.js && node --check src/preload.js && node --check src/lib/colmap_loader.js && node --check src/lib/scene_math.js",
-    "pack": "electron-builder --linux dir",
-    "pack:appimage": "electron-builder --linux AppImage",
-    "pack:deb": "electron-builder --linux deb",
-    "pack:win": "electron-builder --win zip"
+    "pack": "bash ../scripts/package/run_electron_builder.sh --linux dir",
+    "pack:appimage": "bash ../scripts/package/run_electron_builder.sh --linux AppImage",
+    "pack:deb": "bash ../scripts/package/run_electron_builder.sh --linux deb",
+    "pack:win": "bash ../scripts/package/run_electron_builder.sh --win zip"
   },
   "dependencies": {
     "three": "^0.168.0"

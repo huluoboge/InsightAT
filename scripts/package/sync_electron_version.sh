@@ -23,26 +23,40 @@ fi
 
 sync_one() {
   local pkg_json="$1"
+  local pkg_lock="$2"
   [[ -f "${pkg_json}" ]] || {
     echo "ERROR: missing ${pkg_json}" >&2
     exit 1
   }
+  [[ -f "${pkg_lock}" ]] || {
+    echo "ERROR: missing ${pkg_lock}" >&2
+    exit 1
+  }
   node -e '
 const fs = require("fs");
-const path = process.argv[1];
-const version = process.argv[2];
-const pkg = JSON.parse(fs.readFileSync(path, "utf8"));
+const packagePath = process.argv[1];
+const lockPath = process.argv[2];
+const version = process.argv[3];
+const pkg = JSON.parse(fs.readFileSync(packagePath, "utf8"));
+const lock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
 const previous = pkg.version;
-if (previous === version) {
-  console.log(`[sync_electron_version] ${path}: already ${version}`);
-  process.exit(0);
+let packageChanged = false;
+if (pkg.version !== version) {
+  pkg.version = version;
+  fs.writeFileSync(packagePath, `${JSON.stringify(pkg, null, 2)}\n`);
+  packageChanged = true;
 }
-pkg.version = version;
-fs.writeFileSync(path, `${JSON.stringify(pkg, null, 2)}\n`);
-console.log(`[sync_electron_version] ${path}: ${previous} -> ${version}`);
-' "${pkg_json}" "${VERSION}"
+if (lock.version !== version) lock.version = version;
+if (lock.packages && lock.packages[""] && lock.packages[""].version !== version) {
+  lock.packages[""].version = version;
+}
+fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+console.log(packageChanged
+  ? `[sync_electron_version] ${packagePath}: ${previous} -> ${version}`
+  : `[sync_electron_version] ${packagePath}: already ${version}`);
+' "${pkg_json}" "${pkg_lock}" "${VERSION}"
 }
 
-sync_one "${ROOT}/sfm-gui/package.json"
-sync_one "${ROOT}/sfm-viewer/package.json"
+sync_one "${ROOT}/sfm-gui/package.json" "${ROOT}/sfm-gui/package-lock.json"
+sync_one "${ROOT}/sfm-viewer/package.json" "${ROOT}/sfm-viewer/package-lock.json"
 echo "[sync_electron_version] using VERSION=${VERSION}"

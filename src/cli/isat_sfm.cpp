@@ -29,8 +29,9 @@
  *   isat_sfm -i /photos -w work/ --steps create,extract       # 只跑 create + extract
  *   isat_sfm -i /photos -w work/ --steps tracks,seed_eval,incremental_sfm  # 从 tracks 续跑并评估seed
  *   isat_sfm -i /photos -w work/ --output-interval-sfm           # 在 <work>/sfm_interval/ 写每步 Bundler 快照，at_bundler_viewer 查看
- *   isat_sfm -i /photos -w work/ --undistort                     # SfM 后导出去畸变图像 + COLMAP (.bin)
- *   isat_sfm -i /photos -w work/ --undistort --text              # 同上，COLMAP 文本格式
+ *   isat_sfm -i /photos -w work/                                 # COLMAP sparse 默认写 .bin
+ *   isat_sfm -i /photos -w work/ --text                          # COLMAP sparse 写 .txt
+ *   isat_sfm -i /photos -w work/ --undistort                     # 另导出去畸变图像 + COLMAP (.bin)
  *
  * The binary locates sibling tools relative to its own path (same directory).
  */
@@ -945,10 +946,10 @@ int main(int argc, char* argv[]) {
                    "COLMAP sparse (PINHOLE, %08d naming) for 3DGS training. "
                    "Default: off. COLMAP is written as binary (.bin) unless --text."));
   cmd.add(make_switch(0, "binary")
-              .doc("When --undistort is set, write COLMAP binary (.bin). Default; kept for "
-                   "compatibility."));
+              .doc("Write COLMAP binary (.bin); this is the default, kept for compatibility."));
   cmd.add(make_switch(0, "text")
-              .doc("When --undistort is set, write COLMAP text (.txt) instead of binary."));
+              .doc("Write COLMAP text (.txt) instead of binary for both standard and undistorted "
+                   "sparse models."));
 
   try {
     cmd.process(argc, argv);
@@ -1774,6 +1775,8 @@ int main(int argc, char* argv[]) {
                                         sfm_out.string(),
                                         "-f",
                                         feat_dir.string()};
+    if (cmd.used("text"))
+      sfm_cmd.push_back("--text");
     if (use_seed_profile) {
       sfm_cmd.push_back("--init-min-inliers");
       sfm_cmd.push_back(std::to_string(seed_profile.init_min_inliers));

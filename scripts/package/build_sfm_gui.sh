@@ -37,10 +37,10 @@ if [[ -n "$BIN_SRC" && -d "$BIN_SRC" ]]; then
 fi
 
 echo "[build_sfm_gui] npm install (sfm-viewer)"
-(cd "$SFM_VIEWER" && npm install)
+bash "$ROOT/scripts/package/npm_ci_with_retry.sh" "$SFM_VIEWER" "sfm-viewer"
 
 echo "[build_sfm_gui] npm install (sfm-gui)"
-(cd "$SFM_GUI" && npm install)
+bash "$ROOT/scripts/package/npm_ci_with_retry.sh" "$SFM_GUI" "sfm-gui"
 
 echo "[build_sfm_gui] syntax check"
 (cd "$SFM_VIEWER" && npm run check)
@@ -65,7 +65,7 @@ case "$MODE" in
   linux-all)
     # Pack viewer first so GUI afterPack can embed /opt/insightat/insightat-sfm-viewer.
     "$ROOT/scripts/package/build_sfm_viewer.sh" dir
-    (cd "$SFM_GUI" && npx electron-builder --linux dir AppImage deb)
+    (cd "$SFM_GUI" && bash ../scripts/package/run_electron_builder.sh --linux dir AppImage deb)
     ;;
   *)
     echo "Usage: $0 [dir|appimage|deb|win|linux-all]" >&2

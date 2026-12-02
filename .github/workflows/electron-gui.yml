@@ -20,6 +20,8 @@ on:
       - 'sfm-gui/**'
       - 'sfm-viewer/**'
       - 'scripts/package/build_sfm_*.sh'
+      - 'scripts/package/npm_ci_with_retry.sh'
+      - 'scripts/package/run_electron_builder.sh'
       - 'scripts/package/sync_electron_version.sh'
       - 'packaging/deb/package-all.sh'
       - 'VERSION'
@@ -30,6 +32,8 @@ on:
       - 'sfm-gui/**'
       - 'sfm-viewer/**'
       - 'scripts/package/build_sfm_*.sh'
+      - 'scripts/package/npm_ci_with_retry.sh'
+      - 'scripts/package/run_electron_builder.sh'
       - 'scripts/package/sync_electron_version.sh'
       - 'packaging/deb/package-all.sh'
       - 'VERSION'
@@ -91,8 +95,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
           cache: npm
@@ -196,8 +200,8 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
           cache: npm
