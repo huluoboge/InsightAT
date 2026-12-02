@@ -7,7 +7,7 @@ For the current implemented baseline, see the
 [English technical status](docs/TECHNICAL_STATUS_EN.md) and
 [Chinese technical status](docs/TECHNICAL_STATUS.md).
 
-## 0.3.0 - Unreleased
+## 0.3.0 - 2026-12-02 (Pre-release)
 
 ### 中文（要点）
 
