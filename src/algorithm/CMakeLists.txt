@@ -193,7 +193,7 @@ target_include_directories(insightat_io
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/..
 )
-target_link_libraries(insightat_io PUBLIC glog::glog)
+target_link_libraries(insightat_io PUBLIC glog::glog Eigen3::Eigen)
 
 # ─────────────────────────────────────────────────────────────
 # 链接依赖
