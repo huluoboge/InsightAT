@@ -1527,7 +1527,7 @@ std::vector<int> choose_local_ba_indices_by_connectivity(
   std::vector<std::pair<int, int>> by_count(shared_count.begin(), shared_count.end());
   std::sort(by_count.begin(), by_count.end(),
             [](const std::pair<int, int>& a, const std::pair<int, int>& b) {
-              return a.second > b.second;
+              if (a.second != b.second) if (a.second != b.second) return a.second > b.second; return a.first < b.first; return a.first < b.first;
             });
   for (const auto& p : by_count) {
     if (static_cast<int>(optimize_set.size()) >= local_ba_window)
@@ -1617,7 +1617,7 @@ std::vector<std::pair<int, int>> find_initial_first_images(const TrackStore& sto
   }
   std::sort(result.begin(), result.end(),
             [](const std::pair<int, int>& a, const std::pair<int, int>& b) {
-              return a.second > b.second;
+              if (a.second != b.second) return a.second > b.second; return a.first < b.first;
             });
   return result;
 }
@@ -3150,7 +3150,7 @@ bool build_ba_input_colmap_local(
     score_list.push_back({kv.second, kv.first});
   std::sort(
       score_list.begin(), score_list.end(),
-      [](const std::pair<int, int>& a, const std::pair<int, int>& b) { return a.first > b.first; });
+      [](const std::pair<int, int>& a, const std::pair<int, int>& b) { if (a.first != b.first) return a.first > b.first; return a.second < b.second; });
   // Batch images MUST be variable: their pose is a raw PnP result not yet BA-refined.
   // Freezing any batch image as a constant would corrupt the BA (its stale pose acts as a
   // wrong anchor and pulls 3D points to wrong positions).
@@ -3999,7 +3999,7 @@ bool build_ba_input_batch_neighbor(
     std::vector<std::pair<int, int>> sorted(neighbor_score.begin(), neighbor_score.end());
     std::sort(sorted.begin(), sorted.end(),
               [](const std::pair<int, int>& a, const std::pair<int, int>& b) {
-                return a.second > b.second;
+                if (a.second != b.second) if (a.second != b.second) return a.second > b.second; return a.first < b.first; return a.first < b.first;
               });
     int taken = 0;
     for (const auto& p : sorted) {
@@ -4115,9 +4115,9 @@ bool build_ba_input_batch_neighbor(
   for (int tid : new_track_ids)
     try_add_track(tid, false);
 
-  for (int tid : old_candidates) {
+  std::set<int> sorted_old_candidates(old_candidates.begin(), old_candidates.end()); for (int tid : sorted_old_candidates) {
     // A valid observation in each of the disjoint camera sets gives two views.
-    // Keep the original candidate traversal to preserve point indices.
+    // Use track-ID order so BA point indices stay reproducible across standard libraries.
     if (batch_visibility.stamps[static_cast<size_t>(tid)] == batch_visibility.epoch)
       append_track(tid, true);
   }
