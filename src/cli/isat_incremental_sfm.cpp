@@ -12,10 +12,11 @@
  *   -m / --pairs     Path to pairs JSON (for view graph)
  *   -g / --geo       Directory of .isat_geo files (index-based: im0_im1.isat_geo)
  *   -o / --output    Output directory; writes poses.json, bundler/{bundle.out,list.txt},
- *                    colmap/sparse/0/, and tracks.isat_tracks
+ *                    colmap/sparse/0/ (binary by default), and tracks.isat_tracks
  *   -f / --features  Override .isat_feat dir for point RGB (default: auto-detect work/feat)
  *
  *   --ba-threads N   Ceres solver thread count for bundle adjustment (0 = hardware default).
+ *   --text           Write COLMAP text (.txt) instead of binary (.bin).
  */
 
 #include <chrono>
@@ -319,8 +320,8 @@ static double track_mean_reprojection_error_px(
   return n > 0 ? sum / static_cast<double>(n) : 0.0;
 }
 
-// ─── COLMAP sparse text output ────────────────────────────────────────────────
-// Writes three text files to <out_dir>/colmap/sparse/0/:
+// ─── COLMAP sparse output ─────────────────────────────────────────────────────
+// Writes three COLMAP model files to <out_dir>/colmap/sparse/0/ (binary by default):
 //   cameras.txt  – OPENCV only (OpenCV tangential order; p1/p2 swapped from internal
 //   ContextCapture) images.txt   – registered images: pose as quaternion + translation, with
 //   per-image 2D points points3D.txt – triangulated 3D points with full track (IMAGE_ID POINT2D_IDX
@@ -338,13 +339,24 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
                          const std::vector<bool>& registered,
                          const std::vector<camera::Intrinsics>& cameras,
                          const std::vector<int>& image_to_camera_index, const TrackStore& store,
-                         const std::string& features_dir = "") {
+                         const std::string& features_dir = "", bool text_format = false) {
   ScopedTimer total_timer("write_colmap total");
   namespace fs = std::filesystem;
 
   const std::string sparse_dir = out_dir + "/colmap/sparse/0";
   try {
     fs::create_directories(sparse_dir);
+    const std::vector<const char*> stale_files = text_format
+        ? std::vector<const char*>{"cameras.bin", "images.bin", "points3D.bin"}
+        : std::vector<const char*>{"cameras.txt", "images.txt", "points3D.txt"};
+    for (const char* name : stale_files) {
+      std::error_code ec;
+      fs::remove(fs::path(sparse_dir) / name, ec);
+      if (ec) {
+        LOG(ERROR) << "write_colmap: cannot remove stale " << name << ": " << ec.message();
+        return false;
+      }
+    }
   } catch (const std::exception& e) {
     LOG(ERROR) << "write_colmap: cannot create " << sparse_dir << ": " << e.what();
     return false;
@@ -373,9 +385,14 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
       cam_to_colmap_id[static_cast<size_t>(ci)] = next_cam_id++;
   }
 
-  // ── cameras.txt ──────────────────────────────────────────────────────────
-  const std::string cams_path = sparse_dir + "/cameras.txt";
-  {
+  // COLMAP binary model IDs: OPENCV=4, FULL_OPENCV=6. The format is little-endian.
+  auto write_binary = [](std::ofstream& f, const auto& value) {
+    f.write(reinterpret_cast<const char*>(&value), sizeof(value));
+  };
+
+  // ── cameras.bin / cameras.txt ────────────────────────────────────────────
+  const std::string cams_path = sparse_dir + (text_format ? "/cameras.txt" : "/cameras.bin");
+  if (text_format) {
     std::ofstream f(cams_path);
     if (!f.is_open()) {
       LOG(ERROR) << "Cannot write " << cams_path;
@@ -404,6 +421,40 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
           << " " << K.cx << " " << K.cy << " " << K.k1 << " " << K.k2 << " " << K.p2 << " " << K.p1
           << " " << K.k3 << " 0 0 0\n";
       }
+    }
+  } else {
+    std::ofstream f(cams_path, std::ios::binary);
+    if (!f.is_open()) {
+      LOG(ERROR) << "Cannot write " << cams_path;
+      return false;
+    }
+    const uint64_t count = static_cast<uint64_t>(next_cam_id - 1);
+    write_binary(f, count);
+    for (int ci = 0; ci < n_cams; ++ci) {
+      const uint32_t camera_id = static_cast<uint32_t>(cam_to_colmap_id[static_cast<size_t>(ci)]);
+      if (camera_id == 0)
+        continue;
+      const camera::Intrinsics& K = cameras[static_cast<size_t>(ci)];
+      const bool full_opencv = std::abs(K.k3) > 1e-12;
+      const uint32_t model_id = full_opencv ? 6u : 4u;
+      const uint64_t width = static_cast<uint64_t>(K.width);
+      const uint64_t height = static_cast<uint64_t>(K.height);
+      const double params[] = {K.fx, K.fy, K.cx, K.cy, K.k1, K.k2, K.p2, K.p1};
+      write_binary(f, camera_id);
+      write_binary(f, model_id);
+      write_binary(f, width);
+      write_binary(f, height);
+      for (double param : params)
+        write_binary(f, param);
+      if (full_opencv) {
+        const double tail[] = {K.k3, 0.0, 0.0, 0.0};
+        for (double param : tail)
+          write_binary(f, param);
+      }
+    }
+    if (!f) {
+      LOG(ERROR) << "Write failed for " << cams_path;
+      return false;
     }
   }
   LOG(INFO) << "write_colmap: wrote " << cams_path;
@@ -478,9 +529,9 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
     }
   }
 
-  // ── images.txt ───────────────────────────────────────────────────────────
-  const std::string imgs_path = sparse_dir + "/images.txt";
-  {
+  // ── images.bin / images.txt ──────────────────────────────────────────────
+  const std::string imgs_path = sparse_dir + (text_format ? "/images.txt" : "/images.bin");
+  if (text_format) {
     std::ofstream f(imgs_path);
     if (!f.is_open()) {
       LOG(ERROR) << "Cannot write " << imgs_path;
@@ -526,12 +577,51 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
         f << std::setprecision(9);
       }
     }
+  } else {
+    std::ofstream f(imgs_path, std::ios::binary);
+    if (!f.is_open()) {
+      LOG(ERROR) << "Cannot write " << imgs_path;
+      return false;
+    }
+    const uint64_t count = static_cast<uint64_t>(next_img_id - 1);
+    write_binary(f, count);
+    for (int i = 0; i < n_images; ++i) {
+      if (!registered[static_cast<size_t>(i)])
+        continue;
+      const uint32_t image_id = static_cast<uint32_t>(global_to_colmap_id[static_cast<size_t>(i)]);
+      const int ci = image_to_camera_index[static_cast<size_t>(i)];
+      const uint32_t camera_id = static_cast<uint32_t>(cam_to_colmap_id[static_cast<size_t>(ci)]);
+      const Eigen::Quaterniond q(poses_R[static_cast<size_t>(i)]);
+      const Eigen::Vector3d t = poses_R[static_cast<size_t>(i)] * (-poses_C[static_cast<size_t>(i)]);
+      const std::string name = (i < static_cast<int>(image_paths.size()))
+          ? fs::path(image_paths[static_cast<size_t>(i)]).filename().string()
+          : "image_" + std::to_string(i) + ".jpg";
+      write_binary(f, image_id);
+      for (double value : {q.w(), q.x(), q.y(), q.z(), t(0), t(1), t(2)})
+        write_binary(f, value);
+      write_binary(f, camera_id);
+      f.write(name.c_str(), static_cast<std::streamsize>(name.size() + 1));
+      const auto& obs = img_obs[static_cast<size_t>(i)];
+      const uint64_t num_points = static_cast<uint64_t>(obs.size());
+      write_binary(f, num_points);
+      for (const auto& point : obs) {
+        const double x = point.u, y = point.v;
+        const uint64_t point3d_id = static_cast<uint64_t>(point.point3d_id);
+        write_binary(f, x);
+        write_binary(f, y);
+        write_binary(f, point3d_id);
+      }
+    }
+    if (!f) {
+      LOG(ERROR) << "Write failed for " << imgs_path;
+      return false;
+    }
   }
   LOG(INFO) << "write_colmap: wrote " << imgs_path;
 
-  // ── points3D.txt ─────────────────────────────────────────────────────────
-  const std::string pts_path = sparse_dir + "/points3D.txt";
-  {
+  // ── points3D.bin / points3D.txt ──────────────────────────────────────────
+  const std::string pts_path = sparse_dir + (text_format ? "/points3D.txt" : "/points3D.bin");
+  if (text_format) {
     std::ofstream f(pts_path);
     if (!f.is_open()) {
       LOG(ERROR) << "Cannot write " << pts_path;
@@ -548,6 +638,36 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
       for (const auto& [img_id, pt2d_idx] : pt.track)
         f << " " << img_id << " " << pt2d_idx;
       f << "\n";
+    }
+  } else {
+    std::ofstream f(pts_path, std::ios::binary);
+    if (!f.is_open()) {
+      LOG(ERROR) << "Cannot write " << pts_path;
+      return false;
+    }
+    const uint64_t count = static_cast<uint64_t>(colmap_points.size());
+    write_binary(f, count);
+    for (const auto& pt : colmap_points) {
+      const uint64_t point_id = static_cast<uint64_t>(pt.point3d_id);
+      const double xyz[] = {pt.x, pt.y, pt.z};
+      const uint8_t rgb[] = {pt.r, pt.g, pt.b};
+      const uint64_t track_len = static_cast<uint64_t>(pt.track.size());
+      write_binary(f, point_id);
+      for (double value : xyz)
+        write_binary(f, value);
+      f.write(reinterpret_cast<const char*>(rgb), sizeof(rgb));
+      write_binary(f, pt.mean_reproj_px);
+      write_binary(f, track_len);
+      for (const auto& [img_id, pt2d_idx] : pt.track) {
+        const uint32_t image_id = static_cast<uint32_t>(img_id);
+        const uint32_t point2d_idx = static_cast<uint32_t>(pt2d_idx);
+        write_binary(f, image_id);
+        write_binary(f, point2d_idx);
+      }
+    }
+    if (!f) {
+      LOG(ERROR) << "Write failed for " << pts_path;
+      return false;
     }
   }
   LOG(INFO) << "write_colmap: wrote " << pts_path << " (" << colmap_points.size() << " points)";
@@ -573,6 +693,7 @@ int main(int argc, char* argv[]) {
   std::string ba_snapshot_dir;
   int ba_snapshot_max_cases = 0;
   int ba_snapshot_capture_failures = 0;
+  bool text_format = false;
   int max_registered_images = 0;
   int init_min_inliers = 100;
   double init_max_forward_motion = 0.95;
@@ -621,6 +742,8 @@ int main(int argc, char* argv[]) {
               .doc("Maximum BA snapshots to write (0=unlimited)."));
   cmd.add(make_option(0, ba_snapshot_capture_failures, "ba-snapshot-capture-failures")
               .doc("Keep failed BA problems too (1=on, 0=off)."));
+  cmd.add(make_switch(0, "text")
+              .doc("Write COLMAP text (.txt); default is binary (.bin)."));
   cmd.add(make_option(0, max_registered_images, "max-registered-images")
               .doc("Early stop when registered image count reaches this cap (0=disabled)."));
   cmd.add(make_option(0, init_min_inliers, "init-min-inliers")
@@ -645,6 +768,7 @@ int main(int argc, char* argv[]) {
   }
   if (cmd.checkHelp(argv[0]))
     return 0;
+  text_format = cmd.used("text");
   if (global_ba_schedule != "legacy" && global_ba_schedule != "growth" &&
       global_ba_schedule != "adaptive") {
     std::cerr << "Error: --global-ba-schedule must be legacy, growth, or adaptive\n";
@@ -887,7 +1011,7 @@ int main(int argc, char* argv[]) {
   {
     ScopedTimer timer("write_colmap");
     write_colmap(output_dir, project.image_paths, poses_R, poses_C, registered, project.cameras,
-                 project.image_to_camera_index, store, features_dir);
+                 project.image_to_camera_index, store, features_dir, text_format);
   }
 
   // ── Save TrackStore (3-D points + observation flags) to bundle dir ────────
