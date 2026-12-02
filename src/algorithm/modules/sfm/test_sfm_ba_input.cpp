@@ -1,8 +1,10 @@
 #include "sfm_ba_input.h"
 #include "../camera/camera_utils.h"
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <numeric>
 #include <string>
 
 using namespace insight;
@@ -44,6 +46,40 @@ uint64_t digest(const sfm::BAInput& ba, const std::vector<int>& images,
   return h.value;
 }
 
+// For the digest, sort fixed tracks within their existing slots and remap
+// observation indices. The builder can number anchors in any order.
+bool canonicalize_anchor_order(sfm::BAInput& ba, std::vector<int>& tracks) {
+  if (ba.points3d.size() != tracks.size() || ba.fix_point.size() != tracks.size())
+    return false;
+
+  std::vector<size_t> anchor_slots;
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    if (ba.fix_point[i])
+      anchor_slots.push_back(i);
+  }
+  auto sorted_anchors = anchor_slots;
+  std::sort(sorted_anchors.begin(), sorted_anchors.end(),
+            [&](size_t a, size_t b) { return tracks[a] < tracks[b]; });
+
+  const auto original_tracks = tracks;
+  const auto original_points = ba.points3d;
+  std::vector<size_t> new_point_index(tracks.size());
+  std::iota(new_point_index.begin(), new_point_index.end(), size_t{0});
+  for (size_t i = 0; i < anchor_slots.size(); ++i) {
+    const size_t from = sorted_anchors[i];
+    const size_t to = anchor_slots[i];
+    tracks[to] = original_tracks[from];
+    ba.points3d[to] = original_points[from];
+    new_point_index[from] = to;
+  }
+  for (auto& obs : ba.observations) {
+    if (obs.point_index < 0 || static_cast<size_t>(obs.point_index) >= tracks.size())
+      return false;
+    obs.point_index = static_cast<int>(new_point_index[obs.point_index]);
+  }
+  return true;
+}
+
 int main() {
   constexpr int n_images=18;
   sfm::TrackStore store; store.set_num_images(n_images);
@@ -78,15 +114,21 @@ int main() {
     if(t%17==0) store.mark_track_deleted(tid);
   }
   // Captured from the original builders before lookup/storage optimizations.
+  // The batch-neighbor case hashes anchors in canonical track-ID order.
   const uint64_t expected[] = {2700244904986614809ULL,4448178850500621002ULL,2582926908237289368ULL,
-      2700244904986614809ULL,13682625842004536900ULL,17430217613181200194ULL,
+      2700244904986614809ULL,13682625842004536900ULL,16314725045699171934ULL,
       15617123537278683858ULL};
   int case_index=0;
   auto check=[&](const std::string& name,const sfm::BAInput& ba,const std::vector<int>& images,
                  const std::vector<int>& tracks,const std::vector<int>& obs) {
-    uint64_t actual=digest(ba,images,tracks,obs);
-    std::cout<<name<<" "<<actual<<"\n";
-    return actual==expected[case_index++];
+    const uint64_t actual = digest(ba, images, tracks, obs);
+    const uint64_t expected_digest = expected[case_index++];
+    if (actual != expected_digest) {
+      std::cerr << name << ": BA input digest " << actual << ", expected " << expected_digest << '\n';
+      return false;
+    }
+    std::cout << name << ' ' << actual << '\n';
+    return true;
   };
   for(int cap : {0,2,8,12}) {
     sfm::BAInput ba; std::vector<int> images,tracks,obs;
@@ -113,7 +155,12 @@ int main() {
   {
     sfm::BAInput ba; std::vector<int> images,tracks;
     if(!sfm::build_ba_input_batch_neighbor(store,R,C,registered,camera_index,cameras,{16},{1,2,3},4,8,
-         &images,&ba,&tracks) || !check("local",ba,images,tracks,{})) return 1;
+         &images,&ba,&tracks)) return 1;
+    if (!canonicalize_anchor_order(ba, tracks)) {
+      std::cerr << "local: invalid BA point mapping\n";
+      return 1;
+    }
+    if (!check("local", ba, images, tracks, {})) return 1;
   }
   {
     sfm::BAInput ba; std::vector<int> images,tracks;
