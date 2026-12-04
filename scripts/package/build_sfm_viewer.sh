@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package InsightAT SfM Viewer for Linux (dir / AppImage / deb) or Windows zip.
+# Build the InsightAT SfM Viewer for embedding in the full GUI package.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -26,10 +26,13 @@ case "$MODE" in
     (cd "$SFM_VIEWER" && npm run pack:win)
     ;;
   linux-all)
-    (cd "$SFM_VIEWER" && bash ../scripts/package/run_electron_builder.sh --linux dir AppImage deb)
+    (cd "$SFM_VIEWER" && bash ../scripts/package/run_electron_builder.sh --linux dir)
+    ;;
+  win-dir)
+    (cd "$SFM_VIEWER" && bash ../scripts/package/run_electron_builder.sh --win dir)
     ;;
   *)
-    echo "Usage: $0 [dir|appimage|deb|win|linux-all]" >&2
+    echo "Usage: $0 [dir|appimage|deb|win|win-dir|linux-all]" >&2
     exit 2
     ;;
 esac

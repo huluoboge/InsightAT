@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Build a meta-package that depends on CLI + GUI + Viewer.
-# Does not bundle binaries — install alongside the three real packages:
-#   sudo dpkg -i InsightAT-cli-*.deb InsightAT-sfm-gui-*.deb \
-#                InsightAT-sfm-viewer-*.deb InsightAT-all-*.deb
+# Optional convenience meta-package for the headless CLI and full GUI.
+# The GUI package already includes the reconstruction Viewer.
 #
 # Env:
 #   VERSION          — upstream version (default: repo VERSION file)
@@ -44,8 +42,7 @@ InsightAT all-in-one meta package
 
 Installs / requires:
   - insightat              (CLI: isat_* under /usr/bin and /usr/lib/insightat)
-  - insightat-sfm-gui      (desktop GUI; embeds a reconstruction viewer)
-  - insightat-sfm-viewer   (standalone viewer app)
+  - insightat-sfm-gui      (GUI, Viewer, and bundled CLI runtime)
 
 On Ubuntu, pick the CLI .deb that matches your series (ubuntu22.04 or ubuntu24.04).
 See packaging/RELEASE_ASSETS.md for filename conventions.
@@ -58,11 +55,10 @@ Section: graphics
 Priority: optional
 Architecture: all
 Maintainer: InsightAT contributors <maintainers@insightat.org>
-Depends: insightat, insightat-sfm-gui (>= ${META_VERSION}), insightat-sfm-viewer (>= ${META_VERSION})
-Description: InsightAT all-in-one (CLI + SfM GUI + Viewer)
- Meta-package that pulls in the command-line toolkit, the Electron SfM GUI,
- and the standalone reconstruction viewer. Install the matching distro CLI
- .deb together with the GUI/viewer packages, then this package.
+Depends: insightat, insightat-sfm-gui (>= ${META_VERSION})
+Description: InsightAT headless CLI and full SfM GUI
+ Meta-package that installs the headless command-line toolkit and desktop GUI.
+ The GUI package already includes its Viewer and CLI runtime.
 EOF
 
 OUTPUT_PACKAGE="${OUTPUT_DIR}/InsightAT-all-${META_VERSION}-linux-all.deb"
