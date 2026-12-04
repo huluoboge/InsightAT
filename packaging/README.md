@@ -1,9 +1,11 @@
 # Packaging (Ubuntu 22.04 / 24.04 + CUDA 12.8)
 
-Supported platforms: **Ubuntu 22.04**, **Ubuntu 24.04**, and **Windows** with **CUDA 12.8**.  
-Default product is **CLI-only** (`isat_*`). Qt is optional (`packaging/legacy/`).
+Supported platforms: **Ubuntu 22.04**, **Ubuntu 24.04**, and **Windows** with **CUDA 12.8**.
+Releases provide a headless CLI package and a full desktop GUI package. The GUI
+package includes the CLI runtime and reconstruction Viewer.
 
-Release packages are **per-distro**: a Jammy `.deb` will not install on Noble (and vice versa). Prefer the matching AppImage / `.deb`, or the Windows zip.
+CLI `.deb` packages are per-distro: a Jammy package will not install on Noble
+(and vice versa). The GUI AppImage is portable; Windows downloads use `.zip`.
 
 **Asset naming:** see [RELEASE_ASSETS.md](RELEASE_ASSETS.md) for the unified
 `InsightAT-<component>-…` scheme and “which file should I download?” guide.
@@ -38,7 +40,9 @@ Windows: open the repo with vcpkg toolchain + `vcpkg.json` (ordinary `ceres`), c
 
 ## Release packages (CI / Docker)
 
-Builds custom Ceres (hy) + cuDSS inside the image, then ships AppImage + `.deb`:
+Builds custom Ceres (hy) + cuDSS inside the image, then builds and validates
+the CLI AppImage and `.deb`. The CLI `.deb` is published; the only AppImage
+published is the full GUI package so the Catalog opens the desktop UI.
 
 ```bash
 # Ubuntu 22.04 (default)
@@ -58,13 +62,14 @@ GitHub Actions:
 | `linux-build-ubuntu22.yml` | Ubuntu 22.04 | on `release: published` or dispatch with `tag` |
 | `linux-build-ubuntu24.yml` | Ubuntu 24.04 | same |
 | `windows-build.yml` | Windows | same |
-| `electron-gui.yml` | Linux + Windows Electron | same |
+| `electron-gui.yml` | Linux full GUI + AppImage validation | same |
 
 CI runs the packaging steps for validation only and does not store AppImage, `.deb`, or zip binaries as Actions artifacts. Release and pre-release assets are uploaded to the GitHub Release instead.
 
 **Draft releases do not trigger workflows.** Publish the release (pre-release checkbox is fine), or run each workflow with `workflow_dispatch` and set `tag` (e.g. `v0.2.5`) to attach assets to an existing draft/pre-release.
 
-Windows zip is produced by CI via `packaging/windows/package.ps1`.
+Windows CLI and full GUI zips are produced by `windows-build.yml`; the Viewer
+is embedded in the GUI zip and is not published on its own.
 
 ## Layout
 
@@ -78,6 +83,6 @@ Windows zip is produced by CI via `packaging/windows/package.ps1`.
 | `RELEASE_ASSETS.md` | GitHub Release filename scheme + download guide |
 | `appimage/build.sh` | AppImage |
 | `deb/package.sh` | Debian package (CLI) |
-| `deb/package-all.sh` | Meta-package `insightat-all` (Depends: cli + gui + viewer) |
+| `deb/package-all.sh` | Optional meta-package `insightat-all` (Depends: CLI + full GUI) |
 | `windows/package.ps1` | Windows zip staging |
 | `legacy/qt-gui.sh` | Optional Qt GUI |

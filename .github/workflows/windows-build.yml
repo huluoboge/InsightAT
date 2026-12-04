@@ -1,4 +1,4 @@
-# Windows CI — vcpkg + MSVC Release build (CUDA optional / SiftGPU fallback).
+# Windows CI — headless CLI zip + all-in-one GUI zip (CUDA optional / SiftGPU fallback).
 #
 # Triggers:
 #   pull_request / push to main  → build and validate the package
@@ -53,6 +53,13 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: |
+            sfm-viewer/package-lock.json
+            sfm-gui/package-lock.json
 
       - name: Set build metadata
         id: meta
@@ -283,6 +290,27 @@ jobs:
           Write-Host "Disk space after cleanup:"
           Get-PSDrive C | Select-Object Name, @{label='Used(GB)';expression={[math]::Round($_.Used/1GB,2)}}, @{label='Free(GB)';expression={[math]::Round($_.Free/1GB,2)}}
 
+      - name: Package full GUI (GUI + Viewer + CLI)
+        shell: bash
+        env:
+          ELECTRON_GET_USE_PROXY: '0'
+          ISAT_BIN_DIR: ${{ github.workspace }}/windows-package
+        run: |
+          chmod +x scripts/package/build_sfm_gui.sh scripts/package/build_sfm_viewer.sh
+          ./scripts/package/build_sfm_gui.sh win
+
+      - name: Stage and validate full GUI zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          gui_version="$(tr -d '[:space:]' < VERSION)"
+          gui_source="$(find dist/sfm-gui -maxdepth 1 -type f -name 'InsightAT-sfm-gui-*-win-x64.zip' -print -quit)"
+          test -n "${gui_source}"
+          gui_name="InsightAT-sfm-gui-${gui_version}-windows-x64.zip"
+          cp -a "${gui_source}" "${gui_name}"
+          python3 scripts/package/check_gui_bundle.py "${gui_name}"
+          sha256sum "${gui_name}" | tee "${gui_name}.sha256"
+
       - name: Run tests
         shell: pwsh
         working-directory: build
@@ -306,4 +334,6 @@ jobs:
           gh release upload "${{ steps.meta.outputs.tag }}" \
             "${{ steps.meta.outputs.zip_name }}" \
             "${{ steps.meta.outputs.zip_name }}.sha256" \
+            "InsightAT-sfm-gui-$(tr -d '[:space:]' < VERSION)-windows-x64.zip" \
+            "InsightAT-sfm-gui-$(tr -d '[:space:]' < VERSION)-windows-x64.zip.sha256" \
             --clobber

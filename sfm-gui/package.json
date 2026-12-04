@@ -37,16 +37,6 @@
     ],
     "extraResources": [
       {
-        "from": "../sfm-viewer",
-        "to": "sfm-viewer",
-        "filter": [
-          "**/*",
-          "!node_modules/**",
-          "!.git/**",
-          "!dist/**"
-        ]
-      },
-      {
         "from": "../staging/bin",
         "to": "bin",
         "filter": [
@@ -72,13 +62,7 @@
     "deb": {
       "packageName": "insightat-sfm-gui",
       "afterInstall": "scripts/gui-after-install.sh",
-      "afterRemove": "scripts/gui-after-remove.sh",
-      "depends": [
-        "insightat-sfm-viewer"
-      ],
-      "recommends": [
-        "insightat"
-      ]
+      "afterRemove": "scripts/gui-after-remove.sh"
     },
     "win": {
       "target": [
