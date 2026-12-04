@@ -9,15 +9,17 @@ Electron shell for the InsightAT CLI pipeline, plus a WebGL reconstruction viewe
 3. Run SfM reconstruction.
 4. **View Reconstruction** opens `sfm-viewer` for COLMAP results.
 
-**Viewer / install paths**
+**Bundled components**
 
-- GUI installs to **`/opt/insightat`** (no spaces). Viewer package → **`/opt/insightat-viewer`**. CLI → **`/usr/lib/insightat`**.
-- **View Reconstruction** launches the `insightat-sfm-viewer` executable (never reuses the GUI binary — that used to open a second GUI by mistake).
-- The GUI `.deb` **Depends** on `insightat-sfm-viewer`. AppImage may embed a viewer binary next to the GUI when built with `linux-all`.
+- Linux and Windows GUI packages bundle the CLI runtime and a separate
+  `insightat-sfm-viewer` executable. The Viewer runs in its own window.
+- The Viewer is not released as a standalone package. Headless users can use
+  the standalone CLI `.deb` or Windows zip.
 
 CLI tools are **auto-detected** (no path to type):
 
-1. Packaged `resources/bin` (when you build the GUI with CLI staged)
+1. Packaged CLI runtime (`resources/bin/usr/bin` on Linux;
+   `resources/bin` on Windows)
 2. System install: `/usr/lib/insightat/bin`, `/usr/bin` (InsightAT `.deb`)
 3. Repo `build/` / `build-release/` / …
 4. Optional override: `ISAT_BIN_DIR`
@@ -42,7 +44,7 @@ Logo / icons (camera + mountain) are under `assets/`. Regenerate from the design
 python3 sfm-gui/scripts/generate-icons.py
 ```
 
-## Package (bundles CLI when build/ exists)
+## Package
 
 ```bash
 ./scripts/package/build_sfm_gui.sh linux-all
@@ -50,4 +52,6 @@ python3 sfm-gui/scripts/generate-icons.py
 ./scripts/package/build_sfm_gui.sh win
 ```
 
-CI: `.github/workflows/electron-gui.yml` (parallel with CUDA CLI packaging).
+Linux packaging sets `ISAT_CLI_APPDIR` to a staged CUDA CLI AppDir. Windows
+packaging sets `ISAT_BIN_DIR` to the staged CLI files. Both GUI packages
+include the Viewer and CLI runtime.
