@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Package InsightAT SfM GUI (+ embedded sfm-viewer sources) for Linux / Windows.
-# Optional: set ISAT_BIN_DIR to a directory containing isat_* binaries to bundle them.
+# Package InsightAT SfM GUI with the Viewer and CLI runtime for Linux / Windows.
+# ISAT_CLI_APPDIR points to a Linux CLI AppDir; ISAT_BIN_DIR to staged Windows CLI files.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -13,27 +13,29 @@ echo "[build_sfm_gui] repo=$ROOT mode=$MODE"
 chmod +x "$ROOT/scripts/package/sync_electron_version.sh"
 "$ROOT/scripts/package/sync_electron_version.sh"
 
+rm -rf "$STAGING_BIN"
 mkdir -p "$STAGING_BIN"
-if [[ -z "$(ls -A "$STAGING_BIN" 2>/dev/null || true)" ]]; then
-  echo "CLI tools not staged. Set ISAT_BIN_DIR to bundle isat_* binaries." > "$STAGING_BIN/README.txt"
-fi
-
-BIN_SRC="${ISAT_BIN_DIR:-}"
-if [[ -z "$BIN_SRC" && -d "$ROOT/build" ]]; then
-  BIN_SRC="$ROOT/build"
-fi
-if [[ -n "$BIN_SRC" && -d "$BIN_SRC" ]]; then
-  echo "[build_sfm_gui] staging CLI from $BIN_SRC"
+if [[ -n "${ISAT_CLI_APPDIR:-}" ]]; then
+  [[ -d "$ISAT_CLI_APPDIR/usr/bin" ]] || { echo "CLI AppDir missing usr/bin: $ISAT_CLI_APPDIR" >&2; exit 1; }
+  echo "[build_sfm_gui] staging Linux CLI runtime from $ISAT_CLI_APPDIR"
+  cp -a "$ISAT_CLI_APPDIR/usr/." "$STAGING_BIN/"
+elif [[ -n "${ISAT_BIN_DIR:-}" && -d "$ISAT_BIN_DIR" ]]; then
+  echo "[build_sfm_gui] staging CLI package from $ISAT_BIN_DIR"
+  cp -a "$ISAT_BIN_DIR/." "$STAGING_BIN/"
+elif [[ -d "$ROOT/build" ]]; then
+  echo "[build_sfm_gui] staging local CLI binaries from $ROOT/build"
   shopt -s nullglob
-  for f in "$BIN_SRC"/isat_*; do
+  for f in "$ROOT/build"/isat_*; do
     cp -a "$f" "$STAGING_BIN/"
   done
-  for f in "$BIN_SRC"/*.so "$BIN_SRC"/*.so.*; do
+  for f in "$ROOT/build"/*.so "$ROOT/build"/*.so.*; do
     [[ -e "$f" ]] || continue
     cp -a "$f" "$STAGING_BIN/" || true
   done
   shopt -u nullglob
-  rm -f "$STAGING_BIN/README.txt"
+else
+  echo "CLI tools are not staged; set ISAT_CLI_APPDIR or ISAT_BIN_DIR." >&2
+  exit 1
 fi
 
 echo "[build_sfm_gui] npm install (sfm-viewer)"
@@ -51,19 +53,19 @@ case "$MODE" in
     (cd "$SFM_GUI" && npm run pack)
     ;;
   appimage)
-    # Viewer unpacked binary is bundled into the GUI AppImage when present.
-    "$ROOT/scripts/package/build_sfm_viewer.sh" dir || true
+    "$ROOT/scripts/package/build_sfm_viewer.sh" dir
     (cd "$SFM_GUI" && npm run pack:appimage)
     ;;
   deb)
-    "$ROOT/scripts/package/build_sfm_viewer.sh" dir || true
+    "$ROOT/scripts/package/build_sfm_viewer.sh" dir
     (cd "$SFM_GUI" && npm run pack:deb)
     ;;
   win|windows)
+    "$ROOT/scripts/package/build_sfm_viewer.sh" win-dir
     (cd "$SFM_GUI" && npm run pack:win)
     ;;
   linux-all)
-    # Pack viewer first so GUI afterPack can embed /opt/insightat/insightat-sfm-viewer.
+    # Build the Viewer directory first so afterPack can embed it into GUI packages.
     "$ROOT/scripts/package/build_sfm_viewer.sh" dir
     (cd "$SFM_GUI" && bash ../scripts/package/run_electron_builder.sh --linux dir AppImage deb)
     ;;

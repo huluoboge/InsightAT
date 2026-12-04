@@ -1,15 +1,5 @@
-# Electron GUI packaging (sfm-viewer + sfm-gui). Independent of CUDA CLI Docker build.
-#
-# Produces:
-#   Linux: AppImage + deb (+ dir) under dist/sfm-viewer and dist/sfm-gui
-#   Windows: zip under dist/sfm-viewer and dist/sfm-gui
-#
-# Triggers:
-#   push/PR (path-filtered)      → build and validate packages
-#   release (published)          → attach assets to the GitHub Release
-#                                 (Draft releases do NOT trigger this —
-#                                  Publish as release or pre-release.)
-#   workflow_dispatch            → manual build; optional tag to upload
+# Full Linux GUI package (Electron UI + Viewer + CUDA CLI runtime).
+# Windows GUI packaging is part of windows-build.yml.
 
 name: Electron GUI
 
@@ -19,11 +9,10 @@ on:
     paths:
       - 'sfm-gui/**'
       - 'sfm-viewer/**'
-      - 'scripts/package/build_sfm_*.sh'
-      - 'scripts/package/npm_ci_with_retry.sh'
-      - 'scripts/package/run_electron_builder.sh'
-      - 'scripts/package/sync_electron_version.sh'
-      - 'packaging/deb/package-all.sh'
+      - 'scripts/package/**'
+      - 'packaging/Dockerfile'
+      - 'packaging/appimage/**'
+      - 'packaging/common/**'
       - 'VERSION'
       - '.github/workflows/electron-gui.yml'
   pull_request:
@@ -31,11 +20,10 @@ on:
     paths:
       - 'sfm-gui/**'
       - 'sfm-viewer/**'
-      - 'scripts/package/build_sfm_*.sh'
-      - 'scripts/package/npm_ci_with_retry.sh'
-      - 'scripts/package/run_electron_builder.sh'
-      - 'scripts/package/sync_electron_version.sh'
-      - 'packaging/deb/package-all.sh'
+      - 'scripts/package/**'
+      - 'packaging/Dockerfile'
+      - 'packaging/appimage/**'
+      - 'packaging/common/**'
       - 'VERSION'
       - '.github/workflows/electron-gui.yml'
   release:
@@ -72,30 +60,29 @@ jobs:
             upload_assets="true"
           elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             tag="${{ inputs.tag }}"
-            if [[ -n "$tag" ]]; then
-              upload_assets="true"
-            else
-              tag=""
-              upload_assets="false"
-            fi
+            if [[ -n "$tag" ]]; then upload_assets="true"; else tag=""; upload_assets="false"; fi
           else
             tag=""
             upload_assets="false"
           fi
-          {
-            echo "tag=${tag}"
-            echo "upload_assets=${upload_assets}"
-          } >> "$GITHUB_OUTPUT"
-          echo "Tag: ${tag:-"(none)"}"
-          echo "Upload release assets: ${upload_assets}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "upload_assets=${upload_assets}" >> "$GITHUB_OUTPUT"
 
   linux:
-    name: Linux AppImage + deb
+    name: Linux full GUI AppImage + deb
     needs: meta
     runs-on: ubuntu-22.04
-    timeout-minutes: 60
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          docker system prune -af || true
+          df -h
       - uses: actions/setup-node@v7
         with:
           node-version: '20'
@@ -103,173 +90,74 @@ jobs:
           cache-dependency-path: |
             sfm-viewer/package-lock.json
             sfm-gui/package-lock.json
-      - name: Package sfm-viewer
+      - name: Build CLI runtime for the all-in-one GUI package
+        env:
+          IMAGE_NAME: insightat-linux-gui-cli-${{ github.sha }}
+          INSIGHTAT_VERSION: ci-${{ github.sha }}-cuda12.8
+        run: |
+          set -euo pipefail
+          docker build --progress=plain --file packaging/Dockerfile \
+            --build-arg INSIGHTAT_VERSION="${INSIGHTAT_VERSION}" --tag "${IMAGE_NAME}" .
+          mkdir -p staging/cli-appdir
+          container_id="$(docker create "${IMAGE_NAME}")"
+          trap 'docker rm -f "${container_id}" >/dev/null 2>&1 || true' EXIT
+          docker cp "${container_id}:/workspace/insightat/build-appimage/InsightAT.AppDir/." staging/cli-appdir/
+          test -x staging/cli-appdir/usr/bin/isat_project
+          test -d staging/cli-appdir/usr/lib
+          test -d staging/cli-appdir/usr/share/InsightAT/data
+      - name: Package Viewer for embedding
         run: |
           chmod +x scripts/package/build_sfm_viewer.sh
           ./scripts/package/build_sfm_viewer.sh linux-all
-      - name: Package sfm-gui
+      - name: Package full GUI
+        env:
+          ISAT_CLI_APPDIR: ${{ github.workspace }}/staging/cli-appdir
         run: |
           chmod +x scripts/package/build_sfm_gui.sh
           ./scripts/package/build_sfm_gui.sh linux-all
-      - name: Collect artifacts
+      - name: Collect and validate release artifacts
         run: |
+          set -euo pipefail
           mkdir -p electron-packages/linux
-          find dist/sfm-viewer dist/sfm-gui -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.zip' \) -print -exec cp -a {} electron-packages/linux/ \;
-          # Normalize to InsightAT-<component>-<ver>-linux-<arch>.<ext>
-          # See packaging/RELEASE_ASSETS.md
+          find dist/sfm-gui -type f \( -name '*.AppImage' -o -name '*.deb' \) -print -exec cp -a {} electron-packages/linux/ \;
           python3 - <<'PY'
           import pathlib, re
           root = pathlib.Path("electron-packages/linux")
-
-          def rename(src: pathlib.Path, dest: pathlib.Path) -> None:
-              if src.resolve() == dest.resolve():
-                  return
-              if dest.exists():
-                  dest.unlink()
-              print(f"rename {src.name} -> {dest.name}")
-              src.replace(dest)
-
           patterns = [
-              # Preferred electron-builder artifactName
-              (r"^(InsightAT-(?:sfm-gui|sfm-viewer))-(\d[\w.-]*)-(linux|win)-(x64|amd64|x86_64)\.(AppImage|deb|zip)$",
-               "preferred"),
-              # Legacy / default electron-builder names
-              (r"^InsightAT\.SfM\.Viewer-(\d[\w.-]*)\.AppImage$", "viewer-appimage"),
-              (r"^InsightAT\.SfM-(\d[\w.-]*)\.AppImage$", "gui-appimage"),
-              (r"^InsightAT\.SfM\.Viewer-(\d[\w.-]*)-win\.zip$", "viewer-win"),
-              (r"^InsightAT\.SfM-(\d[\w.-]*)-win\.zip$", "gui-win"),
-              (r"^insightat-sfm-viewer_(\d[\w.-]*)_amd64\.deb$", "viewer-deb"),
-              (r"^insightat-sfm-gui_(\d[\w.-]*)_amd64\.deb$", "gui-deb"),
+              (re.compile(r"^InsightAT-sfm-gui-(\d[\w.-]*)-linux-(?:x64|amd64|x86_64)\.(AppImage|deb)$"), "preferred"),
+              (re.compile(r"^InsightAT\.SfM-(\d[\w.-]*)\.AppImage$"), "legacy-appimage"),
+              (re.compile(r"^insightat-sfm-gui_(\d[\w.-]*)_amd64\.deb$"), "legacy-deb"),
           ]
-
+          found = set()
           for src in list(root.iterdir()):
-              if not src.is_file() or src.name in {"SHA256SUMS"}:
+              if not src.is_file():
                   continue
-              name = src.name
-              matched = False
-              for pat, kind in patterns:
-                  m = re.match(pat, name)
-                  if not m:
+              for pattern, kind in patterns:
+                  match = pattern.match(src.name)
+                  if not match:
                       continue
-                  matched = True
                   if kind == "preferred":
-                      component, version, os_name, arch, ext = m.groups()
-                      os_name = "windows" if os_name == "win" else "linux"
-                      if ext == "AppImage":
-                          arch = "x86_64"
-                      elif ext == "deb":
-                          arch = "amd64"
-                      else:
-                          arch = "x64"
-                          os_name = "windows"
-                      dest = root / f"{component}-{version}-{os_name}-{arch}.{ext}"
-                  elif kind == "viewer-appimage":
-                      dest = root / f"InsightAT-sfm-viewer-{m.group(1)}-linux-x86_64.AppImage"
-                  elif kind == "gui-appimage":
-                      dest = root / f"InsightAT-sfm-gui-{m.group(1)}-linux-x86_64.AppImage"
-                  elif kind == "viewer-win":
-                      dest = root / f"InsightAT-sfm-viewer-{m.group(1)}-windows-x64.zip"
-                  elif kind == "gui-win":
-                      dest = root / f"InsightAT-sfm-gui-{m.group(1)}-windows-x64.zip"
-                  elif kind == "viewer-deb":
-                      dest = root / f"InsightAT-sfm-viewer-{m.group(1)}-linux-amd64.deb"
-                  elif kind == "gui-deb":
-                      dest = root / f"InsightAT-sfm-gui-{m.group(1)}-linux-amd64.deb"
+                      version, ext = match.groups()
                   else:
-                      continue
-                  rename(src, dest)
+                      version = match.group(1)
+                      ext = "AppImage" if kind == "legacy-appimage" else "deb"
+                  arch = "x86_64" if ext == "AppImage" else "amd64"
+                  dest = root / f"InsightAT-sfm-gui-{version}-linux-{arch}.{ext}"
+                  if src != dest:
+                      if dest.exists(): dest.unlink()
+                      src.replace(dest)
+                  found.add(ext)
                   break
-              if not matched:
-                  print(f"skip unrecognized: {name}")
+          if not {"AppImage", "deb"}.issubset(found):
+              raise SystemExit(f"Expected GUI AppImage and deb, found: {sorted(found)}")
           PY
-          chmod +x packaging/deb/package-all.sh
-          DEB_OUTPUT_DIR=electron-packages/linux bash packaging/deb/package-all.sh
-          (cd electron-packages/linux && sha256sum InsightAT-* > SHA256SUMS || true)
+          (cd electron-packages/linux && sha256sum InsightAT-* > SHA256SUMS)
+          python3 scripts/package/check_appimage_desktop.py electron-packages/linux/*.AppImage
+          python3 scripts/package/check_gui_bundle.py electron-packages/linux/*.AppImage
+          python3 scripts/package/check_gui_bundle.py electron-packages/linux/*.deb
           ls -la electron-packages/linux
-      # Package binaries are intentionally not stored as Actions artifacts due to quota.
       - name: Upload to GitHub Release
         if: needs.meta.outputs.upload_assets == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "${{ needs.meta.outputs.tag }}" electron-packages/linux/* --clobber
-
-  windows:
-    name: Windows zip
-    needs: meta
-    runs-on: windows-2022
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '20'
-          cache: npm
-          cache-dependency-path: |
-            sfm-viewer/package-lock.json
-            sfm-gui/package-lock.json
-      - name: Package sfm-viewer (win)
-        shell: bash
-        env:
-          ELECTRON_GET_USE_PROXY: '0'
-        run: |
-          chmod +x scripts/package/build_sfm_viewer.sh scripts/package/sync_electron_version.sh
-          ./scripts/package/build_sfm_viewer.sh win
-      - name: Package sfm-gui (win)
-        shell: bash
-        env:
-          ELECTRON_GET_USE_PROXY: '0'
-        run: |
-          chmod +x scripts/package/build_sfm_gui.sh scripts/package/sync_electron_version.sh
-          ./scripts/package/build_sfm_gui.sh win
-      - name: Collect artifacts
-        shell: bash
-        run: |
-          mkdir -p electron-packages/windows
-          find dist/sfm-viewer dist/sfm-gui -type f -name '*.zip' -print -exec cp -a {} electron-packages/windows/ \;
-          python3 - <<'PY'
-          import pathlib, re
-          root = pathlib.Path("electron-packages/windows")
-
-          def rename(src: pathlib.Path, dest: pathlib.Path) -> None:
-              if src.resolve() == dest.resolve():
-                  return
-              if dest.exists():
-                  dest.unlink()
-              print(f"rename {src.name} -> {dest.name}")
-              src.replace(dest)
-
-          patterns = [
-              (r"^(InsightAT-(?:sfm-gui|sfm-viewer))-(\d[\w.-]*)-(?:win|windows)-(?:x64|amd64|x86_64)\.zip$", "preferred"),
-              (r"^InsightAT\.SfM\.Viewer-(\d[\w.-]*)-win\.zip$", "viewer"),
-              (r"^InsightAT\.SfM-(\d[\w.-]*)-win\.zip$", "gui"),
-          ]
-          for src in list(root.iterdir()):
-              if not src.is_file() or src.name == "SHA256SUMS":
-                  continue
-              matched = False
-              for pat, kind in patterns:
-                  m = re.match(pat, src.name)
-                  if not m:
-                      continue
-                  matched = True
-                  if kind == "preferred":
-                      dest = root / f"{m.group(1)}-{m.group(2)}-windows-x64.zip"
-                  elif kind == "viewer":
-                      dest = root / f"InsightAT-sfm-viewer-{m.group(1)}-windows-x64.zip"
-                  else:
-                      dest = root / f"InsightAT-sfm-gui-{m.group(1)}-windows-x64.zip"
-                  rename(src, dest)
-                  break
-              if not matched:
-                  print(f"skip unrecognized: {src.name}")
-          PY
-          (cd electron-packages/windows && sha256sum InsightAT-* > SHA256SUMS || true)
-          ls -la electron-packages/windows
-      - name: Upload to GitHub Release
-        if: needs.meta.outputs.upload_assets == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          gh release upload "${{ needs.meta.outputs.tag }}" electron-packages/windows/* --clobber
+        run: gh release upload "${{ needs.meta.outputs.tag }}" electron-packages/linux/* --clobber

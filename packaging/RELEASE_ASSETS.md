@@ -1,83 +1,45 @@
-# Release asset naming
+# Release packages
 
-All GitHub Release binaries follow one pattern (from **v0.2.6** onward):
+The supported release provides two product packages:
 
-```text
-InsightAT-<component>-<version>[-cuda<X.Y>]-<os>-<arch>[-<distro>].<ext>
-```
+1. **CLI** — headless tools for scripts, servers, and terminal workflows.
+2. **GUI** — desktop interface, reconstruction Viewer, and CLI runtime in one package.
 
-| Field | Meaning | Values |
-|-------|---------|--------|
-| `component` | What you are downloading | `cli` · `sfm-gui` · `sfm-viewer` · `all` |
-| `version` | Package version (**no** leading `v`) | e.g. `0.2.5` |
-| `cuda…` | CUDA toolkit the **CLI** was built against | `cuda12.8` (CLI only) |
-| `os` | Operating system | `linux` · `windows` |
-| `arch` | CPU arch | `x86_64` (AppImage) · `amd64` (`.deb`) · `x64` (Windows zip) · `all` (meta `.deb`) |
-| `distro` | Ubuntu ABI the **CLI** links against | `ubuntu22.04` · `ubuntu24.04` (CLI Linux only) |
-
-Checksums sit beside each file as `<same-name>.sha256`.
+The Viewer is bundled into the GUI and is not published separately. The full
+GUI AppImage is the single AppImage asset intended for the AppImage Catalog.
 
 ## Which file do I want?
 
-| Goal | File |
-|------|------|
-| **Everything (recommended)** | Install CLI + GUI + Viewer debs together, then `InsightAT-all-…-linux-all.deb` (meta package) |
-| Command-line `isat_*` on Ubuntu **22.04** | `InsightAT-cli-…-linux-…-ubuntu22.04.AppImage` or `.deb` |
-| Same on Ubuntu **24.04** | `…-ubuntu24.04…` |
-| Command-line `isat_*` on Windows | `InsightAT-cli-…-windows-x64.zip` |
-| Desktop SfM GUI (Electron) | `InsightAT-sfm-gui-…` — **embeds** a reconstruction viewer |
-| Standalone reconstruction viewer | `InsightAT-sfm-viewer-…` (also pulled in by `all`) |
+| Goal | Package |
+|------|---------|
+| Desktop SfM workflow, including reconstruction and viewing | `InsightAT-sfm-gui-…` |
+| Headless CLI on Ubuntu 22.04 | `InsightAT-cli-…-linux-amd64-ubuntu22.04.deb` |
+| Headless CLI on Ubuntu 24.04 | `InsightAT-cli-…-linux-amd64-ubuntu24.04.deb` |
+| Headless CLI on Windows | `InsightAT-cli-…-windows-x64.zip` |
 
-### Viewer is a separate executable
-
-`View Reconstruction` launches **`insightat-sfm-viewer`**, not another copy of the GUI.
-
-| Package | Install prefix |
-|---------|----------------|
-| CLI (`insightat`) | `/usr/lib/insightat` (+ `/usr/bin/isat_*`) |
-| GUI (`insightat-sfm-gui`) | `/opt/insightat` |
-| Viewer (`insightat-sfm-viewer`) | `/opt/insightat-viewer` |
-
-The GUI `.deb` depends on the viewer package. `insightat-all` pulls CLI + GUI + viewer.
-
-### Install all `.deb`s from a GitHub Release
-
-```bash
-# Pick the CLI deb matching your Ubuntu series, then:
-sudo dpkg -i \
-  InsightAT-cli-*-linux-amd64-ubuntu22.04.deb \
-  InsightAT-sfm-gui-*-linux-amd64.deb \
-  InsightAT-sfm-viewer-*-linux-amd64.deb \
-  InsightAT-all-*-linux-all.deb
-sudo apt-get install -f   # if anything is missing
-```
-
-The GUI will auto-detect CLI under `/usr/lib/insightat/bin` and `/usr/bin`.
-
-Notes:
-
-- **AppImage** vs **`.deb`**: AppImage is portable (chmod +x and run). `.deb` installs system-wide via `apt`/`dpkg` and must match the Ubuntu series.
-- **CLI** packages need an NVIDIA driver compatible with **CUDA 12.8**. GUI/viewer Electron builds do not embed the GPU CLI stack unless you stage `isat_*` into them at build time.
-- Do **not** mix `ubuntu22.04` and `ubuntu24.04` packages across distros.
-
-## Examples (`v0.2.5` → after rename)
+## Asset names
 
 ```text
-InsightAT-cli-0.2.5-cuda12.8-linux-x86_64-ubuntu22.04.AppImage
-InsightAT-cli-0.2.5-cuda12.8-linux-amd64-ubuntu22.04.deb
-InsightAT-cli-0.2.5-cuda12.8-linux-x86_64-ubuntu24.04.AppImage
-InsightAT-cli-0.2.5-cuda12.8-linux-amd64-ubuntu24.04.deb
-InsightAT-cli-0.2.5-cuda12.8-windows-x64.zip
-InsightAT-sfm-gui-0.2.5-linux-x86_64.AppImage
-InsightAT-sfm-gui-0.2.5-linux-amd64.deb
-InsightAT-sfm-gui-0.2.5-windows-x64.zip
-InsightAT-sfm-viewer-0.2.5-linux-x86_64.AppImage
-InsightAT-sfm-viewer-0.2.5-linux-amd64.deb
-InsightAT-sfm-viewer-0.2.5-windows-x64.zip
-InsightAT-all-0.2.5-linux-all.deb
+InsightAT-sfm-gui-<version>-linux-x86_64.AppImage
+InsightAT-sfm-gui-<version>-linux-amd64.deb
+InsightAT-sfm-gui-<version>-windows-x64.zip
+InsightAT-cli-<version>-cuda12.8-linux-amd64-ubuntu22.04.deb
+InsightAT-cli-<version>-cuda12.8-linux-amd64-ubuntu24.04.deb
+InsightAT-cli-<version>-cuda12.8-windows-x64.zip
 ```
 
-## Release title / tag
+Checksums are provided beside release assets. Package versions omit the
+leading `v` used by Git tags.
 
-- **Tag:** `v0.2.6` (leading `v`)
-- **Release name:** same as the tag (`v0.2.6`), not `Release v0.2.6` / `release v0.2.6`
+## Notes
+
+- GUI packages include the CLI programs, runtime libraries and data, plus the
+  separate Viewer executable. No other CLI or Viewer package is needed for the
+  desktop workflow.
+- Standalone CLI `.deb` files are distro-specific and require an NVIDIA driver
+  compatible with CUDA 12.8.
+- The Windows CLI zip is headless. The Windows GUI zip includes the CLI runtime
+  and Viewer.
+- Do not mix Ubuntu 22.04 and Ubuntu 24.04 CLI `.deb` files.
+- Earlier Releases remain unchanged and may contain the former separate
+  Viewer and CLI AppImage assets.
