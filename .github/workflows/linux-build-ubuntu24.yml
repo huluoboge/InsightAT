@@ -1,8 +1,8 @@
 # Linux CI + release packaging — Ubuntu 24.04 (Noble) + CUDA 12.8.
 # Workflow file: linux-build-ubuntu24.yml
 #
-# Produces AppImage + .deb linked against Ubuntu 24.04 libraries
-# (libopencv*406t64, libgdal34t64, libcholmod5, …; asset names end with .ubuntu24.04).
+# Produces and validates the headless CLI AppImage + .deb. The release AppImage
+# is the full GUI package; only this workflow's CLI .deb is published.
 # For Ubuntu 22.04 packages see linux-build-ubuntu22.yml.
 #
 # Triggers:
@@ -41,7 +41,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Ubuntu 24.04 CUDA 12.8 (AppImage + deb)
+    name: Build Ubuntu 24.04 CUDA 12.8 CLI package
     runs-on: ubuntu-latest
     timeout-minutes: 360
 
@@ -143,19 +143,19 @@ jobs:
           [[ "${appimage}" == "${appimage_dest}" ]] || mv "${appimage}" "${appimage_dest}"
           [[ "${deb}" == "${deb_dest}" ]] || mv "${deb}" "${deb_dest}"
 
+          python3 scripts/package/check_appimage_desktop.py "${appimage_dest}"
+
           (cd "${OUTPUT_DIR}/appimage" && sha256sum "$(basename "${appimage_dest}")" | tee "$(basename "${appimage_dest}").sha256")
           (cd "${OUTPUT_DIR}/deb" && sha256sum "$(basename "${deb_dest}")" | tee "$(basename "${deb_dest}").sha256")
           find "${OUTPUT_DIR}" -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.sha256' \) -print
 
-      # Package binaries are intentionally not stored as Actions artifacts due to quota.
+      # The full GUI AppImage is the sole Catalog-facing AppImage per release.
       - name: Upload assets to GitHub Release
         if: steps.meta.outputs.upload_assets == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "${{ steps.meta.outputs.tag }}" \
-            "${OUTPUT_DIR}"/appimage/*.AppImage \
-            "${OUTPUT_DIR}"/appimage/*.sha256 \
             "${OUTPUT_DIR}"/deb/*.deb \
             "${OUTPUT_DIR}"/deb/*.sha256 \
             --clobber
