@@ -6,6 +6,8 @@
 #   INSIGHTAT_ZIP_NAME  — output zip file name
 #   CUDA_PATH           — optional, written into build-info.json
 
+param([switch]$StageOnly)
+
 $ErrorActionPreference = "Stop"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -69,6 +71,8 @@ if ($LASTEXITCODE -ne 0) {
   Write-Error "isat_project.exe create -h smoke test failed"
   exit 1
 }
+
+if ($StageOnly) { return }
 
 if (Test-Path $zip_path) { Remove-Item $zip_path -Force }
 Compress-Archive -Path (Join-Path $stage_dir "*") -DestinationPath $zip_path -CompressionLevel Optimal -Force

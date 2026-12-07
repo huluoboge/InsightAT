@@ -1,45 +1,26 @@
 # Release packages
 
-The supported release provides two product packages:
+Each release provides five x86-64 downloads. All include the desktop GUI,
+reconstruction Viewer, and CLI runtime.
 
-1. **CLI** — headless tools for scripts, servers, and terminal workflows.
-2. **GUI** — desktop interface, reconstruction Viewer, and CLI runtime in one package.
+- Ubuntu 22.04 deb: `InsightAT-<version>-linux-amd64-ubuntu22.04.deb`
+- Ubuntu 22.04 AppImage: `InsightAT-<version>-linux-x86_64-ubuntu22.04.AppImage`
+- Ubuntu 24.04 deb: `InsightAT-<version>-linux-amd64-ubuntu24.04.deb`
+- Ubuntu 24.04 AppImage: `InsightAT-<version>-linux-x86_64-ubuntu24.04.AppImage`
+- Windows ZIP: `InsightAT-<version>-windows-x64.zip`
 
-The Viewer is bundled into the GUI and is not published separately. The full
-GUI AppImage is the single AppImage asset intended for the AppImage Catalog.
+Choose the deb or AppImage that matches your Ubuntu version. On Windows,
+extract the ZIP and launch the GUI executable. CLI executables are in
+`resources/bin`.
 
-## Which file do I want?
+## Version naming
 
-| Goal | Package |
-|------|---------|
-| Desktop SfM workflow, including reconstruction and viewing | `InsightAT-sfm-gui-…` |
-| Headless CLI on Ubuntu 22.04 | `InsightAT-cli-…-linux-amd64-ubuntu22.04.deb` |
-| Headless CLI on Ubuntu 24.04 | `InsightAT-cli-…-linux-amd64-ubuntu24.04.deb` |
-| Headless CLI on Windows | `InsightAT-cli-…-windows-x64.zip` |
+Use `MAJOR.MINOR.PATCH` in `VERSION`, for example `0.3.0`. Prefix the
+Git tag with `v`, for example `v0.3.0`. For a release candidate, use
+`0.3.0-rc.1` in `VERSION` and `v0.3.0-rc.1` as the tag.
+Download filenames use the exact version from `VERSION`, followed by
+platform, architecture, and the Ubuntu version for Linux packages.
+Both release workflows require the tag and `VERSION` to match.
 
-## Asset names
-
-```text
-InsightAT-sfm-gui-<version>-linux-x86_64.AppImage
-InsightAT-sfm-gui-<version>-linux-amd64.deb
-InsightAT-sfm-gui-<version>-windows-x64.zip
-InsightAT-cli-<version>-cuda12.8-linux-amd64-ubuntu22.04.deb
-InsightAT-cli-<version>-cuda12.8-linux-amd64-ubuntu24.04.deb
-InsightAT-cli-<version>-cuda12.8-windows-x64.zip
-```
-
-Checksums are provided beside release assets. Package versions omit the
-leading `v` used by Git tags.
-
-## Notes
-
-- GUI packages include the CLI programs, runtime libraries and data, plus the
-  separate Viewer executable. No other CLI or Viewer package is needed for the
-  desktop workflow.
-- Standalone CLI `.deb` files are distro-specific and require an NVIDIA driver
-  compatible with CUDA 12.8.
-- The Windows CLI zip is headless. The Windows GUI zip includes the CLI runtime
-  and Viewer.
-- Do not mix Ubuntu 22.04 and Ubuntu 24.04 CLI `.deb` files.
-- Earlier Releases remain unchanged and may contain the former separate
-  Viewer and CLI AppImage assets.
+Checksums accompany the downloads. CUDA workloads require a compatible
+NVIDIA driver.
