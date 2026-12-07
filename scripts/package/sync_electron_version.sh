@@ -21,6 +21,11 @@ if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-].+)?$ ]]; then
   exit 1
 fi
 
+if [[ -n "${INSIGHTAT_RELEASE_TAG:-}" && "$INSIGHTAT_RELEASE_TAG" != "v$VERSION" ]]; then
+  echo "Release tag '$INSIGHTAT_RELEASE_TAG' must match VERSION ('$VERSION') as 'v$VERSION'." >&2
+  exit 1
+fi
+
 sync_one() {
   local pkg_json="$1"
   local pkg_lock="$2"
