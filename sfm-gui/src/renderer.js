@@ -250,10 +250,6 @@ function applyState(nextState) {
       ui.runState.textContent = 'Waiting for image folders';
     }
   }
-  if (hasProject) {
-    ui.projectName.value = state.name || ui.projectName.value;
-  }
-
   renderGroups(hasProject ? state.groups : []);
   updateSteps(groupCount);
 }
@@ -339,7 +335,7 @@ function renderRecent(profile) {
     btn.innerHTML = `<span class="recent-name"></span><span class="recent-path"></span>`;
     btn.querySelector('.recent-name').textContent = item.name || 'Project';
     btn.querySelector('.recent-path').textContent = shortPath(item.workDir);
-    btn.title = item.workDir;
+    btn.title = item.name ? `${item.name}\n${item.workDir}` : item.workDir;
     btn.disabled = busy;
     btn.addEventListener('click', () => {
       runAction('Open recent project', () => window.insightAT.openRecent(item.workDir));
@@ -652,9 +648,11 @@ async function refreshProfile() {
 }
 
 ui.createBtn.addEventListener('click', () => {
-  runAction('Create project', () => window.insightAT.createProject({
-    name: ui.projectName.value.trim() || 'InsightAT_Project'
-  }));
+  runAction('Create project', async () => {
+    const project = await window.insightAT.createProject({ name: ui.projectName.value });
+    if (project) ui.projectName.value = '';
+    return project;
+  });
 });
 
 ui.openBtn.addEventListener('click', () => {
