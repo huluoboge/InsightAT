@@ -253,8 +253,7 @@ ipcMain.handle('project:viewReconstruction', async () => {
     args = ['--no-sandbox', sfmViewerApp, viewPath];
   } else {
     throw new Error(
-      'SfM Viewer executable not found. Install insightat-sfm-viewer (or insightat-all), ' +
-        'or use a GUI build that bundles insightat-sfm-viewer under /opt/insightat/.'
+      'Bundled SfM Viewer executable not found. Repair or reinstall the full InsightAT GUI package.'
     );
   }
 
