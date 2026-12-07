@@ -891,7 +891,7 @@ function lastEventData(result, type) {
 
 async function createProject(options, onLog) {
   resetAbort();
-  const opts = { ...options };
+  const opts = { ...options, name: options.name?.trim() || 'InsightAT_Project' };
   if (!opts.binDir) opts.binDir = resolveCliBinDir();
   const state = defaultState(options.workDir, opts);
   fs.mkdirSync(state.workDir, { recursive: true });

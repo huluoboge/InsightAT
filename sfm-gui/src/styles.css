@@ -102,6 +102,7 @@ button.icon-button {
 .sidebar {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 24px;
   border-right: 1px solid var(--line);
   background: #ffffff;
@@ -587,11 +588,13 @@ body.busy #stopBtn {
 }
 
 .recent-list {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
-  max-height: 208px;
+  max-height: min(208px, 30vh);
   margin-top: 12px;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   padding-right: 2px;
 }
 
@@ -630,6 +633,7 @@ body.busy #stopBtn {
 
 .recent-item {
   display: block;
+  flex: 0 0 auto;
   width: 100%;
   text-align: left;
   background: var(--panel-strong);
@@ -640,17 +644,23 @@ body.busy #stopBtn {
   min-height: 0;
 }
 
+.recent-item .recent-name,
+.recent-item .recent-path {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .recent-item .recent-name {
   font-weight: 600;
   font-size: 13px;
 }
 
 .recent-item .recent-path {
-  display: block;
   margin-top: 2px;
   color: var(--muted);
   font-size: 11px;
-  word-break: break-all;
 }
 
 .group-row {
@@ -958,7 +968,7 @@ body.busy #stopBtn {
 
 @media (max-width: 980px) {
   .shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sidebar {
