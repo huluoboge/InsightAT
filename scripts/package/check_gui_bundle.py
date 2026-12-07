@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a GUI package contains both the CLI runtime and the Viewer."""
+"""Verify a GUI package contains the GUI, CLI runtime and Viewer."""
 
 from __future__ import annotations
 
@@ -11,7 +11,9 @@ from pathlib import Path
 
 
 def require_payload(paths: list[str], artifact: Path) -> None:
-    if not any(path.endswith(("isat_project", "isat_project.exe")) for path in paths):
+    if not any(path.endswith(("insightat-sfm-gui", "insightat-sfm-gui.exe", "/insightat.exe")) for path in paths):
+        raise SystemExit(f"{artifact}: GUI executable is missing")
+    if not any(path.endswith(("isat_sfm", "isat_sfm.exe")) for path in paths):
         raise SystemExit(f"{artifact}: bundled CLI executable is missing")
     if not any(path.endswith(("insightat-sfm-viewer", "insightat-sfm-viewer.exe")) for path in paths):
         raise SystemExit(f"{artifact}: bundled Viewer executable is missing")
@@ -51,7 +53,7 @@ def main() -> None:
         check_appimage(artifact)
     else:
         raise SystemExit(f"Unsupported GUI package format: {artifact.suffix}")
-    print(f"GUI package contains CLI and Viewer: {artifact}")
+    print(f"GUI package contains GUI, CLI and Viewer: {artifact}")
 
 
 if __name__ == "__main__":
