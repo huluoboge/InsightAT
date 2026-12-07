@@ -1,17 +1,3 @@
-# Linux CI + release packaging — Ubuntu 24.04 (Noble) + CUDA 12.8.
-# Workflow file: linux-build-ubuntu24.yml
-#
-# Produces AppImage + .deb linked against Ubuntu 24.04 libraries
-# (libopencv*406t64, libgdal34t64, libcholmod5, …; asset names end with .ubuntu24.04).
-# For Ubuntu 22.04 packages see linux-build-ubuntu22.yml.
-#
-# Triggers:
-#   pull_request / push to main  → build and validate packages
-#   release (published)          → upload assets to the GitHub Release
-#                                 (Draft releases do NOT trigger this —
-#                                  Publish as release or pre-release.)
-#   workflow_dispatch            → manual build; optional tag to upload
-
 name: Linux Build (Ubuntu 24.04)
 
 on:
@@ -19,21 +5,15 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Existing release tag to upload assets to; leave empty for validation only"
-        required: false
-        default: ""
       cuda_architectures:
         description: "CMake CUDA architectures passed to Docker build"
         required: false
         default: "60;61;70;75;80;86;89;90-virtual"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: linux-build-ubuntu24-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -41,7 +21,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Ubuntu 24.04 CUDA 12.8 (AppImage + deb)
+    name: Build Ubuntu 24.04 CUDA 12.8 CLI package
     runs-on: ubuntu-latest
     timeout-minutes: 360
 
@@ -66,47 +46,19 @@ jobs:
 
       - name: Set build metadata
         id: meta
+        env:
+          REQUESTED_CUDA_ARCHITECTURES: ${{ inputs.cuda_architectures }}
         shell: bash
         run: |
           set -euo pipefail
 
-          if [[ "${{ github.event_name }}" == "release" ]]; then
-            tag="${{ github.event.release.tag_name }}"
-            upload_assets="true"
-            version="${tag#v}-cuda12.8"
-          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            tag="${{ inputs.tag }}"
-            if [[ -n "$tag" ]]; then
-              upload_assets="true"
-              version="${tag#v}-cuda12.8"
-            else
-              tag="${GITHUB_REF_NAME:-manual}"
-              upload_assets="false"
-              version="ci-${GITHUB_SHA::12}-cuda12.8"
-            fi
-          else
-            tag=""
-            upload_assets="false"
-            version="ci-${GITHUB_SHA::12}-cuda12.8"
-          fi
-
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            cuda_architectures="${{ inputs.cuda_architectures }}"
-          else
-            cuda_architectures="${DEFAULT_CUDA_ARCHITECTURES}"
-          fi
-
+          version="ci-${GITHUB_SHA::12}-cuda12.8"
+          cuda_architectures="${REQUESTED_CUDA_ARCHITECTURES:-${DEFAULT_CUDA_ARCHITECTURES}}"
           {
-            echo "tag=${tag}"
             echo "version=${version}"
-            echo "upload_assets=${upload_assets}"
             echo "cuda_architectures=${cuda_architectures}"
           } >> "$GITHUB_OUTPUT"
 
-          echo "Tag: ${tag:-"(none)"}"
-          echo "Build version: ${version}"
-          echo "Ubuntu suite: ${UBUNTU_SUITE}"
-          echo "Upload release assets: ${upload_assets}"
           echo "CUDA architectures: ${cuda_architectures}"
 
       - name: Build Docker image
@@ -143,19 +95,8 @@ jobs:
           [[ "${appimage}" == "${appimage_dest}" ]] || mv "${appimage}" "${appimage_dest}"
           [[ "${deb}" == "${deb_dest}" ]] || mv "${deb}" "${deb_dest}"
 
+          python3 scripts/package/check_appimage_desktop.py "${appimage_dest}"
+
           (cd "${OUTPUT_DIR}/appimage" && sha256sum "$(basename "${appimage_dest}")" | tee "$(basename "${appimage_dest}").sha256")
           (cd "${OUTPUT_DIR}/deb" && sha256sum "$(basename "${deb_dest}")" | tee "$(basename "${deb_dest}").sha256")
           find "${OUTPUT_DIR}" -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.sha256' \) -print
-
-      # Package binaries are intentionally not stored as Actions artifacts due to quota.
-      - name: Upload assets to GitHub Release
-        if: steps.meta.outputs.upload_assets == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "${{ steps.meta.outputs.tag }}" \
-            "${OUTPUT_DIR}"/appimage/*.AppImage \
-            "${OUTPUT_DIR}"/appimage/*.sha256 \
-            "${OUTPUT_DIR}"/deb/*.deb \
-            "${OUTPUT_DIR}"/deb/*.sha256 \
-            --clobber

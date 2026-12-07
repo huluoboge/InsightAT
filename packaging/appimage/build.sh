@@ -154,7 +154,6 @@ for d in 256x256 128x128 64x64 48x48; do
   cp -a "$ICON_SRC" "$APPDIR/usr/share/icons/hicolor/${d}/apps/app.png"
 done
 cp -a "$DESKTOP_SRC" "$APPDIR/usr/share/applications/insightat.desktop"
-cp -a "$DESKTOP_SRC" "$APPDIR/${APPNAME}.desktop"
 
 APPRUN_SRC="${APPIMAGE_OUT_DIR}/insightat_AppRun.in"
 cat > "$APPRUN_SRC" <<'EOF'

@@ -1,4 +1,4 @@
-# Windows CI — vcpkg + MSVC Release build (CUDA optional / SiftGPU fallback).
+# Windows CI — headless CLI zip + all-in-one GUI zip (CUDA optional / SiftGPU fallback).
 #
 # Triggers:
 #   pull_request / push to main  → build and validate the package
@@ -53,46 +53,26 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: |
+            sfm-viewer/package-lock.json
+            sfm-gui/package-lock.json
 
       - name: Set build metadata
         id: meta
         shell: bash
         run: |
           set -euo pipefail
-          cuda="${{ matrix.cuda }}"
-
+          tag=""
           if [[ "${{ github.event_name }}" == "release" ]]; then
             tag="${{ github.event.release.tag_name }}"
-            upload_assets="true"
-            version="${tag#v}-cuda${cuda}"
           elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             tag="${{ inputs.tag }}"
-            if [[ -n "$tag" ]]; then
-              upload_assets="true"
-              version="${tag#v}-cuda${cuda}"
-            else
-              tag="${GITHUB_REF_NAME:-manual}"
-              upload_assets="false"
-              version="ci-${GITHUB_SHA::12}-cuda${cuda}"
-            fi
-          else
-            tag=""
-            upload_assets="false"
-            version="ci-${GITHUB_SHA::12}-cuda${cuda}"
           fi
-
-          zip_name="InsightAT-cli-${version}-windows-x64.zip"
-          {
-            echo "tag=${tag}"
-            echo "version=${version}"
-            echo "upload_assets=${upload_assets}"
-            echo "zip_name=${zip_name}"
-          } >> "$GITHUB_OUTPUT"
-
-          echo "Tag: ${tag:-"(none)"}"
-          echo "Build version: ${version}"
-          echo "Zip: ${zip_name}"
-          echo "Upload release assets: ${upload_assets}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
 
       # GitHub-hosted Windows runners do not provide an NVIDIA GPU. Prefer a
       # preinstalled toolkit when present; otherwise build the portable
@@ -266,8 +246,7 @@ jobs:
       - name: Stage Windows runtime package
         shell: pwsh
         run: |
-          $env:INSIGHTAT_ZIP_NAME = "${{ steps.meta.outputs.zip_name }}"
-          & "$env:GITHUB_WORKSPACE\packaging\windows\package.ps1"
+          & "$env:GITHUB_WORKSPACE\packaging\windows\package.ps1" -StageOnly
           if ($LASTEXITCODE -ne 0) {
             Write-Error "Windows packaging failed"
             exit 1
@@ -283,27 +262,42 @@ jobs:
           Write-Host "Disk space after cleanup:"
           Get-PSDrive C | Select-Object Name, @{label='Used(GB)';expression={[math]::Round($_.Used/1GB,2)}}, @{label='Free(GB)';expression={[math]::Round($_.Free/1GB,2)}}
 
+      - name: Package full GUI (GUI + Viewer + CLI)
+        shell: bash
+        env:
+          ELECTRON_GET_USE_PROXY: '0'
+          INSIGHTAT_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          ISAT_BIN_DIR: ${{ github.workspace }}/windows-package
+        run: |
+          chmod +x scripts/package/build_sfm_gui.sh scripts/package/build_sfm_viewer.sh
+          ./scripts/package/build_sfm_gui.sh win
+
+      - name: Stage and validate full GUI zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          gui_version="$(tr -d '[:space:]' < VERSION)"
+          gui_source="dist/sfm-gui/InsightAT-${gui_version}-win-x64.zip"
+          test -f "${gui_source}"
+          gui_name="InsightAT-${gui_version}-windows-x64.zip"
+          cp -a "${gui_source}" "${gui_name}"
+          python3 scripts/package/check_gui_bundle.py "${gui_name}"
+          sha256sum "${gui_name}" | tee "${gui_name}.sha256"
+
       - name: Run tests
         shell: pwsh
         working-directory: build
         run: |
           ctest --build-config Release --verbose -E "cuda|geo_ransac|opengl"
 
-      - name: Hash release zip
-        shell: bash
-        run: |
-          zip_name="${{ steps.meta.outputs.zip_name }}"
-          test -f "${zip_name}"
-          sha256sum "${zip_name}" | tee "${zip_name}.sha256"
-
       # Package binaries are intentionally not stored as Actions artifacts due to quota.
       - name: Upload assets to GitHub Release
-        if: success() && steps.meta.outputs.upload_assets == 'true'
+        if: success() && steps.meta.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           gh release upload "${{ steps.meta.outputs.tag }}" \
-            "${{ steps.meta.outputs.zip_name }}" \
-            "${{ steps.meta.outputs.zip_name }}.sha256" \
+            "InsightAT-$(tr -d '[:space:]' < VERSION)-windows-x64.zip" \
+            "InsightAT-$(tr -d '[:space:]' < VERSION)-windows-x64.zip.sha256" \
             --clobber

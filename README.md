@@ -10,7 +10,7 @@ InsightAT is an open-source, fully automated SfM toolkit for sparse reconstructi
 
 Supported platforms: **Ubuntu 22.04 / 24.04** and **Windows**, **CUDA 12.8**. Default build is **CLI-only** (`isat_*`).
 
-Release downloads use a fixed name scheme — see [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md) (`cli` / `sfm-gui` / `sfm-viewer`).
+Release downloads use a fixed name scheme — see [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md) (`cli` / `sfm-gui`). The Viewer is bundled with the GUI.
 
 ## Technical Status
 
@@ -58,15 +58,14 @@ Results land in `working_dir/incremental_sfm`.
 isat_sfm -i /data/images -w /data/work
 ```
 
-### AppImage / deb (Ubuntu)
+### Release packages
 
 ```bash
-# list bundled CLIs (pick the file matching your Ubuntu series)
-./InsightAT-cli-*-linux-x86_64-ubuntu22.04.AppImage
-
-# run SfM
-./InsightAT-cli-*-linux-x86_64-ubuntu22.04.AppImage isat_sfm -i /data/images -w /data/work
+# Desktop package: GUI + Viewer + CLI runtime
+./InsightAT-*-linux-x86_64-ubuntu22.04.AppImage
 ```
+
+See [Release packages](packaging/RELEASE_ASSETS.md) for the matching deb and AppImage for Ubuntu 22.04 or 24.04, and the Windows ZIP. All packages include the GUI, Viewer, and CLI.
 
 ## License
 
