@@ -1,14 +1,11 @@
 # Packaging (Ubuntu 22.04 / 24.04 + CUDA 12.8)
 
 Supported platforms: **Ubuntu 22.04**, **Ubuntu 24.04**, and **Windows** with **CUDA 12.8**.
-Releases provide a headless CLI package and a full desktop GUI package. The GUI
-package includes the CLI runtime and reconstruction Viewer.
+Releases provide one deb and one AppImage per Ubuntu version (22.04 and
+24.04), plus one Windows ZIP. Each includes the desktop GUI, Viewer, and
+CLI runtime.
 
-CLI `.deb` packages are per-distro: a Jammy package will not install on Noble
-(and vice versa). The GUI AppImage is portable; Windows downloads use `.zip`.
-
-**Asset naming:** see [RELEASE_ASSETS.md](RELEASE_ASSETS.md) for the unified
-`InsightAT-<component>-…` scheme and “which file should I download?” guide.
+See [Release packages](RELEASE_ASSETS.md) for asset names and usage.
 
 **`.deb` / AppImage CUDA/cuDSS bundling (22.04 & 24.04):** both
 `packaging/deb/package.sh` and `packaging/appimage/build.sh` ship CUDA 12
@@ -40,36 +37,19 @@ Windows: open the repo with vcpkg toolchain + `vcpkg.json` (ordinary `ceres`), c
 
 ## Release packages (CI / Docker)
 
-Builds custom Ceres (hy) + cuDSS inside the image, then builds and validates
-the CLI AppImage and `.deb`. The CLI `.deb` is published; the only AppImage
-published is the full GUI package so the Catalog opens the desktop UI.
+GitHub Release downloads come from `electron-gui.yml` (Linux) and
+`windows-build.yml` (Windows). Publish a release or pre-release to trigger
+uploads, or dispatch both workflows with the existing release tag to upload
+to a draft. The Linux workflow builds each package pair using its matching Ubuntu
+runner and Docker image.
+
+The Ubuntu-specific Docker workflows separately validate developer CLI
+packages. To build those locally:
 
 ```bash
-# Ubuntu 22.04 (default)
 ./packaging/docker-build.sh run
-# → ./build-appimage/*.AppImage
-# → ./build-deb/*.deb   (…ubuntu22.04…)
-
-# Ubuntu 24.04
 UBUNTU_VERSION=24.04 ./packaging/docker-build.sh run
-# → …ubuntu24.04… packages
 ```
-
-GitHub Actions:
-
-| Workflow | Distro | Release upload |
-|---|---|---|
-| `linux-build-ubuntu22.yml` | Ubuntu 22.04 | on `release: published` or dispatch with `tag` |
-| `linux-build-ubuntu24.yml` | Ubuntu 24.04 | same |
-| `windows-build.yml` | Windows | same |
-| `electron-gui.yml` | Linux full GUI + AppImage validation | same |
-
-CI runs the packaging steps for validation only and does not store AppImage, `.deb`, or zip binaries as Actions artifacts. Release and pre-release assets are uploaded to the GitHub Release instead.
-
-**Draft releases do not trigger workflows.** Publish the release (pre-release checkbox is fine), or run each workflow with `workflow_dispatch` and set `tag` (e.g. `v0.2.5`) to attach assets to an existing draft/pre-release.
-
-Windows CLI and full GUI zips are produced by `windows-build.yml`; the Viewer
-is embedded in the GUI zip and is not published on its own.
 
 ## Layout
 
