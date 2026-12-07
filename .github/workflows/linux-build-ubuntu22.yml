@@ -53,9 +53,10 @@ jobs:
           set -euo pipefail
 
           version="ci-${GITHUB_SHA::12}-cuda12.8"
+          cuda_architectures="${REQUESTED_CUDA_ARCHITECTURES:-${DEFAULT_CUDA_ARCHITECTURES}}"
           {
             echo "version=${version}"
-            echo "cuda_architectures=${REQUESTED_CUDA_ARCHITECTURES:-${DEFAULT_CUDA_ARCHITECTURES}}"
+            echo "cuda_architectures=${cuda_architectures}"
           } >> "$GITHUB_OUTPUT"
 
           echo "CUDA architectures: ${cuda_architectures}"
