@@ -24,7 +24,7 @@
     "appId": "com.insightat.sfmgui",
     "productName": "insightat",
     "executableName": "insightat-sfm-gui",
-    "artifactName": "InsightAT-sfm-gui-${version}-${os}-${arch}.${ext}",
+    "artifactName": "InsightAT-${version}-${os}-${arch}.${ext}",
     "afterPack": "./scripts/after-pack.js",
     "icon": "assets/icons",
     "directories": {
@@ -36,16 +36,6 @@
       "package.json"
     ],
     "extraResources": [
-      {
-        "from": "../sfm-viewer",
-        "to": "sfm-viewer",
-        "filter": [
-          "**/*",
-          "!node_modules/**",
-          "!.git/**",
-          "!dist/**"
-        ]
-      },
       {
         "from": "../staging/bin",
         "to": "bin",
@@ -72,13 +62,7 @@
     "deb": {
       "packageName": "insightat-sfm-gui",
       "afterInstall": "scripts/gui-after-install.sh",
-      "afterRemove": "scripts/gui-after-remove.sh",
-      "depends": [
-        "insightat-sfm-viewer"
-      ],
-      "recommends": [
-        "insightat"
-      ]
+      "afterRemove": "scripts/gui-after-remove.sh"
     },
     "win": {
       "target": [

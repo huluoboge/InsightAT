@@ -8,7 +8,7 @@ InsightAT 是开源、全自动、易用的 SfM 稀疏重建工具——把影�
 
 支持平台：**Ubuntu 22.04 / 24.04** 与 **Windows**，**CUDA 12.8**。默认构建为纯 CLI（`isat_*`）。
 
-Release 下载文件名规则见 [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md)（`cli` / `sfm-gui` / `sfm-viewer`）。
+Release 下载文件名规则见 [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md)（`cli` / `sfm-gui`）。Viewer 已包含在 GUI 包中。
 
 ## 技术现状
 
@@ -55,15 +55,14 @@ submodule；不满足 CUDA 条件的构建仍使用 Ceres。
 isat_sfm -i /data/images -w /data/work
 ```
 
-### Ubuntu 运行 AppImage / deb
+### Release 安装包
 
 ```bash
-# 查看内置 CLI（选与自己 Ubuntu 版本匹配的文件）
-./InsightAT-cli-*-linux-x86_64-ubuntu22.04.AppImage
-
-# 执行重建
-./InsightAT-cli-*-linux-x86_64-ubuntu22.04.AppImage isat_sfm -i /data/images -w /data/work
+# 桌面包：GUI + Viewer + CLI 运行时
+./InsightAT-*-linux-x86_64-ubuntu22.04.AppImage
 ```
+
+[下载说明](packaging/RELEASE_ASSETS.md)列出了 Ubuntu 22.04 和 24.04 各自的 deb 和 AppImage，以及 Windows ZIP。每个包都包含 GUI、Viewer 和 CLI。
 
 ## 开源协议
 
