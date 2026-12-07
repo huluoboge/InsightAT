@@ -59,11 +59,10 @@ isat_sfm -i /data/images -w /data/work
 
 ```bash
 # 桌面包：GUI + Viewer + CLI 运行时
-./InsightAT-sfm-gui-*-linux-x86_64.AppImage
-
-# 无头 CLI：安装匹配 Ubuntu 22.04 或 24.04 的 .deb，然后运行
-isat_sfm -i /data/images -w /data/work
+./InsightAT-*-linux-x86_64-ubuntu22.04.AppImage
 ```
+
+[下载说明](packaging/RELEASE_ASSETS.md)列出了 Ubuntu 22.04 和 24.04 各自的 deb 和 AppImage，以及 Windows ZIP。每个包都包含 GUI、Viewer 和 CLI。
 
 ## 开源协议
 

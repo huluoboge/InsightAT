@@ -62,11 +62,10 @@ isat_sfm -i /data/images -w /data/work
 
 ```bash
 # Desktop package: GUI + Viewer + CLI runtime
-./InsightAT-sfm-gui-*-linux-x86_64.AppImage
-
-# Headless CLI: install the .deb matching Ubuntu 22.04 or 24.04, then run:
-isat_sfm -i /data/images -w /data/work
+./InsightAT-*-linux-x86_64-ubuntu22.04.AppImage
 ```
+
+See [Release packages](packaging/RELEASE_ASSETS.md) for the matching deb and AppImage for Ubuntu 22.04 or 24.04, and the Windows ZIP. All packages include the GUI, Viewer, and CLI.
 
 ## License
 

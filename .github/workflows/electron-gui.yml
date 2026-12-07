@@ -10,7 +10,7 @@ on:
       - 'sfm-gui/**'
       - 'sfm-viewer/**'
       - 'scripts/package/**'
-      - 'packaging/Dockerfile'
+      - 'packaging/Dockerfile*'
       - 'packaging/appimage/**'
       - 'packaging/common/**'
       - 'VERSION'
@@ -21,7 +21,7 @@ on:
       - 'sfm-gui/**'
       - 'sfm-viewer/**'
       - 'scripts/package/**'
-      - 'packaging/Dockerfile'
+      - 'packaging/Dockerfile*'
       - 'packaging/appimage/**'
       - 'packaging/common/**'
       - 'VERSION'
@@ -69,9 +69,19 @@ jobs:
           echo "upload_assets=${upload_assets}" >> "$GITHUB_OUTPUT"
 
   linux:
-    name: Linux full GUI AppImage + deb
+    name: Linux packages (Ubuntu ${{ matrix.ubuntu }})
     needs: meta
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ubuntu: '22.04'
+            dockerfile: packaging/Dockerfile
+          - ubuntu: '24.04'
+            dockerfile: packaging/Dockerfile.ubuntu24.04
+    runs-on: ubuntu-${{ matrix.ubuntu }}
+    env:
+      UBUNTU_SUITE: ubuntu${{ matrix.ubuntu }}
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v7
@@ -96,7 +106,7 @@ jobs:
           INSIGHTAT_VERSION: ci-${{ github.sha }}-cuda12.8
         run: |
           set -euo pipefail
-          docker build --progress=plain --file packaging/Dockerfile \
+          docker build --progress=plain --file "${{ matrix.dockerfile }}" \
             --build-arg INSIGHTAT_VERSION="${INSIGHTAT_VERSION}" --tag "${IMAGE_NAME}" .
           mkdir -p staging/cli-appdir
           container_id="$(docker create "${IMAGE_NAME}")"
@@ -105,12 +115,9 @@ jobs:
           test -x staging/cli-appdir/usr/bin/isat_project
           test -d staging/cli-appdir/usr/lib
           test -d staging/cli-appdir/usr/share/InsightAT/data
-      - name: Package Viewer for embedding
-        run: |
-          chmod +x scripts/package/build_sfm_viewer.sh
-          ./scripts/package/build_sfm_viewer.sh linux-all
       - name: Package full GUI
         env:
+          INSIGHTAT_RELEASE_TAG: ${{ needs.meta.outputs.tag }}
           ISAT_CLI_APPDIR: ${{ github.workspace }}/staging/cli-appdir
         run: |
           chmod +x scripts/package/build_sfm_gui.sh
@@ -121,14 +128,15 @@ jobs:
           mkdir -p electron-packages/linux
           find dist/sfm-gui -type f \( -name '*.AppImage' -o -name '*.deb' \) -print -exec cp -a {} electron-packages/linux/ \;
           python3 - <<'PY'
-          import pathlib, re
+          import os, pathlib, re
           root = pathlib.Path("electron-packages/linux")
           patterns = [
-              (re.compile(r"^InsightAT-sfm-gui-(\d[\w.-]*)-linux-(?:x64|amd64|x86_64)\.(AppImage|deb)$"), "preferred"),
+              (re.compile(r"^InsightAT-(\d[\w.-]*)-linux-(?:x64|amd64|x86_64)\.(AppImage|deb)$"), "preferred"),
               (re.compile(r"^InsightAT\.SfM-(\d[\w.-]*)\.AppImage$"), "legacy-appimage"),
               (re.compile(r"^insightat-sfm-gui_(\d[\w.-]*)_amd64\.deb$"), "legacy-deb"),
           ]
-          found = set()
+          suite = os.environ["UBUNTU_SUITE"]
+          found = []
           for src in list(root.iterdir()):
               if not src.is_file():
                   continue
@@ -142,16 +150,16 @@ jobs:
                       version = match.group(1)
                       ext = "AppImage" if kind == "legacy-appimage" else "deb"
                   arch = "x86_64" if ext == "AppImage" else "amd64"
-                  dest = root / f"InsightAT-sfm-gui-{version}-linux-{arch}.{ext}"
+                  dest = root / f"InsightAT-{version}-linux-{arch}-{suite}.{ext}"
                   if src != dest:
                       if dest.exists(): dest.unlink()
                       src.replace(dest)
-                  found.add(ext)
+                  found.append(ext)
                   break
-          if not {"AppImage", "deb"}.issubset(found):
+          if sorted(found) != ["AppImage", "deb"] or len(list(root.iterdir())) != 2:
               raise SystemExit(f"Expected GUI AppImage and deb, found: {sorted(found)}")
           PY
-          (cd electron-packages/linux && sha256sum InsightAT-* > SHA256SUMS)
+          (cd electron-packages/linux && sha256sum InsightAT-* > "SHA256SUMS-${UBUNTU_SUITE}")
           python3 scripts/package/check_appimage_desktop.py electron-packages/linux/*.AppImage
           python3 scripts/package/check_gui_bundle.py electron-packages/linux/*.AppImage
           python3 scripts/package/check_gui_bundle.py electron-packages/linux/*.deb
