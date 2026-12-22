@@ -33,7 +33,7 @@ endif()
 if(CUDAToolkit_FOUND)
     find_package(CUDA QUIET)
 endif()
-find_package(OpenMP REQUIRED)
+find_package(OpenMP REQUIRED COMPONENTS CXX)
 
 if(NOT OPENGL_FOUND)
     find_package(OpenGL REQUIRED)
