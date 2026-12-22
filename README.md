@@ -55,7 +55,7 @@ Full packaging details: see [packaging/README.md](packaging/README.md).
 
 ### Local build (Windows)
 
-Requires Visual Studio 2022, CMake, and vcpkg (`VCPKG_ROOT` or `C:\vcpkg`). CUDA 12.8 is used when present.
+Requires Visual Studio 2022, CMake, and vcpkg (`VCPKG_ROOT` or `C:\vcpkg`). CUDA 12.8 is used when present. The Windows release zip bundles the CUDA runtime DLLs.
 
 ```powershell
 .\build.ps1
@@ -110,7 +110,7 @@ The AppImage contains the GUI, Viewer, and CLI tools. See [packaging/RELEASE_ASS
 
 ### Windows zip
 
-Extract `InsightAT-desktop-*-windows-x64.zip`, then launch `isat_sfm_gui.exe`. Command-line tools are in `bin\`.
+Extract `InsightAT-desktop-*-cuda12.8-windows-x64.zip`, then launch `isat_sfm_gui.exe`. Command-line tools are in `bin\`, with the CUDA runtime DLLs beside them. CUDA execution still needs an NVIDIA driver and GPU.
 
 ## License
 

@@ -87,11 +87,26 @@ $vcpkg_bins += Join-Path $RepoRoot "build\vcpkg_installed\$triplet\bin"
 if ($env:VCPKG_ROOT) {
   $vcpkg_bins += Join-Path $env:VCPKG_ROOT "installed\$triplet\bin"
 }
+$search_dirs = @($release_dir)
 foreach ($triplet_bin in $vcpkg_bins) {
   if (Test-Path $triplet_bin) {
     Copy-Item (Join-Path $triplet_bin "*.dll") $bin_dir -Force -ErrorAction SilentlyContinue
+    $search_dirs += $triplet_bin
     break
   }
+}
+if ($env:CUDA_PATH) {
+  $search_dirs += (Join-Path $env:CUDA_PATH "bin")
+}
+& (Join-Path $ScriptDir "runtime_bundle.ps1") -DestDir $bin_dir -SearchDir $search_dirs
+if ($LASTEXITCODE -ne 0) {
+  Write-Error "Failed to bundle Windows runtime DLLs"
+  exit 1
+}
+& (Join-Path $ScriptDir "verify_runtime.ps1") -BinDir $bin_dir
+if ($LASTEXITCODE -ne 0) {
+  Write-Error "Windows runtime DLL verification failed"
+  exit 1
 }
 
 @{
@@ -110,6 +125,7 @@ CLI:    .\bin\isat_sfm.exe
 
 View Reconstruction in the GUI launches the bundled Viewer.
 Add bin\ to PATH to run the command-line tools.
+CUDA runtime DLLs are bundled in bin\. CUDA execution needs an NVIDIA driver and GPU.
 "@ | Set-Content (Join-Path $package_root "README.txt") -Encoding ASCII
 
 & (Join-Path $bin_dir "isat_project.exe") create -h

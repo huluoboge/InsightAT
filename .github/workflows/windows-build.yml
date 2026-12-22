@@ -1,7 +1,7 @@
 # Windows CI — one native desktop zip containing GUI, Viewer, and CLI.
 #
-# The job prepares Visual Studio, vcpkg, and Node.js, then calls the same
-# .\build.ps1 package entry used for local Windows packaging.
+# The job installs CUDA 12.8, prepares Visual Studio, vcpkg, and Node.js, then
+# calls the same .\build.ps1 package entry used for local Windows packaging.
 #
 # Triggers:
 #   pull_request / push to main  → build and validate the Windows package
@@ -82,32 +82,31 @@ jobs:
             echo "upload_assets=${upload_assets}"
           } >> "$GITHUB_OUTPUT"
 
-      # GitHub-hosted Windows runners do not provide an NVIDIA GPU. Prefer a
-      # preinstalled toolkit when present; otherwise build.ps1 uses the
-      # GLSL/SiftGPU fallback.
-      - name: Detect preinstalled CUDA Toolkit
-        shell: pwsh
-        run: |
-          $cuda_path = @(
-            $env:CUDA_PATH,
-            "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8",
-            "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.6"
-          ) | Where-Object { $_ -and (Test-Path (Join-Path $_ "bin\nvcc.exe")) } | Select-Object -First 1
-          if ($cuda_path) {
-            Add-Content -Path $env:GITHUB_ENV -Value "CUDA_PATH=$cuda_path"
-            Add-Content -Path $env:GITHUB_ENV -Value "INSIGHTAT_WINDOWS_CUDA=ON"
-            Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $cuda_path "bin")
-            Write-Host "Using CUDA toolkit: $cuda_path"
-            & (Join-Path $cuda_path "bin\nvcc.exe") --version
-          } else {
-            Add-Content -Path $env:GITHUB_ENV -Value "INSIGHTAT_WINDOWS_CUDA=OFF"
-            Write-Warning "CUDA toolkit is unavailable; building the Windows GLSL/SiftGPU fallback."
-          }
-
       - name: Setup Visual Studio
         uses: microsoft/setup-msbuild@v3
         with:
           vs-version: '17'
+
+      # Hosted runners have no NVIDIA GPU. Install the CUDA 12.8 toolkit so
+      # .\build.ps1 package produces a CUDA zip with bundled runtime DLLs.
+      - name: Install CUDA 12.8 Toolkit
+        timeout-minutes: 40
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\packaging\windows\install_cuda.ps1
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "CUDA 12.8 installation failed"
+            exit 1
+          }
+          $cuda_path = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8"
+          if (-not (Test-Path (Join-Path $cuda_path "bin\nvcc.exe"))) {
+            Write-Error "CUDA 12.8 nvcc.exe was not found at $cuda_path"
+            exit 1
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "CUDA_PATH=$cuda_path"
+          Add-Content -Path $env:GITHUB_ENV -Value "INSIGHTAT_WINDOWS_CUDA=ON"
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $cuda_path "bin")
+          Write-Host "Using CUDA toolkit: $cuda_path"
 
       - name: Check disk space
         shell: pwsh
@@ -181,6 +180,11 @@ jobs:
             exit 1
           }
           Get-ChildItem $env:OUTPUT_DIR
+          $zip = Get-ChildItem $env:OUTPUT_DIR -Filter "InsightAT-desktop-*-cuda12.8-windows-x64.zip"
+          if (-not $zip) {
+            Write-Error "Expected a CUDA 12.8 Windows package zip"
+            exit 1
+          }
 
       - name: Cleanup temporary files
         if: always()

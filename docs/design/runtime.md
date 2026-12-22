@@ -30,14 +30,14 @@ SiftGPU 的 CUDA 路径使用 texture object API，支持 CUDA 12.x。
 | Windows | `.\build.ps1 gui` | GUI / Viewer 启动器 |
 | Windows | `.\build.ps1 package` / `release` | 集成 zip（GUI + Viewer + CLI） |
 
-Linux 发布基线是 Ubuntu 22.04 Docker 镜像。Windows 发布使用 `windows-2022`、Visual Studio 2022 和 vcpkg。CI 只负责准备环境并调用上述入口脚本。
+Linux 发布基线是 Ubuntu 22.04 Docker 镜像。Windows 发布使用 `windows-2022`、Visual Studio 2022、vcpkg 和 CUDA 12.8。CI 只负责准备环境并调用上述入口脚本。
 
 本地 Linux 构建优先使用 `~/.local/ceres-cuda128`，否则回退 apt Ceres。Docker 发布镜像在容器内自建 Ceres 与 cuDSS。
 
 ## 打包
 
 - Linux：一个 AppImage，内含 GUI、Viewer、CLI 和运行库。
-- Windows：一个 zip，内含 GUI、Viewer、CLI 和运行库。
+- Windows：一个 zip，内含 GUI、Viewer、CLI、vcpkg 运行库和 CUDA 12 再发行 DLL。解压后即可启动；CUDA 计算仍需要 NVIDIA 驱动和 GPU。
 - 产物目录：`build/packages/desktop/` 与 `build/packages/windows/`。
 
 细节见 [`packaging/README.md`](../../packaging/README.md) 和 [`packaging/RELEASE_ASSETS.md`](../../packaging/RELEASE_ASSETS.md)。
