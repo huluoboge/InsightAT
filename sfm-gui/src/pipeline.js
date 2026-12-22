@@ -207,6 +207,11 @@ function saveState(state) {
 
 function packagedBinDir() {
   if (process.resourcesPath) {
+    // Linux GUI packages retain the CLI AppDir layout under resources/bin/usr.
+    const linuxAppDirBin = path.join(process.resourcesPath, 'bin', 'usr', 'bin');
+    if (hasCliBinary(linuxAppDirBin)) return linuxAppDirBin;
+
+    // Windows packages place staged CLI executables directly in resources/bin.
     const candidate = path.join(process.resourcesPath, 'bin');
     if (fs.existsSync(candidate)) return candidate;
   }
@@ -334,7 +339,16 @@ function findSfmViewerApp() {
   const settings = loadUserSettings();
   if (settings.sfmViewerPath) candidates.push(settings.sfmViewerPath);
 
-  // Bundled inside the GUI package (electron-builder extraResources).
+  // Bundled Viewer executable next to the packaged GUI.
+  if (process.execPath) {
+    const exeDir = path.dirname(process.execPath);
+    candidates.push(
+      path.join(exeDir, 'isat_sfm_viewer'),
+      path.join(exeDir, 'isat_sfm_viewer.exe'),
+      path.join(exeDir, 'sfm-viewer-app', 'isat_sfm_viewer'),
+      path.join(exeDir, 'sfm-viewer-app', 'isat_sfm_viewer.exe')
+    );
+  }
   if (process.resourcesPath) {
     candidates.push(path.join(process.resourcesPath, 'sfm-viewer'));
   }
@@ -904,6 +918,21 @@ function buildEnv(state, command) {
     path.join(binDir, 'lib'),
     path.join(binDir, 'third_party', 'popsift', 'Linux-x86_64')
   ];
+  const bundledCliPrefix = path.resolve(binDir, '..');
+  const bundledCliLibDir = path.join(bundledCliPrefix, 'lib');
+  const bundledCliShare = path.join(bundledCliPrefix, 'share', 'InsightAT');
+  if (process.platform !== 'win32' && fs.existsSync(bundledCliLibDir)) {
+    extraLibs.push(bundledCliLibDir);
+    env.INSIGHTAT_PREFIX = bundledCliPrefix;
+    env.INSIGHTAT_SHARE = bundledCliShare;
+    env.INSIGHTAT_DATA_DIR = bundledCliShare;
+    const gdalData = path.join(bundledCliShare, 'data', 'gdal');
+    if (fs.existsSync(gdalData)) env.GDAL_DATA = gdalData;
+    if (fs.existsSync(path.join(binDir, 'python3'))) {
+      env.PYTHONHOME = bundledCliPrefix;
+      env.PYTHONNOUSERSITE = '1';
+    }
+  }
   env.LD_LIBRARY_PATH = [extraLibs.join(':'), env.LD_LIBRARY_PATH || ''].filter(Boolean).join(':');
   return env;
 }
