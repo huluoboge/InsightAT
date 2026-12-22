@@ -123,17 +123,32 @@ file_is_elf() {
   file -b --mime-type "$1" 2>/dev/null | grep -q 'application/x-executable' || file -b "$1" 2>/dev/null | grep -qE '^ELF'
 }
 
+# Ubuntu usrmerge reports almost every system library under /lib/*. Skip only the
+# glibc loader family so the 22.04 AppImage still runs on newer hosts.
+should_skip_bundled_lib() {
+  local base
+  base="$(basename "$1")"
+  case "$base" in
+    linux-vdso.so*|ld-linux*.so*|libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|libanl.so.*|libutil.so.*|libnsl.so.*|libBrokenLocale.so.*|libthread_db.so.*)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
 for exe in "$APPDIR"/usr/bin/*; do
   [[ -f "$exe" && -x "$exe" ]] || continue
   file_is_elf "$exe" || continue
   ldd "$exe" 2>/dev/null | awk '/=>/ {print $3}' | while read -r lib; do
     [[ -n "$lib" && -f "$lib" ]] || continue
+    if should_skip_bundled_lib "$lib"; then
+      continue
+    fi
     case "$lib" in
-      /lib/*|/usr/lib/libc.so*|/usr/lib/x86_64-linux-gnu/libc.so*) continue ;;
       # Skip CUDA/cuDSS here — force CUDA-12 bundle below (ldd may pick CUDA 13 cuDSS).
       *libcudart.so*|*libcublas*.so*|*libcusolver.so*|*libcusparse.so*|*libnvJitLink.so*|*libcufft.so*|*libnvrtc.so*|*libcudss.so*) continue ;;
     esac
-    cp -n "$lib" "$APPDIR/usr/lib/" 2>/dev/null || true
+    insightat_copy_shared_lib "$APPDIR/usr/lib" "$lib"
   done
 done
 
