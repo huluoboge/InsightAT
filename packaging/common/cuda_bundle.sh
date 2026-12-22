@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Shared CUDA 12 + cuDSS bundling helpers for AppImage / .deb (Ubuntu 22.04 & 24.04).
-# Sourced by packaging/deb/package.sh and packaging/appimage/build.sh.
+# Shared CUDA 12 + cuDSS bundling helpers for the Linux AppImage.
+# Sourced by packaging/appimage/build.sh.
 #
 # Avoids host update-alternatives pointing libcudss.so.0 at a CUDA 13 tree
 # (which needs libcublas.so.13). Always prefer CUDSS_ROOT / libcudss/12.

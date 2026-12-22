@@ -52,7 +52,7 @@ static void printEvent(const json& j) {
 }
 
 static std::string generateUUIDv4() {
-  // Minimal UUIDv4 generator (no Qt/Boost dependency in algorithm tools).
+  // Minimal UUIDv4 generator (no Boost dependency in algorithm tools).
   std::random_device rd;
   std::mt19937 gen(rd());
   std::uniform_int_distribution<int> dis(0, 15);

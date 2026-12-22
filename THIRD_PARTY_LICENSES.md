@@ -51,7 +51,6 @@ Third-party components keep their own original licenses.
 - GDAL: MIT/X-style
 - glog: BSD-3-Clause
 - GLEW: BSD/MIT
-- Qt5/Qt6: LGPL-3.0
 - CUDA Toolkit: NVIDIA EULA
 - nlohmann/json: MIT
 

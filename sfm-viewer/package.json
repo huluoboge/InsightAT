@@ -9,11 +9,10 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron --no-sandbox .",
+    "postinstall": "node ../sfm-gui/scripts/ensure-electron.js",
     "check": "node --check src/main.js && node --check src/preload.js && node --check src/lib/colmap_loader.js && node --check src/lib/scene_math.js",
-    "pack": "bash ../scripts/package/run_electron_builder.sh --linux dir",
-    "pack:appimage": "bash ../scripts/package/run_electron_builder.sh --linux AppImage",
-    "pack:deb": "bash ../scripts/package/run_electron_builder.sh --linux deb",
-    "pack:win": "bash ../scripts/package/run_electron_builder.sh --win zip"
+    "pack": "bash ../packaging/electron/run_electron_builder.sh --linux dir",
+    "pack:win": "bash ../packaging/electron/run_electron_builder.sh --win zip"
   },
   "dependencies": {
     "three": "^0.168.0"
@@ -25,10 +24,10 @@
   "build": {
     "appId": "com.insightat.sfmviewer",
     "productName": "insightat-viewer",
-    "executableName": "insightat-sfm-viewer",
+    "executableName": "isat_sfm_viewer",
     "artifactName": "InsightAT-sfm-viewer-${version}-${os}-${arch}.${ext}",
     "directories": {
-      "output": "../dist/sfm-viewer"
+      "output": "../build/sfm-viewer"
     },
     "files": [
       "src/**/*",
@@ -36,9 +35,7 @@
     ],
     "linux": {
       "target": [
-        "dir",
-        "AppImage",
-        "deb"
+        "dir"
       ],
       "category": "Science",
       "maintainer": "InsightAT Contributors <insightat@users.noreply.github.com>",
@@ -47,9 +44,6 @@
         "Name": "InsightAT Viewer",
         "Comment": "InsightAT reconstruction viewer (COLMAP sparse)"
       }
-    },
-    "deb": {
-      "packageName": "insightat-sfm-viewer"
     },
     "win": {
       "target": [

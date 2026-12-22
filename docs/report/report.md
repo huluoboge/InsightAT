@@ -117,7 +117,7 @@ InsightAT 将任务作为计算和调度的基本单位。一个任务至少包�
 
 整体关系如图 1 所示。图中同时展示了用户入口、任务编排、独立算法阶段、数据交接和计算后端之间的关系。
 
-![图 1　InsightAT 总体架构](./figures/architecture.svg)
+![图 1　InsightAT 总体架构](../assets/report/architecture.svg)
 
 *图 1　InsightAT 总体架构。当前执行形态是单机阶段式流水线；任务、CLI 和文件边界为后续外部调度保留了扩展接口。*
 
@@ -287,7 +287,7 @@ InsightAT 的阶段通常按照“加载—计算—写出”的方式组织：
 
 #### 3.4.3 计算后端与 I/O 协同
 
-当前计算后端大致遵循 CUDA、GLSL/EGL、CPU 的降级路径。特征提取、级联哈希匹配和 F/E/H 几何验证在具备 CUDA 时默认使用 GPU；无 CUDA 或显式选择时可以使用 GLSL/EGL 或 CPU 路径。增量 SfM 主循环仍由 CPU 负责，BA 主要使用 CPU Ceres，稀疏线性求解器在环境具备条件时可以使用 `CUDA_SPARSE`，否则回退到其他稀疏或迭代求解器。
+当前计算后端大致遵循 CUDA、GLSL/EGL、CPU 的降级路径。特征提取、级联哈希匹配和 F/E/H 几何验证在具备 CUDA 时默认使用 GPU；无 CUDA 或显式选择时可以使用 GLSL/EGL 或 CPU 路径。增量 SfM 主循环仍由 CPU 负责。global BA 在 CUDA 可用时优先使用 `cuda-ba`，失败后回退 Ceres；Ceres 稀疏线性求解器在环境具备条件时可以使用 `CUDA_SPARSE`，否则回退到其他稀疏或迭代求解器。
 
 异步 I/O 还与 SoA、IDC 和 GPU 后端相互配合：IDC 负责描述和保存批次数据，SoA 让批次内的数据能够连续访问和传输，GPU 或 CPU 负责计算，有界队列负责在不同处理速度之间形成背压。只有这几部分共同工作，单独加速某一个计算 kernel 才不会被数据路径的等待抵消。
 
@@ -399,7 +399,7 @@ GPU 级联哈希使 InsightAT 能够同时保留两项通常相互冲突的性�
 
 这些补全会增加全分辨率匹配量，但可以避免把“是否重新执行全量匹配”交给终端用户。自动化流程用前段多做一些计算，换取后续重建拥有更多恢复路径。
 
-![图 2　Candidate image-pair discovery and recall recovery](./figures/pair-discovery.svg)
+![图 2　Candidate image-pair discovery and recall recovery](../assets/report/pair-discovery.svg)
 
 *图 2　候选图像对检索流程。影像规模决定直接穷举或低分辨率检索；邻居不足和弱纹理分别触发两条召回补全路径，候选并集随后进入全分辨率匹配与几何验证。*
 
@@ -501,7 +501,7 @@ InsightAT 根据视图图、支持轨迹、视差角和运动条件生成多组�
 
 稳定性设计的核心是让不确定判断拥有继续被检查和修正的机会。InsightAT 通过状态化的 Track、可控的轨迹构建、可逆的观测删除、反复三角化、渐进式内参优化和克制的 Local BA，把增量过程组织成一个可以回旋的估计系统。
 
-![图 3　Incremental SfM stability loop](./figures/incremental-loop.svg)
+![图 3　Incremental SfM stability loop](../assets/report/incremental-loop.svg)
 
 *图 3　增量 SfM 的稳定性循环。每次相机注册都经过候选选择、姿态解算、质量检查、三角化和 BA 调度；优化后的模型再用于状态恢复和下一轮候选选择。*
 
@@ -617,7 +617,7 @@ InsightAT 根据每个相机已经注册的影像数量逐步增加内参自由�
 
 在当前实现中，参数解锁大致按每个相机的注册影像数量分阶段进行：影像数量少于 3 张时保持固定，达到 3 张后放开焦距和一阶径向畸变，达到 10 张后增加二阶径向畸变，达到 50 张后再放开完整模型。需要保持内参不变时，也可以使用固定内参选项。
 
-![图 4　Progressive intrinsics optimization](./figures/intrinsics-phases.svg)
+![图 4　Progressive intrinsics optimization](../assets/report/intrinsics-phases.svg)
 
 *图 4　渐进式内参优化。每个相机根据自身已注册影像数量逐步解锁焦距和畸变参数，局部 BA 保持内参克制，全局 BA 在支持充分时更新已解锁参数。*
 
@@ -688,7 +688,7 @@ InsightAT 优先保留能够改变相机和结构状态的有效约束，观测�
 
 其中，前两项参与 Track 得分，空间位置决定候选在网格中的竞争关系。
 
-![图 5　Subset BA and reversible masks](./figures/subset-ba-mask.svg)
+![图 5　Subset BA and reversible masks](../assets/report/subset-ba-mask.svg)
 
 *图 5　子集 BA 与可恢复状态。完整 TrackStore 保持稳定，网格覆盖和几何质量用于选择当前 BA 子集；mask 只改变本轮是否参与求解，不改变 Track 身份或观测的可恢复性。*
 
@@ -765,7 +765,7 @@ BA 的墙钟时间不仅由线性求解器决定，还受到轨迹读取、观�
 
 #### 6.5.2 后端分工
 
-特征提取、级联哈希匹配和两视图几何可以使用 CUDA，也提供 GLSL/EGL 和 CPU 路径；增量 SfM 主循环和 BA 主要由 CPU Ceres 完成，部分稀疏线性求解可以在条件满足时使用 CUDA 后端。
+特征提取、级联哈希匹配和两视图几何可以使用 CUDA，也提供 GLSL/EGL 和 CPU 路径；增量 SfM 主循环仍在 CPU 上运行，global BA 在 CUDA 可用时优先使用 `cuda-ba`，失败后回退 Ceres。
 
 不同后端共享同一套任务和数据边界。SoA 让观测和变量能够连续访问与批量传输，IDC 让阶段结果可以保存和重新读取，批量异步 I/O 则负责把数据准备、计算和结果写回组织成有界流水线。
 
@@ -801,7 +801,7 @@ InsightAT 将计算预算投入到能够减少错误传播的位置：候选检�
 
 ### 7.4 Performance vs. Implementation Complexity
 
-InsightAT 根据算法特征分配执行后端：特征提取、级联哈希匹配和两视图几何可以使用 CUDA，也提供 GLSL/EGL 与 CPU 路径；增量 SfM 主循环和 BA 主要由 CPU Ceres 完成，稀疏线性求解在条件满足时使用 CUDA 后端。SoA 布局、批量异步 I/O 和 IDC 产物则用于减少数据准备、计算和写回之间的等待。
+InsightAT 根据算法特征分配执行后端：特征提取、级联哈希匹配和两视图几何可以使用 CUDA，也提供 GLSL/EGL 与 CPU 路径；增量 SfM 主循环仍在 CPU 上运行；global BA 在 CUDA 可用时优先使用 `cuda-ba`，失败后回退 Ceres。SoA 布局、批量异步 I/O 和 IDC 产物则用于减少数据准备、计算和写回之间的等待。
 
 这种异构设计可以在不同硬件条件下取得更好的端到端性能，也避免把仍然依赖复杂动态状态的增量 BA 过早迁移到不适合的执行模型中。但它同时增加了实现和验证成本：不同后端需要保持相同的数据契约，CPU 与 GPU 之间需要处理数据传输和同步，GLSL/EGL 路径还存在上下文和线程安全边界。后端越多，性能诊断、结果复现和故障定位也越复杂。
 
@@ -847,11 +847,11 @@ InsightAT 根据算法特征分配执行后端：特征提取、级联哈希匹�
 
 - 特征提取、级联哈希匹配和两视图几何验证可以使用 CUDA；
 - 在没有 CUDA 或需要无头计算时，部分阶段提供 GLSL/EGL 和 CPU 路径；
-- 增量 SfM 主循环和 BA 主要由 CPU Ceres 完成；
-- BA 的稀疏线性求解在条件满足时可以使用 CUDA 稀疏后端，并保留 SuiteSparse、Eigen 稀疏和迭代求解回退路径；
+- 增量 SfM 主循环仍在 CPU 上运行；
+- global BA 在 CUDA 可用时优先使用 `cuda-ba`（FP32 + CUDA Graph），失败后回退 Ceres；Ceres 稀疏线性求解保留 CUDA、SuiteSparse、Eigen 和迭代回退路径；
 - SoA 数据布局和批量异步 I/O 用于减少数据准备、传输和计算之间的等待。
 
-当前系统已经具备异构计算的阶段边界，完整增量 SfM 尚未全部迁移到 GPU；相机注册、状态管理和 BA 仍然以 CPU 路径为主。
+当前系统已经具备异构计算的阶段边界，完整增量 SfM 尚未全部迁移到 GPU；相机注册和状态管理仍在 CPU 上运行，global BA 可走 `cuda-ba`，失败后回退 Ceres。
 
 ### 8.4 当前边界
 

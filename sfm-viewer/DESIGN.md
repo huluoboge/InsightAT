@@ -1,9 +1,11 @@
 # sfm-viewer 设计
 
+> 现行系统级设计见 [`docs/design/`](../docs/design/README.md)。下文是查看器模块笔记。
+
 ## 目标
 
 - 独立桌面程序：打开 COLMAP sparse（`cameras/images/points3D` 的 `.txt` 或 `.bin`），渲染 **3D tracks（点云）+ 相机视锥**。
-- 可被 SfM GUI 一键打开；不依赖 Qt / `at_bundler_viewer`。
+- 可被 SfM GUI 一键打开。
 - 与产品方向一致：Node / Electron + WebGL（Three.js）。
 
 ## 架构
@@ -17,10 +19,10 @@ sfm-viewer/                 # 独立 Electron 小应用
   src/lib/scene_math.js     # 姿态 / 视锥几何
 
 sfm-gui/                    # 工作流壳
-  viewReconstruction → 优先 spawn sfm-viewer，否则 fallback at_bundler_viewer
+  viewReconstruction → spawn isat_sfm_viewer
 
-scripts/package/build_sfm_gui.sh
-  打包 Electron + sfm-gui + sfm-viewer + isat_* → AppImage / DEB
+packaging/electron/build_sfm_gui.sh
+  打包 Electron + sfm-gui + sfm-viewer + isat_* → AppImage
 ```
 
 ## 数据流
@@ -32,7 +34,7 @@ scripts/package/build_sfm_gui.sh
 
 ## 坐标
 
-与 `src/render/colmap_loader` 一致：COLMAP CV 相机轴在画视锥前左乘 `diag(1,-1,-1)`，光心不变；点云保持 COLMAP 世界坐标。
+COLMAP CV 相机轴在画视锥前左乘 `diag(1,-1,-1)`，光心不变；点云保持 COLMAP 世界坐标。
 
 ## 启动
 
