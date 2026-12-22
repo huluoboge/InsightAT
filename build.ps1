@@ -198,29 +198,8 @@ function Assert-NodeTools {
 }
 
 function Sync-ElectronVersion {
-  $version = (Get-Content -Raw (Join-Path $Root 'VERSION')).Trim()
-  if (-not $version) { Fail 'VERSION file is empty.' }
-  $nodeScript = @'
-const fs = require("fs");
-const packagePath = process.argv[1];
-const lockPath = process.argv[2];
-const version = process.argv[3];
-const pkg = JSON.parse(fs.readFileSync(packagePath, "utf8"));
-const lock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
-if (pkg.version !== version) {
-  pkg.version = version;
-  fs.writeFileSync(packagePath, `${JSON.stringify(pkg, null, 2)}\n`);
-}
-if (lock.version !== version) lock.version = version;
-if (lock.packages && lock.packages[""] && lock.packages[""].version !== version) {
-  lock.packages[""].version = version;
-}
-fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
-'@
-  foreach ($app in @('sfm-gui', 'sfm-viewer')) {
-    & node -e $nodeScript (Join-Path $Root "$app\package.json") (Join-Path $Root "$app\package-lock.json") $version
-    if ($LASTEXITCODE -ne 0) { Fail "Failed to sync $app version." }
-  }
+  & node (Join-Path $Root 'packaging\electron\sync_electron_version.js')
+  if ($LASTEXITCODE -ne 0) { Fail 'Failed to sync Electron app versions.' }
 }
 
 function Install-ElectronApp([string]$AppDir, [string]$Label) {
