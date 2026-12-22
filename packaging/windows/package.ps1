@@ -6,6 +6,8 @@
 #   INSIGHTAT_ZIP_NAME  — output zip file name or absolute path
 #   CUDA_PATH           — optional, written into build-info.json
 
+param([switch]$StageOnly)
+
 $ErrorActionPreference = "Stop"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -123,6 +125,8 @@ if (-not (Test-Path (Join-Path $package_root "sfm-viewer-app\isat_sfm_viewer.exe
   Write-Error "Viewer executable missing from the Windows package"
   exit 1
 }
+
+if ($StageOnly) { return }
 
 if (Test-Path $zip_path) { Remove-Item $zip_path -Force }
 Compress-Archive -Path $package_root -DestinationPath $zip_path -CompressionLevel Optimal -Force
