@@ -102,12 +102,22 @@ function Get-VcpkgInstalledBin {
 
 function Copy-RuntimeDlls {
   $bin = Get-VcpkgInstalledBin
-  if (-not $bin) {
-    Write-Info 'No vcpkg runtime bin directory found; CLI DLLs were not copied next to the executables.'
-    return
+  if ($bin) {
+    Write-Info "Copying vcpkg runtime DLLs from $bin"
+    Copy-Item (Join-Path $bin '*.dll') $ReleaseDir -Force -ErrorAction SilentlyContinue
+  } else {
+    Write-Info 'No vcpkg runtime bin directory found; CLI DLLs were not copied from vcpkg.'
   }
-  Write-Info "Copying vcpkg runtime DLLs from $bin"
-  Copy-Item (Join-Path $bin '*.dll') $ReleaseDir -Force -ErrorAction SilentlyContinue
+
+  $search = @()
+  if ($bin) { $search += $bin }
+  $cudaRoot = Find-CudaRoot
+  if ($cudaRoot) {
+    $search += (Join-Path $cudaRoot 'bin')
+  }
+  Write-Info "Bundling runtime DLLs into $ReleaseDir"
+  & (Join-Path $Root 'packaging\windows\runtime_bundle.ps1') -DestDir $ReleaseDir -SearchDir $search
+  if ($LASTEXITCODE -ne 0) { Fail 'Failed to bundle Windows runtime DLLs.' }
 }
 
 function Copy-RuntimeData {
@@ -155,6 +165,7 @@ function Invoke-CliBuild {
     $env:CUDA_PATH = $cudaRoot
     Write-Info "CUDA toolkit: $cudaRoot"
     $cmakeArgs += @(
+      '-T', "cuda=$cudaRoot",
       "-DCMAKE_CUDA_COMPILER=$nvcc",
       "-DCUDAToolkit_ROOT=$cudaRoot",
       '-DCMAKE_CUDA_ARCHITECTURES=60-virtual;61-virtual;70-virtual;75-virtual;80-virtual;86-virtual;89-virtual;90-virtual;120-virtual',
