@@ -19,9 +19,9 @@ are one zip containing GUI, Viewer, and CLI under `build/packages/windows/`.
 
 Linux releases use one integrated AppImage built on an Ubuntu 22.04 baseline
 and smoke-tested on Ubuntu 22.04 and 24.04. Windows releases are built on the
-`windows-2022` GitHub runner with Visual Studio 2022 and vcpkg. The Linux
-Docker image is the reproducible Linux baseline; Windows has no equivalent
-Dockerfile because the Windows toolchain, vcpkg, and CUDA are native.
+`windows-2022` GitHub runner with Visual Studio 2022, vcpkg, and CUDA 12.8.
+The Linux Docker image is the reproducible Linux baseline; Windows has no
+equivalent Dockerfile because the Windows toolchain, vcpkg, and CUDA are native.
 
 See [RELEASE_ASSETS.md](RELEASE_ASSETS.md) for published downloads.
 
@@ -52,13 +52,17 @@ When cloning manually, use `git clone --recurse-submodules` to include `cuda-ba`
 
 Windows local builds use `.\build.ps1`. They need Visual Studio 2022, CMake,
 and vcpkg (`VCPKG_ROOT` or `C:\vcpkg`) with the root `vcpkg.json` manifest.
+CUDA 12.8 is used when `nvcc.exe` is present.
 
 ## Release packages (CI / Docker)
 
 Linux CI prepares the GitHub runner, then calls `./build.sh release`. That
 builds the Ubuntu 22.04 Docker image, which itself calls `./build.sh package`
-after compiling the CLI. Windows CI prepares Visual Studio, vcpkg, and
-Node.js, then calls `.\build.ps1 package`.
+after compiling the CLI. Windows CI installs CUDA 12.8, prepares Visual
+Studio, vcpkg, and Node.js, then calls `.\build.ps1 package`. The Windows zip
+includes the CLI runtime DLLs, including CUDA redistributables, so the
+extracted package runs without a separate CUDA Toolkit install. An NVIDIA
+driver and GPU are still required for CUDA execution.
 
 GitHub Actions:
 
@@ -86,3 +90,6 @@ CI runs the packaging steps for validation only and does not store AppImage or z
 | `appimage/smoke_test_desktop_appimage.sh` | Verify desktop entry, Electron runtime, and bundled CLI |
 | `electron/` | Electron GUI/Viewer builders and shared npm/version helpers |
 | `windows/package.ps1` | Windows desktop zip staging |
+| `windows/install_cuda.ps1` | Silent CUDA 12.8 toolkit install for Windows CI |
+| `windows/runtime_bundle.ps1` | Copy vcpkg/CUDA/runtime DLLs next to the CLI |
+| `windows/verify_runtime.ps1` | Check packaged CLI DLL dependencies |

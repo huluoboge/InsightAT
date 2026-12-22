@@ -53,7 +53,7 @@ cd InsightAT
 
 ### 本地构建（Windows）
 
-需要 Visual Studio 2022、CMake 和 vcpkg（`VCPKG_ROOT` 或 `C:\vcpkg`）。本机有 CUDA 12.8 时会启用 CUDA。
+需要 Visual Studio 2022、CMake 和 vcpkg（`VCPKG_ROOT` 或 `C:\vcpkg`）。本机有 CUDA 12.8 时会启用 CUDA。Windows 发布包会带上 CUDA 运行库 DLL。
 
 ```powershell
 .\build.ps1
@@ -107,7 +107,7 @@ AppImage 内含 GUI、Viewer 和 CLI。详见 [packaging/RELEASE_ASSETS.md](pack
 
 ### Windows zip
 
-解压 `InsightAT-desktop-*-windows-x64.zip` 后运行 `isat_sfm_gui.exe`。命令行工具在 `bin\`。
+解压 `InsightAT-desktop-*-cuda12.8-windows-x64.zip` 后运行 `isat_sfm_gui.exe`。命令行工具在 `bin\`，CUDA 运行库已放在同一目录。CUDA 计算需要 NVIDIA 驱动和 GPU。
 
 ## 开源协议
 
