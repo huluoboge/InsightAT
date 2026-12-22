@@ -1,12 +1,16 @@
 # InsightAT 文档
 
+现行文档按职责分开维护。查现状先看设计，看体系先看报告，看过程先看日记。
+
 | 内容 | 位置 |
 |------|------|
-| 项目主页（GitHub Pages 源） | [`index.html`](index.html) |
-| 软件技术报告（中文） | [`report.md`](./report/report.md) |
-| Software technical report (English) | [`report-en.md`](./report/report-en.md) |
-| 技术现状（英文） | [`TECHNICAL_STATUS_EN.md`](TECHNICAL_STATUS_EN.md) |
-| 技术现状（简体中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
-| 历史文档归档（旧设计稿、开发笔记、早期报告） | [`archive/2026-09-28/`](archive/2026-09-28/README.md) |
+| 项目主页 | [`index.html`](index.html) |
+| 现行设计（随实现维护） | [`design/`](design/README.md) |
+| 技术报告（中文） | [`report/report.md`](report/report.md) |
+| Technical report (English) | [`report/report-en.md`](report/report-en.md) |
+| 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
+| Technical status (English) | [`TECHNICAL_STATUS_EN.md`](TECHNICAL_STATUS_EN.md) |
+| 开发日记 | [`journal/`](journal/README.md) |
+| 文档图片 | [`assets/`](assets/) |
 
-归档内容**不描述当前系统**，仅用于追溯；若与代码冲突，以代码为准。
+2026-09-28 及以前的开发记录和设计稿见 [`journal/`](journal/README.md)。

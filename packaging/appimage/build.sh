@@ -20,7 +20,7 @@ export INSIGHTAT_BUILD_DIR="${INSIGHTAT_BUILD_DIR:-${REPO_ROOT}/build}"
 export CUDA_LIBS_DIR="${CUDA_LIBS_DIR:-/usr/local/cuda-12.8/lib64}"
 INSIGHTAT_BASE_VERSION="$(tr -d '[:space:]' < "${REPO_ROOT}/VERSION" 2>/dev/null || echo "0.1.0")"
 export VERSION="${VERSION:-${INSIGHTAT_BASE_VERSION}-cuda12.8}"
-export APPIMAGE_OUT_DIR="${APPIMAGE_OUT_DIR:-${REPO_ROOT}/build-appimage}"
+export APPIMAGE_OUT_DIR="${APPIMAGE_OUT_DIR:-${REPO_ROOT}/build/packages/appimage}"
 export BUNDLE_PYTHON="${BUNDLE_PYTHON:-1}"
 export BUNDLE_PYTHON_DIST="${BUNDLE_PYTHON_DIST:-0}"
 
@@ -73,14 +73,6 @@ for f in "${isats[@]}"; do
   [[ -f "$f" && -x "$f" ]] || { echo "ERROR: not executable: $f" >&2; exit 1; }
   cp -a "$f" "$APPDIR/usr/bin/"
 done
-for optional in at_bundler_viewer InsightAT; do
-  f="${INSIGHTAT_BUILD_DIR}/${optional}"
-  if [[ -f "$f" && -x "$f" ]]; then
-    cp -a "$f" "$APPDIR/usr/bin/"
-    echo "Bundling optional binary: ${optional}"
-  fi
-done
-
 for _helper in isat_tools isat_info; do
   if [[ -f "${SCRIPT_DIR}/${_helper}" ]]; then
     cp -a "${SCRIPT_DIR}/${_helper}" "$APPDIR/usr/bin/${_helper}"
@@ -181,6 +173,11 @@ EOF
 chmod +x "$APPRUN_SRC"
 cp -a "$APPRUN_SRC" "$APPDIR/AppRun"
 chmod +x "$APPDIR/AppRun"
+
+if [[ "${APPIMAGE_SKIP_OUTPUT:-0}" == "1" ]]; then
+  echo "AppDir ready for embedding: $APPDIR"
+  exit 0
+fi
 
 LINUXDEPLOY_URL="https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
 wget -N -q -P "$TOOLS_DIR" "$LINUXDEPLOY_URL" 2>/dev/null || true

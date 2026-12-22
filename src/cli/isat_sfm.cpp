@@ -28,7 +28,7 @@
  *   isat_sfm -i /photos -w work/ --io-threads 8 --ba-threads 8  # I/O 与 Ceres 线程数
  *   isat_sfm -i /photos -w work/ --steps create,extract       # 只跑 create + extract
  *   isat_sfm -i /photos -w work/ --steps tracks,seed_eval,incremental_sfm  # 从 tracks 续跑并评估seed
- *   isat_sfm -i /photos -w work/ --output-interval-sfm           # 在 <work>/sfm_interval/ 写每步 Bundler 快照，at_bundler_viewer 查看
+ *   isat_sfm -i /photos -w work/ --output-interval-sfm           # 在 <work>/sfm_interval/ 写每步 Bundler 快照
  *   isat_sfm -i /photos -w work/                                 # COLMAP sparse 默认写 .bin
  *   isat_sfm -i /photos -w work/ --text                          # COLMAP sparse 写 .txt
  *   isat_sfm -i /photos -w work/ --undistort                     # 另导出去畸变图像 + COLMAP (.bin)
@@ -289,7 +289,18 @@ static std::string tool_path(const std::string& name) {
   fs::path p = fs::path(g_bin_dir) / name;
   if (fs::exists(p))
     return p.string();
+#ifdef _WIN32
+  fs::path with_exe = p;
+  with_exe += ".exe";
+  if (fs::exists(with_exe))
+    return with_exe.string();
+#endif
   return name;
+}
+
+static bool sibling_tool_exists(const std::string& name) {
+  const std::string resolved = tool_path(name);
+  return resolved != name && fs::exists(resolved);
 }
 
 static bool load_seed_eval_best_profile(const fs::path& best_seed_path,
@@ -939,8 +950,8 @@ int main(int argc, char* argv[]) {
               .doc("Short-window max registered images for seed evaluation step (default: 6)."));
   cmd.add(make_switch(0, "output-interval-sfm")
               .doc("During incremental SfM, write per-iteration Bundler bundle.out + list.txt under "
-                   "<work-dir>/sfm_interval/iter_NNNN/ (interval fixed at 1; view with "
-                   "at_bundler_viewer). No need to set paths manually."));
+                   "<work-dir>/sfm_interval/iter_NNNN/ (interval fixed at 1). "
+                   "No need to set paths manually."));
   cmd.add(make_switch(0, "undistort")
               .doc("After incremental SfM, run isat_undistort to export undistorted images + "
                    "COLMAP sparse (PINHOLE, %08d naming) for 3DGS training. "
@@ -1571,8 +1582,8 @@ int main(int argc, char* argv[]) {
     LOG(INFO) << "  matched_pairs   : " << pairs_matched.string();
     LOG(INFO) << "  verified_pairs  : " << pairs_json.string();
 
-    const fs::path geo_cuda_bin = fs::path(g_bin_dir) / "isat_geo_cuda";
-    if (geo_backend == "cuda" && fs::exists(geo_cuda_bin)) {
+    const fs::path geo_cuda_bin = fs::path(tool_path("isat_geo_cuda"));
+    if (geo_backend == "cuda" && sibling_tool_exists("isat_geo_cuda")) {
       LOG(INFO) << "Geometry backend resolved: cuda (isat_geo_cuda)";
       run_or_die("geo", {tool_path("isat_geo_cuda"),
                           "-i",
@@ -1626,8 +1637,8 @@ int main(int argc, char* argv[]) {
       if (do_focal) {
         LOG(INFO) << "Focal prior unreliable (--focal-from-geo=" << focal_from_geo
                   << "); estimating fx from geo F matrices";
-        const fs::path focal_bin = fs::path(g_bin_dir) / "isat_focal_from_geo";
-        if (!fs::exists(focal_bin)) {
+        const fs::path focal_bin = fs::path(tool_path("isat_focal_from_geo"));
+        if (!sibling_tool_exists("isat_focal_from_geo")) {
           LOG(ERROR) << "isat_focal_from_geo not found at " << focal_bin.string();
           return 1;
         }
@@ -1816,7 +1827,7 @@ int main(int argc, char* argv[]) {
       sfm_cmd.push_back("--debug-interval");
       sfm_cmd.push_back("1");
       LOG(INFO) << "Per-iteration Bundler snapshots: " << abs_interval
-                << "/iter_NNNN/  (at_bundler_viewer; interval=1)";
+                << "/iter_NNNN/  (interval=1)";
     }
     run_or_die("incremental-sfm", sfm_cmd);
     end_pipeline_step("incremental_sfm", true);
@@ -1911,12 +1922,7 @@ int main(int argc, char* argv[]) {
       LOG(INFO) << "  Per-step SfM (Bundlers): " << iv << "/iter_*/";
     }
     LOG(INFO) << "View results:";
-    LOG(INFO) << "  " << tool_path("at_bundler_viewer") << " "
-              << (sfm_out / "bundler").string();
-    if (cmd.used("output-interval-sfm")) {
-      LOG(INFO) << "  " << tool_path("at_bundler_viewer") << " "
-                << (work_path / "sfm_interval" / "iter_0000" / "bundle.out").string() << " ...";
-    }
+    LOG(INFO) << "  isat_sfm_viewer " << (sfm_out / "colmap" / "sparse" / "0").string();
   }
   if (active_steps.count("seed_eval")) {
     LOG(INFO) << "  Seed-eval report: " << (seed_eval_out / "report.json").string();

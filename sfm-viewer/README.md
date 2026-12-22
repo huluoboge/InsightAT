@@ -20,8 +20,9 @@ npm start -- /path/to/sparse/0
 ## Package
 
 ```bash
-./scripts/package/build_sfm_viewer.sh linux-all   # dir + AppImage + deb
-./scripts/package/build_sfm_viewer.sh win          # Windows zip
+./build.sh gui          # Linux unpacked GUI + Viewer
+.\build.ps1 gui         # Windows unpacked GUI + Viewer
+.\build.ps1 package     # Windows desktop zip (GUI + Viewer + CLI)
 ```
 
-CI workflow: `.github/workflows/electron-gui.yml`.
+CI workflow: `.github/workflows/windows-build.yml` calls `.\build.ps1 package`.
