@@ -4,7 +4,7 @@
  *
  * F matrix is always estimated (no K needed) and drives connectivity and initial-pair
  * selection. E / twoview results are recorded as optional supplementary info.
- * No Qt / IDC dependency; loaders fill PairGeoInfo from .isat_geo elsewhere.
+ * No IDC dependency; loaders fill PairGeoInfo from .isat_geo elsewhere.
  */
 
 #pragma once

@@ -1,5 +1,7 @@
 # Feature Distribution Strategies Comparison
 
+> 现行系统级设计见 [`docs/design/`](../../../../docs/design/README.md)。下文是特征分布策略比较笔记。
+
 ## ORB-SLAM Quadtree vs Grid-based NMS
 
 ### ORB-SLAM Quadtree Strategy (KeyPointsNode.cpp)

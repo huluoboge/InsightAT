@@ -1,0 +1,30 @@
+# Repository Guidelines
+
+## Project Structure
+
+The C++17 SfM toolkit and command-line tools live in `src/`, organized by domain (`algorithm/`, `database/`, `cli/`, and `util/`). C++ tests are alongside their modules and registered through CMake. The Electron desktop app and reconstruction viewer are separate projects in `sfm-gui/` and `sfm-viewer/`. Build and release scripts are in the repository root and `packaging/`. Living design docs are in `docs/design/`; the technical report is in `docs/report/`; development journals are in `docs/journal/`. Third-party dependencies are under `third_party/` and are managed as submodules.
+
+## Build and Development
+
+- `git clone --recurse-submodules ...` — fetch the required submodules.
+- `./build.sh` — configure and build the native C++ command-line tools on Linux.
+- `./build.sh gui` — build the native tools, Electron GUI, and viewer.
+- `cmake --build build -j$(nproc)` — rebuild an existing CMake build tree.
+- `ctest --test-dir build --output-on-failure` — run registered C++ tests.
+- `npm --prefix sfm-gui run check` and `npm --prefix sfm-viewer run check` — syntax-check the JavaScript entry points.
+
+## Style and Naming
+
+Follow `.clang-format` for C++: LLVM-based style, two-space indentation, and a 100-column limit. Use descriptive `snake_case` filenames and functions; types generally use `PascalCase`. Keep code in the existing module directory and update its `CMakeLists.txt` when adding compiled sources or registered tests. Match the surrounding JavaScript style in the Electron projects.
+
+## Testing
+
+Use CMake/CTest for native tests; many test sources are named `test_*.cpp` or end in `_test.cpp`. Register runnable tests with `add_test` in the relevant CMake file. Run the focused test executable while iterating, then run CTest from `build/`. JavaScript changes should pass the relevant package's `npm run check` command.
+
+## Commits and Pull Requests
+
+Recent history favors concise imperative subjects, often with a scope, such as `fix(sfm): ...`, `test(sfm): ...`, or `docs: ...`. Keep changes focused. A pull request should explain the user-visible or technical change, note relevant build/test commands and results, link related issues when available, and include screenshots for GUI changes.
+
+## Configuration
+
+Build out of tree and initialize submodules before compiling. CUDA features are detected/configured by CMake; describe any CUDA-specific assumptions when a change depends on them. Do not commit generated files from `build/` or local machine configuration.

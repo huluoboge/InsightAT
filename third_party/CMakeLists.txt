@@ -19,9 +19,7 @@ set(STLPLUS_LIBRARY stlplus3 PARENT_SCOPE)
 add_subdirectory(ImageIO)
 
 # SiftGPU for optional backend.
-if(INSIGHTAT_BUILD_GUI_ONLY)
-  message(STATUS "Third-party: GUI-only mode, skipping SiftGPU")
-elseif(INSIGHTAT_ENABLE_SIFTGPU)
+if(INSIGHTAT_ENABLE_SIFTGPU)
   message(STATUS "Third-party: enabling optional SiftGPU build")
   add_subdirectory(SiftGPU)
 else()
@@ -30,9 +28,7 @@ endif()
 
 # PopSift for default SIFT extraction/matching backend.
 # Only build PopSift when CUDA is available (CPU version not supported).
-if(INSIGHTAT_BUILD_GUI_ONLY)
-  message(STATUS "Third-party: GUI-only mode, skipping PopSift")
-elseif(CUDAToolkit_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/popsift/CMakeLists.txt")
+if(CUDAToolkit_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/popsift/CMakeLists.txt")
   message(STATUS "Third-party: enabling PopSift build (CUDA backend available)")
   add_subdirectory(popsift)
   # Ensure a stable namespaced target for downstream links even when PopSift
@@ -46,7 +42,7 @@ endif()
 
 # cuda-ba's graph-controlled FP32 solver needs CUDA Toolkit 12.4+ and CMake
 # 3.24+. Keep Ceres available for fallback and for other Ceres-based algorithms.
-if(NOT INSIGHTAT_BUILD_GUI_ONLY AND INSIGHTAT_ENABLE_CUDA_BA)
+if(INSIGHTAT_ENABLE_CUDA_BA)
   if(NOT CUDAToolkit_FOUND)
     message(STATUS "Third-party: cuda-ba disabled (CUDA Toolkit not found); BA will use Ceres")
   elseif(CUDAToolkit_VERSION VERSION_LESS 12.4)
