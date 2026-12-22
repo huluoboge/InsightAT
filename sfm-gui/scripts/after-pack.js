@@ -64,8 +64,8 @@ exec "$HERE/sfm-viewer-app/isat_sfm_viewer" --no-sandbox "$@"
       fs.writeFileSync(launcher, script);
     }
   } else {
-    console.warn(
-      `[after-pack] build/sfm-viewer/${unpackedName} missing; View Reconstruction needs a bundled viewer`
+    throw new Error(
+      `[after-pack] viewer build missing: ${path.join(viewerUnpacked, viewerExeName)}`
     );
   }
 };
