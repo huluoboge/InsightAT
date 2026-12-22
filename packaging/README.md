@@ -83,6 +83,6 @@ CI runs the packaging steps for validation only and does not store AppImage or z
 | `common/cuda_bundle.sh` | Shared CUDA 12 + cuDSS bundling / linkage checks |
 | `RELEASE_ASSETS.md` | GitHub Release filename scheme + download guide |
 | `appimage/build.sh` | CLI AppDir used to assemble the integrated desktop AppImage |
-| `appimage/smoke_test_desktop_appimage.sh` | Verify desktop entry and bundled CLI |
+| `appimage/smoke_test_desktop_appimage.sh` | Verify desktop entry, Electron runtime, and bundled CLI |
 | `electron/` | Electron GUI/Viewer builders and shared npm/version helpers |
 | `windows/package.ps1` | Windows desktop zip staging |
