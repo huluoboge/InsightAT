@@ -339,7 +339,7 @@ set_property(TARGET isat_camera_estimator PROPERTY FOLDER InsightAT/CLI)
 
 # isat_focal_from_geo - Estimate focal from geo F matrices (no-EXIF path)
 add_executable(isat_focal_from_geo isat_focal_from_geo.cpp)
-find_package(OpenMP REQUIRED)
+find_package(OpenMP REQUIRED COMPONENTS CXX)
 target_link_libraries(isat_focal_from_geo
     PRIVATE
         insightat_tools_logging
