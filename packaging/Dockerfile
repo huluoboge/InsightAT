@@ -1,6 +1,5 @@
-# InsightAT release image: Ubuntu 22.04 + CUDA 12.8 + cuDSS 0.7 + Ceres hy.
-# Produces AppImage + .deb linked against Jammy system libraries.
-# For Ubuntu 24.04 packages use packaging/Dockerfile.ubuntu24.04.
+# InsightAT desktop release image: Ubuntu 22.04 + CUDA 12.8 + cuDSS 0.7 + Ceres hy.
+# Produces one integrated GUI + Viewer + CLI AppImage from the Ubuntu 22.04 baseline.
 #
 # Local development does NOT need this image — use packaging/linux/build.sh
 # with system Ceres (apt libceres-dev). This Dockerfile is for CI/release GPU BA.
@@ -49,6 +48,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libboost-filesystem-dev \
     libboost-program-options-dev \
     libboost-system-dev \
+    libasound2 \
+    libnss3 \
+    libatk1.0-0 \
+    libatk-bridge2.0-0 \
+    libx11-xcb1 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxrandr2 \
+    libxss1 \
+    libgbm1 \
+    libgtk-3-0 \
     p7zip-full \
     wget \
     xz-utils \
@@ -69,6 +79,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && (test -d "${CUDSS_ROOT}/lib/cmake/cudss" || test -d "${CUDSS_ROOT}/lib64/cmake/cudss") \
     && echo "cuDSS ${CUDSS_VERSION} installed at ${CUDSS_ROOT}"
 
+# Official Node.js 20 linux-x64 binaries target an older glibc than Ubuntu 22.04.
+# Do not copy Node from a newer Debian image.
+ARG NODE_VERSION=20.19.4
+RUN wget -q "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" -O /tmp/node.tar.xz \
+    && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
+    && rm -f /tmp/node.tar.xz \
+    && node --version \
+    && npm --version
+
 # Custom Ceres-Solver (CUDA 12 + cuDSS 0.7) — CUDA BA fallback.
 RUN git clone --branch hy --depth 1 --recurse-submodules https://github.com/huluoboge/ceres-solver.git /tmp/ceres-solver \
     && cd /tmp/ceres-solver \
@@ -84,40 +103,23 @@ RUN git clone --branch hy --depth 1 --recurse-submodules https://github.com/hulu
 COPY . .
 
 ARG CMAKE_CUDA_ARCHITECTURES="60;61;70;75;80;86;89;90-virtual"
-RUN CUDSS_CMAKE_DIR="$(find "${CUDSS_ROOT}" -type d -path '*/cmake/cudss' | head -1)" \
-    && cmake -S . -B build-release \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_CUDA_ARCHITECTURES="${CMAKE_CUDA_ARCHITECTURES}" \
-    -DCeres_DIR="$HOME/.local/ceres-cuda128/lib/cmake/Ceres" \
-    -Dcudss_DIR="${CUDSS_CMAKE_DIR}" \
-    -DINSIGHTAT_BUILD_QT_UI=OFF \
-    -DINSIGHTAT_ENABLE_SIFTGPU=ON \
-    -DSIFTGPU_ENABLE_CUDA=ON \
-    -DPopSift_BUILD_EXAMPLES=OFF \
-    && cmake --build build-release -j"$(nproc)"
-
-RUN build-release/isat_project --help 2>&1 | head -5 && echo "Smoke test OK"
-
-ARG INSIGHTAT_VERSION=0.2.5-cuda12.8
-ENV INSIGHTAT_BUILD_DIR=/workspace/insightat/build-release \
-    CUDA_LIBS_DIR=/usr/local/cuda-12.8/lib64 \
+ARG INSIGHTAT_VERSION=0.3.0-cuda12.8
+ENV CMAKE_CUDA_ARCHITECTURES=${CMAKE_CUDA_ARCHITECTURES} \
+    INSIGHTAT_NVCC=/usr/local/cuda/bin/nvcc \
+    CUDAToolkit_ROOT=/usr/local/cuda \
+    CUDA_LIBS_DIR=/usr/local/cuda/lib64 \
     VERSION=${INSIGHTAT_VERSION} \
-    DEB_VERSION=${INSIGHTAT_VERSION}-1.ubuntu22.04 \
-    APPIMAGE_OUT_DIR=/workspace/insightat/build-appimage \
-    APPIMAGE_EXTRACT_AND_RUN=1 \
-    DEB_OUTPUT_DIR=/workspace/insightat/build-deb
+    APPIMAGE_EXTRACT_AND_RUN=1
 
-RUN cd /workspace/insightat && bash ./packaging/appimage/build.sh
-RUN cd /workspace/insightat && bash ./packaging/deb/package.sh
-# Guard against CUDA-13 cuDSS leak on Ubuntu 22.04 hosts/alternatives.
-RUN deb="$(ls -1 /workspace/insightat/build-deb/insightat_*.deb | head -1)" \
-    && tmp="$(mktemp -d)" \
-    && dpkg-deb -x "${deb}" "${tmp}" \
-    && LD_LIBRARY_PATH="${tmp}/usr/lib/insightat/lib" \
-       ldd "${tmp}/usr/lib/insightat/bin/isat_incremental_sfm" > /tmp/insightat-ldd.txt \
-    && ! grep -E 'libcublas\.so\.13|not found' /tmp/insightat-ldd.txt \
-    && "${tmp}/usr/lib/insightat/bin/isat_incremental_sfm" --help >/dev/null \
-    && echo "deb CUDA/cuDSS smoke OK" \
-    && rm -rf "${tmp}"
+RUN chmod +x ./build.sh ./packaging/linux/build.sh ./packaging/appimage/*.sh ./packaging/electron/*.sh \
+    && ./build.sh package \
+    && build/isat_project --help 2>&1 | head -5 \
+    && echo "Smoke test OK" \
+    && appimage="$(find build/sfm-gui -maxdepth 1 -type f -name '*.AppImage' -print -quit)" \
+    && test -n "${appimage}" \
+    && mkdir -p build/release \
+    && release_appimage="build/release/InsightAT-desktop-${VERSION}-linux-x86_64.AppImage" \
+    && cp -a "${appimage}" "${release_appimage}" \
+    && (cd build/release && sha256sum "$(basename "${release_appimage}")" > "$(basename "${release_appimage}").sha256")
 
 CMD ["/bin/bash"]

@@ -6,6 +6,9 @@
 # AppImage artifacts in repo root
 /InsightAT.AppDir
 /*.AppImage
+# Electron's recovery installer cache can end up beside either Electron app.
+sfm-gui/*/electron-v*-linux-x64.zip
+sfm-viewer/*/electron-v*-linux-x64.zip
 .vscode/launch.json
 .cursor
 .kiro

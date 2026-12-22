@@ -1,0 +1,130 @@
+# 开发日记
+
+这里保存写代码过程中的严谨记录：当时要解决什么、做了哪些决定、如何验证、留下哪些限制。
+
+规则：
+
+1. 一篇日记对应一次明确的工作，文件名用 `YYYY-MM-DD-topic.md`。
+2. 日记写完后作为历史记录保留。
+3. 后来实现变了，去改 [`docs/design/`](../design/README.md)，并新开一篇日记说明变更。
+4. 面向用户的版本变化写在根目录 [`CHANGELOG.md`](../../CHANGELOG.md)。
+5. 2026-09-28 及以前的开发记录和设计稿保存在本目录。这些记录可能与当前代码不一致。
+
+## 近期记录
+
+| 日期 | 日记 |
+|------|------|
+| 2026-11-30 | [cuda-ba 3000+ 场景运行监控](2026-11-30-cuda-ba-3000plus-monitor.md) |
+| 2026-12-22 | [构建入口与发布路径收敛](2026-12-22-build-entrypoints.md) |
+| 2026-12-22 | [文档分层与现行设计重建](2026-12-22-docs-architecture.md) |
+| 2026-12-23 | [从归档整理历史开发日志](2026-12-23-journal-from-archive.md) |
+| 2026-12-23 | [剩余设计稿分类整理](2026-12-23-design-classification.md) |
+| 2026-12-23 | [归档剩余材料整理](2026-12-23-archive-guides.md) |
+| 2026-12-23 | [删除剩余归档材料](2026-12-23-archive-removed.md) |
+
+## 历史记录
+
+
+### 2026-02
+
+| 日期 | 日记 | 原路径 |
+|------|------|------|
+| 2026-02-08 | [相机模型设计文档（Camera Model Design）](2026-02-08-camera-model-design.md) | `docs/archive/2026-09-28/dev-notes/CAMERA_MODEL_DESIGN.md` |
+| 2026-02-08 | [CameraRig 多相机配置设计](2026-02-08-camera-rig-design.md) | `docs/archive/2026-09-28/dev-notes/CAMERA_RIG_DESIGN.md` |
+| 2026-02-08 | [InsightAT 现有代码分析](2026-02-08-code-analysis-rotation.md) | `docs/archive/2026-09-28/dev-notes/CODE_ANALYSIS_ROTATION.md` |
+| 2026-02-08 | [GCP 集中化存储设计](2026-02-08-gcp-centralized-design.md) | `docs/archive/2026-09-28/dev-notes/GCP_CENTRALIZED_DESIGN.md` |
+| 2026-02-08 | [GCP Measurement Multi-Image Observation Redesign](2026-02-08-gcp-measurement-redesign.md) | `docs/archive/2026-09-28/dev-notes/GCP_MEASUREMENT_REDESIGN.md` |
+| 2026-02-08 | [Phase 2 - 完整架构设计：坐标系 & 测量数据管理](2026-02-08-implementation-phase2-architecture-design.md) | `docs/archive/2026-09-28/dev-notes/IMPLEMENTATION_PHASE2_ARCHITECTURE_DESIGN.md` |
+| 2026-02-08 | [Phase 2 - P0 实现总结](2026-02-08-implementation-phase2-p0-summary.md) | `docs/archive/2026-09-28/dev-notes/IMPLEMENTATION_PHASE2_P0_SUMMARY.md` |
+| 2026-02-08 | [Phase 2 - P1 设计文档：DBPose 增强与坐标系标准化](2026-02-08-implementation-phase2-p1-design.md) | `docs/archive/2026-09-28/dev-notes/IMPLEMENTATION_PHASE2_P1_DESIGN.md` |
+| 2026-02-08 | [Phase 2 - P1 实现进度：DBPose 增强与坐标系标准化](2026-02-08-implementation-phase2-p1-progress.md) | `docs/archive/2026-09-28/dev-notes/IMPLEMENTATION_PHASE2_P1_PROGRESS.md` |
+| 2026-02-08 | [旋转表示法标准化项目 - 完成阶段1](2026-02-08-rotation-project-summary.md) | `docs/archive/2026-09-28/dev-notes/ROTATION_PROJECT_SUMMARY.md` |
+| 2026-02-09 | [坐标系配置实现完整重构 - 已完成](2026-02-09-coordinate-system-refactor-completed.md) | `docs/archive/2026-09-28/dev-notes/COORDINATE_SYSTEM_REFACTOR_COMPLETED.md` |
+| 2026-02-09 | [ProjectInfoDialog UI 重新设计 - 完成报告](2026-02-09-projectinfodialog-ui-redesign.md) | `docs/archive/2026-09-28/dev-notes/PROJECTINFODIALOG_UI_REDESIGN.md` |
+| 2026-02-11 | [SiftGPU EGL 无头渲染改造计划](2026-02-11-egl-migration-plan.md) | `docs/archive/2026-09-28/dev-notes/third_party/siftgpu/EGL_MIGRATION_PLAN.md` |
+| 2026-02-11 | [SiftGPU EGL 改造完成总结](2026-02-11-egl-migration-summary.md) | `docs/archive/2026-09-28/dev-notes/third_party/siftgpu/EGL_MIGRATION_SUMMARY.md` |
+| 2026-02-13 | [Image Retrieval System Design (isat_retrieve)](2026-02-13-isat-retrieve-design.md) | `docs/archive/2026-09-28/dev-notes/tools/isat_retrieve_DESIGN.md` |
+| 2026-02-13 | [isat_retrieve Test Results](2026-02-13-isat-retrieve-test-results.md) | `docs/archive/2026-09-28/dev-notes/tools/isat_retrieve_TEST_RESULTS.md` |
+| 2026-02-13 | [尺度加权VLAD实现总结](2026-02-13-scale-weighted-vlad-implementation.md) | `docs/archive/2026-09-28/dev-notes/retrieval/scale_weighted_vlad_implementation.md` |
+| 2026-02-13 | [VLAD视觉检索系统设计文档](2026-02-13-vlad-design.md) | `docs/archive/2026-09-28/dev-notes/retrieval/vlad_design.md` |
+
+### 2026-03
+
+| 日期 | 日记 | 原路径 |
+|------|------|------|
+| 2026-03-01 | [ATTask 与 ImageGroup 集成设计](2026-03-01-attask-imagegroup-integration.md) | `docs/archive/2026-09-28/dev-notes/ATTASK_IMAGEGROUP_INTEGRATION.md` |
+| 2026-03-01 | [ATTask 与 ImageGroup 集成总结报告](2026-03-01-attask-integration-summary.md) | `docs/archive/2026-09-28/dev-notes/ATTASK_INTEGRATION_SUMMARY.md` |
+| 2026-03-01 | [Camera Intrinsics Automatic Estimation Logic](2026-03-01-camera-intrinsics-estimation-logic.md) | `docs/archive/2026-09-28/dev-notes/CAMERA_INTRINSICS_ESTIMATION_LOGIC.md` |
+| 2026-03-01 | [开发笔记 Changelog（截至 v0.2.0）](2026-03-01-changelog.md) | `docs/archive/2026-09-28/dev-notes/CHANGELOG.md` |
+| 2026-03-01 | [坐标系数据库加载修复总结](2026-03-01-coordinate-database-fix.md) | `docs/archive/2026-09-28/dev-notes/COORDINATE_DATABASE_FIX.md` |
+| 2026-03-01 | [坐标系配置对话框 - 实现总结](2026-03-01-coordinate-system-config-implementation.md) | `docs/archive/2026-09-28/dev-notes/COORDINATE_SYSTEM_CONFIG_IMPLEMENTATION.md` |
+| 2026-03-01 | [坐标系数据库加载修复 - 完整说明](2026-03-01-database-fix-detailed.md) | `docs/archive/2026-09-28/dev-notes/DATABASE_FIX_DETAILED.md` |
+| 2026-03-01 | [坐标系数据库加载修复 - 最终确认报告](2026-03-01-database-fix-final-report.md) | `docs/archive/2026-09-28/dev-notes/DATABASE_FIX_FINAL_REPORT.md` |
+| 2026-03-01 | [图像ID设计更新说明](2026-03-01-image-id-design.md) | `docs/archive/2026-09-28/dev-notes/image_id_design.md` |
+| 2026-03-01 | [ImageGroup 相机分组架构设计](2026-03-01-imagegroup-design.md) | `docs/archive/2026-09-28/dev-notes/IMAGEGROUP_DESIGN.md` |
+| 2026-03-01 | [ImageGroup 实现总结报告](2026-03-01-imagegroup-implementation.md) | `docs/archive/2026-09-28/dev-notes/IMAGEGROUP_IMPLEMENTATION.md` |
+| 2026-03-01 | [ImageGroup 设计实现总结](2026-03-01-imagegroup-summary.md) | `docs/archive/2026-09-28/dev-notes/IMAGEGROUP_SUMMARY.md` |
+| 2026-03-01 | [UI 层函数/方法统一为 snake_case 命名计划](2026-03-01-plan-ui-snake-case-naming.md) | `docs/archive/2026-09-28/dev-notes/plan-ui-snake-case-naming.md` |
+| 2026-03-01 | [Project 结构体设计文档](2026-03-01-project-structure-design.md) | `docs/archive/2026-09-28/dev-notes/PROJECT_STRUCTURE_DESIGN.md` |
+| 2026-03-01 | [ProjectInfoDialog UI 重新设计 - 完整总结](2026-03-01-projectinfodialog-ui-redesign-summary.md) | `docs/archive/2026-09-28/dev-notes/PROJECTINFODIALOG_UI_REDESIGN_SUMMARY.md` |
+| 2026-03-01 | [SuperPoint Integration Plan for InsightAT](2026-03-01-superpoint-integration-plan.md) | `docs/archive/2026-09-28/dev-notes/third_party/superpoint/SUPERPOINT_INTEGRATION_PLAN.md` |
+| 2026-03-01 | [SuperPoint Integration - Progress Report](2026-03-01-superpoint-progress-report.md) | `docs/archive/2026-09-28/dev-notes/third_party/superpoint/PROGRESS_REPORT.md` |
+| 2026-03-01 | [InsightAT UI Framework - 项目进度总结](2026-03-01-ui-progress.md) | `docs/archive/2026-09-28/dev-notes/UI_PROGRESS.md` |
+| 2026-03-01 | [InsightAT DBoW3 Vocabulary Tree Integration - Complete](2026-03-01-vocab-tree-complete.md) | `docs/archive/2026-09-28/dev-notes/VOCAB_TREE_COMPLETE.md` |
+| 2026-03-01 | [DBoW3 Vocabulary Tree Integration - Implementation Summary](2026-03-01-vocab-tree-implementation.md) | `docs/archive/2026-09-28/dev-notes/tools/VOCAB_TREE_IMPLEMENTATION.md` |
+| 2026-03-01 | [InsightAT 项目工作流实现 - 完成报告](2026-03-01-workflow-implementation-report.md) | `docs/archive/2026-09-28/dev-notes/WORKFLOW_IMPLEMENTATION_REPORT.md` |
+| 2026-03-03 | [TODO：编码规范、Ceres 依赖与畸变](2026-03-03-todo.md) | `docs/archive/2026-09-28/dev-notes/2026-03-03.md` |
+| 2026-03-04 | [TODO：继续整理与算法问题](2026-03-04-todo.md) | `docs/archive/2026-09-28/dev-notes/2026-03-04.md` |
+| 2026-03-06 | [TODO：当日开发事项](2026-03-06-todo.md) | `docs/archive/2026-09-28/dev-notes/2026-03-06.md` |
+| 2026-03-07 | [TODO：CLI 适配 Agent](2026-03-07-cli-agent-todo.md) | `docs/archive/2026-09-28/dev-notes/todo-list.md` |
+| 2026-03-07 | [Index-only SfM 导出与工具链重构计划](2026-03-07-index-only-sfm-plan.md) | `docs/archive/2026-09-28/dev-notes/2026-03-07-index-only-sfm-plan.md` |
+| 2026-03-09 | [2026-03-09 增量 SfM 重构实施计划](2026-03-09-incremental-sfm-refactor-plan.md) | `docs/archive/2026-09-28/dev-notes/2026-03-09-incremental-sfm-refactor-plan.md` |
+| 2026-03-15 | [增量重建优化记录](2026-03-15-notes.md) | `docs/archive/2026-09-28/dev-notes/2026-03-15.md` |
+| 2026-03-24 | [射线与三维重建](2026-03-24-ray-reconstruction.md) | `docs/archive/2026-09-28/experiment/ChatGPT-射线与三维重建.md` |
+
+### 2026-04
+
+| 日期 | 日记 | 原路径 |
+|------|------|------|
+| 2026-04-13 | [InsightAT v0.1.0 发布计划](2026-04-13-release-plan-v0-1.md) | `docs/archive/2026-09-28/dev-notes/RELEASE_PLAN_v0.1.md` |
+| 2026-04-16 | [2度点（2-View Track）在Global BA中的差异化策略](2026-04-16-two-view-track-ba.md) | `docs/archive/2026-09-28/dev-notes/2026-04-16.md` |
+| 2026-04-18 | [测试实验 TODO](2026-04-18-experiment-todo.md) | `docs/archive/2026-09-28/dev-notes/2026-04-18.md` |
+| 2026-04-25 | [Why InsightAT](2026-04-25-why-insight-at.md) | `docs/archive/2026-09-28/develop/design/00_why_Insight_AT.md` |
+| 2026-04-25 | [并行混合 SfM 设计摘要](2026-04-25-parallel-hybrid-sfm.md) | `docs/archive/2026-09-28/archive/design/01_algorithm_sfm_philosophy.md` |
+| 2026-04-25 | [编码规范旧稿](2026-04-25-coding-style.md) | `docs/archive/2026-09-28/develop/design/02-coding_style.md` |
+| 2026-04-25 | [源码树布局旧稿](2026-04-25-directory-organization.md) | `docs/archive/2026-09-28/develop/design/03_directory_organization.md` |
+| 2026-04-25 | [函数式 AT 工具包旧稿](2026-04-25-functional-at-toolkit.md) | `docs/archive/2026-09-28/develop/design/04_functional_at_toolkit.md` |
+| 2026-04-25 | [CLI I/O 约定旧稿](2026-04-25-cli-io-conventions.md) | `docs/archive/2026-09-28/develop/design/05_cli_io_conventions.md` |
+| 2026-04-25 | [Qt UI 框架旧稿](2026-04-25-qt-ui-framework.md) | `docs/archive/2026-09-28/archive/design/06_ui_framework.md` |
+| 2026-04-25 | [序列化旧稿](2026-04-25-serialization.md) | `docs/archive/2026-09-28/develop/design/07_serialization.md` |
+| 2026-04-25 | [坐标系与旋转约定旧稿](2026-04-25-coordinate-and-rotation.md) | `docs/archive/2026-09-28/archive/design/08_coordinate_and_rotation.md` |
+| 2026-04-25 | [数据模型旧稿](2026-04-25-data-model.md) | `docs/archive/2026-09-28/develop/design/09_data_model.md` |
+| 2026-04-25 | [产品总览旧稿](2026-04-25-product-overview.md) | `docs/archive/2026-09-28/archive/design/10_introduction.md` |
+| 2026-04-25 | [系统架构旧稿](2026-04-25-architecture-overview.md) | `docs/archive/2026-09-28/develop/design/11_architecture_overview.md` |
+| 2026-04-25 | [实现细节与开发规范旧稿](2026-04-25-implementation-details.md) | `docs/archive/2026-09-28/develop/design/12_implementation_details.md` |
+| 2026-04-25 | [旧设计文档索引](2026-04-25-design-index.md) | `docs/archive/2026-09-28/develop/design/index.md` |
+| 2026-04-26 | [Release 0.1.0](2026-04-26-release-0-1-0.md) | `docs/archive/2026-09-28/develop/release/0.1.0.md` |
+
+### 2026-05
+
+| 日期 | 日记 | 原路径 |
+|------|------|------|
+| 2026-05-05 | [2026-05-05 开发总结（SfM效率、12.8链路、可复用分析）](2026-05-05-sfm-performance-summary.md) | `docs/archive/2026-09-28/dev-notes/2026-05-05.md` |
+| 2026-05-06 | [InsightAT v0.2.0 发布说明](2026-05-06-release-v0-2-0.md) | `docs/archive/2026-09-28/dev-notes/release-v0.2.0.md` |
+| 2026-05-08 | [InsightAT v0.2.1 Pre-release Notes](2026-05-08-release-v0-2-1.md) | `docs/archive/2026-09-28/dev-notes/release-v0.2.1.md` |
+| 2026-05-09 | [2026-05-09 TrackStore GPU 持久化架构设计](2026-05-09-gpu-track-store-design.md) | `docs/archive/2026-09-28/dev-notes/2026-05-09-gpu-track-store-design.md` |
+| 2026-05-09 | [2026-05-09 增量 SfM 全面 CUDA 化架构设计](2026-05-09-incremental-sfm-cuda-architecture.md) | `docs/archive/2026-09-28/dev-notes/2026-05-09-incremental-sfm-cuda-architecture.md` |
+| 2026-05-09 | [2026-05-09 增量 SfM 性能优化总计划](2026-05-09-incremental-sfm-perf-plan.md) | `docs/archive/2026-09-28/dev-notes/2026-05-09-incremental-sfm-perf-plan.md` |
+| 2026-05-10 | [2026-05-10 GPU 批量 Resection 设计记录](2026-05-10-gpu-batch-resection-design.md) | `docs/archive/2026-09-28/dev-notes/2026-05-10-gpu-batch-resection-design.md` |
+| 2026-05-15 | [异步SfM优化设计](2026-05-15-async-sfm.md) | `docs/archive/2026-09-28/dev-notes/2026-05-15.md` |
+| 2026-05-16 | [IDC 格式规格旧稿](2026-05-16-idc-format-spec.md) | `docs/archive/2026-09-28/develop/design/13_idc_format_spec.md` |
+| 2026-05-17 | [2026-05-17 多策略 Seed 评估 CLI 设计草案](2026-05-17-seed-eval-cli-design.md) | `docs/archive/2026-09-28/dev-notes/2026-05-17-seed-eval-cli-design.md` |
+| 2026-05-19 | [InsightAT v0.2.4 Release Notes](2026-05-19-release-v0-2-4.md) | `docs/archive/2026-09-28/develop/release/v0.2.4.md` |
+
+### 2026-09
+
+| 日期 | 日记 | 原路径 |
+|------|------|------|
+| 2026-09-27 | [设计：SfM 日志落盘、Tail 与 ISAT_EVENT 进度](2026-09-27-sfm-log-progress-design.md) | `docs/archive/2026-09-28/dev-notes/2026-09-27-sfm-log-progress-design.md` |
+| 2026-09-27 | [需求：isat_sfm 工作目录结构整理（方案 B）](2026-09-27-sfm-workdir-layout-req.md) | `docs/archive/2026-09-28/dev-notes/2026-09-27-sfm-workdir-layout-req.md` |
+| 2026-09-28 | [路线图快照：当时尚未实现的能力](2026-09-28-roadmap-snapshot.md) | `docs/archive/2026-09-28/develop/design/14_roadmap.md` |

@@ -1,16 +1,32 @@
-# Packaging (Ubuntu 22.04 / 24.04 + CUDA 12.8)
+# Build and packaging
 
-Supported platforms: **Ubuntu 22.04**, **Ubuntu 24.04**, and **Windows** with **CUDA 12.8**.  
-Default product is **CLI-only** (`isat_*`). Qt is optional (`packaging/legacy/`).
+Use the repository-root `build.sh` on Linux and `build.ps1` on Windows for
+normal local work. The scripts under `packaging/` subdirectories contain
+platform builders and their helper scripts; you usually should not need to
+invoke them directly.
 
-Release packages are **per-distro**: a Jammy `.deb` will not install on Noble (and vice versa). Prefer the matching AppImage / `.deb`, or the Windows zip.
+| Linux | Windows | Result |
+|---|---|---|
+| `./build.sh` | `.\build.ps1` | Build native CLI tools |
+| `./build.sh gui` | `.\build.ps1 gui` | Build GUI and Viewer launchers under `build/` |
+| `./build.sh run-gui` | `.\build.ps1 run-gui` | Launch the already-built GUI |
+| `./build.sh package` | `.\build.ps1 package` | Build one desktop package with GUI, Viewer, and CLI |
+| `./build.sh release` | `.\build.ps1 release` | Linux: Ubuntu 22.04 Docker AppImage. Windows: native desktop zip |
 
-**Asset naming:** see [RELEASE_ASSETS.md](RELEASE_ASSETS.md) for the unified
-`InsightAT-<component>-…` scheme and “which file should I download?” guide.
+Linux CLI binaries land in `build/isat_*`. Windows CLI binaries land in
+`build/Release/isat_*.exe`. Linux packages are one AppImage; Windows packages
+are one zip containing GUI, Viewer, and CLI under `build/packages/windows/`.
 
-**`.deb` / AppImage CUDA/cuDSS bundling (22.04 & 24.04):** both
-`packaging/deb/package.sh` and `packaging/appimage/build.sh` ship CUDA 12
-runtime libs plus a CUDA-12-matched `libcudss` via
+Linux releases use one integrated AppImage built on an Ubuntu 22.04 baseline
+and smoke-tested on Ubuntu 22.04 and 24.04. Windows releases are built on the
+`windows-2022` GitHub runner with Visual Studio 2022 and vcpkg. The Linux
+Docker image is the reproducible Linux baseline; Windows has no equivalent
+Dockerfile because the Windows toolchain, vcpkg, and CUDA are native.
+
+See [RELEASE_ASSETS.md](RELEASE_ASSETS.md) for published downloads.
+
+The AppImage builder ships CUDA 12 runtime libraries and a CUDA-12-matched
+`libcudss` via
 `packaging/common/cuda_bundle.sh`. This avoids host `update-alternatives`
 pointing `libcudss.so.0` at a CUDA 13 tree that needs `libcublas.so.13`.
 Set `CUDA_LIBS_DIR` / `CUDSS_LIB_DIR` (or `CUDSS_ROOT`) when packaging
@@ -34,50 +50,39 @@ INSIGHTAT_USE_SYSTEM_CERES=1 ./packaging/linux/build.sh   # force apt Ceres
 CI/Docker release images still build their own Ceres + cuDSS for BA fallback.
 When cloning manually, use `git clone --recurse-submodules` to include `cuda-ba`.
 
-Windows: open the repo with vcpkg toolchain + `vcpkg.json` (ordinary `ceres`), configure with `-DINSIGHTAT_BUILD_QT_UI=OFF`.
+Windows local builds use `.\build.ps1`. They need Visual Studio 2022, CMake,
+and vcpkg (`VCPKG_ROOT` or `C:\vcpkg`) with the root `vcpkg.json` manifest.
 
 ## Release packages (CI / Docker)
 
-Builds custom Ceres (hy) + cuDSS inside the image, then ships AppImage + `.deb`:
-
-```bash
-# Ubuntu 22.04 (default)
-./packaging/docker-build.sh run
-# → ./build-appimage/*.AppImage
-# → ./build-deb/*.deb   (…ubuntu22.04…)
-
-# Ubuntu 24.04
-UBUNTU_VERSION=24.04 ./packaging/docker-build.sh run
-# → …ubuntu24.04… packages
-```
+Linux CI prepares the GitHub runner, then calls `./build.sh release`. That
+builds the Ubuntu 22.04 Docker image, which itself calls `./build.sh package`
+after compiling the CLI. Windows CI prepares Visual Studio, vcpkg, and
+Node.js, then calls `.\build.ps1 package`.
 
 GitHub Actions:
 
-| Workflow | Distro | Release upload |
+| Workflow | Entry point | Release upload |
 |---|---|---|
-| `linux-build-ubuntu22.yml` | Ubuntu 22.04 | on `release: published` or dispatch with `tag` |
-| `linux-build-ubuntu24.yml` | Ubuntu 24.04 | same |
-| `windows-build.yml` | Windows | same |
-| `electron-gui.yml` | Linux + Windows Electron | same |
+| `linux-build-ubuntu22.yml` | `./build.sh release` | on `release: published` or dispatch with `tag` |
+| `windows-build.yml` | `.\build.ps1 package` | same |
 
-CI runs the packaging steps for validation only and does not store AppImage, `.deb`, or zip binaries as Actions artifacts. Release and pre-release assets are uploaded to the GitHub Release instead.
+CI runs the packaging steps for validation only and does not store AppImage or zip binaries as Actions artifacts. Release and pre-release assets are uploaded to the GitHub Release instead.
 
 **Draft releases do not trigger workflows.** Publish the release (pre-release checkbox is fine), or run each workflow with `workflow_dispatch` and set `tag` (e.g. `v0.2.5`) to attach assets to an existing draft/pre-release.
-
-Windows zip is produced by CI via `packaging/windows/package.ps1`.
 
 ## Layout
 
 | Path | Role |
 |------|------|
-| `linux/build.sh` | Local cmake build |
-| `Dockerfile` | Ubuntu 22.04 release image |
-| `Dockerfile.ubuntu24.04` | Ubuntu 24.04 release image |
-| `docker-build.sh` | Build/extract helper (`UBUNTU_VERSION=22.04\|24.04`) |
+| `../build.sh` | Linux local CLI / GUI / AppImage entry point |
+| `../build.ps1` | Windows local CLI / GUI / desktop zip entry point |
+| `linux/build.sh` | Local Linux cmake build |
+| `Dockerfile` | Ubuntu 22.04 Linux release image |
+| `docker-build.sh` | Build/extract helper for the Ubuntu 22.04 image |
 | `common/cuda_bundle.sh` | Shared CUDA 12 + cuDSS bundling / linkage checks |
 | `RELEASE_ASSETS.md` | GitHub Release filename scheme + download guide |
-| `appimage/build.sh` | AppImage |
-| `deb/package.sh` | Debian package (CLI) |
-| `deb/package-all.sh` | Meta-package `insightat-all` (Depends: cli + gui + viewer) |
-| `windows/package.ps1` | Windows zip staging |
-| `legacy/qt-gui.sh` | Optional Qt GUI |
+| `appimage/build.sh` | CLI AppDir used to assemble the integrated desktop AppImage |
+| `appimage/smoke_test_desktop_appimage.sh` | Verify desktop entry and bundled CLI |
+| `electron/` | Electron GUI/Viewer builders and shared npm/version helpers |
+| `windows/package.ps1` | Windows desktop zip staging |

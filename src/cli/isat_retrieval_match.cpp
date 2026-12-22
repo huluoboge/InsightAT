@@ -56,6 +56,11 @@ static std::string g_bin_dir;
 static std::string tool_path(const std::string& name) {
   fs::path p = fs::path(g_bin_dir) / name;
   if (fs::exists(p)) return p.string();
+#ifdef _WIN32
+  fs::path with_exe = p;
+  with_exe += ".exe";
+  if (fs::exists(with_exe)) return with_exe.string();
+#endif
   return name;
 }
 
@@ -349,8 +354,8 @@ int main(int argc, char* argv[]) {
   // ── Step 3: Geometric verification (F; pairs.json = F_ok only) ────────────
   LOG(INFO) << "=== Step 3/3: Geometric verification (F, -t=" << kRetrievalGeoThreshFPx
             << "px, min-inliers=" << kRetrievalGeoMinInliers << ") ===";
-  const fs::path geo_cuda_bin = fs::path(g_bin_dir) / "isat_geo_cuda";
-  if (fs::exists(geo_cuda_bin)) {
+  const std::string geo_cuda_bin = tool_path("isat_geo_cuda");
+  if (geo_cuda_bin != "isat_geo_cuda" && fs::exists(geo_cuda_bin)) {
     LOG(INFO) << "Geometry backend resolved: cuda (isat_geo_cuda)";
     run_or_die("geo",
                {tool_path("isat_geo_cuda"),
@@ -369,7 +374,7 @@ int main(int argc, char* argv[]) {
                 "--vis"});
   } else {
     LOG(WARNING) << "Geometry backend downgrade: requested cuda, but isat_geo_cuda not found at "
-                 << geo_cuda_bin.string() << "; falling back to isat_geo --backend gpu-gl";
+                 << geo_cuda_bin << "; falling back to isat_geo --backend gpu-gl";
     LOG(INFO) << "Geometry backend resolved: gpu-gl (isat_geo)";
     run_or_die("geo",
                {tool_path("isat_geo"),

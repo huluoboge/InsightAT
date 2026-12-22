@@ -66,7 +66,6 @@ cmake_args=(
   -S "${REPO_ROOT}"
   -B "${BUILD_DIR}"
   -DCMAKE_BUILD_TYPE=Release
-  -DINSIGHTAT_BUILD_QT_UI=OFF
   -DPopSift_BUILD_EXAMPLES=OFF
 )
 
@@ -136,7 +135,6 @@ else
 fi
 
 echo "[InsightAT] Configuring in ${BUILD_DIR}"
-echo "[InsightAT] Note: Qt GUI is OFF by default (CLI-only)."
 cmake "${cmake_args[@]}" "$@"
 
 echo "[InsightAT] Building"

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * After electron-builder packs the GUI under /opt/insightat:
- * If dist/sfm-viewer/linux-unpacked exists, embed it as sfm-viewer-app/ and add
- * a wrapper `insightat-sfm-viewer` next to the GUI binary (needed for AppImage;
- * .deb prefers the separate insightat-sfm-viewer package via Depends).
+ * After electron-builder stages the GUI:
+ * If the unpacked Viewer exists, embed it as sfm-viewer-app/.
+ * Linux also writes a wrapper `isat_sfm_viewer` next to the GUI binary.
+ * Windows keeps the Viewer executable inside sfm-viewer-app/ so Electron
+ * runtime files do not collide with the GUI.
  *
  * Packaged Electron GUI binaries cannot load another app via
  * `guiBinary /path/to/sfm-viewer` — that just opens a second GUI window.
@@ -23,29 +24,48 @@ function copyDirSync(src, dest) {
   }
 }
 
+function repoRootFromContext(context) {
+  if (context.packager && context.packager.projectDir) {
+    return path.resolve(context.packager.projectDir, '..');
+  }
+  return path.resolve(context.appOutDir, '..', '..', '..');
+}
+
 exports.default = async function afterPack(context) {
-  if (context.electronPlatformName !== 'linux') return;
+  const platform = context.electronPlatformName;
+  if (platform !== 'linux' && platform !== 'win32') return;
 
   const appOutDir = context.appOutDir;
-  const repoRoot = path.resolve(appOutDir, '..', '..', '..');
-  const viewerUnpacked = path.join(repoRoot, 'dist', 'sfm-viewer', 'linux-unpacked');
+  const repoRoot = repoRootFromContext(context);
+  const unpackedName = platform === 'win32' ? 'win-unpacked' : 'linux-unpacked';
+  const viewerExeName = platform === 'win32' ? 'isat_sfm_viewer.exe' : 'isat_sfm_viewer';
+  const viewerUnpacked = path.join(repoRoot, 'build', 'sfm-viewer', unpackedName);
   const viewerEmbedded = path.join(appOutDir, 'sfm-viewer-app');
-  const wrapper = path.join(appOutDir, 'insightat-sfm-viewer');
 
-  if (fs.existsSync(viewerUnpacked) && fs.existsSync(path.join(viewerUnpacked, 'insightat-sfm-viewer'))) {
+  if (fs.existsSync(viewerUnpacked) && fs.existsSync(path.join(viewerUnpacked, viewerExeName))) {
     if (fs.existsSync(viewerEmbedded)) {
       fs.rmSync(viewerEmbedded, { recursive: true, force: true });
     }
     copyDirSync(viewerUnpacked, viewerEmbedded);
-    const script = `#!/bin/bash
-HERE="$(dirname "$(readlink -f "$0")")"
-exec "$HERE/sfm-viewer-app/insightat-sfm-viewer" --no-sandbox "$@"
-`;
-    fs.writeFileSync(wrapper, script, { mode: 0o755 });
     console.log('[after-pack] bundled viewer →', viewerEmbedded);
+
+    if (platform === 'linux') {
+      const wrapper = path.join(appOutDir, 'isat_sfm_viewer');
+      const script = `#!/bin/bash
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/sfm-viewer-app/isat_sfm_viewer" --no-sandbox "$@"
+`;
+      fs.writeFileSync(wrapper, script, { mode: 0o755 });
+    } else {
+      const launcher = path.join(appOutDir, 'isat_sfm_viewer.cmd');
+      const script = `@echo off
+"%~dp0sfm-viewer-app\\isat_sfm_viewer.exe" --no-sandbox %*
+`;
+      fs.writeFileSync(launcher, script);
+    }
   } else {
     console.warn(
-      '[after-pack] dist/sfm-viewer/linux-unpacked missing; install insightat-sfm-viewer for View Reconstruction'
+      `[after-pack] build/sfm-viewer/${unpackedName} missing; View Reconstruction needs a bundled viewer`
     );
   }
 };

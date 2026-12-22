@@ -9,7 +9,11 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const electronRoot = path.dirname(require.resolve('electron/package.json'));
+// Resolve from the invoking app's working directory so this helper can also
+// repair the sibling sfm-viewer install during a repository build.
+const electronRoot = path.dirname(
+  require.resolve('electron/package.json', { paths: [process.cwd(), __dirname] })
+);
 const electronBin = process.platform === 'win32' ? 'electron.exe' : 'electron';
 const distElectron = path.join(electronRoot, 'dist', electronBin);
 const pathTxt = path.join(electronRoot, 'path.txt');

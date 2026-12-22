@@ -9,9 +9,9 @@ sibling ``isat_*`` CLIs). Regenerate with::
 Outputs (each diagram as SVG plus a 2x PNG fallback, because several
 Markdown viewers do not render embedded SVG)::
 
-    docs/images/pipeline/isat_sfm_pipeline.svg      .png  阶段 / 子进程 / 产物 总览
-    docs/images/pipeline/isat_sfm_match_detail.svg  .png  match 阶段决策图
-    docs/images/pipeline/isat_sfm_process.svg       .png  增量 SfM 内部流程
+    docs/assets/pipeline/isat_sfm_pipeline.svg      .png  阶段 / 子进程 / 产物 总览
+    docs/assets/pipeline/isat_sfm_match_detail.svg  .png  match 阶段决策图
+    docs/assets/pipeline/isat_sfm_process.svg       .png  增量 SfM 内部流程
 
 PNG rasterization needs a Chromium-based browser on PATH; if none is found the
 SVG files are still written and the PNG step is skipped with a warning.
@@ -29,7 +29,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT_DIR = ROOT / "docs" / "images" / "pipeline"
+OUT_DIR = ROOT / "docs" / "assets" / "pipeline"
 
 SANS = "Noto Sans CJK SC, Noto Sans, PingFang SC, Microsoft YaHei, DejaVu Sans, sans-serif"
 MONO = "DejaVu Sans Mono, Menlo, Consolas, monospace"
