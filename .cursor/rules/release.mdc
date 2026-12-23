@@ -1,0 +1,13 @@
+---
+description: InsightAT release and version alignment procedure
+alwaysApply: true
+---
+
+# Release
+
+When preparing a version bump, pre-release, or GitHub Release, follow `docs/design/release.md`.
+
+- Treat repo-root `VERSION` as the only product version.
+- Align GUI, Viewer, and CLI metadata before tagging.
+- Use `gh` to inspect pull requests, CI, and release assets.
+- Keep fixing failures until the requested pre-release or release is actually published with the expected packages.
