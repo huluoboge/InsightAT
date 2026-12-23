@@ -215,6 +215,10 @@ function packagedBinDir() {
     const candidate = path.join(process.resourcesPath, 'bin');
     if (fs.existsSync(candidate)) return candidate;
   }
+  if (process.execPath) {
+    const sibling = path.join(path.dirname(process.execPath), 'bin');
+    if (hasCliBinary(sibling)) return sibling;
+  }
   return '';
 }
 
@@ -274,8 +278,7 @@ function resolveCliBinDir() {
 
   if (process.env.ISAT_BIN_DIR) candidates.push(process.env.ISAT_BIN_DIR);
 
-  // System packages (InsightAT .deb installs binaries here + /usr/bin symlinks).
-  candidates.push('/usr/lib/insightat/bin');
+  // System-wide installs.
   candidates.push('/usr/bin');
   if (process.env.PATH) {
     for (const dir of String(process.env.PATH).split(path.delimiter)) {
@@ -291,12 +294,15 @@ function resolveCliBinDir() {
     // Common layout: GUI under dist/, CLI under repo build/
     candidates.push(path.resolve(exeDir, '..', '..', '..', 'build'));
     candidates.push(path.resolve(exeDir, '..', '..', 'build'));
+    candidates.push(path.resolve(exeDir, '..', '..', '..', 'build', 'Release'));
+    candidates.push(path.resolve(exeDir, '..', '..', 'build', 'Release'));
   }
 
   // Dev: sfm-gui/src → repo root
   const repoRoot = path.resolve(__dirname, '..', '..');
   for (const dir of ['build', 'build-release', 'build-ceres-12.8', 'build-local']) {
     candidates.push(path.join(repoRoot, dir));
+    candidates.push(path.join(repoRoot, dir, 'Release'));
   }
 
   for (const dir of candidates) {
@@ -322,6 +328,7 @@ function commandCandidates(binDir, exeName) {
   const repoRoot = path.resolve(__dirname, '..', '..');
   for (const dir of ['build', 'build-release', 'build-ceres-12.8', 'build-local']) {
     candidates.push(path.join(repoRoot, dir, exeName));
+    candidates.push(path.join(repoRoot, dir, 'Release', exeName));
   }
   candidates.push(exeName);
   return candidates;
@@ -332,29 +339,54 @@ function findSfmViewerApp() {
   const settings = loadUserSettings();
   if (settings.sfmViewerPath) candidates.push(settings.sfmViewerPath);
 
-  // Bundled Viewer executable inside the full GUI package.
+  // Bundled Viewer executable next to the packaged GUI.
+  if (process.execPath) {
+    const exeDir = path.dirname(process.execPath);
+    candidates.push(
+      path.join(exeDir, 'isat_sfm_viewer'),
+      path.join(exeDir, 'isat_sfm_viewer.exe'),
+      path.join(exeDir, 'sfm-viewer-app', 'isat_sfm_viewer'),
+      path.join(exeDir, 'sfm-viewer-app', 'isat_sfm_viewer.exe')
+    );
+  }
   if (process.resourcesPath) {
-    const bundledViewerExe = process.platform === 'win32'
-      ? 'insightat-sfm-viewer.exe'
-      : 'insightat-sfm-viewer';
-    candidates.push(path.join(process.resourcesPath, 'sfm-viewer-app', bundledViewerExe));
+    candidates.push(path.join(process.resourcesPath, 'sfm-viewer'));
   }
 
   // Standalone / unified install paths (no spaces in /opt/insightat*).
+  candidates.push('/usr/bin/isat_sfm_viewer');
+  candidates.push('/opt/insightat/isat_sfm_viewer');
+  candidates.push('/opt/insightat-viewer/isat_sfm_viewer');
   candidates.push('/usr/bin/insightat-sfm-viewer');
   candidates.push('/opt/insightat/insightat-sfm-viewer');
   candidates.push('/opt/insightat-viewer/insightat-sfm-viewer');
   if (process.execPath) {
-    candidates.push(path.join(path.dirname(process.execPath), 'insightat-sfm-viewer'));
+    const exeDir = path.dirname(process.execPath);
+    candidates.push(
+      path.join(exeDir, 'isat_sfm_viewer'),
+      path.join(exeDir, 'isat_sfm_viewer.exe'),
+      path.join(exeDir, 'insightat-sfm-viewer'),
+      path.join(exeDir, 'sfm-viewer-app', 'isat_sfm_viewer'),
+      path.join(exeDir, 'sfm-viewer-app', 'isat_sfm_viewer.exe')
+    );
   }
   if (process.env.PATH) {
     for (const dir of String(process.env.PATH).split(path.delimiter)) {
-      if (dir) candidates.push(path.join(dir, 'insightat-sfm-viewer'));
+      if (dir) {
+        candidates.push(
+          path.join(dir, 'isat_sfm_viewer'),
+          path.join(dir, 'insightat-sfm-viewer')
+        );
+      }
     }
   }
 
-  // Dev: sfm-gui/src → repo/sfm-viewer
-  candidates.push(path.resolve(__dirname, '..', '..', 'sfm-viewer'));
+  // Dev: sfm-gui/src → repo/sfm-viewer, plus local packaged viewer builds.
+  const repoRoot = path.resolve(__dirname, '..', '..');
+  candidates.push(path.join(repoRoot, 'sfm-viewer'));
+  candidates.push(path.join(repoRoot, 'build', 'sfm-viewer', 'linux-unpacked', 'isat_sfm_viewer'));
+  candidates.push(path.join(repoRoot, 'build', 'sfm-viewer', 'win-unpacked', 'isat_sfm_viewer.exe'));
+  candidates.push(path.join(repoRoot, 'build', 'isat_sfm_viewer'));
 
   for (const dir of candidates) {
     if (!dir) continue;
@@ -368,6 +400,9 @@ function findTool(binDir, exeName) {
   for (const candidate of commandCandidates(binDir, exeName)) {
     if (candidate === exeName) return candidate;
     if (fs.existsSync(candidate)) return candidate;
+    if (process.platform === 'win32' && fs.existsSync(`${candidate}.exe`)) {
+      return `${candidate}.exe`;
+    }
   }
   return exeName;
 }
@@ -382,14 +417,11 @@ function sensorDbCandidates(binDir) {
     candidates.push(path.join(process.env.ISAT_BIN_DIR, 'data', 'config', 'camera_sensor_database.txt'));
     candidates.push(path.join(process.env.ISAT_BIN_DIR, 'config', 'camera_sensor_database.txt'));
   }
-  // System .deb layout
-  candidates.push('/usr/share/insightat/data/config/camera_sensor_database.txt');
-  candidates.push('/usr/lib/insightat/bin/data/config/camera_sensor_database.txt');
-
   const repoRoot = path.resolve(__dirname, '..', '..');
   for (const dir of ['build', 'build-release', 'build-ceres-12.8', 'build-local']) {
     candidates.push(path.join(repoRoot, dir, 'data', 'config', 'camera_sensor_database.txt'));
     candidates.push(path.join(repoRoot, dir, 'config', 'camera_sensor_database.txt'));
+    candidates.push(path.join(repoRoot, dir, 'Release', 'data', 'config', 'camera_sensor_database.txt'));
   }
   return candidates;
 }
@@ -883,6 +915,7 @@ function buildEnv(state, command) {
   const binDir = path.dirname(command);
   const extraLibs = [
     binDir,
+    path.join(binDir, 'lib'),
     path.join(binDir, 'third_party', 'popsift', 'Linux-x86_64')
   ];
   const bundledCliPrefix = path.resolve(binDir, '..');
@@ -914,7 +947,7 @@ function lastEventData(result, type) {
 
 async function createProject(options, onLog) {
   resetAbort();
-  const opts = { ...options };
+  const opts = { ...options, name: options.name?.trim() || 'InsightAT_Project' };
   if (!opts.binDir) opts.binDir = resolveCliBinDir();
   const state = defaultState(options.workDir, opts);
   fs.mkdirSync(state.workDir, { recursive: true });

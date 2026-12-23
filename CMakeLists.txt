@@ -34,23 +34,21 @@ endif ()
 # ==============================================================================
 # INSIGHTAT build options
 # ==============================================================================
-# Default: CLI-only (isat_* tools). Qt UI lives under src/ui + src/render and is
-# optional; product UI is expected to move to Node (sfm-gui) over time.
-option(INSIGHTAT_BUILD_QT_UI "Build legacy Qt5 GUI (InsightAT + at_bundler_viewer + render)" OFF)
-option(INSIGHTAT_BUILD_GUI_ONLY "Build only Qt GUI targets and skip CUDA/algorithm components" OFF)
-option(INSIGHTAT_BUILD_RENDER_TESTS "Build render property tests and fetch RapidCheck" OFF)
-
-if(INSIGHTAT_BUILD_GUI_ONLY AND NOT INSIGHTAT_BUILD_QT_UI)
-    set(INSIGHTAT_BUILD_QT_UI ON CACHE BOOL "Build legacy Qt5 GUI" FORCE)
-    message(STATUS "Top-level: INSIGHTAT_BUILD_GUI_ONLY implies INSIGHTAT_BUILD_QT_UI=ON")
-endif()
-
+# Native build produces CLI tools (`isat_*`). Product UI is Electron (`sfm-gui`).
 find_package(Threads REQUIRED)
 
 # Default: enable SiftGPU (+ CUDA backend when toolkit is present).
 find_package(CUDAToolkit QUIET)
 option(INSIGHTAT_ENABLE_CUDA_BA "Prefer the cuda-ba FP32 + CUDA Graph BA backend when supported" ${CUDAToolkit_FOUND})
 if(CUDAToolkit_FOUND)
+    # Keep every CUDA target on the shared runtime so Windows links do not mix
+    # cudart_static.lib with cudart.lib / cudart64_*.dll.
+    set(CMAKE_CUDA_RUNTIME_LIBRARY Shared CACHE STRING "CUDA runtime library" FORCE)
+    if(MSVC)
+        # Host objects and CUDA props can still pull cudart_static.lib; keep the
+        # shared runtime as the only CUDA runtime on the MSVC link line.
+        add_link_options(/NODEFAULTLIB:cudart_static.lib)
+    endif()
     option(INSIGHTAT_ENABLE_SIFTGPU "Build and enable SiftGPU backend" ON)
     option(SIFTGPU_ENABLE_CUDA "Build SiftGPU with CUDA backend (third_party/SiftGPU)" ON)
 else()
@@ -60,10 +58,6 @@ else()
     message(STATUS "Top-level: CUDA not found, forcing CPU+EGL mode with SiftGPU")
 endif()
 
-if(INSIGHTAT_BUILD_GUI_ONLY)
-    message(STATUS "Top-level: INSIGHTAT_BUILD_GUI_ONLY=ON, skipping algorithm/CUDA components")
-endif()
-message(STATUS "Top-level: INSIGHTAT_BUILD_QT_UI=${INSIGHTAT_BUILD_QT_UI}")
 message(STATUS "Top-level: INSIGHTAT_ENABLE_SIFTGPU=${INSIGHTAT_ENABLE_SIFTGPU}")
 message(STATUS "Top-level: SIFTGPU_ENABLE_CUDA=${SIFTGPU_ENABLE_CUDA}")
 
@@ -91,11 +85,10 @@ endif()
 
 
 # ==============================================================================
-# Additional cmake find modules
+# Project-specific CMake modules
 # ==============================================================================
 set(CMAKE_MODULE_PATH
     ${CMAKE_MODULE_PATH} ${CMAKE_CURRENT_SOURCE_DIR}/cmakeFindModules)
-# include(OptimizeForArchitecture)
 include(CMakeHelper)
 set(INSIGHTMAP_DEFINITIONS "")
 MACRO(register_definitions DEF)
@@ -103,10 +96,6 @@ add_definitions(${DEF})
 string(REPLACE "-D" "" STRIPPED_DEF ${DEF})
 list(APPEND INSIGHTMAP_DEFINITIONS ${STRIPPED_DEF})
 ENDMACRO()
-# add_definitions(-DVL_DISABLE_SSE2)
-#ceres maybe crash if use ceres with eigen sse optimize
-#AutodetectHostArchitecture()
-#OptimizeForArchitecture()
 
 
 
@@ -136,54 +125,50 @@ endif()
 find_package(Eigen3 REQUIRED)
 message(STATUS "Eigen3 version is ${EIGEN3_VERSION},dir is ${EIGEN3_INCLUDE_DIRS}")
 
-include_directories(${EIGEN3_INCLUDE_DIRS}) 
-if(NOT INSIGHTAT_BUILD_GUI_ONLY)
-    # NVIDIA ships cuDSS under libcudss/<CUDA_major>/. The unversioned package
-    # at .../cmake/cudss often resolves to the newest tree (e.g. 13), which then
-    # requires cublas.so.13 and breaks a CUDA 12.x toolkit. Prefer a tree that
-    # matches CUDAToolkit_VERSION_MAJOR unless the user already set a matching dir.
-    if(CUDAToolkit_FOUND AND DEFINED CUDAToolkit_VERSION_MAJOR)
-        set(_insightat_cudss_maj "${CUDAToolkit_VERSION_MAJOR}")
-        set(_insightat_cudss_need_auto TRUE)
-        if(DEFINED cudss_DIR AND NOT cudss_DIR STREQUAL "")
-            string(FIND "${cudss_DIR}" "libcudss/${_insightat_cudss_maj}" _insightat_cudss_hit)
-            if(_insightat_cudss_hit GREATER_EQUAL 0)
-                set(_insightat_cudss_need_auto FALSE)
-            endif()
+include_directories(${EIGEN3_INCLUDE_DIRS})
+# NVIDIA ships cuDSS under libcudss/<CUDA_major>/. The unversioned package
+# at .../cmake/cudss often resolves to the newest tree (e.g. 13), which then
+# requires cublas.so.13 and breaks a CUDA 12.x toolkit. Prefer a tree that
+# matches CUDAToolkit_VERSION_MAJOR unless the user already set a matching dir.
+if(CUDAToolkit_FOUND AND DEFINED CUDAToolkit_VERSION_MAJOR)
+    set(_insightat_cudss_maj "${CUDAToolkit_VERSION_MAJOR}")
+    set(_insightat_cudss_need_auto TRUE)
+    if(DEFINED cudss_DIR AND NOT cudss_DIR STREQUAL "")
+        string(FIND "${cudss_DIR}" "libcudss/${_insightat_cudss_maj}" _insightat_cudss_hit)
+        if(_insightat_cudss_hit GREATER_EQUAL 0)
+            set(_insightat_cudss_need_auto FALSE)
         endif()
-        if(_insightat_cudss_need_auto)
-            set(_insightat_cudss_candidates
-                "/usr/lib/x86_64-linux-gnu/libcudss/${_insightat_cudss_maj}/cmake/cudss"
-                "/usr/lib64/libcudss/${_insightat_cudss_maj}/cmake/cudss"
-                "/usr/local/libcudss/${_insightat_cudss_maj}/cmake/cudss"
-            )
-            if(DEFINED ENV{CUDSS_ROOT} AND NOT "$ENV{CUDSS_ROOT}" STREQUAL "")
-                list(APPEND _insightat_cudss_candidates
-                    "$ENV{CUDSS_ROOT}/lib/cmake/cudss"
-                    "$ENV{CUDSS_ROOT}/lib64/cmake/cudss"
-                )
-            endif()
-            foreach(_cand IN LISTS _insightat_cudss_candidates)
-                if(EXISTS "${_cand}/cudss-config.cmake")
-                    set(cudss_DIR "${_cand}" CACHE PATH "cuDSS CMake dir for CUDA ${_insightat_cudss_maj}" FORCE)
-                    message(STATUS "Auto-selected cuDSS for CUDA ${_insightat_cudss_maj}: ${cudss_DIR}")
-                    break()
-                endif()
-            endforeach()
-        endif()
-        unset(_insightat_cudss_maj)
-        unset(_insightat_cudss_need_auto)
-        unset(_insightat_cudss_hit)
-        unset(_insightat_cudss_candidates)
-        unset(_cand)
     endif()
-
-    # Ceres (required: for bundle adjustment in incremental SfM)
-    find_package(Ceres REQUIRED)
-    message(STATUS "Ceres: ${Ceres_VERSION}, BA module enabled")
-else()
-    message(STATUS "GUI-only mode: skipping Ceres")
+    if(_insightat_cudss_need_auto)
+        set(_insightat_cudss_candidates
+            "/usr/lib/x86_64-linux-gnu/libcudss/${_insightat_cudss_maj}/cmake/cudss"
+            "/usr/lib64/libcudss/${_insightat_cudss_maj}/cmake/cudss"
+            "/usr/local/libcudss/${_insightat_cudss_maj}/cmake/cudss"
+        )
+        if(DEFINED ENV{CUDSS_ROOT} AND NOT "$ENV{CUDSS_ROOT}" STREQUAL "")
+            list(APPEND _insightat_cudss_candidates
+                "$ENV{CUDSS_ROOT}/lib/cmake/cudss"
+                "$ENV{CUDSS_ROOT}/lib64/cmake/cudss"
+            )
+        endif()
+        foreach(_cand IN LISTS _insightat_cudss_candidates)
+            if(EXISTS "${_cand}/cudss-config.cmake")
+                set(cudss_DIR "${_cand}" CACHE PATH "cuDSS CMake dir for CUDA ${_insightat_cudss_maj}" FORCE)
+                message(STATUS "Auto-selected cuDSS for CUDA ${_insightat_cudss_maj}: ${cudss_DIR}")
+                break()
+            endif()
+        endforeach()
+    endif()
+    unset(_insightat_cudss_maj)
+    unset(_insightat_cudss_need_auto)
+    unset(_insightat_cudss_hit)
+    unset(_insightat_cudss_candidates)
+    unset(_cand)
 endif()
+
+# Ceres (required: for bundle adjustment in incremental SfM)
+find_package(Ceres REQUIRED)
+message(STATUS "Ceres: ${Ceres_VERSION}, BA module enabled")
 
 
 if(IS_DEBUG)
@@ -206,13 +191,9 @@ endif()
 # ==============================================================================
 # - only external and enabled only if INSIGHTAT_USE_OPENCV is set to ON
 # ==============================================================================
-if(NOT INSIGHTAT_BUILD_GUI_ONLY)
-    find_package(OpenCV REQUIRED)
-    if (NOT OpenCV_FOUND OR OpenCV_VERSION VERSION_LESS "3.0.0")
-        message(STATUS "OpenCV was not found (note that OpenCV version >= 3.0.0 is required). ")
-    endif()
-else()
-    message(STATUS "GUI-only mode: skipping OpenCV")
+find_package(OpenCV REQUIRED)
+if (NOT OpenCV_FOUND OR OpenCV_VERSION VERSION_LESS "3.0.0")
+    message(STATUS "OpenCV was not found (note that OpenCV version >= 3.0.0 is required). ")
 endif()
 
 #===============================================================================
@@ -242,17 +223,10 @@ if(NOT TARGET glog::glog)
         INTERFACE_LINK_LIBRARIES "${GLOG_LIBRARIES}"
     )
 endif()
-# GLEW / OpenGL — needed by algorithm GPU paths (SiftGPU, geo_ransac), not only Qt.
+# GLEW / OpenGL — needed by algorithm GPU paths (SiftGPU, geo_ransac).
 # ==============================================================================
-if(NOT INSIGHTAT_BUILD_GUI_ONLY)
-    find_package(OpenGL REQUIRED COMPONENTS OpenGL)
-    if(INSIGHTAT_BUILD_QT_UI)
-        find_package(OpenGL COMPONENTS GLU)
-    endif()
-    find_package(Glew REQUIRED)
-else()
-    message(STATUS "GUI-only mode: skipping OpenGL/GLEW")
-endif()
+find_package(OpenGL REQUIRED COMPONENTS OpenGL)
+find_package(Glew REQUIRED)
 
 include_directories(third_party)
 include_directories(third_party/PoseLib)
@@ -265,6 +239,24 @@ include_directories(src)
 
 add_subdirectory(third_party)
 add_subdirectory(src)
+
+if(CUDAToolkit_FOUND)
+    function(insightat_force_shared_cuda_runtime dir)
+        get_property(_targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(_target IN LISTS _targets)
+            get_target_property(_type "${_target}" TYPE)
+            if(_type STREQUAL "INTERFACE_LIBRARY" OR _type STREQUAL "UTILITY")
+                continue()
+            endif()
+            set_property(TARGET "${_target}" PROPERTY CUDA_RUNTIME_LIBRARY Shared)
+        endforeach()
+        get_property(_subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+        foreach(_subdir IN LISTS _subdirs)
+            insightat_force_shared_cuda_runtime("${_subdir}")
+        endforeach()
+    endfunction()
+    insightat_force_shared_cuda_runtime("${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
 
 
 

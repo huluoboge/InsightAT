@@ -7,35 +7,43 @@ Electron shell for the InsightAT CLI pipeline, plus a WebGL reconstruction viewe
 1. Create or open a work directory.
 2. Add one or more image folders.
 3. Run SfM reconstruction.
-4. **View Reconstruction** opens `sfm-viewer` for COLMAP results.
+4. **View Reconstruction** opens the `isat_sfm_viewer` executable for COLMAP results.
 
-**Bundled components**
+**Executables and resources**
 
-- Linux and Windows GUI packages bundle the CLI runtime and a separate
-  `insightat-sfm-viewer` executable. The Viewer runs in its own window.
-- The Viewer is not released as a standalone package. Headless users can use
-  the standalone CLI `.deb` or Windows zip.
+- Executable commands use the `isat_*` prefix: `isat_sfm_gui` and `isat_sfm_viewer`.
+- **View Reconstruction** launches the bundled `isat_sfm_viewer`.
+- Linux and Windows releases each ship one integrated package containing GUI, Viewer, CLI tools, and required runtime libraries.
 
 CLI tools are **auto-detected** (no path to type):
 
-1. Packaged CLI runtime (`resources/bin/usr/bin` on Linux;
-   `resources/bin` on Windows)
-2. System install: `/usr/lib/insightat/bin`, `/usr/bin` (InsightAT `.deb`)
+1. Packaged `resources/bin`, or `bin\` next to the Windows GUI
+2. System install: `/usr/bin` or `/usr/local/bin`
 3. Repo `build/` / `build-release/` / …
 4. Optional override: `ISAT_BIN_DIR`
 
 Left sidebar shows the InsightAT logo, resolved **CLI tools** and **SfM Viewer** paths, compute backend, and recent projects.
 Use **Settings** to override tool paths. Use **Set camera** on a group for pixel Brown intrinsics (width/height read-only from images).
 
-## Develop
+## Build and launch
+
+From the repository root, build the CLI, GUI, and viewer without typing Node.js commands:
 
 ```bash
-# from repo root — compile CLI first so build/isat_* exists
-cmake --build build   # or your usual build
+./build.sh gui
+# creates launchers under build/
+./build/isat_sfm_gui
+./build/isat_sfm_viewer
+```
 
-cd sfm-gui
-npm install
-npm start
+The first run installs the GUI dependencies automatically. Build outputs are under
+`build/`. The launchers keep Electron's runtime files beside the packaged apps.
+
+For source-level Electron development, the equivalent manual steps are:
+
+```bash
+cmake --build build
+cd sfm-gui && npm install && npm start
 ```
 
 Logo / icons (camera + mountain) are under `assets/`. Regenerate from the design source:
@@ -44,14 +52,21 @@ Logo / icons (camera + mountain) are under `assets/`. Regenerate from the design
 python3 sfm-gui/scripts/generate-icons.py
 ```
 
-## Package
+## Desktop packages
 
 ```bash
-./scripts/package/build_sfm_gui.sh linux-all
-# → dist/sfm-gui/*.AppImage, *.deb, linux-unpacked/
-./scripts/package/build_sfm_gui.sh win
+./build.sh package
+# → one AppImage: build/sfm-gui/*.AppImage
 ```
 
-Linux packaging sets `ISAT_CLI_APPDIR` to a staged CUDA CLI AppDir. Windows
-packaging sets `ISAT_BIN_DIR` to the staged CLI files. Both GUI packages
-include the Viewer and CLI runtime.
+```powershell
+.\build.ps1 package
+# → one zip: build\packages\windows\InsightAT-desktop-*-windows-x64.zip
+```
+
+Both packages bundle the GUI, Viewer, and locally built `isat_*` CLI tools.
+Windows local builds use `.\build.ps1 gui` / `.\build.ps1 package`.
+Windows CI prepares the runner, then calls the same `.\build.ps1 package` entry.
+
+CI: `.github/workflows/linux-build-ubuntu22.yml` (Linux AppImage) and
+`.github/workflows/windows-build.yml` (Windows desktop zip).

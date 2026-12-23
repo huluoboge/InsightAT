@@ -1,0 +1,23 @@
+# InsightAT 现行设计
+
+本目录描述**当前代码实际采用的设计**。它随实现一起维护：代码变了，这里就要改。
+
+| 文档 | 内容 |
+|------|------|
+| [overview.md](overview.md) | 目标、分层、当前边界 |
+| [pipeline.md](pipeline.md) | 端到端流水线、CLI、工作目录 |
+| [data.md](data.md) | 项目、任务快照、IDC、身份契约 |
+| [sfm.md](sfm.md) | 增量 SfM、Track、内参、BA |
+| [runtime.md](runtime.md) | 计算后端、构建、打包、界面 |
+| [conventions.md](conventions.md) | 源码布局、依赖边界、命名与日志约定 |
+| [roadmap.md](roadmap.md) | 明确尚未实现的能力 |
+| [ba-snapshot.md](ba-snapshot.md) | BA 快照格式 |
+| [idea.md](idea.md) | 系统设计初衷与取舍，作为现行设计的背景材料 |
+
+相关文档：
+
+- 成体系技术报告：[`../report/report.md`](../report/report.md)
+- 现状看板：[`../TECHNICAL_STATUS.md`](../TECHNICAL_STATUS.md)
+- 开发日记：[`../journal/`](../journal/README.md)
+
+模块内部实现细节仍可写在源码旁，例如 `src/algorithm/modules/matching/DESIGN.md`。那些文件从属于本目录描述的现行设计；若冲突，以代码和本目录为准。

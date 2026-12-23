@@ -2,7 +2,7 @@
 
 /**
  * COLMAP sparse model loader (text + binary).
- * Layout matches COLMAP and InsightAT src/render/colmap_loader.cpp.
+ * Layout matches COLMAP text/binary sparse models.
  */
 
 const fs = require('fs');
