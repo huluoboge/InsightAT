@@ -185,6 +185,7 @@ jobs:
             Write-Error "Expected a CUDA 12.8 Windows package zip"
             exit 1
           }
+          Write-Host ("Windows zip size: {0:N1} MB" -f ($zip.Length / 1MB))
 
       - name: Cleanup temporary files
         if: always()
