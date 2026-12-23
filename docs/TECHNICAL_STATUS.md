@@ -7,7 +7,7 @@
 | 项目 | 内容 |
 |------|------|
 | 软件名称 | InsightAT |
-| 版本 | `0.3.1`（仓库根 `VERSION`） |
+| 版本 | `0.3.2`（仓库根 `VERSION`） |
 | 文档日期 | 2026-12-23 |
 | 许可 | MIT License，Copyright (c) 2026 Yang Hu |
 | 引用 | DOI [10.5281/zenodo.20042104](https://doi.org/10.5281/zenodo.20042104) |
