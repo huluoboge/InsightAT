@@ -25,6 +25,23 @@ equivalent Dockerfile because the Windows toolchain, vcpkg, and CUDA are native.
 
 See [RELEASE_ASSETS.md](RELEASE_ASSETS.md) for published downloads.
 
+## Version naming
+
+The repository-root `VERSION` file is the single source of the product
+version. CMake reads it for the CLI project version. Packaging runs
+`packaging/electron/sync_electron_version.js` so `sfm-gui` and `sfm-viewer`
+`package.json` / lockfile versions match `VERSION`.
+
+Use `MAJOR.MINOR.PATCH` in `VERSION`, for example `0.3.1`. Prefix the Git
+tag with `v`, for example `v0.3.1`. Before tagging, run:
+
+```bash
+python3 scripts/check_release_versions.py
+```
+
+The check fails if `VERSION`, GUI, Viewer, CLI CMake input, changelog
+heading, or technical-status version disagree.
+
 The AppImage builder ships CUDA 12 runtime libraries and a CUDA-12-matched
 `libcudss` via
 `packaging/common/cuda_bundle.sh`. This avoids host `update-alternatives`
@@ -73,7 +90,19 @@ GitHub Actions:
 
 CI runs the packaging steps for validation only and does not store AppImage or zip binaries as Actions artifacts. Release and pre-release assets are uploaded to the GitHub Release instead.
 
-**Draft releases do not trigger workflows.** Publish the release (pre-release checkbox is fine), or run each workflow with `workflow_dispatch` and set `tag` (e.g. `v0.2.5`) to attach assets to an existing draft/pre-release.
+**Draft releases do not trigger workflows.** Publish the release (the pre-release checkbox is valid), or run each workflow with `workflow_dispatch` and set `tag` (for example `v0.3.1`) to attach assets to an existing release.
+
+Release compile steps:
+
+1. Merge the release commit to `main`.
+2. Confirm `VERSION` is the intended product version and `python3 scripts/check_release_versions.py` passes.
+3. Create and push tag `v<VERSION>`.
+4. Publish a GitHub Release or pre-release for that tag. Do not leave it as a draft.
+5. Wait until `linux-build-ubuntu22.yml` and `windows-build.yml` upload:
+   - `InsightAT-desktop-<VERSION>-cuda12.8-linux-x86_64.AppImage`
+   - `InsightAT-desktop-<VERSION>-cuda12.8-windows-x64.zip`
+   - matching `.sha256` files
+6. If a workflow fails, fix it on `main`, then dispatch both workflows with the existing tag.
 
 ## Layout
 
