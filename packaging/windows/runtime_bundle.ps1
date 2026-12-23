@@ -56,6 +56,27 @@ function Find-RuntimeDll([string]$Name, [string[]]$Roots) {
     $direct = Join-Path $root $Name
     if (Test-Path $direct) { return (Resolve-Path $direct).Path }
   }
+
+  # PopSift writes popsift.dll to build\third_party\popsift\Windows-AMD64\Release.
+  # Walk nearby build roots so the green package still picks up project-built DLLs.
+  foreach ($root in $Roots) {
+    $dir = $root
+    for ($i = 0; $i -lt 6 -and $dir; $i++) {
+      foreach ($rel in @(
+          "third_party\popsift\Windows-AMD64\Release\$Name",
+          "third_party\popsift\Windows-AMD64\$Name",
+          "build\third_party\popsift\Windows-AMD64\Release\$Name",
+          "build\third_party\popsift\Windows-AMD64\$Name"
+        )) {
+        $candidate = Join-Path $dir $rel
+        if (Test-Path $candidate) { return (Resolve-Path $candidate).Path }
+      }
+      $parent = Split-Path -Parent $dir
+      if (-not $parent -or $parent -eq $dir) { break }
+      $dir = $parent
+    }
+  }
+
   $system32 = Join-Path $env:SystemRoot "System32\$Name"
   if (Test-Path $system32) { return $system32 }
   return $null
