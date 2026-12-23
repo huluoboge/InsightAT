@@ -6,6 +6,7 @@
 |------|------|
 | 项目主页 | [`index.html`](index.html) |
 | 现行设计（随实现维护） | [`design/`](design/README.md) |
+| 发布流程 | [`design/release.md`](design/release.md) |
 | 技术报告（中文） | [`report/report.md`](report/report.md) |
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
