@@ -107,5 +107,5 @@ Linux 发布基线是 Ubuntu 22.04 + CUDA 12.8。Windows 发布使用 `windows-2
 
 - 先读本文件、`AGENTS.md`、`CHANGELOG.md` 和 `packaging/RELEASE_ASSETS.md`，再改版本或发 Release。
 - 用当前工作区和 `gh` 返回的状态做判断。
-- 提交时保持仓库已有的人类作者信息。禁止把 Cursor、cursoragent 或其他 agent 写成作者、committer 或 `Co-authored-by` / `Made-with`。
+- 提交时保持仓库已有的人类作者信息。禁止把 Cursor、cursoragent 或其他 agent 写成作者、committer 或 `Co-authored-by` / `Made-with`。推送前用 `git log -1 --format=%B` 确认提交说明里没有 agent 署名。
 - 未看到 Release 产物和成功的 workflow 之前，不要宣布预发布完成。
