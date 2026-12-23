@@ -14,7 +14,7 @@ Development records, including dated copies of notes through 2026-09-28, are kep
 
 - **去掉遗留 Qt 桌面程序**：产品界面只保留 Electron GUI 与 Viewer；求解和 CLI 继续走无界面路径。
 - **统一桌面包**：Linux 发布一个集成 AppImage，Windows 发布一个集成 zip，两者都包含 GUI、Viewer 和 CLI。
-- **Windows CUDA 12.8 打包**：发布包捆绑 CUDA 运行库 DLL（含 `popsift.dll`），MSVC 链接统一走共享 CUDA runtime。解压后即可启动；CUDA 计算仍需要 NVIDIA 驱动和 GPU。
+- **Windows CUDA 12.8 打包**：发布包只捆绑 CLI 实际依赖的运行库 DLL（含 `popsift.dll` 以及按 PE 导入解析到的 CUDA / vcpkg 依赖），MSVC 链接统一走共享 CUDA runtime。解压后即可启动；CUDA 计算仍需要 NVIDIA 驱动和 GPU。GitHub Release 单文件上限是 2 GiB；若 zip 仍超过该上限，会改发 `.zip.001` 分卷，下载后用 `copy /b` 拼回完整 zip。
 - **Linux AppImage**：在 usrmerge Ubuntu 上补齐 CLI 依赖库；冒烟测试改为提取后检查，不启动图形界面。
 - **版本对齐**：仓库根 `VERSION`、GUI / Viewer 的 `package.json` 与 lockfile、CLI 工程版本都以 `0.3.1` 为准。Git 标签使用 `v0.3.1`。
 - **下载**：Linux `InsightAT-desktop-0.3.1-cuda12.8-linux-x86_64.AppImage`；Windows `InsightAT-desktop-0.3.1-cuda12.8-windows-x64.zip`。说明见 [`packaging/RELEASE_ASSETS.md`](packaging/RELEASE_ASSETS.md) 和 [`packaging/README.md`](packaging/README.md)。
@@ -23,7 +23,7 @@ Development records, including dated copies of notes through 2026-09-28, are kep
 
 - **Removed the legacy Qt desktop apps:** the product UI is Electron GUI plus Viewer. Solvers and CLI tools stay headless.
 - **Unified desktop packages:** Linux ships one integrated AppImage and Windows ships one integrated zip. Each contains the GUI, Viewer, and CLI.
-- **Windows CUDA 12.8 packaging:** the zip bundles CUDA runtime DLLs, including `popsift.dll`, and MSVC links against the shared CUDA runtime. CUDA execution still needs an NVIDIA driver and GPU.
+- **Windows CUDA 12.8 packaging:** the zip bundles only the runtime DLLs required by the CLI, including `popsift.dll` and the CUDA / vcpkg dependencies found by walking PE imports. MSVC links against the shared CUDA runtime. CUDA execution still needs an NVIDIA driver and GPU. GitHub Releases reject files of 2 GiB or larger; if the zip is still over that limit, the release publishes numbered `.zip.001` parts that reassemble with `copy /b`.
 - **Linux AppImage:** CLI libraries are bundled on usrmerge Ubuntu, and the smoke test extracts the image instead of launching the GUI.
 - **Version alignment:** repo `VERSION`, GUI / Viewer package metadata, and the CMake CLI project version all use `0.3.1`. The Git tag is `v0.3.1`.
 - **Downloads:** Linux `InsightAT-desktop-0.3.1-cuda12.8-linux-x86_64.AppImage`; Windows `InsightAT-desktop-0.3.1-cuda12.8-windows-x64.zip`. See [`packaging/RELEASE_ASSETS.md`](packaging/RELEASE_ASSETS.md) and [`packaging/README.md`](packaging/README.md).

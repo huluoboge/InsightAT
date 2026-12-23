@@ -100,7 +100,7 @@ Release compile steps:
 4. Publish a GitHub Release or pre-release for that tag. Do not leave it as a draft.
 5. Wait until `linux-build-ubuntu22.yml` and `windows-build.yml` upload:
    - `InsightAT-desktop-<VERSION>-cuda12.8-linux-x86_64.AppImage`
-   - `InsightAT-desktop-<VERSION>-cuda12.8-windows-x64.zip`
+   - `InsightAT-desktop-<VERSION>-cuda12.8-windows-x64.zip`, or numbered `.zip.001` parts if the zip exceeds GitHub Releases' 2 GiB asset limit
    - matching `.sha256` files
 6. If a workflow fails, fix it on `main`, then dispatch both workflows with the existing tag.
 
@@ -119,6 +119,7 @@ Release compile steps:
 | `appimage/smoke_test_desktop_appimage.sh` | Verify desktop entry, Electron runtime, and bundled CLI |
 | `electron/` | Electron GUI/Viewer builders and shared npm/version helpers |
 | `windows/package.ps1` | Windows desktop zip staging |
+| `windows/prepare_release_assets.sh` | Hash the Windows zip and split it when it exceeds 2 GiB |
 | `windows/install_cuda.ps1` | Silent CUDA 12.8 toolkit install for Windows CI |
-| `windows/runtime_bundle.ps1` | Copy vcpkg/CUDA/project runtime DLLs next to the CLI |
+| `windows/runtime_bundle.ps1` | Walk CLI PE imports and copy only required vcpkg/CUDA/project DLLs |
 | `windows/verify_runtime.ps1` | Check packaged CLI DLL dependencies |

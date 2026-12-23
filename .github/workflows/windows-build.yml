@@ -185,6 +185,7 @@ jobs:
             Write-Error "Expected a CUDA 12.8 Windows package zip"
             exit 1
           }
+          Write-Host ("Windows zip size: {0:N1} MB" -f ($zip.Length / 1MB))
 
       - name: Cleanup temporary files
         if: always()
@@ -206,15 +207,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(find "${OUTPUT_DIR}" -maxdepth 1 -type f -name '*.zip' | wc -l)" -eq 1
-          (
-            cd "${OUTPUT_DIR}"
-            sha256sum InsightAT-desktop-*.zip | tee SHA256SUMS
-            for zip in InsightAT-desktop-*.zip; do
-              sha256sum "${zip}" > "${zip}.sha256"
-            done
-          )
-          find "${OUTPUT_DIR}" -maxdepth 1 -type f -print
+          bash packaging/windows/prepare_release_assets.sh "${OUTPUT_DIR}"
 
       # Package binaries are intentionally not stored as Actions artifacts due to quota.
       - name: Upload assets to GitHub Release
@@ -223,8 +216,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          gh release upload "${{ steps.meta.outputs.tag }}" \
-            "${OUTPUT_DIR}"/*.zip \
-            "${OUTPUT_DIR}"/*.sha256 \
-            "${OUTPUT_DIR}"/SHA256SUMS \
-            --clobber
+          shopt -s nullglob
+          assets=("${OUTPUT_DIR}"/*)
+          if [[ "${#assets[@]}" -eq 0 ]]; then
+            echo "No Windows release assets found in ${OUTPUT_DIR}" >&2
+            exit 1
+          fi
+          gh release upload "${{ steps.meta.outputs.tag }}" "${assets[@]}" --clobber
