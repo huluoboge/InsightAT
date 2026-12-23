@@ -168,6 +168,7 @@ function Invoke-CliBuild {
       '-T', "cuda=$cudaRoot",
       "-DCMAKE_CUDA_COMPILER=$nvcc",
       "-DCUDAToolkit_ROOT=$cudaRoot",
+      '-DCMAKE_CUDA_RUNTIME_LIBRARY=Shared',
       '-DCMAKE_CUDA_ARCHITECTURES=60-virtual;61-virtual;70-virtual;75-virtual;80-virtual;86-virtual;89-virtual;90-virtual;120-virtual',
       '-DSIFTGPU_ENABLE_CUDA=ON',
       '-DINSIGHTAT_ENABLE_SIFTGPU=ON'

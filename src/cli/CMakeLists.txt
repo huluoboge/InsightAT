@@ -149,7 +149,7 @@ if(CUDAToolkit_FOUND)
             insightat_tools_logging
             InsightATAlgorithm
             glog::glog
-            cudart
+            CUDA::cudart
     )
 
     target_include_directories(isat_gpu_cascade_hashing_match
