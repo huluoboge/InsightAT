@@ -10,7 +10,9 @@
 sfm-gui/*/electron-v*-linux-x64.zip
 sfm-viewer/*/electron-v*-linux-x64.zip
 .vscode/launch.json
-.cursor
+.cursor/*
+!.cursor/rules/
+!.cursor/rules/**
 .kiro
 __pycache__/
 node_modules/
