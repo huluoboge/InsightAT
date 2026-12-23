@@ -1,7 +1,5 @@
-# AppImage assets and builder live here.
+# Internal Linux AppImage builder and shared assets.
 
-See [../README.md](../README.md) for the full packaging guide.
-
-```bash
-INSIGHTAT_BUILD_DIR=./build ./packaging/appimage/build.sh
-```
+This script stages the CLI AppDir used by the integrated desktop AppImage.
+For normal builds, use `./build.sh package`; for the release baseline, use
+`./build.sh release`. See [../README.md](../README.md).

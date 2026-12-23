@@ -1,0 +1,53 @@
+# 运行时、构建与界面
+
+## 源码与依赖
+
+当前 `src/` 只有 `algorithm/`、`cli/`、`database/` 和 `util/`。求解模块不依赖项目数据库；项目工具把快照导出成 JSON 和最小内参结构后再交给求解器。布局和命名约定见 [conventions.md](conventions.md)。
+
+## 计算后端
+
+| 阶段 | 默认路径 | 回退 |
+|------|----------|------|
+| 特征提取 | CUDA 下 PopSift；可改 SiftGPU | 无 CUDA 时走 GLSL / SiftGPU |
+| 匹配 | `cascade-gpu` | CPU `cascade` 或其他显式后端 |
+| 几何验证 | `isat_geo_cuda` | EGL / OpenGL，再退 PoseLib |
+| 增量主循环 | CPU | — |
+| Global BA | `cuda-ba` FP32 + CUDA Graph | Ceres |
+
+有 CUDA toolkit 时，`isat_sfm` 默认 `extract=cuda / match=cuda / geo=cuda`。没有 toolkit 时回退到 GLSL / CPU / GL 路径。一次流水线使用本机一个 GPU。EGL / GL 几何路径持有全局上下文，不是线程安全的。
+
+SiftGPU 的 CUDA 路径使用 texture object API，支持 CUDA 12.x。
+
+## 构建入口
+
+| 平台 | 命令 | 结果 |
+|------|------|------|
+| Linux | `./build.sh` | `build/isat_*` |
+| Linux | `./build.sh gui` | GUI / Viewer 启动器 |
+| Linux | `./build.sh package` | 本地集成 AppImage |
+| Linux | `./build.sh release` | Ubuntu 22.04 Docker 发布 AppImage |
+| Windows | `.\build.ps1` | `build\Release\isat_*.exe` |
+| Windows | `.\build.ps1 gui` | GUI / Viewer 启动器 |
+| Windows | `.\build.ps1 package` / `release` | 集成 zip（GUI + Viewer + CLI） |
+
+Linux 发布基线是 Ubuntu 22.04 Docker 镜像。Windows 发布使用 `windows-2022`、Visual Studio 2022、vcpkg 和 CUDA 12.8。CI 只负责准备环境并调用上述入口脚本。
+
+本地 Linux 构建优先使用 `~/.local/ceres-cuda128`，否则回退 apt Ceres。Docker 发布镜像在容器内自建 Ceres 与 cuDSS。
+
+## 打包
+
+- Linux：一个 AppImage，内含 GUI、Viewer、CLI 和运行库。
+- Windows：一个 zip，内含 GUI、Viewer、CLI、vcpkg 运行库和 CUDA 12 再发行 DLL。解压后即可启动；CUDA 计算仍需要 NVIDIA 驱动和 GPU。
+- 产物目录：`build/packages/desktop/` 与 `build/packages/windows/`。
+
+细节见 [`packaging/README.md`](../../packaging/README.md) 和 [`packaging/RELEASE_ASSETS.md`](../../packaging/RELEASE_ASSETS.md)。
+
+## 界面
+
+`sfm-gui/` 通过子进程调用 CLI，读取 `ISAT_EVENT` 进度。工作流是：建项目、加图像组、估内参、创建任务快照、导出输入、`isat_sfm --existing-task`。
+
+`sfm-viewer/` 读取 COLMAP 稀疏目录，显示点云、相机视锥和轨迹。它不重新计算 SfM。
+
+## 测试与 CI
+
+C++ 测试与模块放在一起，由 CTest 注册。Linux CI 调用 `./build.sh release`，Windows CI 调用 `.\build.ps1 package`。性能改动要用 ETH3D 基准回归。

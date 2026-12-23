@@ -1,15 +1,32 @@
-# Packaging (Ubuntu 22.04 / 24.04 + CUDA 12.8)
+# Build and packaging
 
-Supported platforms: **Ubuntu 22.04**, **Ubuntu 24.04**, and **Windows** with **CUDA 12.8**.
-Releases provide one deb and one AppImage per Ubuntu version (22.04 and
-24.04), plus one Windows ZIP. Each includes the desktop GUI, Viewer, and
-CLI runtime.
+Use the repository-root `build.sh` on Linux and `build.ps1` on Windows for
+normal local work. The scripts under `packaging/` subdirectories contain
+platform builders and their helper scripts; you usually should not need to
+invoke them directly.
 
-See [Release packages](RELEASE_ASSETS.md) for asset names and usage.
+| Linux | Windows | Result |
+|---|---|---|
+| `./build.sh` | `.\build.ps1` | Build native CLI tools |
+| `./build.sh gui` | `.\build.ps1 gui` | Build GUI and Viewer launchers under `build/` |
+| `./build.sh run-gui` | `.\build.ps1 run-gui` | Launch the already-built GUI |
+| `./build.sh package` | `.\build.ps1 package` | Build one desktop package with GUI, Viewer, and CLI |
+| `./build.sh release` | `.\build.ps1 release` | Linux: Ubuntu 22.04 Docker AppImage. Windows: native desktop zip |
 
-**`.deb` / AppImage CUDA/cuDSS bundling (22.04 & 24.04):** both
-`packaging/deb/package.sh` and `packaging/appimage/build.sh` ship CUDA 12
-runtime libs plus a CUDA-12-matched `libcudss` via
+Linux CLI binaries land in `build/isat_*`. Windows CLI binaries land in
+`build/Release/isat_*.exe`. Linux packages are one AppImage; Windows packages
+are one zip containing GUI, Viewer, and CLI under `build/packages/windows/`.
+
+Linux releases use one integrated AppImage built on an Ubuntu 22.04 baseline
+and smoke-tested on Ubuntu 22.04 and 24.04. Windows releases are built on the
+`windows-2022` GitHub runner with Visual Studio 2022, vcpkg, and CUDA 12.8.
+The Linux Docker image is the reproducible Linux baseline; Windows has no
+equivalent Dockerfile because the Windows toolchain, vcpkg, and CUDA are native.
+
+See [RELEASE_ASSETS.md](RELEASE_ASSETS.md) for published downloads.
+
+The AppImage builder ships CUDA 12 runtime libraries and a CUDA-12-matched
+`libcudss` via
 `packaging/common/cuda_bundle.sh`. This avoids host `update-alternatives`
 pointing `libcudss.so.0` at a CUDA 13 tree that needs `libcublas.so.13`.
 Set `CUDA_LIBS_DIR` / `CUDSS_LIB_DIR` (or `CUDSS_ROOT`) when packaging
@@ -33,36 +50,46 @@ INSIGHTAT_USE_SYSTEM_CERES=1 ./packaging/linux/build.sh   # force apt Ceres
 CI/Docker release images still build their own Ceres + cuDSS for BA fallback.
 When cloning manually, use `git clone --recurse-submodules` to include `cuda-ba`.
 
-Windows: open the repo with vcpkg toolchain + `vcpkg.json` (ordinary `ceres`), configure with `-DINSIGHTAT_BUILD_QT_UI=OFF`.
+Windows local builds use `.\build.ps1`. They need Visual Studio 2022, CMake,
+and vcpkg (`VCPKG_ROOT` or `C:\vcpkg`) with the root `vcpkg.json` manifest.
+CUDA 12.8 is used when `nvcc.exe` is present.
 
 ## Release packages (CI / Docker)
 
-GitHub Release downloads come from `electron-gui.yml` (Linux) and
-`windows-build.yml` (Windows). Publish a release or pre-release to trigger
-uploads, or dispatch both workflows with the existing release tag to upload
-to a draft. The Linux workflow builds each package pair using its matching Ubuntu
-runner and Docker image.
+Linux CI prepares the GitHub runner, then calls `./build.sh release`. That
+builds the Ubuntu 22.04 Docker image, which itself calls `./build.sh package`
+after compiling the CLI. Windows CI installs CUDA 12.8, prepares Visual
+Studio, vcpkg, and Node.js, then calls `.\build.ps1 package`. The Windows zip
+includes the CLI runtime DLLs, including CUDA redistributables, so the
+extracted package runs without a separate CUDA Toolkit install. An NVIDIA
+driver and GPU are still required for CUDA execution.
 
-The Ubuntu-specific Docker workflows separately validate developer CLI
-packages. To build those locally:
+GitHub Actions:
 
-```bash
-./packaging/docker-build.sh run
-UBUNTU_VERSION=24.04 ./packaging/docker-build.sh run
-```
+| Workflow | Entry point | Release upload |
+|---|---|---|
+| `linux-build-ubuntu22.yml` | `./build.sh release` | on `release: published` or dispatch with `tag` |
+| `windows-build.yml` | `.\build.ps1 package` | same |
+
+CI runs the packaging steps for validation only and does not store AppImage or zip binaries as Actions artifacts. Release and pre-release assets are uploaded to the GitHub Release instead.
+
+**Draft releases do not trigger workflows.** Publish the release (pre-release checkbox is fine), or run each workflow with `workflow_dispatch` and set `tag` (e.g. `v0.2.5`) to attach assets to an existing draft/pre-release.
 
 ## Layout
 
 | Path | Role |
 |------|------|
-| `linux/build.sh` | Local cmake build |
-| `Dockerfile` | Ubuntu 22.04 release image |
-| `Dockerfile.ubuntu24.04` | Ubuntu 24.04 release image |
-| `docker-build.sh` | Build/extract helper (`UBUNTU_VERSION=22.04\|24.04`) |
+| `../build.sh` | Linux local CLI / GUI / AppImage entry point |
+| `../build.ps1` | Windows local CLI / GUI / desktop zip entry point |
+| `linux/build.sh` | Local Linux cmake build |
+| `Dockerfile` | Ubuntu 22.04 Linux release image |
+| `docker-build.sh` | Build/extract helper for the Ubuntu 22.04 image |
 | `common/cuda_bundle.sh` | Shared CUDA 12 + cuDSS bundling / linkage checks |
 | `RELEASE_ASSETS.md` | GitHub Release filename scheme + download guide |
-| `appimage/build.sh` | AppImage |
-| `deb/package.sh` | Debian package (CLI) |
-| `deb/package-all.sh` | Optional meta-package `insightat-all` (Depends: CLI + full GUI) |
-| `windows/package.ps1` | Windows zip staging |
-| `legacy/qt-gui.sh` | Optional Qt GUI |
+| `appimage/build.sh` | CLI AppDir used to assemble the integrated desktop AppImage |
+| `appimage/smoke_test_desktop_appimage.sh` | Verify desktop entry, Electron runtime, and bundled CLI |
+| `electron/` | Electron GUI/Viewer builders and shared npm/version helpers |
+| `windows/package.ps1` | Windows desktop zip staging |
+| `windows/install_cuda.ps1` | Silent CUDA 12.8 toolkit install for Windows CI |
+| `windows/runtime_bundle.ps1` | Copy vcpkg/CUDA/project runtime DLLs next to the CLI |
+| `windows/verify_runtime.ps1` | Check packaged CLI DLL dependencies |

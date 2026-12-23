@@ -1,5 +1,7 @@
 # Feature Matching Module Design
 
+> 现行系统级设计见 [`docs/design/`](../../../../docs/design/README.md)。下文是模块内部笔记，若与代码冲突，以代码和现行设计为准。
+
 > **版本**: 1.0  
 > **创建日期**: 2026-02-12  
 > **目标**: 定义 InsightAT 特征匹配模块的架构、数据格式和实现策略
@@ -538,7 +540,7 @@ MatchResult matchWithGeometry(
 
 - **SiftGPU 文档**: `third_party/SiftGPU/README.md`
 - **SiftMatch CUDA 实现**: `third_party/SiftGPU/SiftMatch.cu`
-- **IDC 格式规范**: `docs/develop/design/04_functional_at_toolkit.md`
+- **IDC 格式规范**: `docs/design/data.md`
 - **isat_extract 参考**: `src/algorithm/tools/isat_extract.cpp`
 
 ---

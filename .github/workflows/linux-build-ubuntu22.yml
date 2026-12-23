@@ -1,3 +1,18 @@
+# Linux CI + release packaging — build the desktop AppImage on Ubuntu 22.04.
+# Workflow file: linux-build-ubuntu22.yml
+#
+# The job prepares the runner, then calls the same ./build.sh release entry
+# used for local release packaging. The AppImage is smoke-tested on the
+# Ubuntu 24.04 runner after extraction from the Ubuntu 22.04 image.
+#
+# Triggers:
+#   pull_request / push to main  → build and validate packages
+#   release (published)          → upload assets to the GitHub Release
+#                                 (Draft releases do NOT trigger this —
+#                                  Publish as release or pre-release.)
+#   workflow_dispatch            → manual build; optional tag to upload
+#                                  (works for draft / pre-release / release)
+
 name: Linux Build (Ubuntu 22.04)
 
 on:
@@ -5,15 +20,21 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
+      tag:
+        description: "Existing release tag to upload assets to; leave empty for validation only"
+        required: false
+        default: ""
       cuda_architectures:
         description: "CMake CUDA architectures passed to Docker build"
         required: false
         default: "60;61;70;75;80;86;89;90-virtual"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: linux-build-ubuntu22-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -21,14 +42,13 @@ concurrency:
 
 jobs:
   build:
-    name: Build Ubuntu 22.04 CUDA 12.8 CLI package
-    runs-on: ubuntu-latest
+    name: Build integrated desktop AppImage (Ubuntu 22.04 baseline)
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
 
     env:
       IMAGE_NAME: insightat-linux-cuda12.8-ubuntu22.04
-      OUTPUT_DIR: linux-packages
-      UBUNTU_SUITE: ubuntu22.04
+      OUTPUT_DIR: build/packages/desktop
       DEFAULT_CUDA_ARCHITECTURES: "60;61;70;75;80;86;89;90-virtual"
 
     steps:
@@ -46,57 +66,75 @@ jobs:
 
       - name: Set build metadata
         id: meta
-        env:
-          REQUESTED_CUDA_ARCHITECTURES: ${{ inputs.cuda_architectures }}
         shell: bash
         run: |
           set -euo pipefail
 
-          version="ci-${GITHUB_SHA::12}-cuda12.8"
-          cuda_architectures="${REQUESTED_CUDA_ARCHITECTURES:-${DEFAULT_CUDA_ARCHITECTURES}}"
+          if [[ "${{ github.event_name }}" == "release" ]]; then
+            tag="${{ github.event.release.tag_name }}"
+            upload_assets="true"
+            version="${tag#v}-cuda12.8"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            tag="${{ inputs.tag }}"
+            if [[ -n "$tag" ]]; then
+              upload_assets="true"
+              version="${tag#v}-cuda12.8"
+            else
+              tag="${GITHUB_REF_NAME:-manual}"
+              upload_assets="false"
+              version="ci-${GITHUB_SHA::12}-cuda12.8"
+            fi
+          else
+            tag=""
+            upload_assets="false"
+            version="ci-${GITHUB_SHA::12}-cuda12.8"
+          fi
+
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            cuda_architectures="${{ inputs.cuda_architectures }}"
+          else
+            cuda_architectures="${DEFAULT_CUDA_ARCHITECTURES}"
+          fi
+
           {
+            echo "tag=${tag}"
             echo "version=${version}"
+            echo "upload_assets=${upload_assets}"
             echo "cuda_architectures=${cuda_architectures}"
           } >> "$GITHUB_OUTPUT"
 
+          echo "Tag: ${tag:-"(none)"}"
+          echo "Build version: ${version}"
+          echo "Upload release assets: ${upload_assets}"
           echo "CUDA architectures: ${cuda_architectures}"
 
-      - name: Build Docker image
+      - name: Build release AppImage
+        env:
+          INSIGHTAT_VERSION: ${{ steps.meta.outputs.version }}
+          CMAKE_CUDA_ARCHITECTURES: ${{ steps.meta.outputs.cuda_architectures }}
         run: |
-          docker build \
-            --progress=plain \
-            --file packaging/Dockerfile \
-            --build-arg CMAKE_CUDA_ARCHITECTURES="${{ steps.meta.outputs.cuda_architectures }}" \
-            --build-arg INSIGHTAT_VERSION="${{ steps.meta.outputs.version }}" \
-            --tag "${IMAGE_NAME}:${{ steps.meta.outputs.version }}" \
-            .
+          chmod +x ./build.sh
+          ./build.sh release
 
-      - name: Extract AppImage and deb packages
+      - name: Smoke-test the desktop AppImage
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "${OUTPUT_DIR}/appimage" "${OUTPUT_DIR}/deb"
-          container_id="$(docker create "${IMAGE_NAME}:${{ steps.meta.outputs.version }}")"
-          trap 'docker rm -f "${container_id}" >/dev/null 2>&1 || true' EXIT
-
-          docker cp "${container_id}:/workspace/insightat/build-appimage/." "${OUTPUT_DIR}/appimage/"
-          docker cp "${container_id}:/workspace/insightat/build-deb/." "${OUTPUT_DIR}/deb/"
-
-          appimage="$(find "${OUTPUT_DIR}/appimage" -maxdepth 1 -type f -name '*.AppImage' ! -name 'linuxdeploy*' -print -quit)"
-          deb="$(find "${OUTPUT_DIR}/deb" -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          appimage="$(find "${OUTPUT_DIR}" -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
           test -n "${appimage}"
-          test -n "${deb}"
+          test "$(find "${OUTPUT_DIR}" -maxdepth 1 -type f -name '*.AppImage' | wc -l)" -eq 1
+          sudo apt-get update
+          sudo apt-get install -y libfuse2t64
+          bash packaging/appimage/smoke_test_desktop_appimage.sh "${appimage}"
+          find "${OUTPUT_DIR}" -maxdepth 1 -type f -print
 
-          # Stable release asset names:
-          # InsightAT-cli-<ver>-cuda…-linux-<arch>-ubuntuXX.YY.<ext>
-          version="${{ steps.meta.outputs.version }}"
-          appimage_dest="${OUTPUT_DIR}/appimage/InsightAT-cli-${version}-linux-x86_64-${UBUNTU_SUITE}.AppImage"
-          deb_dest="${OUTPUT_DIR}/deb/InsightAT-cli-${version}-linux-amd64-${UBUNTU_SUITE}.deb"
-          [[ "${appimage}" == "${appimage_dest}" ]] || mv "${appimage}" "${appimage_dest}"
-          [[ "${deb}" == "${deb_dest}" ]] || mv "${deb}" "${deb_dest}"
-
-          python3 scripts/package/check_appimage_desktop.py "${appimage_dest}"
-
-          (cd "${OUTPUT_DIR}/appimage" && sha256sum "$(basename "${appimage_dest}")" | tee "$(basename "${appimage_dest}").sha256")
-          (cd "${OUTPUT_DIR}/deb" && sha256sum "$(basename "${deb_dest}")" | tee "$(basename "${deb_dest}").sha256")
-          find "${OUTPUT_DIR}" -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.sha256' \) -print
+      # Package binaries are intentionally not stored as Actions artifacts due to quota.
+      - name: Upload assets to GitHub Release
+        if: steps.meta.outputs.upload_assets == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ steps.meta.outputs.tag }}" \
+            "${OUTPUT_DIR}"/*.AppImage \
+            "${OUTPUT_DIR}"/*.sha256 \
+            --clobber

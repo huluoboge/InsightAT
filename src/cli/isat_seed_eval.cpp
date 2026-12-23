@@ -137,16 +137,26 @@ static std::string resolve_incremental_sfm_bin(const std::string& requested,
     if (!ec && fs::exists(abs_requested))
       return abs_requested.string();
 
-    const fs::path sibling = self_exe_path.parent_path() / requested_path.filename();
+    fs::path sibling = self_exe_path.parent_path() / requested_path.filename();
     if (fs::exists(sibling))
       return sibling.string();
+#ifdef _WIN32
+    sibling += ".exe";
+    if (fs::exists(sibling))
+      return sibling.string();
+#endif
 
     return requested;
   }
 
-  const fs::path sibling = self_exe_path.parent_path() / requested_path;
+  fs::path sibling = self_exe_path.parent_path() / requested_path;
   if (fs::exists(sibling))
     return sibling.string();
+#ifdef _WIN32
+  sibling += ".exe";
+  if (fs::exists(sibling))
+    return sibling.string();
+#endif
   return requested;
 }
 

@@ -1,8 +1,11 @@
-# Windows CI — headless CLI zip + all-in-one GUI zip (CUDA optional / SiftGPU fallback).
+# Windows CI — one native desktop zip containing GUI, Viewer, and CLI.
+#
+# The job installs CUDA 12.8, prepares Visual Studio, vcpkg, and Node.js, then
+# calls the same .\build.ps1 package entry used for local Windows packaging.
 #
 # Triggers:
-#   pull_request / push to main  → build and validate the package
-#   release (published)          → upload zip to the GitHub Release
+#   pull_request / push to main  → build and validate the Windows package
+#   release (published)          → upload the Windows package to the GitHub Release
 #                                 (Draft releases do NOT trigger this —
 #                                  Publish as release or pre-release.)
 #   workflow_dispatch            → manual build; optional tag to upload
@@ -32,14 +35,9 @@ concurrency:
 
 jobs:
   build:
+    name: Build Windows desktop package
     runs-on: windows-2022
     timeout-minutes: 360
-
-    strategy:
-      matrix:
-        include:
-          - cuda: "12.8"
-            visual-studio: "2022"
 
     env:
       VCPKG_ROOT: C:/vcpkg
@@ -47,12 +45,15 @@ jobs:
       VCPKG_INSTALLED_DIR: C:/vcpkg/installed
       VCPKG_FEATURE_FLAGS: manifests,versions,binarycaching
       VCPKG_DEFAULT_BINARY_CACHE: C:/vcpkg/binary-cache
+      INSIGHTAT_BUILD_JOBS: "4"
+      OUTPUT_DIR: build/packages/windows
 
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: recursive
+
       - uses: actions/setup-node@v7
         with:
           node-version: '20'
@@ -61,66 +62,51 @@ jobs:
             sfm-viewer/package-lock.json
             sfm-gui/package-lock.json
 
-      - name: Set build metadata
+      - name: Set release metadata
         id: meta
         shell: bash
         run: |
           set -euo pipefail
-          tag=""
           if [[ "${{ github.event_name }}" == "release" ]]; then
             tag="${{ github.event.release.tag_name }}"
+            upload_assets="true"
           elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             tag="${{ inputs.tag }}"
+            upload_assets="$([[ -n "$tag" ]] && echo true || echo false)"
+          else
+            tag=""
+            upload_assets="false"
           fi
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-
-      # GitHub-hosted Windows runners do not provide an NVIDIA GPU. Prefer a
-      # preinstalled toolkit when present; otherwise build the portable
-      # GLSL/SiftGPU path instead of installing a multi-gigabyte CUDA toolkit.
-      - name: Detect preinstalled CUDA Toolkit
-        id: detect-cuda
-        shell: pwsh
-        run: |
-          $candidates = @(
-            $env:CUDA_PATH,
-            "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8",
-            "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.6"
-          ) | Where-Object { $_ -and (Test-Path (Join-Path $_ "bin\nvcc.exe")) } | Select-Object -First 1
-          if ($candidates) {
-            Add-Content -Path $env:GITHUB_OUTPUT -Value "found=true"
-            Add-Content -Path $env:GITHUB_OUTPUT -Value "path=$candidates"
-            Add-Content -Path $env:GITHUB_ENV -Value "CUDA_PATH=$candidates"
-            Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $candidates "bin")
-            Write-Host "Using preinstalled CUDA toolkit: $candidates"
-          } else {
-            Add-Content -Path $env:GITHUB_OUTPUT -Value "found=false"
-            Write-Host "No preinstalled CUDA toolkit found; using GLSL/SiftGPU fallback."
-          }
-
-      - name: Resolve CUDA build mode
-        shell: pwsh
-        run: |
-          $cuda_path = @(
-            $env:CUDA_PATH,
-            "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8",
-            "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.6"
-          ) | Where-Object { $_ -and (Test-Path (Join-Path $_ "bin\nvcc.exe")) } | Select-Object -First 1
-          if ($cuda_path) {
-            $nvcc_path = Join-Path $cuda_path "bin\nvcc.exe"
-            Add-Content -Path $env:GITHUB_ENV -Value "CUDA_PATH=$cuda_path"
-            Add-Content -Path $env:GITHUB_ENV -Value "INSIGHTAT_WINDOWS_CUDA=ON"
-            Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $cuda_path "bin")
-            Write-Host "Using CUDA toolkit: $cuda_path"
-            & $nvcc_path --version
-          } else {
-            Add-Content -Path $env:GITHUB_ENV -Value "INSIGHTAT_WINDOWS_CUDA=OFF"
-            Write-Warning "CUDA toolkit is unavailable; building the Windows GLSL/SiftGPU fallback."
-          }
+          {
+            echo "tag=${tag}"
+            echo "upload_assets=${upload_assets}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Setup Visual Studio
         uses: microsoft/setup-msbuild@v3
         with:
           vs-version: '17'
+
+      # Hosted runners have no NVIDIA GPU. Install the CUDA 12.8 toolkit so
+      # .\build.ps1 package produces a CUDA zip with bundled runtime DLLs.
+      - name: Install CUDA 12.8 Toolkit
+        timeout-minutes: 40
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\packaging\windows\install_cuda.ps1
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "CUDA 12.8 installation failed"
+            exit 1
+          }
+          $cuda_path = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8"
+          if (-not (Test-Path (Join-Path $cuda_path "bin\nvcc.exe"))) {
+            Write-Error "CUDA 12.8 nvcc.exe was not found at $cuda_path"
+            exit 1
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "CUDA_PATH=$cuda_path"
+          Add-Content -Path $env:GITHUB_ENV -Value "INSIGHTAT_WINDOWS_CUDA=ON"
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $cuda_path "bin")
+          Write-Host "Using CUDA toolkit: $cuda_path"
 
       - name: Check disk space
         shell: pwsh
@@ -161,10 +147,9 @@ jobs:
             C:/vcpkg/installed
             C:/vcpkg/downloads
             C:/vcpkg/binary-cache
-          key: ${{ runner.os }}-vcpkg-manifest-${{ matrix.cuda }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'triplets/x64-windows-release.cmake') }}
+          key: ${{ runner.os }}-vcpkg-manifest-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'packaging/windows/triplets/x64-windows-release.cmake') }}
           restore-keys: |
-            ${{ runner.os }}-vcpkg-manifest-${{ matrix.cuda }}-
-          save-always: true
+            ${{ runner.os }}-vcpkg-manifest-
 
       - name: Install vcpkg manifest dependencies
         timeout-minutes: 180
@@ -175,7 +160,7 @@ jobs:
           & "$env:VCPKG_ROOT/vcpkg.exe" install `
             --x-manifest-root="$env:GITHUB_WORKSPACE" `
             --x-install-root="$env:VCPKG_INSTALLED_DIR" `
-            --overlay-triplets="$env:GITHUB_WORKSPACE/triplets" `
+            --overlay-triplets="$env:GITHUB_WORKSPACE/packaging/windows/triplets" `
             --triplet="$env:VCPKG_DEFAULT_TRIPLET" `
             --clean-after-build
           if ($LASTEXITCODE -ne 0) {
@@ -184,71 +169,20 @@ jobs:
           }
           & "$env:VCPKG_ROOT/vcpkg.exe" list
 
-      - name: Configure CMake
+      - name: Build Windows package
         shell: pwsh
+        env:
+          ELECTRON_GET_USE_PROXY: '0'
         run: |
-          $cuda_path = $env:CUDA_PATH
-          $cuda_enabled = $env:INSIGHTAT_WINDOWS_CUDA -eq "ON"
-          $cmake_args = @(
-            "-B", "build",
-            "-S", ".",
-            "-G", "Visual Studio 17 2022",
-            "-A", "x64",
-            "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake",
-            "-DVCPKG_TARGET_TRIPLET=$env:VCPKG_DEFAULT_TRIPLET",
-            "-DVCPKG_INSTALLED_DIR=$env:VCPKG_INSTALLED_DIR",
-            "-DVCPKG_OVERLAY_TRIPLETS=$env:GITHUB_WORKSPACE/triplets",
-            "-DVCPKG_MANIFEST_MODE=ON",
-            "-DVCPKG_MANIFEST_DIR=$env:GITHUB_WORKSPACE",
-            "-DCMAKE_BUILD_TYPE=Release",
-            "-DINSIGHTAT_BUILD_QT_UI=OFF",
-            "-DINSIGHTAT_BUILD_RENDER_TESTS=OFF"
-          )
-          if ($cuda_enabled) {
-            $nvcc_path = Join-Path $cuda_path "bin\nvcc.exe"
-            if (-not (Test-Path $nvcc_path)) {
-              Write-Error "CUDA mode was selected but nvcc.exe was not found at $nvcc_path"
-              exit 1
-            }
-            $cmake_args += @(
-              "-DCMAKE_CUDA_COMPILER=$nvcc_path",
-              "-DCUDAToolkit_ROOT=$cuda_path",
-              "-DCMAKE_CUDA_ARCHITECTURES=60-virtual;61-virtual;70-virtual;75-virtual;80-virtual;86-virtual;89-virtual;90-virtual;120-virtual",
-              "-DSIFTGPU_ENABLE_CUDA=ON",
-              "-DINSIGHTAT_ENABLE_SIFTGPU=ON"
-            )
-          } else {
-            Write-Host "Configuring the Windows GLSL/SiftGPU fallback without CUDA."
-            $cmake_args += @(
-              "-DCMAKE_DISABLE_FIND_PACKAGE_CUDAToolkit=TRUE",
-              "-DSIFTGPU_ENABLE_CUDA=OFF",
-              "-DINSIGHTAT_ENABLE_SIFTGPU=ON"
-            )
-          }
-          cmake @cmake_args
+          powershell -ExecutionPolicy Bypass -File .\build.ps1 package
           if ($LASTEXITCODE -ne 0) {
-            Write-Error "CMake configuration failed"
+            Write-Error "Windows package build failed"
             exit 1
           }
-          Write-Host "CMake configured successfully"
-
-      - name: Build
-        shell: pwsh
-        run: |
-          Write-Host "Starting build..."
-          cmake --build build --config Release --verbose -j 4
-          if ($LASTEXITCODE -ne 0) {
-            Write-Error "Build failed"
-            exit 1
-          }
-          Write-Host "Build completed successfully"
-
-      - name: Stage Windows runtime package
-        shell: pwsh
-        run: |
-          & "$env:GITHUB_WORKSPACE\packaging\windows\package.ps1" -StageOnly
-          if ($LASTEXITCODE -ne 0) {
-            Write-Error "Windows packaging failed"
+          Get-ChildItem $env:OUTPUT_DIR
+          $zip = Get-ChildItem $env:OUTPUT_DIR -Filter "InsightAT-desktop-*-cuda12.8-windows-x64.zip"
+          if (-not $zip) {
+            Write-Error "Expected a CUDA 12.8 Windows package zip"
             exit 1
           }
 
@@ -262,42 +196,35 @@ jobs:
           Write-Host "Disk space after cleanup:"
           Get-PSDrive C | Select-Object Name, @{label='Used(GB)';expression={[math]::Round($_.Used/1GB,2)}}, @{label='Free(GB)';expression={[math]::Round($_.Free/1GB,2)}}
 
-      - name: Package full GUI (GUI + Viewer + CLI)
-        shell: bash
-        env:
-          ELECTRON_GET_USE_PROXY: '0'
-          INSIGHTAT_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
-          ISAT_BIN_DIR: ${{ github.workspace }}/windows-package
-        run: |
-          chmod +x scripts/package/build_sfm_gui.sh scripts/package/build_sfm_viewer.sh
-          ./scripts/package/build_sfm_gui.sh win
-
-      - name: Stage and validate full GUI zip
-        shell: bash
-        run: |
-          set -euo pipefail
-          gui_version="$(tr -d '[:space:]' < VERSION)"
-          gui_source="dist/sfm-gui/InsightAT-${gui_version}-win-x64.zip"
-          test -f "${gui_source}"
-          gui_name="InsightAT-${gui_version}-windows-x64.zip"
-          cp -a "${gui_source}" "${gui_name}"
-          python3 scripts/package/check_gui_bundle.py "${gui_name}"
-          sha256sum "${gui_name}" | tee "${gui_name}.sha256"
-
       - name: Run tests
         shell: pwsh
         working-directory: build
         run: |
           ctest --build-config Release --verbose -E "cuda|geo_ransac|opengl"
 
+      - name: Hash release zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(find "${OUTPUT_DIR}" -maxdepth 1 -type f -name '*.zip' | wc -l)" -eq 1
+          (
+            cd "${OUTPUT_DIR}"
+            sha256sum InsightAT-desktop-*.zip | tee SHA256SUMS
+            for zip in InsightAT-desktop-*.zip; do
+              sha256sum "${zip}" > "${zip}.sha256"
+            done
+          )
+          find "${OUTPUT_DIR}" -maxdepth 1 -type f -print
+
       # Package binaries are intentionally not stored as Actions artifacts due to quota.
       - name: Upload assets to GitHub Release
-        if: success() && steps.meta.outputs.tag != ''
+        if: steps.meta.outputs.upload_assets == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           gh release upload "${{ steps.meta.outputs.tag }}" \
-            "InsightAT-$(tr -d '[:space:]' < VERSION)-windows-x64.zip" \
-            "InsightAT-$(tr -d '[:space:]' < VERSION)-windows-x64.zip.sha256" \
+            "${OUTPUT_DIR}"/*.zip \
+            "${OUTPUT_DIR}"/*.sha256 \
+            "${OUTPUT_DIR}"/SHA256SUMS \
             --clobber
