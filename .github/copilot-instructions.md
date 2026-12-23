@@ -205,7 +205,10 @@ make isat_geo -j4                   # 构建单个工具
 - GPU Stage 2（主线程 EGL）中**禁止读写磁盘**
 
 # 文档
-详细文档请先阅读 README.md 与 `docs/design/`。编码规范遵守根目录 `.clang-format` 与 `AGENTS.md`。
+详细文档请先阅读 README.md 与 `docs/design/`。编码规范遵守根目录 `.clang-format` 与 `AGENTS.md`。发布流程见 `docs/design/release.md`。
+
+# Git 提交署名
+Agent 不得把自己写入 git 提交。保持仓库已有的人类作者信息。禁止添加 `Co-authored-by`、`Made-with` 或其他指向 Cursor、cursoragent 及其他 agent 的署名。禁止修改 `user.name` 或 `user.email`。
 
 # 其他说明
 在agent模式下， 应该先就理解的内容进行总结，并交互确认，甚至讨论， 然后再进行设计和代码编写。 首先需要是一个Structure from Motion (SfM), 摄影测量、计算机视觉多视图几何，SLAM方面的专家，要有非常强的时间经验和算法工程能力， 以这个背景来进行思考、设计和编码
