@@ -2,7 +2,7 @@
 """Reference reader and objective evaluator for InsightAT BA snapshots (problem.isat_ba, schema v2).
 
 Only depends on numpy. The evaluator uses nothing but the file contents, which is the
-point of the format: see docs/BA_SNAPSHOT_FORMAT.md.
+point of the format: see docs/design/ba-snapshot.md.
 
 Usage:
   python3 scripts/isat_ba_snapshot.py <problem.isat_ba | case_dir | snapshot_root> [--limit N]

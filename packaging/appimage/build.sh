@@ -20,7 +20,7 @@ export INSIGHTAT_BUILD_DIR="${INSIGHTAT_BUILD_DIR:-${REPO_ROOT}/build}"
 export CUDA_LIBS_DIR="${CUDA_LIBS_DIR:-/usr/local/cuda-12.8/lib64}"
 INSIGHTAT_BASE_VERSION="$(tr -d '[:space:]' < "${REPO_ROOT}/VERSION" 2>/dev/null || echo "0.1.0")"
 export VERSION="${VERSION:-${INSIGHTAT_BASE_VERSION}-cuda12.8}"
-export APPIMAGE_OUT_DIR="${APPIMAGE_OUT_DIR:-${REPO_ROOT}/build-appimage}"
+export APPIMAGE_OUT_DIR="${APPIMAGE_OUT_DIR:-${REPO_ROOT}/build/packages/appimage}"
 export BUNDLE_PYTHON="${BUNDLE_PYTHON:-1}"
 export BUNDLE_PYTHON_DIST="${BUNDLE_PYTHON_DIST:-0}"
 
@@ -73,14 +73,6 @@ for f in "${isats[@]}"; do
   [[ -f "$f" && -x "$f" ]] || { echo "ERROR: not executable: $f" >&2; exit 1; }
   cp -a "$f" "$APPDIR/usr/bin/"
 done
-for optional in at_bundler_viewer InsightAT; do
-  f="${INSIGHTAT_BUILD_DIR}/${optional}"
-  if [[ -f "$f" && -x "$f" ]]; then
-    cp -a "$f" "$APPDIR/usr/bin/"
-    echo "Bundling optional binary: ${optional}"
-  fi
-done
-
 for _helper in isat_tools isat_info; do
   if [[ -f "${SCRIPT_DIR}/${_helper}" ]]; then
     cp -a "${SCRIPT_DIR}/${_helper}" "$APPDIR/usr/bin/${_helper}"
@@ -131,17 +123,32 @@ file_is_elf() {
   file -b --mime-type "$1" 2>/dev/null | grep -q 'application/x-executable' || file -b "$1" 2>/dev/null | grep -qE '^ELF'
 }
 
+# Ubuntu usrmerge reports almost every system library under /lib/*. Skip only the
+# glibc loader family so the 22.04 AppImage still runs on newer hosts.
+should_skip_bundled_lib() {
+  local base
+  base="$(basename "$1")"
+  case "$base" in
+    linux-vdso.so*|ld-linux*.so*|libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|libanl.so.*|libutil.so.*|libnsl.so.*|libBrokenLocale.so.*|libthread_db.so.*)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
 for exe in "$APPDIR"/usr/bin/*; do
   [[ -f "$exe" && -x "$exe" ]] || continue
   file_is_elf "$exe" || continue
   ldd "$exe" 2>/dev/null | awk '/=>/ {print $3}' | while read -r lib; do
     [[ -n "$lib" && -f "$lib" ]] || continue
+    if should_skip_bundled_lib "$lib"; then
+      continue
+    fi
     case "$lib" in
-      /lib/*|/usr/lib/libc.so*|/usr/lib/x86_64-linux-gnu/libc.so*) continue ;;
       # Skip CUDA/cuDSS here — force CUDA-12 bundle below (ldd may pick CUDA 13 cuDSS).
       *libcudart.so*|*libcublas*.so*|*libcusolver.so*|*libcusparse.so*|*libnvJitLink.so*|*libcufft.so*|*libnvrtc.so*|*libcudss.so*) continue ;;
     esac
-    cp -n "$lib" "$APPDIR/usr/lib/" 2>/dev/null || true
+    insightat_copy_shared_lib "$APPDIR/usr/lib" "$lib"
   done
 done
 
@@ -180,6 +187,11 @@ EOF
 chmod +x "$APPRUN_SRC"
 cp -a "$APPRUN_SRC" "$APPDIR/AppRun"
 chmod +x "$APPDIR/AppRun"
+
+if [[ "${APPIMAGE_SKIP_OUTPUT:-0}" == "1" ]]; then
+  echo "AppDir ready for embedding: $APPDIR"
+  exit 0
+fi
 
 LINUXDEPLOY_URL="https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
 wget -N -q -P "$TOOLS_DIR" "$LINUXDEPLOY_URL" 2>/dev/null || true

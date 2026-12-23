@@ -196,16 +196,36 @@ function resolveViewerExecutable(sfmViewerApp) {
     candidates.push(sfmViewerApp);
   }
   if (process.execPath) {
-    candidates.push(path.join(path.dirname(process.execPath), 'insightat-sfm-viewer'));
+    const exeDir = path.dirname(process.execPath);
+    candidates.push(
+      path.join(exeDir, 'isat_sfm_viewer'),
+      path.join(exeDir, 'insightat-sfm-viewer'),
+      path.join(exeDir, 'isat_sfm_viewer.exe'),
+      path.join(exeDir, 'sfm-viewer-app', 'isat_sfm_viewer'),
+      path.join(exeDir, 'sfm-viewer-app', 'isat_sfm_viewer.exe')
+    );
   }
+  const repoRoot = path.resolve(__dirname, '..', '..');
   candidates.push(
+    path.join(repoRoot, 'build', 'sfm-viewer', 'linux-unpacked', 'isat_sfm_viewer'),
+    path.join(repoRoot, 'build', 'sfm-viewer', 'win-unpacked', 'isat_sfm_viewer.exe')
+  );
+  candidates.push(
+    '/opt/insightat/isat_sfm_viewer',
+    '/usr/bin/isat_sfm_viewer',
+    '/opt/insightat-viewer/isat_sfm_viewer',
     '/opt/insightat/insightat-sfm-viewer',
     '/usr/bin/insightat-sfm-viewer',
     '/opt/insightat-viewer/insightat-sfm-viewer'
   );
   if (process.env.PATH) {
     for (const dir of String(process.env.PATH).split(path.delimiter)) {
-      if (dir) candidates.push(path.join(dir, 'insightat-sfm-viewer'));
+      if (dir) {
+        candidates.push(
+          path.join(dir, 'isat_sfm_viewer'),
+          path.join(dir, 'insightat-sfm-viewer')
+        );
+      }
     }
   }
   for (const candidate of candidates) {
@@ -253,7 +273,8 @@ ipcMain.handle('project:viewReconstruction', async () => {
     args = ['--no-sandbox', sfmViewerApp, viewPath];
   } else {
     throw new Error(
-      'Bundled SfM Viewer executable not found. Repair or reinstall the full InsightAT GUI package.'
+      'SfM Viewer executable not found. Install insightat-sfm-viewer (or insightat-all) ' +
+        'to provide isat_sfm_viewer, or use a GUI build with the viewer bundled.'
     );
   }
 

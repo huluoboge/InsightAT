@@ -8,34 +8,75 @@ InsightAT 是开源、全自动、易用的 SfM 稀疏重建工具——把影�
 
 支持平台：**Ubuntu 22.04 / 24.04** 与 **Windows**，**CUDA 12.8**。默认构建为纯 CLI（`isat_*`）。
 
-Release 下载文件名规则见 [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md)（`cli` / `sfm-gui`）。Viewer 已包含在 GUI 包中。
+Linux 发布一个集成桌面 AppImage；Windows 发布一个集成桌面 zip。两者都包含 GUI、Viewer 和 CLI。见 [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md)。
 
-## 技术现状
+## 文档
 
-- [English](docs/TECHNICAL_STATUS_EN.md)
-- [简体中文](docs/TECHNICAL_STATUS.md)
+- [现行设计](docs/design/README.md)
+- [技术报告](docs/report/report.md) / [Technical report](docs/report/report-en.md)
+- [技术现状](docs/TECHNICAL_STATUS.md) / [Technical status](docs/TECHNICAL_STATUS_EN.md)
+- [开发日记](docs/journal/README.md)
 
 ## 快速开始
-
-### 本地编译（Linux）
 
 ```bash
 git clone --recurse-submodules https://github.com/huluoboge/InsightAT.git
 cd InsightAT
-./packaging/linux/build.sh
-# 产物：./build/isat_*
 ```
 
-完整打包说明（AppImage、deb、Docker、Windows zip）见 [packaging/README.md](packaging/README.md)。
+### 本地构建（Linux）
+
+```bash
+./build.sh
+# 编译 C++ CLI，产物：./build/isat_*
+```
+
+桌面 GUI 和 Viewer 也可以用一个命令构建（首次会自动安装所需依赖）：
+
+```bash
+./build.sh gui
+# 生成可直接运行的入口：
+./build/isat_sfm_gui
+./build/isat_sfm_viewer
+```
+
+如果希望从构建命令启动 GUI，也可以运行 `./build.sh run-gui`。
+
+生成单个 Linux AppImage（GUI 内嵌 Viewer，并捆绑刚编译的 CLI）：
+
+```bash
+./build.sh package
+# → ./build/sfm-gui/*.AppImage
+```
+
+完整打包说明见 [packaging/README.md](packaging/README.md)。
+
+### 本地构建（Windows）
+
+需要 Visual Studio 2022、CMake 和 vcpkg（`VCPKG_ROOT` 或 `C:\vcpkg`）。本机有 CUDA 12.8 时会启用 CUDA。Windows 发布包会带上 CUDA 运行库 DLL。
+
+```powershell
+.\build.ps1
+# 编译 C++ CLI，产物：.\build\Release\isat_*.exe
+
+.\build.ps1 gui
+# 生成可直接运行的入口：
+.\build\isat_sfm_gui.cmd
+.\build\isat_sfm_viewer.cmd
+
+.\build.ps1 package
+# → .\build\packages\windows\InsightAT-desktop-*-windows-x64.zip
+```
+
+`.\build.ps1 release` 产出同一个 Windows zip。Windows 发布走本机工具链，不使用 Linux 的 Docker 发布镜像。
 
 ### 发布镜像（Docker）
 
 Ubuntu 22.04 + CUDA 12.8，含 GPU BA（cuda-ba；Ceres + cuDSS 回退）：
 
 ```bash
-./packaging/docker-build.sh run
-# → ./build-appimage/*.AppImage
-# → ./build-deb/*.deb
+./build.sh release
+# → ./build/packages/desktop/*.AppImage
 ```
 
 CUDA 12.4 及以上版本可用时，增量 BA 优先使用内置 `cuda-ba` backend
@@ -55,14 +96,18 @@ submodule；不满足 CUDA 条件的构建仍使用 Ceres。
 isat_sfm -i /data/images -w /data/work
 ```
 
-### Release 安装包
+### Linux AppImage
 
 ```bash
-# 桌面包：GUI + Viewer + CLI 运行时
-./InsightAT-*-linux-x86_64-ubuntu22.04.AppImage
+chmod +x InsightAT-desktop-*-linux-x86_64.AppImage
+./InsightAT-desktop-*-linux-x86_64.AppImage
 ```
 
-[下载说明](packaging/RELEASE_ASSETS.md)列出了 Ubuntu 22.04 和 24.04 各自的 deb 和 AppImage，以及 Windows ZIP。每个包都包含 GUI、Viewer 和 CLI。
+AppImage 内含 GUI、Viewer 和 CLI。详见 [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md)。
+
+### Windows zip
+
+解压 `InsightAT-desktop-*-cuda12.8-windows-x64.zip` 后运行 `isat_sfm_gui.exe`。命令行工具在 `bin\`，CUDA 运行库已放在同一目录。CUDA 计算需要 NVIDIA 驱动和 GPU。
 
 ## 开源协议
 

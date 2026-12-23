@@ -1,26 +1,28 @@
-# Release packages
+# Release assets
 
-Each release provides five x86-64 downloads. All include the desktop GUI,
-reconstruction Viewer, and CLI runtime.
+Linux publishes one integrated AppImage containing the Electron GUI, Viewer,
+CLI tools, and required runtime libraries. It is built on Ubuntu 22.04 and
+smoke-tested on Ubuntu 22.04 and 24.04.
 
-- Ubuntu 22.04 deb: `InsightAT-<version>-linux-amd64-ubuntu22.04.deb`
-- Ubuntu 22.04 AppImage: `InsightAT-<version>-linux-x86_64-ubuntu22.04.AppImage`
-- Ubuntu 24.04 deb: `InsightAT-<version>-linux-amd64-ubuntu24.04.deb`
-- Ubuntu 24.04 AppImage: `InsightAT-<version>-linux-x86_64-ubuntu24.04.AppImage`
-- Windows ZIP: `InsightAT-<version>-windows-x64.zip`
+Windows publishes one integrated zip containing the GUI, Viewer, CLI tools,
+and required runtime libraries, including CUDA 12 redistributable DLLs.
 
-Choose the deb or AppImage that matches your Ubuntu version. On Windows,
-extract the ZIP and launch the GUI executable. CLI executables are in
-`resources/bin`.
+| Platform | Release files |
+|---|---|
+| Linux | `InsightAT-desktop-<version>-linux-x86_64.AppImage` and `.sha256` |
+| Windows | `InsightAT-desktop-<version>-cuda12.8-windows-x64.zip` and `.sha256` |
 
-## Version naming
+The Linux AppImage is the recommended download for Linux desktop users. Make
+it executable, then launch it:
 
-Use `MAJOR.MINOR.PATCH` in `VERSION`, for example `0.3.0`. Prefix the
-Git tag with `v`, for example `v0.3.0`. For a release candidate, use
-`0.3.0-rc.1` in `VERSION` and `v0.3.0-rc.1` as the tag.
-Download filenames use the exact version from `VERSION`, followed by
-platform, architecture, and the Ubuntu version for Linux packages.
-Both release workflows require the tag and `VERSION` to match.
+```bash
+chmod +x InsightAT-desktop-*-linux-x86_64.AppImage
+./InsightAT-desktop-*-linux-x86_64.AppImage
+```
 
-Checksums accompany the downloads. CUDA workloads require a compatible
-NVIDIA driver.
+Extract the Windows zip, then launch `isat_sfm_gui.exe`. Command-line tools
+are in `bin\`. CUDA runtime DLLs are bundled next to the CLI; CUDA execution
+still needs an NVIDIA driver and GPU.
+
+Release workflows upload assets when a release is published (including
+pre-releases), or when manually dispatched with an existing release tag.

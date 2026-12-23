@@ -11,10 +11,9 @@
     "start": "electron --no-sandbox .",
     "postinstall": "node scripts/ensure-electron.js",
     "check": "node --check src/main.js && node --check src/preload.js && node --check src/pipeline.js && node --check src/renderer.js && node --check src/log_tailer.js",
-    "pack": "bash ../scripts/package/run_electron_builder.sh --linux dir",
-    "pack:appimage": "bash ../scripts/package/run_electron_builder.sh --linux AppImage",
-    "pack:deb": "bash ../scripts/package/run_electron_builder.sh --linux deb",
-    "pack:win": "bash ../scripts/package/run_electron_builder.sh --win zip"
+    "pack": "bash ../packaging/electron/run_electron_builder.sh --linux dir",
+    "pack:appimage": "bash ../packaging/electron/run_electron_builder.sh --linux AppImage",
+    "pack:win": "bash ../packaging/electron/run_electron_builder.sh --win zip"
   },
   "devDependencies": {
     "electron": "^31.7.7",
@@ -23,12 +22,12 @@
   "build": {
     "appId": "com.insightat.sfmgui",
     "productName": "insightat",
-    "executableName": "insightat-sfm-gui",
-    "artifactName": "InsightAT-${version}-${os}-${arch}.${ext}",
+    "executableName": "isat_sfm_gui",
+    "artifactName": "InsightAT-sfm-gui-${version}-${os}-${arch}.${ext}",
     "afterPack": "./scripts/after-pack.js",
     "icon": "assets/icons",
     "directories": {
-      "output": "../dist/sfm-gui"
+      "output": "../build/sfm-gui"
     },
     "files": [
       "src/**/*",
@@ -37,7 +36,17 @@
     ],
     "extraResources": [
       {
-        "from": "../staging/bin",
+        "from": "../sfm-viewer",
+        "to": "sfm-viewer",
+        "filter": [
+          "**/*",
+          "!node_modules/**",
+          "!.git/**",
+          "!dist/**"
+        ]
+      },
+      {
+        "from": "../build/staging/bin",
         "to": "bin",
         "filter": [
           "**/*"
@@ -47,8 +56,7 @@
     "linux": {
       "target": [
         "dir",
-        "AppImage",
-        "deb"
+        "AppImage"
       ],
       "icon": "assets/icons",
       "category": "Science",
@@ -58,11 +66,6 @@
         "Name": "InsightAT",
         "Comment": "InsightAT SfM desktop shell (CLI + reconstruction viewer)"
       }
-    },
-    "deb": {
-      "packageName": "insightat-sfm-gui",
-      "afterInstall": "scripts/gui-after-install.sh",
-      "afterRemove": "scripts/gui-after-remove.sh"
     },
     "win": {
       "target": [

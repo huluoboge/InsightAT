@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="InsightAT: simple, fully automated SfM — from an image folder to sparse models with minimal knobs." />
-  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="icon" type="image/png" href="assets/homepage/favicon.png" />
   <title>InsightAT — Simple Automated SfM</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -318,7 +318,7 @@
 
 <nav id="main-nav">
   <a class="brand" href="#">
-    <img src="logo-128.png" alt="" />
+    <img src="assets/homepage/logo-128.png" alt="" />
     Insight<span>AT</span>
   </a>
   <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
@@ -403,7 +403,7 @@
     </div>
     <div class="feature-card">
       <h3>Production packaging</h3>
-      <p>AppImage / deb for CLI; separate Electron packages for GUI and standalone Viewer.</p>
+      <p>One Linux AppImage and one Windows zip, each containing the GUI, Viewer, and CLI tools.</p>
     </div>
   </div>
 </section>
@@ -439,15 +439,13 @@
     </div>
   </div>
   <figure style="margin-top:1.6rem;">
-    <img src="images/pipeline/isat_sfm_pipeline.svg"
+    <img src="assets/pipeline/isat_sfm_pipeline.svg"
          alt="isat_sfm CLI pipeline: stages, subprocesses and artifacts"
          style="width:100%; height:auto; border:1px solid #e5e7eb; border-radius:10px;" />
     <figcaption style="margin-top:0.5rem; font-size:0.85rem; color:#6b7280;">
       Full <code>isat_sfm</code> CLI flow &mdash; stages, subprocesses and artifacts.
       See the
-      <a href="https://github.com/huluoboge/InsightAT/blob/main/docs/TECHNICAL_STATUS_EN.md" target="_blank" rel="noopener">English technical status</a>
-      or
-      <a href="https://github.com/huluoboge/InsightAT/blob/main/docs/TECHNICAL_STATUS.md" target="_blank" rel="noopener">简体中文技术现状</a>
+      <a href="https://github.com/huluoboge/InsightAT/blob/main/docs/design/pipeline.md" target="_blank" rel="noopener">living design notes</a>
       for the match-stage decision tree and the incremental SfM loop.
     </figcaption>
   </figure>
@@ -490,7 +488,7 @@ isat_sfm -i /data/images -w /data/work --undistort</code></pre>
   </div>
 
   <p style="font-size:0.9rem; color:#6b7280;">
-    Full packaging (AppImage, deb, Docker, Windows): see
+    Full packaging (Linux AppImage, Docker, Windows zip): see
     <a href="https://github.com/huluoboge/InsightAT/blob/main/packaging/README.md" target="_blank" rel="noopener">packaging/README.md</a>.
   </p>
 </section>
@@ -498,14 +496,14 @@ isat_sfm -i /data/images -w /data/work --undistort</code></pre>
 <section id="download">
   <h2>Download</h2>
   <p>
-    Grab the latest artifacts from GitHub Releases (CLI AppImage/deb, Windows zip,
-    and Electron GUI / Viewer packages when published).
+    Grab the latest artifacts from GitHub Releases: one Linux AppImage and one
+    Windows zip, each containing the GUI, Viewer, and CLI.
   </p>
 
   <div class="download-grid">
     <a class="download-card" href="https://github.com/huluoboge/InsightAT/releases" target="_blank" rel="noopener">
       <div class="platform">All releases</div>
-      <div class="detail">CLI · GUI · Viewer</div>
+      <div class="detail">GUI · Viewer · CLI</div>
       <div style="margin-top:0.5rem; font-size:0.85rem; color:#60a5fa; font-weight:600;">GitHub Releases →</div>
     </a>
     <a class="download-card" href="https://github.com/huluoboge/InsightAT" target="_blank" rel="noopener">
@@ -522,14 +520,15 @@ isat_sfm -i /data/images -w /data/work --undistort</code></pre>
 </section>
 
 <section id="report">
-  <h2>Technical Report &amp; Status</h2>
+  <h2>Design, Report &amp; Status</h2>
   <p>
-    The technical report explains why InsightAT exists, how its staged pipeline
-    is organized, and which strategies make the default path automatic. The
-    technical status document records the code-level details, real defaults,
-    and current implementation state.
+    Living design notes describe the current implementation. The technical
+    report explains why InsightAT exists and how the staged pipeline is
+    organized. The status board records version, defaults, and current
+    boundaries.
   </p>
   <p style="margin-top:0.8rem;">
+    <a class="btn btn-secondary" href="https://github.com/huluoboge/InsightAT/blob/main/docs/design/README.md" target="_blank" rel="noopener">现行设计</a>
     <a class="btn btn-secondary" href="https://github.com/huluoboge/InsightAT/blob/main/docs/report/report.md" target="_blank" rel="noopener">技术报告（中文）</a>
     <a class="btn btn-secondary" href="https://github.com/huluoboge/InsightAT/blob/main/docs/report/report-en.md" target="_blank" rel="noopener">Technical Report (English)</a>
     <a class="btn btn-secondary" href="https://github.com/huluoboge/InsightAT/blob/main/docs/TECHNICAL_STATUS.md" target="_blank" rel="noopener">技术现状（中文）</a>
