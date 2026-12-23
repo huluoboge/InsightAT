@@ -110,7 +110,7 @@ The AppImage contains the GUI, Viewer, and CLI tools. See [packaging/RELEASE_ASS
 
 ### Windows zip
 
-Extract `InsightAT-desktop-*-cuda12.8-windows-x64.zip`, then launch `isat_sfm_gui.exe`. Command-line tools are in `bin\`, with the CUDA runtime DLLs beside them. CUDA execution still needs an NVIDIA driver and GPU.
+Extract `InsightAT-desktop-*-cuda12.8-windows-x64.zip`, then launch `isat_sfm_gui.exe`. If the release published numbered `.zip.001` parts, reassemble them with `copy /b` first. Command-line tools are in `bin\`, with the CUDA runtime DLLs beside them. CUDA execution still needs an NVIDIA driver and GPU.
 
 ## License
 

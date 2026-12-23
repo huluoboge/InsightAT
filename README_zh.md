@@ -107,7 +107,7 @@ AppImage 内含 GUI、Viewer 和 CLI。详见 [packaging/RELEASE_ASSETS.md](pack
 
 ### Windows zip
 
-解压 `InsightAT-desktop-*-cuda12.8-windows-x64.zip` 后运行 `isat_sfm_gui.exe`。命令行工具在 `bin\`，CUDA 运行库已放在同一目录。CUDA 计算需要 NVIDIA 驱动和 GPU。
+解压 `InsightAT-desktop-*-cuda12.8-windows-x64.zip` 后运行 `isat_sfm_gui.exe`。如果 Release 提供的是 `.zip.001` 分卷，先用 `copy /b` 拼回完整 zip。命令行工具在 `bin\`，CUDA 运行库已放在同一目录。CUDA 计算需要 NVIDIA 驱动和 GPU。
 
 ## 开源协议
 
