@@ -1,11 +1,12 @@
 # Changelog
 
 This is a user-facing changelog for quick scanning.
-For detailed historical implementation notes, see the
-[archived development changelog](docs/archive/2026-09-28/dev-notes/CHANGELOG.md).
-For the current implemented baseline, see the
+For the current implementation, see the
+[living design notes](docs/design/README.md),
 [English technical status](docs/TECHNICAL_STATUS_EN.md) and
 [Chinese technical status](docs/TECHNICAL_STATUS.md).
+Development records, including dated copies of notes through 2026-09-28, are kept in the
+[development journal](docs/journal/README.md).
 
 ## 0.3.0 - 2026-12-02 (Pre-release)
 
@@ -61,7 +62,7 @@ For the current implemented baseline, see the
 - Large-scene performance: BA angle-based outlier rejection up to ~8x faster and full-scan retriangulation up to ~6x faster.
 - Fixed the epoch gate for non-triangulated tracks so newly triangulable tracks are retried during full scans.
 
-Release notes: [`docs/archive/2026-09-28/develop/release/v0.2.4.md`](docs/archive/2026-09-28/develop/release/v0.2.4.md).
+Release notes: [`docs/journal/2026-05-19-release-v0-2-4.md`](docs/journal/2026-05-19-release-v0-2-4.md).
 
 ## 0.2.3 - 2026-05-17
 
@@ -104,7 +105,7 @@ Release notes: [`docs/archive/2026-09-28/develop/release/v0.2.4.md`](docs/archiv
 - Logging was improved to print the candidate / matched / verified pair JSON paths directly for easier debugging.
 - BA and PoseLib tuning were updated with larger iteration budgets and revised observation weighting based on pixel-domain standard deviations.
 
-Pre-release notes: [`docs/archive/2026-09-28/dev-notes/release-v0.2.1.md`](docs/archive/2026-09-28/dev-notes/release-v0.2.1.md).
+Pre-release notes: [`docs/journal/2026-05-08-release-v0-2-1.md`](docs/journal/2026-05-08-release-v0-2-1.md).
 
 ## 0.2.0 - 2026-05-06
 
@@ -124,4 +125,4 @@ Pre-release notes: [`docs/archive/2026-09-28/dev-notes/release-v0.2.1.md`](docs/
 - Fixed issues in `at_bundler_viewer` rendering/loading.
 - Overall performance improvements across geometry verification / IDC writing / GPU cascade scheduling.
 
-Release notes: [`docs/archive/2026-09-28/dev-notes/release-v0.2.0.md`](docs/archive/2026-09-28/dev-notes/release-v0.2.0.md).
+Release notes: [`docs/journal/2026-05-06-release-v0-2-0.md`](docs/journal/2026-05-06-release-v0-2-0.md).

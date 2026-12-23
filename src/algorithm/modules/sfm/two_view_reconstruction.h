@@ -20,7 +20,7 @@
  * gpu_twoview_sfm.h (gpu_ba_residuals).
  *
  * All functions are in namespace insight::sfm.
- * No GPU / Qt dependency.
+ * No GPU dependency.
  */
 #pragma once
 

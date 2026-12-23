@@ -165,7 +165,7 @@ bool ba_factor_graph_to_problem(const BAFactorGraph& graph, BAProblem* problem,
 /// The file is an IDC container (format isat_ba_problem, schema_version 2).
 /// Its JSON descriptor contains searchable snapshot metadata and the factor
 /// table definitions; typed binary blobs contain variables, factors and the
-/// optional reference result. See docs/BA_SNAPSHOT_FORMAT.md.
+/// optional reference result. See docs/design/ba-snapshot.md.
 ///
 /// The payload uses named IDC blobs and does not dump C++ object memory, so
 /// padding/ABI changes cannot silently corrupt a corpus.

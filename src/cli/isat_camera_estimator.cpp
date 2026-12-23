@@ -31,6 +31,13 @@
 #include <unordered_map>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #include <glog/logging.h>
 #include <nlohmann/json.hpp>
 
@@ -674,7 +681,14 @@ int main(int argc, char* argv[]) {
     // Search relative to the executable and to CWD.
     std::vector<std::string> candidates;
     {
+#ifdef _WIN32
+      wchar_t module_path[MAX_PATH];
+      const DWORD n = GetModuleFileNameW(nullptr, module_path, MAX_PATH);
+      fs::path exe = (n > 0 && n < MAX_PATH) ? fs::path(module_path).parent_path()
+                                            : fs::current_path();
+#else
       fs::path exe = fs::canonical("/proc/self/exe").parent_path();
+#endif
       candidates.push_back((exe / default_rel).string());
       candidates.push_back((exe.parent_path() / default_rel).string());
       candidates.push_back(default_rel); // CWD fallback

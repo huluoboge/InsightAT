@@ -1,11 +1,6 @@
-# FindEGL.cmake
-# Find EGL library for headless OpenGL rendering
+# Find EGL library for headless OpenGL rendering.
 #
-# This module defines:
-#  EGL_FOUND        - True if EGL is found
-#  EGL_INCLUDE_DIR  - EGL include directory
-#  EGL_LIBRARY      - EGL library path
-#  EGL::EGL         - Imported target (if found)
+# Defines EGL_FOUND, EGL_INCLUDE_DIR, EGL_LIBRARY and EGL::EGL.
 
 # vcpkg provides EGL on Windows through ANGLE. Its wrapper sets
 # EGL_LIBRARY to the ANGLE imported target, so keep that target form instead
@@ -18,7 +13,6 @@ if(WIN32 AND TARGET unofficial::angle::libEGL)
     set(EGL_LIBRARY unofficial::angle::libEGL)
 endif()
 
-# Find EGL include directory
 if(NOT EGL_INCLUDE_DIR)
     find_path(EGL_INCLUDE_DIR
         NAMES EGL/egl.h
@@ -30,7 +24,6 @@ if(NOT EGL_INCLUDE_DIR)
     )
 endif()
 
-# Find EGL library
 if(NOT EGL_LIBRARY)
     find_library(EGL_LIBRARY
         NAMES EGL
@@ -44,13 +37,11 @@ if(NOT EGL_LIBRARY)
     )
 endif()
 
-# Handle standard arguments
 include(FindPackageHandleStandardArgs)
 find_package_handle_standard_args(EGL
     REQUIRED_VARS EGL_LIBRARY EGL_INCLUDE_DIR
 )
 
-# Create imported target
 if(EGL_FOUND AND NOT TARGET EGL::EGL)
     if(TARGET "${EGL_LIBRARY}")
         add_library(EGL::EGL INTERFACE IMPORTED)

@@ -1,8 +1,8 @@
-# InsightAT – matches docs/dev-notes/design/02_coding_style.md and README
+# InsightAT – matches docs/design/conventions.md
 BasedOnStyle: LLVM
 Language: Cpp
 IndentWidth: 2
-# docs/dev-notes/design/02_coding_style.md §6: 命名空间内容不额外缩进
+# docs/design/conventions.md: 命名空间内容不额外缩进
 NamespaceIndentation: None
 ColumnLimit: 100
 AccessModifierOffset: -2

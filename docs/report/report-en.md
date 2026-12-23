@@ -115,7 +115,7 @@ As shown in Figure 1, the architecture has five connected layers from top to bot
 
 Figure 1 shows the relationship between user entry points, task orchestration, independent algorithm stages, data exchange, and compute backends.
 
-![Figure 1. InsightAT system architecture](./figures/architecture.svg)
+![Figure 1. InsightAT system architecture](../assets/report/architecture.svg)
 
 *Figure 1. InsightAT system architecture. The current execution form is a single-machine staged pipeline; task, CLI, and file boundaries leave an interface for external orchestration.*
 
@@ -285,7 +285,7 @@ Batch size must balance throughput, memory, and device transfer. A batch that is
 
 #### 3.4.3 Compute backends and I/O
 
-The current backend path generally falls back from CUDA to GLSL/EGL and CPU. Feature extraction, cascade-hash matching, and F/E/H geometry use the GPU when CUDA is available. Without CUDA, or when explicitly selected, GLSL/EGL or CPU paths can be used. The incremental SfM loop remains CPU-based, and BA mainly uses CPU Ceres. When available, sparse linear solving can use `CUDA_SPARSE`; otherwise it falls back to another sparse or iterative solver.
+The current backend path generally falls back from CUDA to GLSL/EGL and CPU. Feature extraction, cascade-hash matching, and F/E/H geometry use the GPU when CUDA is available. Without CUDA, or when explicitly selected, GLSL/EGL or CPU paths can be used. The incremental SfM loop remains CPU-based. Global BA prefers `cuda-ba` when CUDA is available and falls back to Ceres. When available, Ceres sparse linear solving can use `CUDA_SPARSE`; otherwise it falls back to another sparse or iterative solver.
 
 Asynchronous I/O works together with SoA, IDC, and GPU backends. IDC describes and stores batch data, SoA makes batch data contiguous for access and transfer, GPU or CPU performs the computation, and bounded queues provide backpressure between components with different processing rates. A faster kernel alone cannot improve the end-to-end path if the data pipeline still waits.
 
@@ -397,7 +397,7 @@ Low-resolution retrieval can still miss relations involving weak texture, large 
 
 These additions increase full-resolution matching cost, while removing the need for the end user to decide whether to rerun all matching. The automated path spends more time early to give later reconstruction more recovery routes.
 
-![Figure 2. Candidate image-pair discovery and recall recovery](./figures/pair-discovery.svg)
+![Figure 2. Candidate image-pair discovery and recall recovery](../assets/report/pair-discovery.svg)
 
 *Figure 2. Candidate image-pair discovery. Image scale determines exhaustive enumeration or low-resolution retrieval; neighbor deficit and weak texture trigger two recall-recovery paths, after which the candidate union enters full-resolution matching and geometric verification.*
 
@@ -499,7 +499,7 @@ Incremental SfM is a state-evolution process that receives new images, updates c
 
 The stability strategy gives uncertain decisions opportunities for continued inspection and correction. InsightAT uses stateful Tracks, controlled track construction, reversible observation removal, repeated triangulation, progressive intrinsic optimization, and conservative Local BA to make the incremental process recoverable.
 
-![Figure 3. Incremental SfM stability loop](./figures/incremental-loop.svg)
+![Figure 3. Incremental SfM stability loop](../assets/report/incremental-loop.svg)
 
 *Figure 3. Incremental SfM stability loop. Each camera registration passes through candidate selection, pose estimation, quality checks, triangulation, and BA scheduling; the optimized model then drives state recovery and the next candidate selection.*
 
@@ -615,7 +615,7 @@ stable structure       -> release the full intrinsic model
 
 In the current implementation, the phases use the per-camera registered-image count: fewer than 3 images keeps intrinsics fixed; at 3 images, focal length and first-order radial distortion are released; at 10 images, second-order radial distortion is added; at 50 images, the full model is released. A fixed-intrinsic option is available when intrinsics should remain unchanged.
 
-![Figure 4. Progressive intrinsics optimization](./figures/intrinsics-phases.svg)
+![Figure 4. Progressive intrinsics optimization](../assets/report/intrinsics-phases.svg)
 
 *Figure 4. Progressive intrinsic optimization. Each camera releases focal length and distortion parameters according to its own registered-image support; Local BA keeps intrinsics constrained, while Global BA updates parameters that have been released.*
 
@@ -686,7 +686,7 @@ The current Global BA subset strategy uses image grids. For every registered ima
 
 The first two terms contribute to the Track score; the spatial position determines competition within a grid cell.
 
-![Figure 5. Subset BA and reversible masks](./figures/subset-ba-mask.svg)
+![Figure 5. Subset BA and reversible masks](../assets/report/subset-ba-mask.svg)
 
 *Figure 5. Subset BA and recoverable state. The complete TrackStore remains stable while grid coverage and geometric quality select the current BA subset; a mask changes participation in the current solve without changing Track identity or observation recoverability.*
 
@@ -763,7 +763,7 @@ read tracks and observations
 
 #### 6.5.2 Backend division
 
-Feature extraction, cascade-hash matching, and two-view geometry can use CUDA, with GLSL/EGL and CPU alternatives. The incremental SfM loop and BA are mainly implemented with CPU Ceres. Sparse linear solving can use a CUDA backend when the environment supports it.
+Feature extraction, cascade-hash matching, and two-view geometry can use CUDA, with GLSL/EGL and CPU alternatives. The incremental SfM loop remains CPU-based. Global BA prefers `cuda-ba` when CUDA is available and falls back to Ceres.
 
 The backends share the same task and data boundaries. SoA provides contiguous access and batch transfer for observations and variables; IDC allows stage results to be saved and read again; batched asynchronous I/O organizes data preparation, computation, and result writing into a bounded pipeline.
 
@@ -799,7 +799,7 @@ Recoverability increases state and storage cost. More intermediate artifacts mus
 
 ### 7.4 Performance vs. Implementation Complexity
 
-InsightAT assigns backends according to algorithm characteristics. Feature extraction, cascade-hash matching, and two-view geometry can use CUDA, with GLSL/EGL and CPU paths. The incremental SfM loop and BA mainly use CPU Ceres, while sparse linear solving can use a CUDA backend when available. SoA layout, batched asynchronous I/O, and IDC artifacts reduce waiting between data preparation, computation, and write-back.
+InsightAT assigns backends according to algorithm characteristics. Feature extraction, cascade-hash matching, and two-view geometry can use CUDA, with GLSL/EGL and CPU paths. The incremental SfM loop still runs on the CPU. Global BA prefers `cuda-ba` when CUDA is available and falls back to Ceres; Ceres sparse linear solving can use a CUDA backend when available. SoA layout, batched asynchronous I/O, and IDC artifacts reduce waiting between data preparation, computation, and write-back.
 
 This heterogeneous design can improve end-to-end behavior across hardware configurations and avoids moving a dynamically stateful incremental BA to an unsuitable execution model too early. It also increases implementation and validation cost. Backends must share data contracts; CPU and GPU paths require transfer and synchronization; GLSL/EGL has context and thread-safety boundaries. More backends make performance diagnosis, reproducibility, and failure localization more difficult.
 
@@ -845,11 +845,11 @@ Current workloads are assigned by algorithm:
 
 - feature extraction, cascade-hash matching, and two-view geometry can use CUDA;
 - GLSL/EGL and CPU paths are available for some stages without CUDA or when headless computation is required;
-- the incremental SfM loop and BA mainly use CPU Ceres;
-- BA sparse linear solving can use a CUDA sparse backend when supported, with SuiteSparse, Eigen sparse, and iterative fallbacks;
+- the incremental SfM loop still runs on the CPU;
+- global BA prefers `cuda-ba` (FP32 + CUDA Graph) when CUDA is available and falls back to Ceres, whose sparse linear solving keeps CUDA, SuiteSparse, Eigen, and iterative fallbacks;
 - SoA layout and batched asynchronous I/O reduce waiting between preparation, transfer, and computation.
 
-The system already has heterogeneous stage boundaries. The complete incremental SfM loop has not been moved to the GPU; camera registration, state management, and BA remain primarily CPU-based.
+The system already has heterogeneous stage boundaries. The complete incremental SfM loop has not been moved to the GPU; camera registration and state management remain CPU-based, while global BA can run on `cuda-ba` with a Ceres fallback.
 
 ### 8.4 Current boundary
 

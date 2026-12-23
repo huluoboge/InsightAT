@@ -9,7 +9,7 @@ Reads (under --dataset-root):
   - compare_gt_colmap.json + compare_gt_insightat.json (default compare_dataset_batch --ref-source gt)
   - or compare_colmap_insightat.json (legacy --ref-source colmap)
 
-Writes PNG figures to --out-dir (default: docs/images/benchmarks).
+Writes PNG figures to --out-dir (default: docs/assets/benchmarks).
 
 Use ``--figure-suffix`` to write alternate filenames without overwriting the default
 figures. Use ``--only`` to emit a subset of charts.
@@ -152,7 +152,7 @@ def main() -> int:
         "--out-dir",
         type=Path,
         default=None,
-        help="Output directory for PNG files (default: <repo>/docs/images/benchmarks)",
+        help="Output directory for PNG files (default: <repo>/docs/assets/benchmarks)",
     )
     ap.add_argument(
         "--figure-suffix",
@@ -171,7 +171,7 @@ def main() -> int:
 
     root = args.dataset_root.resolve()
     repo = Path(__file__).resolve().parents[2]
-    out_dir = (args.out_dir or (repo / "doc" / "images" / "benchmarks")).resolve()
+    out_dir = (args.out_dir or (repo / "docs" / "assets" / "benchmarks")).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
     only_raw = [x.strip().lower() for x in args.only.split(",") if x.strip()]

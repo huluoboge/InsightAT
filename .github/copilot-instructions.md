@@ -15,7 +15,7 @@ ImageGroup Layer→ 图像逻辑分组，共享相机参数
 AT Task Layer   → 空三任务（冻结输入快照，树形嵌套，BA 优化）
 ```
 
-**严格分层规则**：`src/algorithm/`（含所有 CLI 工具）**禁止依赖 Qt**，Qt 只允许出现在 `src/ui/` 和 `src/render/`。
+**严格分层规则**：`src/algorithm/`（含所有 CLI 工具）不依赖桌面 UI。产品界面是 Electron（`sfm-gui/` + `sfm-viewer/`）。
 
 ### SfM 两层设计
 
@@ -146,7 +146,7 @@ Stage 3  [多线程 I/O]    写磁盘
 
 ## 代码风格
 
-详细规范见 [编码风格](../docs/develop/design/02-coding_style.md)，格式化由根目录 [`.clang-format`](.clang-format) 自动执行（clang-format 14，列宽 100，4 空格缩进）。
+格式化由根目录 [`.clang-format`](.clang-format) 自动执行（clang-format，列宽 100，2 空格缩进）。现行设计见 [`docs/design/`](../docs/design/README.md)。
 
 **关键命名规则**：
 
@@ -205,7 +205,7 @@ make isat_geo -j4                   # 构建单个工具
 - GPU Stage 2（主线程 EGL）中**禁止读写磁盘**
 
 # 文档
-详细文档请先阅读 README.md，编码规范请遵守 `docs/develop/design/02-coding_style.md`。
+详细文档请先阅读 README.md 与 `docs/design/`。编码规范遵守根目录 `.clang-format` 与 `AGENTS.md`。
 
 # 其他说明
 在agent模式下， 应该先就理解的内容进行总结，并交互确认，甚至讨论， 然后再进行设计和代码编写。 首先需要是一个Structure from Motion (SfM), 摄影测量、计算机视觉多视图几何，SLAM方面的专家，要有非常强的时间经验和算法工程能力， 以这个背景来进行思考、设计和编码

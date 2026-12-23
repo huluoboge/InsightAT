@@ -10,34 +10,75 @@ InsightAT is an open-source, fully automated SfM toolkit for sparse reconstructi
 
 Supported platforms: **Ubuntu 22.04 / 24.04** and **Windows**, **CUDA 12.8**. Default build is **CLI-only** (`isat_*`).
 
-Release downloads use a fixed name scheme — see [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md) (`cli` / `sfm-gui`). The Viewer is bundled with the GUI.
+Linux releases provide one integrated desktop AppImage; Windows releases provide one integrated desktop zip. Both contain the GUI, Viewer, and CLI. See [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md).
 
-## Technical Status
+## Documentation
 
-- [English](docs/TECHNICAL_STATUS_EN.md)
-- [Simplified Chinese](docs/TECHNICAL_STATUS.md)
+- [Living design](docs/design/README.md)
+- [Technical report](docs/report/report-en.md) / [技术报告](docs/report/report.md)
+- [Technical status](docs/TECHNICAL_STATUS_EN.md) / [技术现状](docs/TECHNICAL_STATUS.md)
+- [Development journal](docs/journal/README.md)
 
 ## Quick Start
-
-### Local build (Linux)
 
 ```bash
 git clone --recurse-submodules https://github.com/huluoboge/InsightAT.git
 cd InsightAT
-./packaging/linux/build.sh
-# binaries: ./build/isat_*
 ```
 
-Full packaging (AppImage, deb, Docker, Windows zip): see [packaging/README.md](packaging/README.md).
+### Local build (Linux)
+
+```bash
+./build.sh
+# Build the C++ CLIs → ./build/isat_*
+```
+
+Build the desktop GUI and viewer with one command (dependencies are installed automatically on first use):
+
+```bash
+./build.sh gui
+# Direct launchers:
+./build/isat_sfm_gui
+./build/isat_sfm_viewer
+```
+
+You can also launch the GUI with `./build.sh run-gui`.
+
+Build one Linux AppImage (GUI with the viewer embedded and the freshly built CLI bundled):
+
+```bash
+./build.sh package
+# → ./build/sfm-gui/*.AppImage
+```
+
+Full packaging details: see [packaging/README.md](packaging/README.md).
+
+### Local build (Windows)
+
+Requires Visual Studio 2022, CMake, and vcpkg (`VCPKG_ROOT` or `C:\vcpkg`). CUDA 12.8 is used when present. The Windows release zip bundles the CUDA runtime DLLs.
+
+```powershell
+.\build.ps1
+# Build the C++ CLIs → .\build\Release\isat_*.exe
+
+.\build.ps1 gui
+# Direct launchers:
+.\build\isat_sfm_gui.cmd
+.\build\isat_sfm_viewer.cmd
+
+.\build.ps1 package
+# → .\build\packages\windows\InsightAT-desktop-*-windows-x64.zip
+```
+
+`.\build.ps1 release` produces the same native Windows zip. Windows does not use the Linux Docker release image.
 
 ### Release image (Docker)
 
 Ubuntu 22.04 + CUDA 12.8, with GPU BA (cuda-ba; Ceres + cuDSS fallback):
 
 ```bash
-./packaging/docker-build.sh run
-# → ./build-appimage/*.AppImage
-# → ./build-deb/*.deb
+./build.sh release
+# → ./build/packages/desktop/*.AppImage
 ```
 
 When CUDA 12.4+ is available, incremental BA prefers the bundled `cuda-ba`
@@ -58,14 +99,18 @@ Results land in `working_dir/incremental_sfm`.
 isat_sfm -i /data/images -w /data/work
 ```
 
-### Release packages
+### Linux AppImage
 
 ```bash
-# Desktop package: GUI + Viewer + CLI runtime
-./InsightAT-*-linux-x86_64-ubuntu22.04.AppImage
+chmod +x InsightAT-desktop-*-linux-x86_64.AppImage
+./InsightAT-desktop-*-linux-x86_64.AppImage
 ```
 
-See [Release packages](packaging/RELEASE_ASSETS.md) for the matching deb and AppImage for Ubuntu 22.04 or 24.04, and the Windows ZIP. All packages include the GUI, Viewer, and CLI.
+The AppImage contains the GUI, Viewer, and CLI tools. See [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md).
+
+### Windows zip
+
+Extract `InsightAT-desktop-*-cuda12.8-windows-x64.zip`, then launch `isat_sfm_gui.exe`. Command-line tools are in `bin\`, with the CUDA runtime DLLs beside them. CUDA execution still needs an NVIDIA driver and GPU.
 
 ## License
 
