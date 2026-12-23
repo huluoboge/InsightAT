@@ -115,6 +115,17 @@ function Copy-RuntimeDlls {
   if ($cudaRoot) {
     $search += (Join-Path $cudaRoot 'bin')
   }
+  $projectDllDirs = @(
+    (Join-Path $BuildDir 'third_party\popsift\Windows-AMD64\Release'),
+    (Join-Path $BuildDir 'third_party\popsift\Windows-AMD64')
+  )
+  foreach ($dir in $projectDllDirs) {
+    if (Test-Path $dir) {
+      Write-Info "Copying project runtime DLLs from $dir"
+      Copy-Item (Join-Path $dir '*.dll') $ReleaseDir -Force -ErrorAction SilentlyContinue
+      $search += $dir
+    }
+  }
   Write-Info "Bundling runtime DLLs into $ReleaseDir"
   & (Join-Path $Root 'packaging\windows\runtime_bundle.ps1') -DestDir $ReleaseDir -SearchDir $search
   if ($LASTEXITCODE -ne 0) { Fail 'Failed to bundle Windows runtime DLLs.' }
