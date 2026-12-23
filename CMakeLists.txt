@@ -44,6 +44,11 @@ if(CUDAToolkit_FOUND)
     # Keep every CUDA target on the shared runtime so Windows links do not mix
     # cudart_static.lib with cudart.lib / cudart64_*.dll.
     set(CMAKE_CUDA_RUNTIME_LIBRARY Shared CACHE STRING "CUDA runtime library" FORCE)
+    if(MSVC)
+        # Host objects and CUDA props can still pull cudart_static.lib; keep the
+        # shared runtime as the only CUDA runtime on the MSVC link line.
+        add_link_options(/NODEFAULTLIB:cudart_static.lib)
+    endif()
     option(INSIGHTAT_ENABLE_SIFTGPU "Build and enable SiftGPU backend" ON)
     option(SIFTGPU_ENABLE_CUDA "Build SiftGPU with CUDA backend (third_party/SiftGPU)" ON)
 else()
@@ -234,6 +239,24 @@ include_directories(src)
 
 add_subdirectory(third_party)
 add_subdirectory(src)
+
+if(CUDAToolkit_FOUND)
+    function(insightat_force_shared_cuda_runtime dir)
+        get_property(_targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(_target IN LISTS _targets)
+            get_target_property(_type "${_target}" TYPE)
+            if(_type STREQUAL "INTERFACE_LIBRARY" OR _type STREQUAL "UTILITY")
+                continue()
+            endif()
+            set_property(TARGET "${_target}" PROPERTY CUDA_RUNTIME_LIBRARY Shared)
+        endforeach()
+        get_property(_subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+        foreach(_subdir IN LISTS _subdirs)
+            insightat_force_shared_cuda_runtime("${_subdir}")
+        endforeach()
+    endfunction()
+    insightat_force_shared_cuda_runtime("${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
 
 
 
