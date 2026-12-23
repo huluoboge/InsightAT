@@ -98,6 +98,16 @@ foreach ($triplet_bin in $vcpkg_bins) {
 if ($env:CUDA_PATH) {
   $search_dirs += (Join-Path $env:CUDA_PATH "bin")
 }
+$project_dll_dirs = @(
+  (Join-Path $RepoRoot "build\third_party\popsift\Windows-AMD64\Release"),
+  (Join-Path $RepoRoot "build\third_party\popsift\Windows-AMD64")
+)
+foreach ($dir in $project_dll_dirs) {
+  if (Test-Path $dir) {
+    Copy-Item (Join-Path $dir "*.dll") $bin_dir -Force -ErrorAction SilentlyContinue
+    $search_dirs += $dir
+  }
+}
 & (Join-Path $ScriptDir "runtime_bundle.ps1") -DestDir $bin_dir -SearchDir $search_dirs
 if ($LASTEXITCODE -ne 0) {
   Write-Error "Failed to bundle Windows runtime DLLs"

@@ -91,5 +91,5 @@ CI runs the packaging steps for validation only and does not store AppImage or z
 | `electron/` | Electron GUI/Viewer builders and shared npm/version helpers |
 | `windows/package.ps1` | Windows desktop zip staging |
 | `windows/install_cuda.ps1` | Silent CUDA 12.8 toolkit install for Windows CI |
-| `windows/runtime_bundle.ps1` | Copy vcpkg/CUDA/runtime DLLs next to the CLI |
+| `windows/runtime_bundle.ps1` | Copy vcpkg/CUDA/project runtime DLLs next to the CLI |
 | `windows/verify_runtime.ps1` | Check packaged CLI DLL dependencies |
