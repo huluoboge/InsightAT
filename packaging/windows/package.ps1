@@ -90,7 +90,8 @@ if ($env:VCPKG_ROOT) {
 $search_dirs = @($release_dir)
 foreach ($triplet_bin in $vcpkg_bins) {
   if (Test-Path $triplet_bin) {
-    Copy-Item (Join-Path $triplet_bin "*.dll") $bin_dir -Force -ErrorAction SilentlyContinue
+    # Copy only DLLs that the packaged CLI actually depends on. Copying every
+    # vcpkg DLL inflates the zip past GitHub Releases' 2 GiB asset limit.
     $search_dirs += $triplet_bin
     break
   }
