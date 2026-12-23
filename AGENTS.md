@@ -25,6 +25,12 @@ Use CMake/CTest for native tests; many test sources are named `test_*.cpp` or en
 
 Recent history favors concise imperative subjects, often with a scope, such as `fix(sfm): ...`, `test(sfm): ...`, or `docs: ...`. Keep changes focused. A pull request should explain the user-visible or technical change, note relevant build/test commands and results, link related issues when available, and include screenshots for GUI changes.
 
+Agents must not sign git commits. Keep the human author and committer already configured for the repository. Do not add `Co-authored-by`, `Made-with`, `Generated-by`, or any other trailer or author field that names Cursor, cursoragent, Claude, Copilot, ChatGPT, or another agent. Do not change `user.name` or `user.email`. If a hook or template inserts an agent signature, strip it before the commit is created.
+
+## Releases
+
+Follow [`docs/design/release.md`](docs/design/release.md). Align `VERSION`, GUI, Viewer, and CLI before tagging. Use `gh` to inspect pull requests, CI, and release assets, and keep fixing until the pre-release or release is complete.
+
 ## Configuration
 
 Build out of tree and initialize submodules before compiling. CUDA features are detected/configured by CMake; describe any CUDA-specific assumptions when a change depends on them. Do not commit generated files from `build/` or local machine configuration.

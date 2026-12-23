@@ -40,7 +40,7 @@ Linux 发布基线是 Ubuntu 22.04 Docker 镜像。Windows 发布使用 `windows
 - Windows：一个 zip，内含 GUI、Viewer、CLI、vcpkg 运行库和 CUDA 12 再发行 DLL。解压后即可启动；CUDA 计算仍需要 NVIDIA 驱动和 GPU。
 - 产物目录：`build/packages/desktop/` 与 `build/packages/windows/`。
 
-细节见 [`packaging/README.md`](../../packaging/README.md) 和 [`packaging/RELEASE_ASSETS.md`](../../packaging/RELEASE_ASSETS.md)。
+产品版本只写在仓库根 `VERSION`。CMake 用它设置 CLI 工程版本；打包前把 GUI / Viewer 的 `package.json` 同步到同一版本。发布步骤见 [`release.md`](release.md)、[`packaging/README.md`](../../packaging/README.md) 和 [`packaging/RELEASE_ASSETS.md`](../../packaging/RELEASE_ASSETS.md)。
 
 ## 界面
 
