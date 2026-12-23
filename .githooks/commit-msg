@@ -1,0 +1,11 @@
+#!/bin/sh
+# Reject agent signatures in commit messages.
+# Enable with: git config core.hooksPath .githooks
+set -eu
+
+msg_file="$1"
+
+if grep -Eiq 'cursoragent@cursor.com|Co-authored-by:.*(Cursor|Grok Build|Claude|Copilot|ChatGPT|OpenAI)|Made-with:[[:space:]]*(Cursor|Grok)|Generated-by:' "$msg_file"; then
+  echo "ERROR: commit message contains an agent signature. Remove Co-authored-by / Made-with / Generated-by agent trailers." >&2
+  exit 1
+fi
