@@ -116,7 +116,8 @@ Release compile steps:
 | `common/cuda_bundle.sh` | Shared CUDA 12 + cuDSS bundling / linkage checks |
 | `RELEASE_ASSETS.md` | GitHub Release filename scheme + download guide |
 | `appimage/build.sh` | CLI AppDir used to assemble the integrated desktop AppImage |
-| `appimage/smoke_test_desktop_appimage.sh` | Verify desktop entry, Electron runtime, and bundled CLI |
+| `appimage/inject_desktop_apprun.sh` | Make the desktop AppImage accept `-h`, `ls`, GUI, Viewer, and `isat_*` |
+| `appimage/smoke_test_desktop_appimage.sh` | Verify desktop entry, Electron runtime, and AppImage command entry |
 | `electron/` | Electron GUI/Viewer builders and shared npm/version helpers |
 | `windows/package.ps1` | Windows desktop zip staging |
 | `windows/prepare_release_assets.sh` | Hash the Windows zip and split it when it exceeds 2 GiB |
