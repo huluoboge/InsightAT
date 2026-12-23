@@ -41,6 +41,9 @@ find_package(Threads REQUIRED)
 find_package(CUDAToolkit QUIET)
 option(INSIGHTAT_ENABLE_CUDA_BA "Prefer the cuda-ba FP32 + CUDA Graph BA backend when supported" ${CUDAToolkit_FOUND})
 if(CUDAToolkit_FOUND)
+    # Keep every CUDA target on the shared runtime so Windows links do not mix
+    # cudart_static.lib with cudart.lib / cudart64_*.dll.
+    set(CMAKE_CUDA_RUNTIME_LIBRARY Shared CACHE STRING "CUDA runtime library" FORCE)
     option(INSIGHTAT_ENABLE_SIFTGPU "Build and enable SiftGPU backend" ON)
     option(SIFTGPU_ENABLE_CUDA "Build SiftGPU with CUDA backend (third_party/SiftGPU)" ON)
 else()
