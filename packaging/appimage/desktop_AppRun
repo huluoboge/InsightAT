@@ -1,0 +1,199 @@
+#!/bin/bash
+# Desktop AppImage entry point.
+#   ./InsightAT-desktop-....AppImage                 launch the GUI
+#   ./InsightAT-desktop-....AppImage -h              show this help
+#   ./InsightAT-desktop-....AppImage ls              list bundled commands
+#   ./InsightAT-desktop-....AppImage isat_sfm_gui    launch the GUI
+#   ./InsightAT-desktop-....AppImage isat_sfm_viewer launch the Viewer
+#   ./InsightAT-desktop-....AppImage isat_sfm ...    run a bundled CLI tool
+# Other arguments are forwarded to the GUI.
+set -euo pipefail
+
+if [[ -z "${APPDIR:-}" ]]; then
+  APPDIR="$(dirname "$(readlink -f "$0")")"
+fi
+
+GUI_RUN="${APPDIR}/AppRun.gui"
+APPIMAGE_NAME="${APPIMAGE:-InsightAT.AppImage}"
+
+find_cli_dir() {
+  local candidate
+  for candidate in \
+    "${APPDIR}/resources/bin/usr/bin" \
+    "${APPDIR}/resources/bin"
+  do
+    if [[ -x "${candidate}/isat_project" || -x "${candidate}/isat_sfm" ]]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+setup_cli_env() {
+  local cli_dir="$1"
+  local prefix share
+
+  export PATH="${cli_dir}:${PATH:-}"
+  export LD_LIBRARY_PATH="${cli_dir}:${cli_dir}/lib:${LD_LIBRARY_PATH:-}"
+
+  if [[ -d "${cli_dir}/data/gdal" ]]; then
+    export INSIGHTAT_PREFIX="${cli_dir}"
+    export INSIGHTAT_SHARE="${cli_dir}"
+    export INSIGHTAT_DATA_DIR="${cli_dir}/data"
+    export GDAL_DATA="${cli_dir}/data/gdal"
+  else
+    prefix="$(dirname "$cli_dir")"
+    share="${prefix}/share/InsightAT"
+    if [[ -d "${prefix}/lib" ]]; then
+      export LD_LIBRARY_PATH="${cli_dir}:${prefix}/lib:${LD_LIBRARY_PATH}"
+    fi
+    if [[ -d "$share" ]]; then
+      export INSIGHTAT_PREFIX="${prefix}"
+      export INSIGHTAT_SHARE="${share}"
+      export INSIGHTAT_DATA_DIR="${share}"
+      if [[ -d "${share}/data/gdal" ]]; then
+        export GDAL_DATA="${share}/data/gdal"
+      fi
+    fi
+  fi
+
+  if [[ -x "${cli_dir}/python3" ]]; then
+    export PYTHONHOME="$(dirname "$cli_dir")"
+    export PYTHONNOUSERSITE=1
+  fi
+}
+
+has_no_sandbox() {
+  local arg
+  for arg in "$@"; do
+    if [[ "$arg" == "--no-sandbox" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+print_help() {
+  cat <<EOF
+InsightAT desktop AppImage
+
+Usage:
+  ${APPIMAGE_NAME}
+      Launch the GUI
+  ${APPIMAGE_NAME} -h
+      Show this help
+  ${APPIMAGE_NAME} ls
+      List bundled commands
+  ${APPIMAGE_NAME} isat_sfm_gui [gui-args...]
+      Launch the GUI
+  ${APPIMAGE_NAME} isat_sfm_viewer [reconstruction]
+      Launch the Viewer
+  ${APPIMAGE_NAME} isat_sfm -i <images> -w <work>
+      Run a bundled CLI tool
+
+A first argument of isat_* runs that command. Use
+  ${APPIMAGE_NAME} ls
+to see every bundled name, then
+  ${APPIMAGE_NAME} <command> -h
+for that command's own help.
+
+GUI and Viewer are started with --no-sandbox automatically.
+EOF
+}
+
+list_commands() {
+  local cli_dir="${1:-}"
+  local tool
+
+  {
+    if [[ -x "${APPDIR}/isat_sfm_gui" ]]; then
+      printf '%s\n' "isat_sfm_gui"
+    fi
+    if [[ -x "${APPDIR}/isat_sfm_viewer" || -x "${APPDIR}/sfm-viewer-app/isat_sfm_viewer" ]]; then
+      printf '%s\n' "isat_sfm_viewer"
+    fi
+
+    if [[ -n "$cli_dir" ]]; then
+      shopt -s nullglob
+      for tool in "${cli_dir}"/isat_*; do
+        [[ -f "$tool" && -x "$tool" ]] || continue
+        case "$(basename "$tool")" in
+          isat_sfm_gui|isat_sfm_viewer) continue ;;
+        esac
+        basename "$tool"
+      done
+    fi
+  } | sort -u
+}
+
+launch_gui() {
+  if has_no_sandbox "$@"; then
+    if [[ -x "$GUI_RUN" ]]; then
+      exec "$GUI_RUN" "$@"
+    fi
+    exec "${APPDIR}/isat_sfm_gui" "$@"
+  fi
+  if [[ -x "$GUI_RUN" ]]; then
+    exec "$GUI_RUN" --no-sandbox "$@"
+  fi
+  exec "${APPDIR}/isat_sfm_gui" --no-sandbox "$@"
+}
+
+launch_viewer() {
+  if [[ -x "${APPDIR}/isat_sfm_viewer" ]]; then
+    exec "${APPDIR}/isat_sfm_viewer" "$@"
+  fi
+  if [[ -x "${APPDIR}/sfm-viewer-app/isat_sfm_viewer" ]]; then
+    if has_no_sandbox "$@"; then
+      exec "${APPDIR}/sfm-viewer-app/isat_sfm_viewer" "$@"
+    fi
+    exec "${APPDIR}/sfm-viewer-app/isat_sfm_viewer" --no-sandbox "$@"
+  fi
+  echo "Bundled Viewer was not found in this AppImage." >&2
+  exit 1
+}
+
+if [[ $# -eq 0 ]]; then
+  launch_gui
+fi
+
+case "$1" in
+  -h|--help)
+    print_help
+    ;;
+  ls)
+    if [[ $# -ne 1 ]]; then
+      echo "Usage: ${APPIMAGE_NAME} ls" >&2
+      exit 2
+    fi
+    CLI_DIR="$(find_cli_dir || true)"
+    list_commands "$CLI_DIR"
+    ;;
+  isat_sfm_gui)
+    launch_gui "${@:2}"
+    ;;
+  isat_sfm_viewer)
+    launch_viewer "${@:2}"
+    ;;
+  isat_*)
+    if [[ "$1" == */* ]]; then
+      launch_gui "$@"
+    fi
+    CLI_DIR="$(find_cli_dir)" || {
+      echo "Bundled CLI was not found in this AppImage." >&2
+      exit 1
+    }
+    if [[ ! -x "${CLI_DIR}/$1" ]]; then
+      echo "Unknown command: $1" >&2
+      echo "Show help with: ${APPIMAGE_NAME} -h" >&2
+      echo "List commands with: ${APPIMAGE_NAME} ls" >&2
+      exit 1
+    fi
+    setup_cli_env "$CLI_DIR"
+    exec "${CLI_DIR}/$1" "${@:2}"
+    ;;
+  *)
+    launch_gui "$@"
+    ;;
+esac

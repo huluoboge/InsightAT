@@ -70,6 +70,11 @@ if [[ ${#isats[@]} -eq 0 ]]; then
 fi
 
 for f in "${isats[@]}"; do
+  base="$(basename "$f")"
+  # Local GUI/Viewer launchers live in the same build/ directory as the CLIs.
+  case "$base" in
+    isat_sfm_gui|isat_sfm_viewer) continue ;;
+  esac
   [[ -f "$f" && -x "$f" ]] || { echo "ERROR: not executable: $f" >&2; exit 1; }
   cp -a "$f" "$APPDIR/usr/bin/"
 done
