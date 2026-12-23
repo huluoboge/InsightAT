@@ -25,7 +25,16 @@ it executable, then launch it:
 ```bash
 chmod +x InsightAT-desktop-*-linux-x86_64.AppImage
 ./InsightAT-desktop-*-linux-x86_64.AppImage
+./InsightAT-desktop-*-linux-x86_64.AppImage -h
+./InsightAT-desktop-*-linux-x86_64.AppImage ls
+./InsightAT-desktop-*-linux-x86_64.AppImage isat_sfm_viewer
+./InsightAT-desktop-*-linux-x86_64.AppImage isat_sfm -i /data/images -w /data/work
 ```
+
+No arguments launch the GUI. `-h` prints AppImage usage. `ls` lists the GUI,
+Viewer, and CLI tools. A first argument of `isat_*` runs that command with the
+packaged runtime libraries. The AppImage starts the GUI and Viewer with
+`--no-sandbox`.
 
 If the Windows download is a single zip, extract it, then launch
 `isat_sfm_gui.exe`. If the download is split, reassemble the zip first:

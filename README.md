@@ -104,9 +104,13 @@ isat_sfm -i /data/images -w /data/work
 ```bash
 chmod +x InsightAT-desktop-*-linux-x86_64.AppImage
 ./InsightAT-desktop-*-linux-x86_64.AppImage
+./InsightAT-desktop-*-linux-x86_64.AppImage -h
+./InsightAT-desktop-*-linux-x86_64.AppImage ls
+./InsightAT-desktop-*-linux-x86_64.AppImage isat_sfm_viewer
+./InsightAT-desktop-*-linux-x86_64.AppImage isat_sfm -i /data/images -w /data/work
 ```
 
-The AppImage contains the GUI, Viewer, and CLI tools. See [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md).
+No arguments launch the GUI. `-h` prints AppImage usage. `ls` lists the GUI, Viewer, and CLI tools. A first argument of `isat_*` runs that command. The AppImage starts the GUI and Viewer with `--no-sandbox`. See [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md).
 
 ### Windows zip
 
