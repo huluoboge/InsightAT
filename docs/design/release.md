@@ -84,7 +84,7 @@ gh workflow run linux-build-ubuntu22.yml -f tag="v$(tr -d '[:space:]' < VERSION)
 gh workflow run windows-build.yml -f tag="v$(tr -d '[:space:]' < VERSION)"
 ```
 
-8. 预发布完成的标准：标签存在、Release 标记为 pre-release、上述四个产物都在、对应 workflow 成功。
+8. 预发布完成的标准：标签存在、Release 标记为 pre-release、Linux AppImage 及其校验文件都在，Windows 侧有完整 zip 或 `.zip.001` 分卷及其校验文件，对应 workflow 成功。
 
 ## 编译说明
 
