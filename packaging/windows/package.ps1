@@ -70,8 +70,6 @@ $bin_dir = Join-Path $package_root "bin"
 New-Item -ItemType Directory -Path $bin_dir | Out-Null
 Get-ChildItem -Path $release_dir -Filter "isat_*.exe" -File |
   Copy-Item -Destination $bin_dir -Force
-Get-ChildItem -Path $release_dir -Filter "*.dll" -File -ErrorAction SilentlyContinue |
-  Copy-Item -Destination $bin_dir -Force
 if (Test-Path (Join-Path $release_dir "data")) {
   Copy-Item (Join-Path $release_dir "data") (Join-Path $bin_dir "data") -Recurse -Force
 } elseif (Test-Path (Join-Path $RepoRoot "data")) {
@@ -105,7 +103,6 @@ $project_dll_dirs = @(
 )
 foreach ($dir in $project_dll_dirs) {
   if (Test-Path $dir) {
-    Copy-Item (Join-Path $dir "*.dll") $bin_dir -Force -ErrorAction SilentlyContinue
     $search_dirs += $dir
   }
 }

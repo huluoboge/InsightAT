@@ -121,5 +121,5 @@ Release compile steps:
 | `windows/package.ps1` | Windows desktop zip staging |
 | `windows/prepare_release_assets.sh` | Hash the Windows zip and split it when it exceeds 2 GiB |
 | `windows/install_cuda.ps1` | Silent CUDA 12.8 toolkit install for Windows CI |
-| `windows/runtime_bundle.ps1` | Copy vcpkg/CUDA/project runtime DLLs next to the CLI |
+| `windows/runtime_bundle.ps1` | Walk CLI PE imports and copy only required vcpkg/CUDA/project DLLs |
 | `windows/verify_runtime.ps1` | Check packaged CLI DLL dependencies |
