@@ -258,7 +258,7 @@ endif()
 
 # Link CUDA runtime library when CUDA is available
 if(CUDAToolkit_FOUND)
-    target_link_libraries(InsightATAlgorithm PUBLIC cudart)
+    target_link_libraries(InsightATAlgorithm PUBLIC CUDA::cudart)
 endif()
 
 # ── Unit test: incremental triangulation (strategy B) ──
