@@ -8,6 +8,22 @@ For the current implementation, see the
 Development records, including dated copies of notes through 2026-09-28, are kept in the
 [development journal](docs/journal/README.md).
 
+## 0.3.2 - 2026-12-23 (Pre-release)
+
+### 中文（要点）
+
+- **Linux AppImage 命令入口**：无参数启动 GUI；`-h` / `--help` 打印用法；`ls` 列出 GUI、Viewer 和 CLI；第一个参数为 `isat_*` 时直接运行对应命令，包括 `isat_sfm_gui` 和 `isat_sfm_viewer`。
+- **GUI / Viewer 启动**：AppImage 启动图形程序时自动加上 `--no-sandbox`，避免 Electron 在 AppImage 挂载环境中因 sandbox 配置失败而退出。
+- **版本对齐**：仓库根 `VERSION`、GUI / Viewer 的 `package.json` 与 lockfile、CLI 工程版本都以 `0.3.2` 为准。Git 标签使用 `v0.3.2`。
+- **下载**：Linux `InsightAT-desktop-0.3.2-cuda12.8-linux-x86_64.AppImage`；Windows `InsightAT-desktop-0.3.2-cuda12.8-windows-x64.zip`。说明见 [`packaging/RELEASE_ASSETS.md`](packaging/RELEASE_ASSETS.md) 和 [`packaging/README.md`](packaging/README.md)。
+
+### English (highlights)
+
+- **Linux AppImage command entry:** no arguments launch the GUI; `-h` / `--help` prints usage; `ls` lists the GUI, Viewer, and CLI tools; a first argument of `isat_*` runs that command, including `isat_sfm_gui` and `isat_sfm_viewer`.
+- **GUI / Viewer launch:** the AppImage starts the graphical programs with `--no-sandbox`, so Electron does not abort when the AppImage mount cannot provide a usable Chromium sandbox.
+- **Version alignment:** repo `VERSION`, GUI / Viewer package metadata, and the CMake CLI project version all use `0.3.2`. The Git tag is `v0.3.2`.
+- **Downloads:** Linux `InsightAT-desktop-0.3.2-cuda12.8-linux-x86_64.AppImage`; Windows `InsightAT-desktop-0.3.2-cuda12.8-windows-x64.zip`. See [`packaging/RELEASE_ASSETS.md`](packaging/RELEASE_ASSETS.md) and [`packaging/README.md`](packaging/README.md).
+
 ## 0.3.1 - 2026-12-23 (Pre-release)
 
 ### 中文（要点）

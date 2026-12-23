@@ -7,7 +7,7 @@
 | Item | Value |
 |------|-------|
 | Software | InsightAT |
-| Version | `0.3.1` (`VERSION`) |
+| Version | `0.3.2` (`VERSION`) |
 | Document date | 2026-12-23 |
 | License | MIT License, Copyright (c) 2026 Yang Hu |
 | Citation | DOI [10.5281/zenodo.20042104](https://doi.org/10.5281/zenodo.20042104) |

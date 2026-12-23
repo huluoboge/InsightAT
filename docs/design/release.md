@@ -4,7 +4,7 @@
 
 ## 版本来源
 
-产品版本只写在仓库根目录 `VERSION`，格式为 `MAJOR.MINOR.PATCH`，例如 `0.3.1`。
+产品版本只写在仓库根目录 `VERSION`，格式为 `MAJOR.MINOR.PATCH`，例如 `0.3.2`。
 
 下列位置必须与 `VERSION` 一致：
 
@@ -16,7 +16,7 @@
 | `sfm-viewer/package.json` 与 `package-lock.json` | Viewer |
 | `CHANGELOG.md` 最新正式或预发布标题 | 用户可见版本 |
 | `docs/TECHNICAL_STATUS.md` / `docs/TECHNICAL_STATUS_EN.md` | 现状看板版本 |
-| `packaging/Dockerfile` 的 `INSIGHTAT_VERSION` 默认值 | Linux 发布镜像默认版本，形如 `0.3.1-cuda12.8` |
+| `packaging/Dockerfile` 的 `INSIGHTAT_VERSION` 默认值 | Linux 发布镜像默认版本，形如 `0.3.2-cuda12.8` |
 
 打包脚本会运行 `packaging/electron/sync_electron_version.js`。提交前仍要把 GUI / Viewer 版本写进仓库，并运行：
 
@@ -24,7 +24,7 @@
 python3 scripts/check_release_versions.py
 ```
 
-Git 标签必须是 `v` 加上 `VERSION`，例如 `v0.3.1`。
+Git 标签必须是 `v` 加上 `VERSION`，例如 `v0.3.2`。
 
 ## 发布前检查
 
