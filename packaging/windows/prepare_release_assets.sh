@@ -26,7 +26,7 @@ rm -f "${zip}".[0-9][0-9][0-9] "${zip}".[0-9][0-9][0-9].sha256
 
 if (( size > MAX_ASSET_BYTES )); then
   echo "Zip exceeds GitHub Releases 2 GiB asset limit; splitting into ${SPLIT_BYTES} parts"
-  split -b "${SPLIT_BYTES}" -d -a 3 "${zip}" "${zip}."
+  split -b "${SPLIT_BYTES}" -d -a 3 --numeric-suffixes=1 "${zip}" "${zip}."
   for part in "${zip}".[0-9][0-9][0-9]; do
     sha256sum "${part}" >> SHA256SUMS
     sha256sum "${part}" > "${part}.sha256"
