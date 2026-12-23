@@ -1,6 +1,6 @@
 {
   "name": "insightat-sfm-gui",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "InsightAT SfM desktop shell driven by CLI tools.",
   "homepage": "https://github.com/huluoboge/InsightAT",
