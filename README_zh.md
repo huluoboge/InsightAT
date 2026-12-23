@@ -101,9 +101,13 @@ isat_sfm -i /data/images -w /data/work
 ```bash
 chmod +x InsightAT-desktop-*-linux-x86_64.AppImage
 ./InsightAT-desktop-*-linux-x86_64.AppImage
+./InsightAT-desktop-*-linux-x86_64.AppImage -h
+./InsightAT-desktop-*-linux-x86_64.AppImage ls
+./InsightAT-desktop-*-linux-x86_64.AppImage isat_sfm_viewer
+./InsightAT-desktop-*-linux-x86_64.AppImage isat_sfm -i /data/images -w /data/work
 ```
 
-AppImage 内含 GUI、Viewer 和 CLI。详见 [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md)。
+无参数启动 GUI。`-h` 打印这个 AppImage 的用法。`ls` 列出 GUI、Viewer 和 CLI。第一个参数为 `isat_*` 时直接运行对应命令。启动 GUI 和 Viewer 时会自动加上 `--no-sandbox`。详见 [packaging/RELEASE_ASSETS.md](packaging/RELEASE_ASSETS.md)。
 
 ### Windows zip
 
