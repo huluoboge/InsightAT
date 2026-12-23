@@ -103,8 +103,7 @@ function Get-VcpkgInstalledBin {
 function Copy-RuntimeDlls {
   $bin = Get-VcpkgInstalledBin
   if ($bin) {
-    Write-Info "Copying vcpkg runtime DLLs from $bin"
-    Copy-Item (Join-Path $bin '*.dll') $ReleaseDir -Force -ErrorAction SilentlyContinue
+    Write-Info "Resolving required vcpkg runtime DLLs from $bin"
   } else {
     Write-Info 'No vcpkg runtime bin directory found; CLI DLLs were not copied from vcpkg.'
   }
@@ -121,8 +120,7 @@ function Copy-RuntimeDlls {
   )
   foreach ($dir in $projectDllDirs) {
     if (Test-Path $dir) {
-      Write-Info "Copying project runtime DLLs from $dir"
-      Copy-Item (Join-Path $dir '*.dll') $ReleaseDir -Force -ErrorAction SilentlyContinue
+      Write-Info "Searching project runtime DLLs in $dir"
       $search += $dir
     }
   }

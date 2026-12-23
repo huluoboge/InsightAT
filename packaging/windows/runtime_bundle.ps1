@@ -1,4 +1,5 @@
-# Copy vcpkg, CUDA, and recursive PE runtime DLLs next to Windows CLI binaries.
+# Copy only the runtime DLLs required by the packaged Windows CLI binaries.
+# Start from the executables, walk PE imports with dumpbin, and drop unused DLLs.
 # nvcuda.dll stays with the NVIDIA display driver and is not bundled.
 #
 # Usage:
@@ -99,39 +100,25 @@ if ($env:VCPKG_ROOT) {
   $roots += (Join-Path $env:VCPKG_ROOT "installed\$triplet\bin")
 }
 
-if ($env:CUDA_PATH -and (Test-Path (Join-Path $env:CUDA_PATH "bin"))) {
-  $cudaBin = Join-Path $env:CUDA_PATH "bin"
-  $patterns = @(
-    "cudart64_*.dll",
-    "cublas64_*.dll",
-    "cublasLt64_*.dll",
-    "cusolver64_*.dll",
-    "cusparse64_*.dll",
-    "nvJitLink*.dll",
-    "nvrtc64_*.dll",
-    "nvrtc-builtins64_*.dll",
-    "cufft64_*.dll"
-  )
-  foreach ($pattern in $patterns) {
-    Get-ChildItem -Path $cudaBin -Filter $pattern -File -ErrorAction SilentlyContinue | ForEach-Object {
-      Copy-Item $_.FullName (Join-Path $DestDir $_.Name) -Force
-    }
-  }
-}
-
 $dumpbin = Get-DumpbinPath
 if (-not $dumpbin) {
-  Write-Warning "dumpbin.exe was not found; copied CUDA redistributable DLLs without a recursive dependency walk."
-  exit 0
+  Write-Error "dumpbin.exe was not found; cannot determine required runtime DLLs."
+  exit 1
 }
 
 $pending = New-Object System.Collections.Generic.Queue[string]
-Get-ChildItem -Path $DestDir -File | Where-Object { $_.Extension -match '\.(exe|dll)$' } | ForEach-Object {
+Get-ChildItem -Path $DestDir -File -Filter "*.exe" | ForEach-Object {
   $pending.Enqueue($_.FullName)
+}
+if ($pending.Count -eq 0) {
+  Write-Error "No executables found in $DestDir; cannot determine required runtime DLLs."
+  exit 1
 }
 
 $seen = @{}
+$needed = @{}
 $copied = 0
+$missing = @()
 while ($pending.Count -gt 0) {
   $binary = $pending.Dequeue()
   $key = $binary.ToLowerInvariant()
@@ -140,11 +127,12 @@ while ($pending.Count -gt 0) {
 
   foreach ($dep in (Get-PeDependents $dumpbin $binary)) {
     if (Test-SystemDll $dep) { continue }
+    $needed[$dep.ToLowerInvariant()] = $dep
     $dest = Join-Path $DestDir $dep
     if (-not (Test-Path $dest)) {
       $src = Find-RuntimeDll $dep $roots
       if (-not $src) {
-        Write-Warning "Runtime DLL not found for $(Split-Path -Leaf $binary): $dep"
+        $missing += "$(Split-Path -Leaf $binary) -> $dep"
         continue
       }
       Copy-Item $src $dest -Force
@@ -154,5 +142,25 @@ while ($pending.Count -gt 0) {
   }
 }
 
-Write-Host "Bundled runtime DLLs into $DestDir (copied $copied additional files)"
+if ($missing.Count -gt 0) {
+  Write-Error ("Required runtime DLLs were not found:`n  " + ($missing -join "`n  "))
+  exit 1
+}
+
+$removed = 0
+Get-ChildItem -Path $DestDir -File -Filter "*.dll" | ForEach-Object {
+  if (-not $needed.ContainsKey($_.Name.ToLowerInvariant())) {
+    Remove-Item $_.FullName -Force
+    $removed += 1
+  }
+}
+
+Write-Host "Required runtime DLLs in ${DestDir}:"
+$total = 0
+Get-ChildItem -Path $DestDir -File -Filter "*.dll" | Sort-Object Length -Descending | ForEach-Object {
+  $total += $_.Length
+  "{0,12:N0}  {1}" -f $_.Length, $_.Name | Write-Host
+}
+Write-Host ("Bundled {0} required DLLs ({1:N1} MB); copied {2}, removed {3} unused." -f `
+  $needed.Count, ($total / 1MB), $copied, $removed)
 exit 0
