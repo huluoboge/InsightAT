@@ -70,8 +70,7 @@ gh release create "v$(tr -d '[:space:]' < VERSION)" \
 
 - `InsightAT-desktop-<VERSION>-cuda12.8-linux-x86_64.AppImage`
 - `InsightAT-desktop-<VERSION>-cuda12.8-linux-x86_64.AppImage.sha256`
-- `InsightAT-desktop-<VERSION>-cuda12.8-windows-x64.zip`
-- `InsightAT-desktop-<VERSION>-cuda12.8-windows-x64.zip.sha256`
+- `InsightAT-desktop-<VERSION>-cuda12.8-windows-x64.zip` 与对应 `.sha256`；若 zip 达到或超过 2 GiB，则改为 `.zip.001` 分卷及其校验文件
 
 ```bash
 gh release view "v$(tr -d '[:space:]' < VERSION)"
