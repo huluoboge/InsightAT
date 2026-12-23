@@ -11,4 +11,5 @@ Agents must not sign git commits.
 - Do not add `Co-authored-by`, `Made-with`, `Generated-by`, or similar trailers.
 - Do not name Cursor, cursoragent, Claude, Copilot, ChatGPT, or any other agent in the commit author, committer, or message trailers.
 - Do not change `git config user.name` or `git config user.email`.
-- If a template or hook inserts an agent signature, remove it before creating the commit.
+- If a template, hook, or tool inserts an agent signature, remove it before push.
+- After committing, run `git log -1 --format=%B` and confirm the message has no agent trailer.
