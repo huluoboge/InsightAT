@@ -70,8 +70,6 @@ $bin_dir = Join-Path $package_root "bin"
 New-Item -ItemType Directory -Path $bin_dir | Out-Null
 Get-ChildItem -Path $release_dir -Filter "isat_*.exe" -File |
   Copy-Item -Destination $bin_dir -Force
-Get-ChildItem -Path $release_dir -Filter "*.dll" -File -ErrorAction SilentlyContinue |
-  Copy-Item -Destination $bin_dir -Force
 if (Test-Path (Join-Path $release_dir "data")) {
   Copy-Item (Join-Path $release_dir "data") (Join-Path $bin_dir "data") -Recurse -Force
 } elseif (Test-Path (Join-Path $RepoRoot "data")) {
@@ -90,7 +88,8 @@ if ($env:VCPKG_ROOT) {
 $search_dirs = @($release_dir)
 foreach ($triplet_bin in $vcpkg_bins) {
   if (Test-Path $triplet_bin) {
-    Copy-Item (Join-Path $triplet_bin "*.dll") $bin_dir -Force -ErrorAction SilentlyContinue
+    # Copy only DLLs that the packaged CLI actually depends on. Copying every
+    # vcpkg DLL inflates the zip past GitHub Releases' 2 GiB asset limit.
     $search_dirs += $triplet_bin
     break
   }
@@ -104,7 +103,6 @@ $project_dll_dirs = @(
 )
 foreach ($dir in $project_dll_dirs) {
   if (Test-Path $dir) {
-    Copy-Item (Join-Path $dir "*.dll") $bin_dir -Force -ErrorAction SilentlyContinue
     $search_dirs += $dir
   }
 }
