@@ -65,6 +65,9 @@ python3 sfm-gui/scripts/generate-icons.py
 ```
 
 Both packages bundle the GUI, Viewer, and locally built `isat_*` CLI tools.
+The Linux AppImage prints usage with `-h`, lists those commands with `ls`, and
+runs them directly, for example `./InsightAT-desktop-*.AppImage isat_sfm -i images -w work`
+or `./InsightAT-desktop-*.AppImage isat_sfm_viewer`.
 Windows local builds use `.\build.ps1 gui` / `.\build.ps1 package`.
 Windows CI prepares the runner, then calls the same `.\build.ps1 package` entry.
 
