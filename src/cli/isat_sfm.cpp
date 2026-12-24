@@ -62,6 +62,7 @@
 #include <glog/logging.h>
 #include <nlohmann/json.hpp>
 
+#include "cli_events.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
 #include "seed_eval_common.h"
@@ -74,10 +75,7 @@ using json = nlohmann::json;
 #define pclose _pclose
 #endif
 
-static void printEvent(const json& j) {
-  std::cout << "ISAT_EVENT " << j.dump() << "\n";
-  std::cout.flush();
-}
+static void printEvent(const json& j) { insight::tools::print_event(j); }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Run log directory: console.log / detail.log / events.ndjson
@@ -152,8 +150,8 @@ static json enrich_progress_data(json data) {
     data["step_count"] = g_step_count;
     const double fraction = clamp01(data.value("fraction", 0.0));
     data["fraction"] = fraction;
-    data["overall"] =
-        clamp01((static_cast<double>(g_step_index - 1) + fraction) / static_cast<double>(g_step_count));
+    data["overall"] = clamp01((static_cast<double>(g_step_index - 1) + fraction) /
+                              static_cast<double>(g_step_count));
   }
   return data;
 }
@@ -195,10 +193,10 @@ static void begin_pipeline_step(const std::string& step) {
   g_current_step = step;
   g_step_index = step_index_of(step);
   g_step_t0 = std::chrono::steady_clock::now();
-  emit_event({{"type", "step.start"},
-              {"ok", true},
-              {"data",
-               {{"step", step}, {"step_index", g_step_index}, {"step_count", g_step_count}}}});
+  emit_event(
+      {{"type", "step.start"},
+       {"ok", true},
+       {"data", {{"step", step}, {"step_index", g_step_index}, {"step_count", g_step_count}}}});
   emit_progress(0.0, "Starting " + step);
 }
 
@@ -207,9 +205,8 @@ static void end_pipeline_step(const std::string& step, bool ok, const std::strin
       std::chrono::duration<double>(std::chrono::steady_clock::now() - g_step_t0).count();
   if (ok) {
     emit_progress(1.0, "Finished " + step);
-    emit_event({{"type", "step.end"},
-                {"ok", true},
-                {"data", {{"step", step}, {"elapsed_s", secs}}}});
+    emit_event(
+        {{"type", "step.end"}, {"ok", true}, {"data", {{"step", step}, {"elapsed_s", secs}}}});
   } else {
     emit_event({{"type", "step.end"},
                 {"ok", false},
@@ -219,8 +216,7 @@ static void end_pipeline_step(const std::string& step, bool ok, const std::strin
 }
 
 static void write_current_json(const fs::path& work_path) {
-  json cur = {{"run_id", g_run_id},
-              {"dir", (fs::path("logs") / ("run_" + g_run_id)).string()}};
+  json cur = {{"run_id", g_run_id}, {"dir", (fs::path("logs") / ("run_" + g_run_id)).string()}};
   std::ofstream ofs(work_path / "logs" / "current.json");
   ofs << cur.dump(2) << "\n";
 }
@@ -325,12 +321,10 @@ static bool load_seed_eval_best_profile(const fs::path& best_seed_path,
     profile->init_min_inliers = best_strategy.value("init_min_inliers", 100);
     profile->init_max_forward_motion = best_strategy.value("init_max_forward_motion", 0.95);
     profile->init_min_angle_deg = best_strategy.value("init_min_angle_deg", 2.0);
-    profile->init_min_median_angle_deg =
-        best_strategy.value("init_min_median_angle_deg", 30.0);
+    profile->init_min_median_angle_deg = best_strategy.value("init_min_median_angle_deg", 30.0);
     // Seed evaluation uses only a short prefix of the sequence. Do not let an old or
     // under-supported profile lower the production PnP support gate below COLMAP's 30.
-    profile->resection_min_inliers =
-        std::max(30, best_strategy.value("resection_min_inliers", 30));
+    profile->resection_min_inliers = std::max(30, best_strategy.value("resection_min_inliers", 30));
     return !profile->name.empty();
   } catch (const std::exception& e) {
     if (error_message)
@@ -433,6 +427,11 @@ static void run_or_die(const std::string& step, const std::vector<std::string>& 
     LOG(ERROR) << "Step [" << step << "] failed (exit code " << rc << ")";
     if (!g_current_step.empty())
       end_pipeline_step(g_current_step, false, "subprocess failed: " + step);
+    emit_event({{"type", "pipeline.end"},
+                {"ok", false},
+                {"error", "subprocess failed: " + step},
+                {"code", "run_failed"},
+                {"data", {{"run_id", g_run_id}, {"step", step}, {"exit_code", rc}}}});
     std::exit(1);
   }
   LOG(INFO) << "Step [" << step << "] completed in " << secs << "s";
@@ -450,6 +449,11 @@ static std::vector<json> run_capture_or_die(const std::string& step,
     LOG(ERROR) << "Step [" << step << "] failed (exit code " << rc << ")";
     if (!g_current_step.empty())
       end_pipeline_step(g_current_step, false, "subprocess failed: " + step);
+    emit_event({{"type", "pipeline.end"},
+                {"ok", false},
+                {"error", "subprocess failed: " + step},
+                {"code", "run_failed"},
+                {"data", {{"run_id", g_run_id}, {"step", step}, {"exit_code", rc}}}});
     std::exit(1);
   }
   LOG(INFO) << "Step [" << step << "] completed in " << secs << "s";
@@ -461,8 +465,8 @@ static std::vector<json> run_capture_or_die(const std::string& step,
 // Steps parsing
 // ─────────────────────────────────────────────────────────────────────────────
 
-static const std::vector<std::string> ALL_STEPS = {"create", "extract", "match", "tracks",
-                                                   "seed_eval", "incremental_sfm", "undistort"};
+static const std::vector<std::string> ALL_STEPS = {
+    "create", "extract", "match", "tracks", "seed_eval", "incremental_sfm", "undistort"};
 
 static std::set<std::string> parse_steps(const std::string& steps_str) {
   std::set<std::string> result;
@@ -476,7 +480,8 @@ static std::set<std::string> parse_steps(const std::string& steps_str) {
       continue;
     if (std::find(ALL_STEPS.begin(), ALL_STEPS.end(), token) == ALL_STEPS.end()) {
       LOG(ERROR) << "Unknown step: '" << token << "'";
-      LOG(ERROR) << "Valid steps: create, extract, match, tracks, seed_eval, incremental_sfm, undistort";
+      LOG(ERROR)
+          << "Valid steps: create, extract, match, tracks, seed_eval, incremental_sfm, undistort";
       std::exit(2);
     }
     result.insert(token);
@@ -496,8 +501,7 @@ static bool looks_like_f35_fallback(double fx, double width, double height) {
 }
 
 /// Persist camera_estimator ISAT_EVENT sources for later pipeline decisions.
-static void write_camera_estimate_meta(const fs::path& meta_path,
-                                       const std::vector<json>& events) {
+static void write_camera_estimate_meta(const fs::path& meta_path, const std::vector<json>& events) {
   json root;
   root["type"] = "camera_estimate_meta";
   root["groups"] = json::array();
@@ -776,26 +780,26 @@ int main(int argc, char* argv[]) {
   std::string input_dir;
   std::string work_dir;
   std::string steps_str = "create,extract,match,tracks,seed_eval,incremental_sfm";
-  
+
   // Default backends based on compile-time CUDA availability
 #ifdef ISAT_SFM_DEFAULT_EXTRACT_BACKEND
   std::string extract_backend = ISAT_SFM_DEFAULT_EXTRACT_BACKEND;
 #else
-  std::string extract_backend = "cuda";  // fallback
+  std::string extract_backend = "cuda"; // fallback
 #endif
-  
+
 #ifdef ISAT_SFM_DEFAULT_MATCH_BACKEND
   std::string match_backend = ISAT_SFM_DEFAULT_MATCH_BACKEND;
 #else
-  std::string match_backend = "cuda";  // fallback
+  std::string match_backend = "cuda"; // fallback
 #endif
-  
+
 #ifdef ISAT_SFM_DEFAULT_GEO_BACKEND
   std::string geo_backend = ISAT_SFM_DEFAULT_GEO_BACKEND;
 #else
-  std::string geo_backend = "cuda";  // fallback
+  std::string geo_backend = "cuda"; // fallback
 #endif
-  
+
   std::string match_impl = "cascade-gpu";
   int cascade_gpu_device = 0;
   int cascade_gpu_image_block_size = 1000;
@@ -805,7 +809,7 @@ int main(int argc, char* argv[]) {
   std::string cascade_cpu_preset = "modern";
   bool use_pop_sift = false;
   bool use_sift_gpu = false;
-  
+
   // Override match_impl default based on compile-time CUDA availability
 #ifdef ISAT_SFM_DEFAULT_MATCH_IMPL
   match_impl = ISAT_SFM_DEFAULT_MATCH_IMPL;
@@ -827,7 +831,7 @@ int main(int argc, char* argv[]) {
   ///   gpu     -> legacy isat_geo --backend gpu-gl (explicit OpenGL fallback)
   ///   poselib -> legacy isat_geo --backend poselib
   // Note: geo_backend already initialized above with compile-time defaults
-  
+
   /// Passed to isat_geo --min-inliers (F/E/H RANSAC inlier count gate for pairs.json).
   int geo_min_inliers = 10;
   /// Passed to isat_geo -t / --thresh-f (F 内点 Sampson 门限，单位像素；越大越宽松).
@@ -846,23 +850,27 @@ int main(int argc, char* argv[]) {
   /// auto (default) = only if camera_estimator used fallback (or images look like f35=35);
   /// always / never override.
   std::string focal_from_geo = "auto";
+  std::string clean_from;
+  std::string params_path;
 
   CmdLine cmd("InsightAT SfM Pipeline – end-to-end incremental SfM");
-  cmd.add(make_option('i', input_dir, "input").doc("Input directory containing images (required unless --existing-task)"));
-  cmd.add(
-      make_option('w', work_dir, "work-dir").doc(
-          "Working directory for all outputs (required; created if missing)"));
+  cmd.add(make_option('i', input_dir, "input")
+              .doc("Input directory containing images (required unless --existing-task)"));
+  cmd.add(make_option('w', work_dir, "work-dir")
+              .doc("Working directory for all outputs (required; created if missing)"));
   cmd.add(make_switch(0, "existing-task")
               .doc("Run on an existing ATTask directory. Ignores -i, skips create step. "
                    "Requires <work-dir> to contain images_all.json. "
                    "Useful for re-running or continuing partial steps."));
   cmd.add(make_option('s', steps_str, "steps")
               .doc("Comma-separated steps to run (default: "
-            "create,extract,match,tracks,seed_eval,incremental_sfm)"));
+                   "create,extract,match,tracks,seed_eval,incremental_sfm)"));
   cmd.add(make_option(0, extract_backend, "extract-backend")
               .doc("Feature extraction backend: cuda or glsl (default: cuda)"));
-  cmd.add(make_switch(0, "use-pop-sift")
-              .doc("Feature extraction implementation: use PopSift (default if neither switch is set)"));
+  cmd.add(
+      make_switch(0, "use-pop-sift")
+          .doc(
+              "Feature extraction implementation: use PopSift (default if neither switch is set)"));
   cmd.add(make_switch(0, "use-sift-gpu")
               .doc("Feature extraction implementation: force SiftGPU instead of PopSift"));
   cmd.add(make_option(0, match_backend, "match-backend")
@@ -892,11 +900,18 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, image_max_dim, "image-max-dim")
               .doc("Forwarded to isat_extract --image-max-dim (default: 6000); "
                    "reduce to lower PopSift GPU memory usage, e.g. 4096"));
-      cmd.add(make_option(0, sift_threshold, "sift-threshold")
-            .doc("Full-resolution SIFT feature extraction threshold forwarded to "
-              "isat_extract --threshold (default: 0.0067). Lower values increase recall "
-              "in weak-texture scenes but may admit more unstable features."));
+  cmd.add(make_option(0, sift_threshold, "sift-threshold")
+              .doc("Full-resolution SIFT feature extraction threshold forwarded to "
+                   "isat_extract --threshold (default: 0.0067). Lower values increase recall "
+                   "in weak-texture scenes but may admit more unstable features."));
   cmd.add(make_switch(0, "fix-intrinsics").doc("Hold camera intrinsics fixed during BA"));
+  cmd.add(make_switch(0, "rebuild")
+              .doc("Delete feature/match/SfM outputs, then run the selected steps"));
+  cmd.add(make_option(0, clean_from, "clean-from")
+              .doc("Delete artifacts from this GUI stage onward: features | matching | sfm"));
+  cmd.add(make_switch(0, "dry-run")
+              .doc("Validate inputs and print planned steps without running GPU work"));
+  cmd.add(make_option(0, params_path, "params").doc("JSON job file for long argument lists"));
   cmd.add(make_switch(0, "exhaustive-match")
               .doc("Skip isat_retrieval_match; generate all image pairs and run full-resolution "
                    "matching only (O(n²) pairs, heavy for large sets)"));
@@ -909,16 +924,16 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, nms_max_per_cell, "nms-max-per-cell")
               .doc("Feature extract: base features per NMS grid cell (default: 4; "
                    "orientation-preserving mode may keep up to 2x)."));
-    cmd.add(make_option(0, geo_min_inliers, "geo-min-inliers")
-          .doc("Geometry min inliers: forwarded to isat_geo_cuda/isat_geo --min-inliers "
-            "(default: 10). Stricter scenes: try 12–15."));
+  cmd.add(make_option(0, geo_min_inliers, "geo-min-inliers")
+              .doc("Geometry min inliers: forwarded to isat_geo_cuda/isat_geo --min-inliers "
+                   "(default: 10). Stricter scenes: try 12–15."));
   cmd.add(make_option(0, geo_backend, "geo-backend")
-          .doc("Geometry backend: cuda (default, runs isat_geo_cuda), gpu (runs legacy "
-            "isat_geo --backend gpu-gl), or poselib (runs legacy isat_geo --backend "
-            "poselib; CPU, usually slower)."));
+              .doc("Geometry backend: cuda (default, runs isat_geo_cuda), gpu (runs legacy "
+                   "isat_geo --backend gpu-gl), or poselib (runs legacy isat_geo --backend "
+                   "poselib; CPU, usually slower)."));
   cmd.add(
       make_option(0, geo_thresh_f, "geo-thresh-f")
-      .doc("Geometry -t/--thresh: F inlier threshold in pixels (default: 16.0). "
+          .doc("Geometry -t/--thresh: F inlier threshold in pixels (default: 16.0). "
                "Larger tolerates calibration / distortion / noise; too large admits bad pairs."));
   cmd.add(make_option(0, focal_from_geo, "focal-from-geo")
               .doc("After geo, estimate fx from F matrices via isat_focal_from_geo and update "
@@ -948,37 +963,130 @@ int main(int argc, char* argv[]) {
               .doc("Keep failed BA problems too (1=on, 0=off)."));
   cmd.add(make_option(0, seed_eval_max_images, "seed-eval-max-images")
               .doc("Short-window max registered images for seed evaluation step (default: 6)."));
-  cmd.add(make_switch(0, "output-interval-sfm")
-              .doc("During incremental SfM, write per-iteration Bundler bundle.out + list.txt under "
-                   "<work-dir>/sfm_interval/iter_NNNN/ (interval fixed at 1). "
-                   "No need to set paths manually."));
+  cmd.add(
+      make_switch(0, "output-interval-sfm")
+          .doc("During incremental SfM, write per-iteration Bundler bundle.out + list.txt under "
+               "<work-dir>/sfm_interval/iter_NNNN/ (interval fixed at 1). "
+               "No need to set paths manually."));
   cmd.add(make_switch(0, "undistort")
               .doc("After incremental SfM, run isat_undistort to export undistorted images + "
                    "COLMAP sparse (PINHOLE, %08d naming) for 3DGS training. "
                    "Default: off. COLMAP is written as binary (.bin) unless --text."));
   cmd.add(make_switch(0, "binary")
               .doc("Write COLMAP binary (.bin); this is the default, kept for compatibility."));
-  cmd.add(make_switch(0, "text")
-              .doc("Write COLMAP text (.txt) instead of binary for both standard and undistorted "
-                   "sparse models."));
+  cmd.add(make_switch(0, "text").doc(
+      "Write COLMAP text (.txt) instead of binary for both standard and undistorted "
+      "sparse models."));
 
   try {
     cmd.process(argc, argv);
   } catch (const std::string& s) {
     std::cerr << "Error: " << s << "\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (cmd.checkHelp(argv[0]))
     return 0;
+
+  if (!params_path.empty()) {
+    std::ifstream pf(params_path);
+    if (!pf) {
+      std::cerr << "Error: cannot open --params file: " << params_path << "\n";
+      return 2;
+    }
+    json job;
+    try {
+      pf >> job;
+    } catch (const std::exception& e) {
+      std::cerr << "Error: invalid --params JSON: " << e.what() << "\n";
+      return 2;
+    }
+    if (input_dir.empty())
+      input_dir = job.value("input", job.value("input_dir", ""));
+    if (work_dir.empty())
+      work_dir = job.value("work", job.value("work_dir", ""));
+    if (!cmd.used("steps") && job.contains("steps"))
+      steps_str = job["steps"].is_array() ? [&]() {
+        std::string s;
+        for (const auto& item : job["steps"]) {
+          if (!s.empty())
+            s += ",";
+          s += item.get<std::string>();
+        }
+        return s;
+      }()
+                                          : job.value("steps", steps_str);
+    if (!cmd.used("existing-task") && job.value("existing_task", false)) {
+      // CmdLine switch cannot be set after parse; existing-task is applied below via a flag.
+    }
+  }
+  const bool params_existing_task = !params_path.empty() && [&]() {
+    std::ifstream pf(params_path);
+    json job;
+    try {
+      pf >> job;
+    } catch (...) {
+      return false;
+    }
+    return job.value("existing_task", false);
+  }();
+  const bool params_undistort = !params_path.empty() && [&]() {
+    std::ifstream pf(params_path);
+    json job;
+    try {
+      pf >> job;
+    } catch (...) {
+      return false;
+    }
+    return job.value("undistort", false);
+  }();
+  const bool params_fix_intrinsics = !params_path.empty() && [&]() {
+    std::ifstream pf(params_path);
+    json job;
+    try {
+      pf >> job;
+    } catch (...) {
+      return false;
+    }
+    return job.value("fix_intrinsics", false);
+  }();
+  const bool params_rebuild = !params_path.empty() && [&]() {
+    std::ifstream pf(params_path);
+    json job;
+    try {
+      pf >> job;
+    } catch (...) {
+      return false;
+    }
+    return job.value("rebuild", false);
+  }();
+  const bool params_dry_run = !params_path.empty() && [&]() {
+    std::ifstream pf(params_path);
+    json job;
+    try {
+      pf >> job;
+    } catch (...) {
+      return false;
+    }
+    return job.value("dry_run", false);
+  }();
+  if (!params_path.empty() && clean_from.empty()) {
+    std::ifstream pf(params_path);
+    json job;
+    try {
+      pf >> job;
+      clean_from = job.value("clean_from", "");
+    } catch (...) {
+    }
+  }
   if (global_ba_schedule != "legacy" && global_ba_schedule != "growth" &&
       global_ba_schedule != "adaptive") {
     std::cerr << "Error: --global-ba-schedule must be legacy, growth, or adaptive\n";
-    return 1;
+    return 2;
   }
 
   // ── Mode validation ──────────────────────────────────────────────────────
-  const bool existing_task_mode = cmd.used("existing-task");
+  const bool existing_task_mode = cmd.used("existing-task") || params_existing_task;
   if (existing_task_mode) {
     // Mode: existing ATTask
     // - Requires: -w
@@ -986,7 +1094,7 @@ int main(int argc, char* argv[]) {
     if (work_dir.empty()) {
       std::cerr << "Error: --work-dir is required with --existing-task\n\n";
       cmd.printHelp(std::cerr, argv[0]);
-      return 1;
+      return 2;
     }
     if (!input_dir.empty()) {
       LOG(WARNING) << "--existing-task mode: -i/--input is ignored (found: " << input_dir << ")";
@@ -996,72 +1104,73 @@ int main(int argc, char* argv[]) {
     // Mode: traditional (create new project)
     // - Requires: -i and -w
     if (input_dir.empty() || work_dir.empty()) {
-      std::cerr << "Error: without --existing-task, both -i/--input and -w/--work-dir are required\n\n";
+      std::cerr
+          << "Error: without --existing-task, both -i/--input and -w/--work-dir are required\n\n";
       cmd.printHelp(std::cerr, argv[0]);
-      return 1;
+      return 2;
     }
   }
   if (geo_min_inliers < 1) {
     std::cerr << "Error: --geo-min-inliers must be >= 1\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (!(geo_thresh_f > 0.0)) {
     std::cerr << "Error: --geo-thresh-f must be > 0\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (focal_from_geo != "auto" && focal_from_geo != "always" && focal_from_geo != "never") {
     std::cerr << "Error: --focal-from-geo must be auto|always|never (got '" << focal_from_geo
               << "')\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (!(sift_threshold > 0.0)) {
     std::cerr << "Error: --sift-threshold must be > 0\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (auto_exhaustive_max_images < 0) {
     std::cerr << "Error: --auto-exhaustive-max-images must be >= 0 (0 disables)\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (io_threads != -1 && io_threads < 1) {
     std::cerr << "Error: --io-threads must be >= 1, or -1 for auto\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (ba_threads < 0) {
     std::cerr << "Error: --ba-threads must be >= 0\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
-  if (ba_snapshot_max_cases < 0 || (ba_snapshot_capture_failures != 0 &&
-                                    ba_snapshot_capture_failures != 1)) {
+  if (ba_snapshot_max_cases < 0 ||
+      (ba_snapshot_capture_failures != 0 && ba_snapshot_capture_failures != 1)) {
     std::cerr << "Error: invalid BA snapshot option\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (nms_max_per_cell < 1) {
     std::cerr << "Error: --nms-max-per-cell must be >= 1\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (seed_eval_max_images < 2) {
     std::cerr << "Error: --seed-eval-max-images must be >= 2\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (match_impl != "gpu" && match_impl != "cascade" && match_impl != "cascade-gpu") {
     std::cerr << "Error: --match-impl must be gpu or cascade or cascade-gpu\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (cascade_cpu_preset != "legacy" && cascade_cpu_preset != "modern") {
     std::cerr << "Error: --cascade-cpu-preset must be legacy or modern\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (cascade_gpu_image_block_size <= 0 || cascade_gpu_sample_images <= 0 ||
       cascade_gpu_min_output_matches < 0) {
@@ -1069,20 +1178,20 @@ int main(int argc, char* argv[]) {
                  "--cascade-gpu-sample-images must be > 0, "
                  "--cascade-gpu-min-output-matches must be >= 0\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (retrieval_min_output_matches < 0) {
     std::cerr << "Error: --retrieval-min-output-matches must be >= 0\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (geo_backend != "cuda" && geo_backend != "gpu" && geo_backend != "poselib") {
     std::cerr << "Error: --geo-backend must be cuda or gpu or poselib\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   insight::tools::apply_log_level(cmd.used('v'), cmd.used('q'), log_level);
-  bool fix_intrinsics = cmd.used("fix-intrinsics");
+  bool fix_intrinsics = cmd.used("fix-intrinsics") || params_fix_intrinsics;
   exhaustive_match = cmd.used("exhaustive-match");
   const bool no_grid = cmd.used("no-grid");
   use_pop_sift = cmd.used("use-pop-sift");
@@ -1091,9 +1200,9 @@ int main(int argc, char* argv[]) {
   if (use_pop_sift && use_sift_gpu) {
     std::cerr << "Error: cannot set both --use-pop-sift and --use-sift-gpu\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
-  
+
   // If neither switch is set, use compile-time default
   if (!use_pop_sift && !use_sift_gpu) {
 #ifdef ISAT_SFM_DEFAULT_EXTRACT_IMPL
@@ -1136,20 +1245,19 @@ int main(int argc, char* argv[]) {
   LOG(INFO) << "Retrieval min output matches: " << retrieval_min_output_matches;
 
   auto active_steps = parse_steps(steps_str);
-  
+
   // In existing-task mode, remove 'create' from active steps
   if (existing_task_mode) {
     if (active_steps.erase("create") > 0) {
       LOG(INFO) << "--existing-task mode: 'create' step automatically removed";
     }
   }
-  
-  
+
   // Auto-add undistort step if --undistort is specified
-  if (cmd.used("undistort")) {
+  if (cmd.used("undistort") || params_undistort) {
     active_steps.insert("undistort");
   }
-  
+
   {
     std::string active_list;
     for (const auto& s : ALL_STEPS)
@@ -1187,6 +1295,20 @@ int main(int argc, char* argv[]) {
   if (cmd.used("ba-snapshot") && ba_snapshot_dir.empty())
     ba_snapshot_dir = (work_path / "ba_snapshot").string();
 
+  if (!fix_intrinsics) {
+    const fs::path opt_path = work_path / "isat_pipeline_options.json";
+    if (fs::exists(opt_path)) {
+      std::ifstream opt(opt_path);
+      json oj;
+      try {
+        opt >> oj;
+        if (oj.value("fix_intrinsics", false))
+          fix_intrinsics = true;
+      } catch (...) {
+      }
+    }
+  }
+
   fs::path input_path;
   if (!existing_task_mode) {
     // Traditional mode: validate input directory
@@ -1201,10 +1323,76 @@ int main(int argc, char* argv[]) {
   if (existing_task_mode) {
     fs::path images_all_check = work_path / "images_all.json";
     if (!fs::exists(images_all_check)) {
-      LOG(ERROR) << "--existing-task mode requires images_all.json in work directory: " << images_all_check;
+      LOG(ERROR) << "--existing-task mode requires images_all.json in work directory: "
+                 << images_all_check;
       return 1;
     }
     LOG(INFO) << "--existing-task mode: found images_all.json in " << work_path;
+  }
+
+  if (cmd.used("dry-run") || params_dry_run) {
+    json steps = json::array();
+    for (const auto& s : ALL_STEPS) {
+      if (active_steps.count(s))
+        steps.push_back(s);
+    }
+    printEvent({{"type", "pipeline.dry_run"},
+                {"ok", true},
+                {"data",
+                 {{"work_dir", work_path.string()},
+                  {"input", input_dir},
+                  {"existing_task", existing_task_mode},
+                  {"steps", steps},
+                  {"fix_intrinsics", fix_intrinsics},
+                  {"rebuild", cmd.used("rebuild") || params_rebuild},
+                  {"clean_from", clean_from},
+                  {"artifacts",
+                   {{"project", (work_path / "project.iat").string()},
+                    {"images_all", (work_path / "images_all.json").string()},
+                    {"model", (work_path / "incremental_sfm" / "colmap" / "sparse" / "0").string()},
+                    {"timing", (work_path / "sfm_timing.json").string()}}}}}});
+    return 0;
+  }
+
+  auto remove_path = [&](const fs::path& target) {
+    std::error_code ec;
+    fs::remove_all(target, ec);
+  };
+  auto clean_stage = [&](const std::string& stage) {
+    if (stage == "features") {
+      remove_path(work_path / "feat");
+      remove_path(work_path / "feat_retrieval");
+    } else if (stage == "matching") {
+      remove_path(work_path / "match");
+      remove_path(work_path / "geo");
+      remove_path(work_path / "retrieval_match_work");
+      remove_path(work_path / "camera_estimate_meta.json");
+    } else if (stage == "sfm") {
+      remove_path(work_path / "incremental_sfm");
+      remove_path(work_path / "seed_eval_all");
+      remove_path(work_path / "tracks");
+    }
+  };
+  std::string clean_stage_from = clean_from;
+  if (cmd.used("rebuild") || params_rebuild)
+    clean_stage_from = "features";
+  if (!clean_stage_from.empty()) {
+    if (clean_stage_from != "features" && clean_stage_from != "matching" &&
+        clean_stage_from != "sfm") {
+      std::cerr << "Error: --clean-from must be features, matching, or sfm\n";
+      return 2;
+    }
+    const std::vector<std::string> order = {"features", "matching", "sfm"};
+    bool start = false;
+    for (const auto& stage : order) {
+      if (stage == clean_stage_from)
+        start = true;
+      if (start)
+        clean_stage(stage);
+    }
+    if (clean_stage_from == "features")
+      remove_path(work_path / "images_all.json");
+    LOG(INFO) << "Cleaned pipeline artifacts from " << clean_stage_from;
   }
 
   // ── Derived paths ────────────────────────────────────────────────────────
@@ -1254,6 +1442,15 @@ int main(int argc, char* argv[]) {
                 {"steps", g_active_step_order},
                 {"log_dir", g_run_dir.empty() ? "" : g_run_dir.string()}}}});
 
+  auto fail_pipeline = [&](const std::string& error) {
+    emit_event({{"type", "pipeline.end"},
+                {"ok", false},
+                {"error", error},
+                {"code", "run_failed"},
+                {"data", {{"run_id", g_run_id}}}});
+    return 1;
+  };
+
   auto pipeline_start = g_pipeline_t0;
   int step_num = 0;
   int total_steps = g_step_count;
@@ -1272,7 +1469,7 @@ int main(int argc, char* argv[]) {
     auto groups = scan_groups(input_path, ext);
     if (groups.empty()) {
       LOG(ERROR) << "No image groups found under " << input_path;
-      return 1;
+      return fail_pipeline("No image groups found under " + input_path.string());
     }
     LOG(INFO) << "Found " << groups.size() << " image group(s)";
 
@@ -1288,7 +1485,7 @@ int main(int argc, char* argv[]) {
       }
       if (gid < 0) {
         LOG(ERROR) << "Failed to get group_id for group '" << name << "'";
-        return 1;
+        return fail_pipeline("Failed to get group_id for group '" + name + "'");
       }
       group_ids.push_back(gid);
       LOG(INFO) << "Group '" << name << "' → group_id=" << gid;
@@ -1442,7 +1639,7 @@ int main(int argc, char* argv[]) {
       LOG(ERROR) << "match step: need at least 2 images in " << images_all << " (got " << n_img
                  << ")";
       end_pipeline_step("match", false, "need at least 2 images");
-      return 1;
+      return fail_pipeline("match step: need at least 2 images");
     }
 
     const bool manual_exhaustive = exhaustive_match;
@@ -1480,40 +1677,39 @@ int main(int argc, char* argv[]) {
       std::string werr;
       if (!write_exhaustive_pairs_json(pairs_retrieve, n_img, &werr)) {
         LOG(ERROR) << werr;
-        return 1;
+        return fail_pipeline(werr);
       }
     } else {
       fs::path retrieval_work = work_path / "retrieval_match_work";
       fs::create_directories(retrieval_work);
 
-      run_or_die("retrieval-match",
-                 {tool_path("isat_retrieval_match"),
-                  "-l",
-                  images_all.string(),
-                  "-f",
-                  feat_ret_dir.string(),
-                  "-w",
-                  retrieval_work.string(),
-                  "-o",
-                  pairs_retrieve.string(),
-                  "--match-impl",
-                  match_impl,
-                  "--match-backend",
-                  match_backend,
-                  "--max-features",
-                  "4096",
-                  "--threads",
-                  std::to_string(io_threads),
-                  "--cascade-gpu-device",
-                  std::to_string(cascade_gpu_device),
-                  "--cascade-image-block-size",
-                  std::to_string(cascade_gpu_image_block_size),
-                  "--cascade-sample-images",
-                  std::to_string(cascade_gpu_sample_images),
-                  "--cascade-min-output-matches",
-                  std::to_string(retrieval_min_output_matches),
-                  "--cascade-cpu-preset",
-                  cascade_cpu_preset});
+      run_or_die("retrieval-match", {tool_path("isat_retrieval_match"),
+                                     "-l",
+                                     images_all.string(),
+                                     "-f",
+                                     feat_ret_dir.string(),
+                                     "-w",
+                                     retrieval_work.string(),
+                                     "-o",
+                                     pairs_retrieve.string(),
+                                     "--match-impl",
+                                     match_impl,
+                                     "--match-backend",
+                                     match_backend,
+                                     "--max-features",
+                                     "4096",
+                                     "--threads",
+                                     std::to_string(io_threads),
+                                     "--cascade-gpu-device",
+                                     std::to_string(cascade_gpu_device),
+                                     "--cascade-image-block-size",
+                                     std::to_string(cascade_gpu_image_block_size),
+                                     "--cascade-sample-images",
+                                     std::to_string(cascade_gpu_sample_images),
+                                     "--cascade-min-output-matches",
+                                     std::to_string(retrieval_min_output_matches),
+                                     "--cascade-cpu-preset",
+                                     cascade_cpu_preset});
 
       const fs::path meta_path = feat_dir / "matching_extract_meta.json";
       const std::vector<int> boost_idx = read_low_peak_matching_indices(meta_path);
@@ -1521,7 +1717,7 @@ int main(int argc, char* argv[]) {
         std::string werr;
         if (!merge_retrieval_pairs_with_low_peak_boost(pairs_retrieve, n_img, boost_idx, &werr)) {
           LOG(ERROR) << werr;
-          return 1;
+          return fail_pipeline(werr);
         }
       } else {
         LOG(INFO) << "No low-peak boost (missing or empty " << meta_path.string()
@@ -1530,46 +1726,25 @@ int main(int argc, char* argv[]) {
     }
 
     if (match_impl == "cascade") {
-      run_or_die("match", {tool_path("isat_cpu_cascade_hashing_match"),
-                           "-i",
-                           pairs_retrieve.string(),
-                           "-f",
-                           feat_dir.string(),
-                           "-o",
-                           match_dir_path.string(),
-                           "--output-pairs-json",
-                           pairs_matched.string(),
-                           "-j",
-                           std::to_string(io_threads),
-                           "--preset",
-                           cascade_cpu_preset});
+      run_or_die("match", {tool_path("isat_cpu_cascade_hashing_match"), "-i",
+                           pairs_retrieve.string(), "-f", feat_dir.string(), "-o",
+                           match_dir_path.string(), "--output-pairs-json", pairs_matched.string(),
+                           "-j", std::to_string(io_threads), "--preset", cascade_cpu_preset});
     } else if (match_impl == "cascade-gpu") {
-      run_or_die("match", {tool_path("isat_gpu_cascade_hashing_match"),
-                           "-i",
-                           pairs_retrieve.string(),
-                           "-f",
-                           feat_dir.string(),
-                           "-o",
-                           match_dir_path.string(),
-                           "--output-pairs-json",
-                           pairs_matched.string(),
-                           "-j",
-                           std::to_string(io_threads),
-                           "--cuda-device",
-                           std::to_string(cascade_gpu_device),
-                           "--image-block-size",
-                           std::to_string(cascade_gpu_image_block_size),
-                           "--sample-images",
-                           std::to_string(cascade_gpu_sample_images),
-                           "--min-output-matches",
-                           std::to_string(cascade_gpu_min_output_matches)});
-    } else {
       run_or_die("match",
-                 {tool_path("isat_match"), "-i", pairs_retrieve.string(), "-f", feat_dir.string(),
-                  "-o", match_dir_path.string(), "--output-pairs-json", pairs_matched.string(),
-                  "--match-backend", match_backend, "--max-features", "-1", "--threads",
-                  std::to_string(io_threads),
-                  (use_pop_sift ? "--use-pop-sift" : "--use-sift-gpu")});
+                 {tool_path("isat_gpu_cascade_hashing_match"), "-i", pairs_retrieve.string(), "-f",
+                  feat_dir.string(), "-o", match_dir_path.string(), "--output-pairs-json",
+                  pairs_matched.string(), "-j", std::to_string(io_threads), "--cuda-device",
+                  std::to_string(cascade_gpu_device), "--image-block-size",
+                  std::to_string(cascade_gpu_image_block_size), "--sample-images",
+                  std::to_string(cascade_gpu_sample_images), "--min-output-matches",
+                  std::to_string(cascade_gpu_min_output_matches)});
+    } else {
+      run_or_die("match", {tool_path("isat_match"), "-i", pairs_retrieve.string(), "-f",
+                           feat_dir.string(), "-o", match_dir_path.string(), "--output-pairs-json",
+                           pairs_matched.string(), "--match-backend", match_backend,
+                           "--max-features", "-1", "--threads", std::to_string(io_threads),
+                           (use_pop_sift ? "--use-pop-sift" : "--use-sift-gpu")});
     }
 
     // Full geometric verification on full-resolution matches
@@ -1585,62 +1760,37 @@ int main(int argc, char* argv[]) {
     const fs::path geo_cuda_bin = fs::path(tool_path("isat_geo_cuda"));
     if (geo_backend == "cuda" && sibling_tool_exists("isat_geo_cuda")) {
       LOG(INFO) << "Geometry backend resolved: cuda (isat_geo_cuda)";
-      run_or_die("geo", {tool_path("isat_geo_cuda"),
-                          "-i",
-                          pairs_matched.string(),
-                          "-m",
-                          match_dir_path.string(),
-                          "-o",
-                          geo_dir.string(),
-                          "-l",
-                          images_all.string(),
-                          "-t",
-                          std::string(geo_tf_buf),
-                          "--min-inliers",
-                          std::to_string(geo_min_inliers),
-                          "-j",
-                          std::to_string(io_threads),
-                          "--vis"});
+      run_or_die("geo",
+                 {tool_path("isat_geo_cuda"), "-i", pairs_matched.string(), "-m",
+                  match_dir_path.string(), "-o", geo_dir.string(), "-l", images_all.string(), "-t",
+                  std::string(geo_tf_buf), "--min-inliers", std::to_string(geo_min_inliers), "-j",
+                  std::to_string(io_threads), "--vis"});
     } else {
       if (geo_backend == "cuda") {
-        LOG(WARNING) << "Geometry backend downgrade: requested cuda, but isat_geo_cuda not found at "
-                     << geo_cuda_bin.string() << "; falling back to isat_geo --backend gpu-gl";
+        LOG(WARNING)
+            << "Geometry backend downgrade: requested cuda, but isat_geo_cuda not found at "
+            << geo_cuda_bin.string() << "; falling back to isat_geo --backend gpu-gl";
       }
       const std::string legacy_backend = (geo_backend == "cuda") ? "gpu-gl" : geo_backend;
       LOG(INFO) << "Geometry backend resolved: " << legacy_backend << " (isat_geo)";
-      run_or_die("geo",
-                 {tool_path("isat_geo"),
-                  "-i",
-                  pairs_matched.string(),
-                  "-m",
-                  match_dir_path.string(),
-                  "-o",
-                  geo_dir.string(),
-                  "--image-list",
-                  images_all.string(),
-                  "-t",
-                  std::string(geo_tf_buf),
-                  "--min-inliers",
-                  std::to_string(geo_min_inliers),
-                  "--backend",
-                  legacy_backend,
-                  "--estimate-h",
-                  "--twoview",
-                  "--vis"});
+      run_or_die("geo", {tool_path("isat_geo"), "-i", pairs_matched.string(), "-m",
+                         match_dir_path.string(), "-o", geo_dir.string(), "--image-list",
+                         images_all.string(), "-t", std::string(geo_tf_buf), "--min-inliers",
+                         std::to_string(geo_min_inliers), "--backend", legacy_backend,
+                         "--estimate-h", "--twoview", "--vis"});
     }
 
     // After geometry: refine focal when camera prior is unreliable (fallback / f35=35).
     {
       const fs::path cam_meta = work_path / "camera_estimate_meta.json";
-      const bool do_focal =
-          should_run_focal_from_geo(focal_from_geo, cam_meta, images_all);
+      const bool do_focal = should_run_focal_from_geo(focal_from_geo, cam_meta, images_all);
       if (do_focal) {
         LOG(INFO) << "Focal prior unreliable (--focal-from-geo=" << focal_from_geo
                   << "); estimating fx from geo F matrices";
         const fs::path focal_bin = fs::path(tool_path("isat_focal_from_geo"));
         if (!sibling_tool_exists("isat_focal_from_geo")) {
           LOG(ERROR) << "isat_focal_from_geo not found at " << focal_bin.string();
-          return 1;
+          return fail_pipeline("isat_focal_from_geo not found");
         }
         std::vector<std::string> focal_cmd = {tool_path("isat_focal_from_geo"),
                                               "-p",
@@ -1659,7 +1809,7 @@ int main(int argc, char* argv[]) {
         if (focal_rc != 0) {
           if (focal_from_geo == "always") {
             LOG(ERROR) << "Step [focal-from-geo] failed (exit code " << focal_rc << ")";
-            return 1;
+            return fail_pipeline("focal-from-geo failed");
           }
           LOG(WARNING) << "focal-from-geo failed (exit " << focal_rc << " in " << focal_secs
                        << "s); keeping camera prior and continuing";
@@ -1736,9 +1886,8 @@ int main(int argc, char* argv[]) {
                                               tool_path("isat_incremental_sfm")};
     if (!ba_snapshot_dir.empty()) {
       seed_eval_cmd.insert(seed_eval_cmd.end(),
-                           {"--ba-snapshot-dir", ba_snapshot_dir,
-                            "--ba-snapshot-max-cases", std::to_string(ba_snapshot_max_cases),
-                            "--ba-snapshot-capture-failures",
+                           {"--ba-snapshot-dir", ba_snapshot_dir, "--ba-snapshot-max-cases",
+                            std::to_string(ba_snapshot_max_cases), "--ba-snapshot-capture-failures",
                             std::to_string(ba_snapshot_capture_failures)});
     }
 
@@ -1850,12 +1999,9 @@ int main(int argc, char* argv[]) {
       LOG(ERROR) << "Undistort skipped: " << poses_json << " not found (run incremental_sfm first)";
       end_pipeline_step("undistort", false, "poses.json missing");
     } else {
-      std::vector<std::string> ud_cmd = {tool_path("isat_undistort"),
-                                         "-p", images_all.string(),
-                                         "-t", tracks_idc.string(),
-                                         "-j", poses_json.string(),
-                                         "-o", sfm_out.string(),
-                                         "-f", feat_dir.string()};
+      std::vector<std::string> ud_cmd = {
+          tool_path("isat_undistort"), "-p", images_all.string(), "-t", tracks_idc.string(), "-j",
+          poses_json.string(),         "-o", sfm_out.string(),    "-f", feat_dir.string()};
       if (cmd.used("text"))
         ud_cmd.push_back("--text");
       else
@@ -1917,8 +2063,7 @@ int main(int argc, char* argv[]) {
       LOG(INFO) << "  Undistorted: " << (sfm_out / "colmap" / "images").string() << "/";
     }
     if (cmd.used("output-interval-sfm")) {
-      const std::string iv =
-          fs::absolute(work_path / "sfm_interval").string();
+      const std::string iv = fs::absolute(work_path / "sfm_interval").string();
       LOG(INFO) << "  Per-step SfM (Bundlers): " << iv << "/iter_*/";
     }
     LOG(INFO) << "View results:";

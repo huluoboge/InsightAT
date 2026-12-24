@@ -62,7 +62,7 @@ mkdir -p \
   "$TOOLS_DIR"
 
 shopt -s nullglob
-isats=( "$INSIGHTAT_BUILD_DIR"/isat_* )
+isats=( "$INSIGHTAT_BUILD_DIR"/isat "$INSIGHTAT_BUILD_DIR"/isat_* )
 shopt -u nullglob
 if [[ ${#isats[@]} -eq 0 ]]; then
   echo "ERROR: no isat_* binaries in ${INSIGHTAT_BUILD_DIR}" >&2

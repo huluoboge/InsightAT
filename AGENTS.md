@@ -1,5 +1,9 @@
 # Repository Guidelines
 
+## Agent-native interface
+
+Public Agent usage is documented in [`docs/design/agent.md`](docs/design/agent.md). After building the CLIs, run `isat catalog` first. Do not treat GUI or Viewer screens as an Agent interface.
+
 ## Project Structure
 
 The C++17 SfM toolkit and command-line tools live in `src/`, organized by domain (`algorithm/`, `database/`, `cli/`, and `util/`). C++ tests are alongside their modules and registered through CMake. The Electron desktop app and reconstruction viewer are separate projects in `sfm-gui/` and `sfm-viewer/`. Build and release scripts are in the repository root and `packaging/`. Living design docs are in `docs/design/`; the technical report is in `docs/report/`; development journals are in `docs/journal/`. Third-party dependencies are under `third_party/` and are managed as submodules.

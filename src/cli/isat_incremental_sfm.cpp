@@ -33,6 +33,7 @@
 #include <glog/logging.h>
 #include <nlohmann/json.hpp>
 
+#include "cli_events.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
 #include "project_loader.h"
@@ -764,7 +765,7 @@ int main(int argc, char* argv[]) {
   } catch (const std::string& s) {
     std::cerr << "Error: " << s << "\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (cmd.checkHelp(argv[0]))
     return 0;
@@ -772,13 +773,13 @@ int main(int argc, char* argv[]) {
   if (global_ba_schedule != "legacy" && global_ba_schedule != "growth" &&
       global_ba_schedule != "adaptive") {
     std::cerr << "Error: --global-ba-schedule must be legacy, growth, or adaptive\n";
-    return 1;
+    return 2;
   }
   if (tracks_path.empty() || project_path.empty() || pairs_path.empty() || geo_dir.empty() ||
       output_dir.empty()) {
     std::cerr << "Error: -t, -p, -m, -g, -o are required\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (ba_threads < 0) {
     std::cerr << "Error: --ba-threads must be >= 0\n\n";
@@ -1079,5 +1080,11 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  insight::tools::print_event(insight::tools::make_event(
+      "incremental_sfm.complete", true,
+      {{"output", output_dir},
+       {"registered_images", n_reg},
+       {"input_images", project.num_images()},
+       {"poses", out_path}}));
   return 0;
 }

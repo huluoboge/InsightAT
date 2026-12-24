@@ -417,7 +417,7 @@ int main(int argc, char* argv[]) {
 
   printEvent({{"type", "seed_eval.complete"},
               {"ok", true},
-              {"best_strategy", best},
-              {"evaluated", static_cast<int>(rows.size())}});
+              {"data",
+               {{"best_strategy", best}, {"evaluated", static_cast<int>(rows.size())}}}});
   return 0;
 }
