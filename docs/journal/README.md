@@ -21,6 +21,7 @@
 | 2026-12-23 | [剩余设计稿分类整理](2026-12-23-design-classification.md) |
 | 2026-12-23 | [归档剩余材料整理](2026-12-23-archive-guides.md) |
 | 2026-12-23 | [删除剩余归档材料](2026-12-23-archive-removed.md) |
+| 2026-12-25 | [Agent 原生适配交接](2026-12-25-agent-native-handoff.md) |
 
 ## 历史记录
 

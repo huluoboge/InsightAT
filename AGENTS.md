@@ -1,5 +1,9 @@
 # Repository Guidelines
 
+## Agent-native handoff
+
+If you are continuing InsightAT agent-native adaptation, work only in the `feat/agent-native` worktree and read [`docs/journal/2026-12-25-agent-native-handoff.md`](docs/journal/2026-12-25-agent-native-handoff.md) first. That note is the confirmed plan. It is not a description of current `main` behavior.
+
 ## Project Structure
 
 The C++17 SfM toolkit and command-line tools live in `src/`, organized by domain (`algorithm/`, `database/`, `cli/`, and `util/`). C++ tests are alongside their modules and registered through CMake. The Electron desktop app and reconstruction viewer are separate projects in `sfm-gui/` and `sfm-viewer/`. Build and release scripts are in the repository root and `packaging/`. Living design docs are in `docs/design/`; the technical report is in `docs/report/`; development journals are in `docs/journal/`. Third-party dependencies are under `third_party/` and are managed as submodules.

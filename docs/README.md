@@ -11,6 +11,7 @@
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
 | Technical status (English) | [`TECHNICAL_STATUS_EN.md`](TECHNICAL_STATUS_EN.md) |
+| Agent 原生适配交接 | [`journal/2026-12-25-agent-native-handoff.md`](journal/2026-12-25-agent-native-handoff.md) |
 | 开发日记 | [`journal/`](journal/README.md) |
 | 文档图片 | [`assets/`](assets/) |
 
