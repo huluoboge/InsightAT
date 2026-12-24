@@ -16,7 +16,7 @@ exceeds that limit, the release publishes numbered parts instead:
 | Windows | `InsightAT-desktop-<version>-cuda12.8-windows-x64.zip` and `.sha256`, or the numbered `.zip.001` parts when the zip is split |
 
 `<version>` is the exact string in the repository-root `VERSION` file, for
-example `0.3.2`. The Git tag is `v` plus that string, for example `v0.3.2`.
+example `0.3.3`. The Git tag is `v` plus that string, for example `v0.3.3`.
 Release workflows refuse to upload when the tag and `VERSION` disagree.
 
 The Linux AppImage is the recommended download for Linux desktop users. Make
