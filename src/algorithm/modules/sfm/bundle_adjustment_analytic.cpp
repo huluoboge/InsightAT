@@ -1479,9 +1479,17 @@ bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iter
   thread_local BAFactorGraph graph;
   std::string error;
   const auto graph_start = std::chrono::steady_clock::now();
+  bool cuda_ba_supported = true;
+  for (const auto& camera : input.cameras) {
+    if (camera.is_fisheye() || camera.is_equirectangular()) {
+      cuda_ba_supported = false;
+      error = "cuda-ba currently supports Brown cameras only";
+      break;
+    }
+  }
   if (!has_runtime_cuda_device()) {
     error = "no CUDA-capable device is detected";
-  } else if (build_ba_factor_graph(input, &graph, &error)) {
+  } else if (cuda_ba_supported && build_ba_factor_graph(input, &graph, &error)) {
     LOG(INFO) << "  [cuda_ba][detail_ms] factor_graph="
               << std::chrono::duration<double, std::milli>(
                      std::chrono::steady_clock::now() - graph_start).count();

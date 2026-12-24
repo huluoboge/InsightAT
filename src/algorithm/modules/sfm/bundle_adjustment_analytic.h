@@ -194,7 +194,7 @@ enum AnalyticIntrIdx : int {
 inline constexpr bool kAnalyticWeightsObservationsBySigma = false;
 
 /// Box bounds global_bundle_analytic applies to a camera whose intrinsics are not fully fixed,
-/// in the analytic layout [fx, sigma, cx, cy, k1, k2, k3, p1, p2]. Unbounded entries are ±inf.
+/// in the analytic layout [fx, sigma, cx, cy, k1, k2, k3, p1, p2, k4]. Unbounded entries are ±inf.
 /// `relaxed` selects the wide distortion bounds (see relax_intrinsics_obs_threshold).
 void analytic_intrinsics_bounds(bool relaxed, double* lower, double* upper);
 

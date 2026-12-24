@@ -389,7 +389,8 @@ bool unflatten_arrays(const std::vector<T>& values, std::vector<std::array<T, N>
 
 BAFactorGraph::IntrinsicsBlock intrinsics_to_block(const camera::Intrinsics& camera) {
   return {camera.fx, camera.fx != 0.0 ? camera.fy / camera.fx : 1.0,
-          camera.cx, camera.cy, camera.k1, camera.k2, camera.k3, camera.p1, camera.p2};
+          camera.cx, camera.cy, camera.k1, camera.k2, camera.k3, camera.p1, camera.p2,
+          camera.k4};
 }
 
 camera::Intrinsics block_to_intrinsics(const BAFactorGraph::IntrinsicsBlock& block,
@@ -404,6 +405,7 @@ camera::Intrinsics block_to_intrinsics(const BAFactorGraph::IntrinsicsBlock& blo
   camera.k3 = block[kK3];
   camera.p1 = block[kP1];
   camera.p2 = block[kP2];
+  camera.k4 = block[kK4];
   camera.width = image_size[0];
   camera.height = image_size[1];
   return camera;
@@ -429,7 +431,7 @@ json graph_descriptor(const BAFactorGraph& graph) {
       {"variables",
        {{"intrinsics",
          {{"count", graph.intrinsics.size()},
-          {"parameters", {"fx", "aspect", "cx", "cy", "k1", "k2", "k3", "p1", "p2"}},
+          {"parameters", {"fx", "aspect", "cx", "cy", "k1", "k2", "k3", "p1", "p2", "k4"}},
           {"model", "pinhole_brown_conrady_bentley"},
           {"fixed_mask", "bit i set = parameter i is constant"}}},
         {"poses",
@@ -469,7 +471,7 @@ json graph_descriptor(const BAFactorGraph& graph) {
           {"residual_dim", kAnalyticIntrCount},
           {"variables", {"intrinsics"}},
           {"lambda", graph.tikhonov_lambda},
-          {"parameterization", "[fx, aspect, cx, cy, k1, k2, k3, p1, p2]"},
+          {"parameterization", "[fx, aspect, cx, cy, k1, k2, k3, p1, p2, k4]"},
           {"residual", "sqrt(lambda) * (x - x_initial)"},
           {"loss", {{"type", "none"}}}}}}},
       {"objective", "0.5 * sum(loss(||r||^2))"}};

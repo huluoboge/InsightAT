@@ -53,7 +53,7 @@ bool check_mapping() {
     return false;
   const auto& calibration = problem.calibrations[0];
   if (calibration.values[cba::Fx] != 100.0 || calibration.values[cba::Aspect] != 1.1 ||
-      calibration.fixed != graph.intrinsics_fixed_mask[0] ||
+      calibration.fixed != (graph.intrinsics_fixed_mask[0] & 0x1ffu) ||
       problem.poses[0].rotation[0] != 1.0 || problem.poses[1].center[0] != 1.0 ||
       !problem.poses[0].fixed || problem.poses[1].fixed || problem.points[0].fixed ||
       problem.observations[0].scale != 1.5 || problem.observations[1].u != 26.0 ||
@@ -71,6 +71,10 @@ bool check_mapping() {
       !problem.focal_priors.empty() || !problem.center_distance_priors.empty() ||
       !problem.pose_regularization.empty() || !problem.calibration_regularization.empty() ||
       problem.poses[0].fixed || !problem.poses[1].fixed || !problem.points[0].fixed)
+    return false;
+  graph.intrinsics_fixed_mask[0] = kFixIntrAll;
+  if (!make_cuda_ba_problem(graph, &problem, &error) ||
+      problem.calibrations[0].fixed != 0x1ffu)
     return false;
   graph.intrinsics_fixed_mask[0] = 0xffffffffu;
   if (make_cuda_ba_problem(graph, &problem, &error))

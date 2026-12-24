@@ -59,7 +59,10 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
   for (size_t i = 0; i < n_intrinsics; ++i) {
     if (!finite_block(graph.intrinsics[i]))
       return fail(error, "non-finite intrinsic value");
-    if (graph.intrinsics_fixed_mask[i] & ~0x1ffu)
+    // cuda-ba still uses the 9-parameter Brown layout. InsightAT's 10th bit
+    // only freezes k4, which Brown keeps inactive, so it is dropped here.
+    constexpr uint32_t kCudaBaIntrMask = 0x1ffu;
+    if (graph.intrinsics_fixed_mask[i] & ~static_cast<uint32_t>(kFixIntrAll))
       return fail(error, "invalid intrinsic fixed mask");
     auto& calibration = converted.calibrations[i];
     for (int k = 0; k < 9; ++k) {
@@ -71,7 +74,7 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
           converted.calibration_bounds[i].lower[k] > converted.calibration_bounds[i].upper[k])
         return fail(error, "invalid intrinsic bounds");
     }
-    calibration.fixed = graph.intrinsics_fixed_mask[i];
+    calibration.fixed = graph.intrinsics_fixed_mask[i] & kCudaBaIntrMask;
   }
 
   converted.poses.resize(n_poses);
@@ -246,6 +249,7 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
     camera.k3 = values[cba::K3];
     camera.p1 = values[cba::P1];
     camera.p2 = values[cba::P2];
+    camera.k4 = graph.intrinsics[i][kK4];
     camera.width = graph.intrinsics_image_size[i][0];
     camera.height = graph.intrinsics_image_size[i][1];
     if (!std::isfinite(camera.fx) || !std::isfinite(camera.fy) || !std::isfinite(camera.cx) ||

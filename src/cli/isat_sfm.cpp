@@ -1595,10 +1595,6 @@ int main(int argc, char* argv[]) {
     LOG(INFO) << "  matched_pairs   : " << pairs_matched.string();
     LOG(INFO) << "  verified_pairs  : " << pairs_json.string();
 
-<<<<<<< HEAD
-    const fs::path geo_cuda_bin = fs::path(tool_path("isat_geo_cuda"));
-    if (geo_backend == "cuda" && sibling_tool_exists("isat_geo_cuda")) {
-=======
     bool has_spherical_camera = camera_model == "equirectangular";
     if (fs::exists(images_all)) {
       std::ifstream camera_file(images_all);
@@ -1612,9 +1608,8 @@ int main(int argc, char* argv[]) {
         }
       }
     }
-    const fs::path geo_cuda_bin = fs::path(g_bin_dir) / "isat_geo_cuda";
-    if (!has_spherical_camera && geo_backend == "cuda" && fs::exists(geo_cuda_bin)) {
->>>>>>> ef8dee1 (feat(camera): route model-aware geometry through CLI)
+    const fs::path geo_cuda_bin = fs::path(tool_path("isat_geo_cuda"));
+    if (!has_spherical_camera && geo_backend == "cuda" && sibling_tool_exists("isat_geo_cuda")) {
       LOG(INFO) << "Geometry backend resolved: cuda (isat_geo_cuda)";
       run_or_die("geo", {tool_path("isat_geo_cuda"),
                           "-i",

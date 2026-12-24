@@ -91,7 +91,7 @@ void apply_ba_problem(const BAProblem& problem, BAInput* input);
 struct BAFactorGraph {
   using IntrinsicsBlock = std::array<double, kAnalyticIntrCount>;
 
-  // Intrinsics variables, layout [fx, aspect=fy/fx, cx, cy, k1, k2, k3, p1, p2].
+  // Intrinsics variables, layout [fx, aspect=fy/fx, cx, cy, k1, k2, k3, p1, p2, k4].
   std::vector<IntrinsicsBlock> intrinsics;
   std::vector<std::array<int, 2>> intrinsics_image_size; ///< width, height (not optimized)
   std::vector<uint32_t> intrinsics_fixed_mask;           ///< FixIntrinsicsMask bits
