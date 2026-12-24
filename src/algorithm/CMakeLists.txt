@@ -52,6 +52,8 @@ set(ALGORITHM_SOURCES
     # Export
     export/ColmapExporter.h
     export/ColmapExporter.cpp
+    export/colmap_camera_model.h
+    export/colmap_camera_model.cpp
     export/point_color_utils.h
     export/point_color_utils.cpp
     
@@ -72,6 +74,8 @@ set(ALGORITHM_SOURCES
     modules/extraction/feature_distribution.cpp
     modules/extraction/key_points_node.h
     modules/extraction/key_points_node.cpp
+    modules/extraction/fisheye_feature_mask.h
+    modules/extraction/fisheye_feature_mask.cpp
     
     # Modules - Feature Matching
     modules/matching/sift_matcher.h
@@ -104,6 +108,8 @@ set(ALGORITHM_SOURCES
     modules/sfm/visibility_pyramid.cpp
     modules/sfm/incremental_triangulation.h
     modules/sfm/incremental_triangulation.cpp
+    modules/sfm/calibrated_fisheye_geometry.h
+    modules/sfm/calibrated_fisheye_geometry.cpp
     # Incremental SfM excluded from build (files kept); to be re-integrated after stepwise implementation
     # modules/sfm/incremental_sfm.h
     # modules/sfm/incremental_sfm.cpp
@@ -121,6 +127,8 @@ add_library(algorithm_camera STATIC
     modules/camera/camera_types.h
     modules/camera/camera_utils.h
     modules/camera/camera_utils.cpp
+    modules/camera/pinhole_tiles.h
+    modules/camera/pinhole_tiles.cpp
 )
 target_include_directories(algorithm_camera
     PUBLIC
@@ -151,6 +159,38 @@ if(GTest_FOUND)
   )
   add_test(NAME CameraProjectionTests COMMAND test_camera_utils)
   set_property(TARGET test_camera_utils PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_pinhole_tiles
+      modules/camera/pinhole_tiles_test.cpp)
+  target_link_libraries(test_pinhole_tiles
+      PRIVATE
+          algorithm_camera
+          GTest::gtest_main
+          Eigen3::Eigen
+  )
+  target_include_directories(test_pinhole_tiles
+      PRIVATE
+          ${CMAKE_CURRENT_SOURCE_DIR}/..
+  )
+  add_test(NAME PinholeTileTests COMMAND test_pinhole_tiles)
+  set_property(TARGET test_pinhole_tiles PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_fisheye_feature_mask
+      modules/extraction/fisheye_feature_mask_test.cpp
+      modules/extraction/fisheye_feature_mask.cpp)
+  target_link_libraries(test_fisheye_feature_mask
+      PRIVATE
+          algorithm_camera
+          GTest::gtest_main
+          Eigen3::Eigen
+  )
+  target_include_directories(test_fisheye_feature_mask
+      PRIVATE
+          ${CMAKE_CURRENT_SOURCE_DIR}/..
+          ${CMAKE_SOURCE_DIR}/third_party
+  )
+  add_test(NAME FisheyeFeatureMaskTests COMMAND test_fisheye_feature_mask)
+  set_property(TARGET test_fisheye_feature_mask PROPERTY FOLDER InsightAT/Tests)
 endif()
 
 # Add CUDA PCA source when CUDA toolkit is available
@@ -378,6 +418,15 @@ if(GTest_FOUND)
       PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
   add_test(NAME ViewGraphGeometryTests COMMAND test_view_graph_loader)
   set_property(TARGET test_view_graph_loader PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_calibrated_fisheye_geometry
+      modules/sfm/calibrated_fisheye_geometry_test.cpp)
+  target_link_libraries(test_calibrated_fisheye_geometry
+      PRIVATE InsightATAlgorithm PoseLib GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_calibrated_fisheye_geometry
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME CalibratedFisheyeGeometryTests COMMAND test_calibrated_fisheye_geometry)
+  set_property(TARGET test_calibrated_fisheye_geometry PROPERTY FOLDER InsightAT/Tests)
 
   add_executable(test_track_store_idc
       io/track_store_idc_test.cpp)

@@ -12,11 +12,11 @@
 #ifndef INSIGHT_CAMERA_TYPES_H
 #define INSIGHT_CAMERA_TYPES_H
 
+#include <Eigen/Core>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <string>
-#include <Eigen/Core>
 
 namespace insight {
 namespace camera {
@@ -30,21 +30,19 @@ enum class CameraModelType : uint8_t {
   kEquirectangular = 2,
 };
 
-inline bool is_fisheye(CameraModelType model) {
-  return model == CameraModelType::kOpenCVFisheye;
-}
+inline bool is_fisheye(CameraModelType model) { return model == CameraModelType::kOpenCVFisheye; }
 
 inline bool is_equirectangular(CameraModelType model) {
   return model == CameraModelType::kEquirectangular;
 }
 
 inline const char* camera_model_name(CameraModelType model) {
-  if (is_equirectangular(model)) return "equirectangular";
+  if (is_equirectangular(model))
+    return "equirectangular";
   return is_fisheye(model) ? "opencv_fisheye" : "brown";
 }
 
-inline bool camera_model_from_string(const std::string& name,
-                                     CameraModelType* model) {
+inline bool camera_model_from_string(const std::string& name, CameraModelType* model) {
   if (!model)
     return false;
   if (name == "brown" || name == "pinhole" || name == "brown_conrady") {
@@ -68,7 +66,7 @@ inline bool camera_model_from_string(const std::string& name,
 /// Brown uses k1..k3,p1,p2 and fixes k4; fisheye uses k1..k4 and fixes p1,p2.
 enum CameraParameterIndex : int {
   kFx = 0,
-  kSigma = 1,  ///< fy / fx
+  kSigma = 1, ///< fy / fx
   kCx = 2,
   kCy = 3,
   kK1 = 4,
@@ -90,25 +88,35 @@ enum class IntrinsicsSource : uint8_t {
 
 inline const char* intrinsics_source_name(IntrinsicsSource source) {
   switch (source) {
-  case IntrinsicsSource::kUser: return "user";
-  case IntrinsicsSource::kExif: return "exif";
-  case IntrinsicsSource::kEstimated: return "estimated";
-  case IntrinsicsSource::kImported: return "imported";
+  case IntrinsicsSource::kUser:
+    return "user";
+  case IntrinsicsSource::kExif:
+    return "exif";
+  case IntrinsicsSource::kEstimated:
+    return "estimated";
+  case IntrinsicsSource::kImported:
+    return "imported";
   case IntrinsicsSource::kDefault:
-  default: return "default";
+  default:
+    return "default";
   }
 }
 
-inline bool intrinsics_source_from_string(const std::string& name,
-                                          IntrinsicsSource* source) {
+inline bool intrinsics_source_from_string(const std::string& name, IntrinsicsSource* source) {
   if (!source)
     return false;
-  if (name == "default") *source = IntrinsicsSource::kDefault;
-  else if (name == "user") *source = IntrinsicsSource::kUser;
-  else if (name == "exif") *source = IntrinsicsSource::kExif;
-  else if (name == "estimated") *source = IntrinsicsSource::kEstimated;
-  else if (name == "imported") *source = IntrinsicsSource::kImported;
-  else return false;
+  if (name == "default")
+    *source = IntrinsicsSource::kDefault;
+  else if (name == "user")
+    *source = IntrinsicsSource::kUser;
+  else if (name == "exif")
+    *source = IntrinsicsSource::kExif;
+  else if (name == "estimated")
+    *source = IntrinsicsSource::kEstimated;
+  else if (name == "imported")
+    *source = IntrinsicsSource::kImported;
+  else
+    return false;
   return true;
 }
 
@@ -121,8 +129,8 @@ inline bool intrinsics_source_from_string(const std::string& name,
  *  distortion = |Δk1|+|Δk2|+|Δk3|+|Δk4|+|Δp1|+|Δp2| — dimensionless distortion delta
  */
 struct IntrinsicsDelta {
-  double focal_rel  = 0.0;
-  double pp_px      = 0.0;
+  double focal_rel = 0.0;
+  double pp_px = 0.0;
   double distortion = 0.0;
 
   /// Returns true when every component is below its respective threshold.
@@ -151,12 +159,23 @@ struct Intrinsics {
   int width = 0;
   int height = 0;
   double k1 = 0.0, k2 = 0.0, k3 = 0.0, k4 = 0.0;
+  /// Maximum invertible fisheye incidence angle in radians.  Values `<= 0`
+  /// mean the default front hemisphere `π/2 − 1e-9`.  Values above `π/2` are
+  /// allowed when the theta mapping stays strictly monotonic.
+  double theta_max = 0.0;
+  /// Optional fisheye field of view in degrees.  `<= 0` means unset.
+  double fov_deg = 0.0;
+  /// Optional imaging-circle center and radius in pixels.  Radius `<= 0` means unset.
+  double image_circle_cx = 0.0;
+  double image_circle_cy = 0.0;
+  double image_circle_radius = 0.0;
   /// Tangential coeffs: Bentley / ContextCapture order (camera_utils.h). COLMAP export uses
   /// OpenCV tangential order (swap): written OpenCV p1 = p2 here, OpenCV p2 = p1 here.
   /// Radial k3: COLMAP ``OPENCV`` has no k3 — use ``FULL_OPENCV`` in exporters when k3 ≠ 0.
   double p1 = 0.0, p2 = 0.0;
 
   bool has_image_size() const { return width > 0 && height > 0; }
+  bool has_image_circle() const { return image_circle_radius > 0.0; }
 
   bool has_distortion() const {
     return k1 != 0.0 || k2 != 0.0 || k3 != 0.0 || k4 != 0.0 || p1 != 0.0 || p2 != 0.0;
@@ -166,32 +185,33 @@ struct Intrinsics {
   bool is_equirectangular() const { return camera::is_equirectangular(model); }
 
   bool is_finite() const {
-    return std::isfinite(fx) && std::isfinite(fy) && std::isfinite(cx) &&
-           std::isfinite(cy) && std::isfinite(k1) && std::isfinite(k2) &&
-           std::isfinite(k3) && std::isfinite(k4) && std::isfinite(p1) &&
-           std::isfinite(p2);
+    return std::isfinite(fx) && std::isfinite(fy) && std::isfinite(cx) && std::isfinite(cy) &&
+           std::isfinite(k1) && std::isfinite(k2) && std::isfinite(k3) && std::isfinite(k4) &&
+           std::isfinite(p1) && std::isfinite(p2) && std::isfinite(theta_max) &&
+           std::isfinite(fov_deg) && std::isfinite(image_circle_cx) &&
+           std::isfinite(image_circle_cy) && std::isfinite(image_circle_radius);
   }
 
   bool is_valid() const {
     if (is_equirectangular())
-      return has_image_size() && std::abs(width - 2 * height) <= 1 &&
-             is_finite() && !has_distortion();
+      return has_image_size() && std::abs(width - 2 * height) <= 1 && is_finite() &&
+             !has_distortion();
     return is_finite() && fx > 0.0 && fy > 0.0 &&
-           (model == CameraModelType::kBrownConrady ||
-            model == CameraModelType::kOpenCVFisheye);
+           (model == CameraModelType::kBrownConrady || model == CameraModelType::kOpenCVFisheye);
   }
 
   /// Compute heterogeneous convergence delta against a previous snapshot.
   IntrinsicsDelta delta(const Intrinsics& prev) const {
     IntrinsicsDelta d;
     double rf = 0.0;
-    if (prev.fx > 0.0) rf += std::abs(fx - prev.fx) / prev.fx;
-    if (prev.fy > 0.0) rf += std::abs(fy - prev.fy) / prev.fy;
-    d.focal_rel  = rf * 0.5;
-    d.pp_px      = std::abs(cx - prev.cx) + std::abs(cy - prev.cy);
-    d.distortion = std::abs(k1 - prev.k1) + std::abs(k2 - prev.k2) +
-                   std::abs(k3 - prev.k3) + std::abs(k4 - prev.k4) +
-                   std::abs(p1 - prev.p1) + std::abs(p2 - prev.p2);
+    if (prev.fx > 0.0)
+      rf += std::abs(fx - prev.fx) / prev.fx;
+    if (prev.fy > 0.0)
+      rf += std::abs(fy - prev.fy) / prev.fy;
+    d.focal_rel = rf * 0.5;
+    d.pp_px = std::abs(cx - prev.cx) + std::abs(cy - prev.cy);
+    d.distortion = std::abs(k1 - prev.k1) + std::abs(k2 - prev.k2) + std::abs(k3 - prev.k3) +
+                   std::abs(k4 - prev.k4) + std::abs(p1 - prev.p1) + std::abs(p2 - prev.p2);
     return d;
   }
 
@@ -199,8 +219,7 @@ struct Intrinsics {
     return {fx, fx != 0.0 ? fy / fx : 1.0, cx, cy, k1, k2, k3, p1, p2, k4};
   }
 
-  void set_from_ba_parameters(
-      const std::array<double, kCameraParameterCount>& params) {
+  void set_from_ba_parameters(const std::array<double, kCameraParameterCount>& params) {
     fx = params[kFx];
     fy = params[kSigma] * params[kFx];
     cx = params[kCx];

@@ -7,6 +7,7 @@
 
 #include "../camera/camera_utils.h"
 #include "../camera/equirectangular_camera.h"
+#include "observation_depth.h"
 #include "track_store.h"
 #include "util/numeric.h"
 
@@ -141,10 +142,14 @@ Eigen::Vector3d triangulate_point_multiview(const std::vector<Eigen::Matrix3d>& 
 // recovered as  u_undist = rays_n[i](0)*fx + cx.  Mathematically equivalent to
 
 bool check_all_depths_positive(const Eigen::Vector3d& X, const std::vector<Eigen::Matrix3d>& R_list,
-                               const std::vector<Eigen::Vector3d>& C_list) {
+                               const std::vector<Eigen::Vector3d>& C_list,
+                               const std::vector<camera::Intrinsics>& K_list,
+                               const std::vector<double>& u_px, const std::vector<double>& v_px) {
+  if (R_list.size() != C_list.size() || R_list.size() != K_list.size() ||
+      R_list.size() != u_px.size() || R_list.size() != v_px.size())
+    return false;
   for (size_t i = 0; i < R_list.size(); ++i) {
-    const Eigen::Vector3d Xc = R_list[i] * (X - C_list[i]);
-    if (Xc(2) <= 0.0)
+    if (!observation_in_front(K_list[i], R_list[i], C_list[i], X, u_px[i], v_px[i]))
       return false;
   }
   return true;
@@ -269,8 +274,7 @@ void count_inliers_and_mask(const Eigen::Vector3d& X, const std::vector<Eigen::M
   *inlier_count = 0;
   double sum = 0.0;
   for (int i = 0; i < N; ++i) {
-    const Eigen::Vector3d Xc = R_list[i] * (X - C_list[i]);
-    if (Xc(2) <= 0.0)
+    if (!observation_in_front(K_list[i], R_list[i], C_list[i], X, u_px[i], v_px[i]))
       continue;
     const double e = reproj_error_px(X, R_list[i], C_list[i], K_list[i], u_px[i], v_px[i]);
     if (e <= inlier_px) {
@@ -406,7 +410,7 @@ bool robust_triangulate_point_multiview(const std::vector<Eigen::Matrix3d>& R_li
       ++s_rtd.n2_dlt_fail;
       return false;
     }
-    if (!check_all_depths_positive(X, R_list, C_list)) {
+    if (!check_all_depths_positive(X, R_list, C_list, cameras_per_view, u_px, v_px)) {
       ++s_rtd.n2_depth;
       return false;
     }
@@ -489,7 +493,10 @@ bool robust_triangulate_point_multiview(const std::vector<Eigen::Matrix3d>& R_li
       ++local_pair_dlt;
       continue;
     }
-    if ((R_list[a] * (X - C_list[a]))(2) <= 0.0 || (R_list[b] * (X - C_list[b]))(2) <= 0.0) {
+    if (!observation_in_front(cameras_per_view[static_cast<size_t>(a)], R_list[a], C_list[a], X,
+                              u_px[static_cast<size_t>(a)], v_px[static_cast<size_t>(a)]) ||
+        !observation_in_front(cameras_per_view[static_cast<size_t>(b)], R_list[b], C_list[b], X,
+                              u_px[static_cast<size_t>(b)], v_px[static_cast<size_t>(b)])) {
       ++local_pair_depth;
       continue;
     }
@@ -623,6 +630,13 @@ static bool rebuild_registered_arrays_from_track(
                                     &bearing))
         continue;
       ray_n.setZero();  // spherical triangulation consumes original pixels.
+    } else if (K.is_fisheye()) {
+      Eigen::Vector3d bearing;
+      if (!camera::pixel_to_bearing(K, Eigen::Vector2d(u_raw, v_raw), &bearing))
+        continue;
+      // Bearing triangulation consumes original pixels. Keep a dummy ray so
+      // the Brown DLT arrays stay aligned if a mixed path ever inspects them.
+      ray_n.setZero();
     } else if (!camera::pixel_to_virtual_pinhole(
                    K, Eigen::Vector2d(u_raw, v_raw), &ray_n)) {
       continue;
@@ -796,10 +810,11 @@ static bool triangulate_track_common(
 
   // --- Step 2: robust triangulation ---
   RobustTriangulationResult rr;
-  const bool has_spherical = std::any_of(
-      K_per_view.begin(), K_per_view.end(),
-      [](const camera::Intrinsics& K) { return K.is_equirectangular(); });
-  const bool robust_ok = (has_spherical
+  const bool has_bearing_model = std::any_of(
+      K_per_view.begin(), K_per_view.end(), [](const camera::Intrinsics& K) {
+        return K.is_equirectangular() || K.is_fisheye();
+      });
+  const bool robust_ok = (has_bearing_model
                               ? robust_triangulate_with_spherical_view(
                                     R_list, C_list, K_per_view, u_px, v_px,
                                     opt, &rr)

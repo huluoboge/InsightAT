@@ -69,10 +69,18 @@ const ui = {
   camK1: $('camK1'),
   camK2: $('camK2'),
   camK3: $('camK3'),
+  camK4: $('camK4'),
   camP1: $('camP1'),
   camP2: $('camP2'),
+  camModel: $('camModel'),
   camConvention: $('camConvention'),
+  camConventionField: $('camConventionField'),
+  camDistortionTitle: $('camDistortionTitle'),
+  camK4Field: $('camK4Field'),
+  camP1Field: $('camP1Field'),
+  camP2Field: $('camP2Field'),
   camFix: $('camFix'),
+  camAllowRefinement: $('camAllowRefinement'),
   camPresetSelect: $('camPresetSelect'),
   camApplyPresetBtn: $('camApplyPresetBtn'),
   camPresetName: $('camPresetName'),
@@ -484,10 +492,23 @@ function seedManualForm(group) {
   ui.camK1.value = src.k1 != null ? src.k1 : 0;
   ui.camK2.value = src.k2 != null ? src.k2 : 0;
   ui.camK3.value = src.k3 != null ? src.k3 : 0;
+  ui.camK4.value = src.k4 != null ? src.k4 : 0;
   ui.camP1.value = src.p1 != null ? src.p1 : 0;
   ui.camP2.value = src.p2 != null ? src.p2 : 0;
+  ui.camModel.value = src.cameraModel === 'opencv_fisheye' ? 'opencv_fisheye' : 'brown';
   ui.camConvention.value = src.brownConvention === 'opencv' ? 'opencv' : 'context-capture';
   ui.camFix.checked = Boolean(src.fixIntrinsics);
+  ui.camAllowRefinement.checked = Boolean(src.allowRefinement);
+  updateCameraModelUi();
+}
+
+function updateCameraModelUi() {
+  const fisheye = ui.camModel.value === 'opencv_fisheye';
+  ui.camConventionField.hidden = fisheye;
+  ui.camK4Field.hidden = !fisheye;
+  ui.camP1Field.hidden = fisheye;
+  ui.camP2Field.hidden = fisheye;
+  ui.camDistortionTitle.textContent = fisheye ? 'Distortion (OpenCV fisheye)' : 'Distortion (Brown)';
 }
 
 function loadSelectedGroupForm() {
@@ -502,17 +523,25 @@ function validateCameraForm() {
   if (!(fx > 0)) return 'fx must be a positive number.';
   const fy = ui.camFy.value === '' ? fx : Number(ui.camFy.value);
   if (!(fy > 0)) return 'fy must be a positive number.';
-  for (const [key, el] of [
+  const fisheye = ui.camModel.value === 'opencv_fisheye';
+  const fields = [
     ['cx', ui.camCx],
     ['cy', ui.camCy],
     ['k1', ui.camK1],
     ['k2', ui.camK2],
-    ['k3', ui.camK3],
-    ['p1', ui.camP1],
-    ['p2', ui.camP2]
-  ]) {
+    ['k3', ui.camK3]
+  ];
+  if (fisheye) fields.push(['k4', ui.camK4]);
+  else fields.push(['p1', ui.camP1], ['p2', ui.camP2]);
+  for (const [key, el] of fields) {
+    if (fisheye && (el.value === '' || !Number.isFinite(Number(el.value)))) {
+      return `${key} must be given for OpenCV fisheye. Distortion may be 0.`;
+    }
     if (el.value === '') continue;
     if (!Number.isFinite(Number(el.value))) return `${key} must be a number.`;
+  }
+  if (fisheye && (ui.camFy.value === '' || !(Number(ui.camFy.value) > 0))) {
+    return 'fy must be given for OpenCV fisheye.';
   }
   return '';
 }
@@ -621,10 +650,13 @@ function readCameraForm() {
     k1: ui.camK1.value,
     k2: ui.camK2.value,
     k3: ui.camK3.value,
+    k4: ui.camK4.value,
     p1: ui.camP1.value,
     p2: ui.camP2.value,
+    cameraModel: ui.camModel.value === 'opencv_fisheye' ? 'opencv_fisheye' : 'brown',
     brownConvention: ui.camConvention.value,
-    fixIntrinsics: ui.camFix.checked
+    fixIntrinsics: ui.camFix.checked,
+    allowRefinement: ui.camAllowRefinement.checked
   };
 }
 
@@ -823,9 +855,16 @@ ui.camApplyPresetBtn.addEventListener('click', () => {
   ui.camK1.value = preset.k1 || 0;
   ui.camK2.value = preset.k2 || 0;
   ui.camK3.value = preset.k3 || 0;
+  ui.camK4.value = preset.k4 || 0;
   ui.camP1.value = preset.p1 || 0;
   ui.camP2.value = preset.p2 || 0;
+  ui.camModel.value = preset.cameraModel === 'opencv_fisheye' ? 'opencv_fisheye' : 'brown';
   ui.camConvention.value = preset.brownConvention === 'opencv' ? 'opencv' : 'context-capture';
+  updateCameraModelUi();
+});
+
+ui.camModel.addEventListener('change', () => {
+  updateCameraModelUi();
 });
 
 ui.camSavePresetBtn.addEventListener('click', async () => {

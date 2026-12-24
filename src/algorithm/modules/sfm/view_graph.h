@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include "two_view_reconstruction.h"
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -17,7 +18,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include "two_view_reconstruction.h"
 
 namespace insight {
 namespace sfm {
@@ -31,6 +31,8 @@ enum class GeometryType : uint8_t {
   kCalibratedVirtualPinholeFundamental = 2,
   kDivisionRadialFundamental = 3,
   kSphericalEssential = 4,
+  kCalibratedFisheyeEssential = 5,
+  kCalibratedMixedEssential = 6,
 };
 
 inline const char* geometry_type_name(GeometryType type) {
@@ -43,6 +45,10 @@ inline const char* geometry_type_name(GeometryType type) {
     return "division_radial_f";
   case GeometryType::kSphericalEssential:
     return "spherical_e";
+  case GeometryType::kCalibratedFisheyeEssential:
+    return "calibrated_fisheye_e";
+  case GeometryType::kCalibratedMixedEssential:
+    return "calibrated_mixed_e";
   case GeometryType::kUnknown:
   default:
     return "unknown";
@@ -66,6 +72,14 @@ inline bool geometry_type_from_name(const std::string& name, GeometryType* type)
   }
   if (name == "spherical_e") {
     *type = GeometryType::kSphericalEssential;
+    return true;
+  }
+  if (name == "calibrated_fisheye_e") {
+    *type = GeometryType::kCalibratedFisheyeEssential;
+    return true;
+  }
+  if (name == "calibrated_mixed_e") {
+    *type = GeometryType::kCalibratedMixedEssential;
     return true;
   }
   if (name == "unknown") {
@@ -110,10 +124,10 @@ struct PairGeoInfo {
   bool twoview_ok = false;
   bool stable = false;
   int num_valid_points = 0;
-  
+
   // Preliminary score and metrics produced by isat_geo early pass
-  double score_prelim = 0.0;       ///< preliminary geometric score (log/inlier based)
-  double median_pixel_disp = 0.0;  ///< median pixel displacement of inliers (px)
+  double score_prelim = 0.0;      ///< preliminary geometric score (log/inlier based)
+  double median_pixel_disp = 0.0; ///< median pixel displacement of inliers (px)
 
   // Full stability metrics computed after two-view triangulation
   StabilityMetrics stability;
@@ -136,8 +150,8 @@ struct PairGeoInfo {
  * Default weights: w_f=1.0, w_e=0.5, w_tv=1.0, w_st=0.8, w_pt=1.2
  */
 struct SecondImageCandidate {
-  size_t pair_index = 0;        ///< index into ViewGraph pairs
-  uint32_t image_index = 0;     ///< candidate second image
+  size_t pair_index = 0;    ///< index into ViewGraph pairs
+  uint32_t image_index = 0; ///< candidate second image
   // ── score components (for diagnostics) ───────────────────────────────────
   bool E_ok = false;
   bool twoview_ok = false;
@@ -175,8 +189,7 @@ public:
   /// Degeneracy applies a penalty. twoview stable adds a bonus when available.
   /// Weights: w_f_inliers=1.0, w_connect=0.3, w_stable=0.5 (tunable).
   double get_pair_score(size_t pair_index, double w_f_inliers = 1.0, double w_connect = 0.3,
-                        double w_stable = 0.5, double w_prelim = 0.5,
-                        double w_par = 0.1) const;
+                        double w_stable = 0.5, double w_prelim = 0.5, double w_par = 0.1) const;
 
   // ─────────────────────────────────────────────────────────────────────────
   // Phase 2: Second image selection (given first image)

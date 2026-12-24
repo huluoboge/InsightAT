@@ -12,6 +12,8 @@
 2. `extract -t <task-id>` 与 `intrinsics -t <task-id>` 只从这份快照导出数据。
 3. 快照创建之后对项目的修改，不会改变这次重建的输入。
 
+`CameraModel` 在项目和任务快照中保存 `type`、`k4`，以及鱼眼可选的 `fov_deg`、成像圆和 `theta_max`。Brown、OpenCV fisheye、equirectangular 三种模型经 Cereal JSON 往返后这些字段保持不变。
+
 `--parent-task-id` 写入 `initialization.prev_task_id`，供 GUI 渲染任务树。父任务位姿播种见 [roadmap.md](roadmap.md)。
 
 SfM 真正读取的项目信息很薄：`images_all.json` 加上逐图相机内参。CRS 只作为项目元数据保存，默认求解不做坐标变换。
@@ -87,6 +89,8 @@ IDC（InsightAT Data Container）是贯穿流水线的二进制容器：
 
 元数据可含 `has_colors`。匹配和几何阶段保存像素坐标；需要内参时再归一化。
 
+鱼眼 mask 不新增 blob。提供相机清单后，圆外、裁切无效区和反投影失败的特征不会写入 `.isat_feat`；留下的 `x, y` 仍是原图像素。匹配阶段若读到旧特征文件，会丢掉这些点及其匹配，`.isat_match` 的 `indices` 仍指向原始特征编号。
+
 ### 匹配 `.isat_match`
 
 | blob | dtype | shape | 说明 |
@@ -114,7 +118,7 @@ IDC（InsightAT Data Container）是贯穿流水线的二进制容器：
 | `F_inliers` / `E_inliers` / `H_inliers` | `uint8` `[M]` | 内点掩码 |
 | `R_matrix` / `t_vector` / `points3d` | `float32` | 两视图重建成功时写出 |
 
-`isat_tracks` 使用 F/E 内点：优先 `F_inliers`，否则 `E_inliers`。轨迹的 XYZ 由增量 SfM 三角化。
+`isat_tracks` 使用几何内点：有非空 `E_inliers` 时优先用 E。Brown/Brown 边在 E 缺失或全零时仍可回退 `F_inliers`。鱼眼边和 Brown/鱼眼混合边只吸收该边 `E_inliers`；E 失败就丢边，不回退像素 F。轨迹的 XYZ 由增量 SfM 三角化。见 [fisheye.md](fisheye.md)。
 
 ### 轨迹 `.isat_tracks`
 
@@ -137,7 +141,19 @@ schema：
 | `1.0` | 基础轨迹 |
 | `1.1` | JSON 头内嵌 `view_graph_pairs` |
 | `1.2` | SfM 结果：`is_sfm_result` 与统计量，轨迹可带 `kHasTriangulated` |
-| `1.3` | 再内嵌 pose 与内参；`has_pose_data=true`。`intrinsics` 为 `[C, 11]` |
+| `1.3` | 再内嵌 pose 与内参；`has_pose_data=true`。`intrinsics` 为 `[C, 11]`：`fx, fy, cx, cy, w, h, k1, k2, k3, p1, p2` |
+| `1.4` | 再附带可选 `intrinsics_k4` 与 `camera_model` |
+
+schema `1.4` 的两个 blob 对读取方是可选的：
+
+| blob | dtype | 说明 |
+|------|-------|------|
+| `intrinsics_k4` | `float32` `[C]` | 每相机一个 OpenCV fisheye `k4` |
+| `camera_model` | `uint8` `[C]` | `0` Brown，`1` OpenCV fisheye，`2` equirectangular |
+
+旧轨迹文件若缺少这两个 blob，加载后按 Brown 且 `k4=0` 填齐。三种模型写出后再读回时，模型和 `k4` 保持原值。
+
+`images_all.json` 的 `cameras[]` 写出 `camera_model`、`k1..k4`、`allow_refinement` 和用户标定来源。鱼眼 create 若提供了视场、成像圆或 `theta_max`，这些字段也会写入。`project_loader` 读回同一组字段；缺省模型仍是 Brown，缺省 `k4` 为 `0`。完整字段目标见 [fisheye.md](fisheye.md)。
 
 `track_flags`：
 
@@ -149,6 +165,10 @@ schema：
 | `0x08` | `kSkipFromBA` | 本轮 BA 子集排除 |
 
 观测删除若因重投影外点，可带 `kRestorable`。几何原因删除的观测不会自动恢复。读取方忽略未知标志位。
+
+## Viewer 读取 COLMAP
+
+Viewer 按官方 COLMAP 模型 ID 读文本和二进制：`OPENCV_FISHEYE=5`，`EQUIRECTANGULAR=17`。全景相机参数个数是 `2`（`w h`）。文本缓存转换与二进制加载使用同一套 ID。未知模型 ID 直接报错，避免把后续相机记录读偏。本路径只保证读取，不改全景或鱼眼的渲染策略。原生稀疏模型与下游切片模型分开：鱼眼原生导出仍是 `OPENCV_FISHEYE`，给 3DGS/MVS 的切针孔结果是标准 `PINHOLE`。T13 验收时，全鱼眼文本和二进制都写出模型 ID 5，切片模型 ID 为 1。
 
 ## BA 快照
 

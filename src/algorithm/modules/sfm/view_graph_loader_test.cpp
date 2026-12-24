@@ -6,16 +6,15 @@
 namespace insight::sfm {
 
 TEST(ViewGraphGeometry, RadialFMetadataDoesNotRequireE) {
-  nlohmann::json meta = {
-      {"geometry",
-       {{"F",
-         {{"estimated", true},
-          {"num_inliers", 42},
-          {"radial", true},
-          {"calibrated", false},
-          {"geometry_type", "division_radial_f"},
-          {"residual_domain", "radial_tangent_pixel_equivalent"}}},
-        {"E", {{"estimated", false}, {"num_inliers", 0}}}}}};
+  nlohmann::json meta = {{"geometry",
+                          {{"F",
+                            {{"estimated", true},
+                             {"num_inliers", 42},
+                             {"radial", true},
+                             {"calibrated", false},
+                             {"geometry_type", "division_radial_f"},
+                             {"residual_domain", "radial_tangent_pixel_equivalent"}}},
+                           {"E", {{"estimated", false}, {"num_inliers", 0}}}}}};
 
   PairGeoInfo info;
   pair_geo_info_from_isat_geo_metadata(meta, &info);
@@ -62,8 +61,7 @@ TEST(ViewGraphGeometry, FIsSufficientForCandidateSelection) {
 
   ViewGraph graph;
   graph.add_pair(p);
-  const auto candidates =
-      graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
+  const auto candidates = graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
   ASSERT_EQ(candidates.size(), 1u);
   EXPECT_EQ(candidates[0].image_index, 1u);
   EXPECT_FALSE(candidates[0].E_ok);
@@ -75,14 +73,13 @@ TEST(ViewGraphGeometry, CalibratedEOnlyEdgeBypassesPixelFDegeneracy) {
   p.image2_index = 1;
   p.F_ok = false;
   p.F_inliers = 0;
-  p.is_degenerate = true;  // Derived from the raw pixel-domain F/H comparison.
+  p.is_degenerate = true; // Derived from the raw pixel-domain F/H comparison.
   p.E_ok = true;
   p.E_inliers = 73;
 
   ViewGraph graph;
   graph.add_pair(p);
-  const auto candidates =
-      graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
+  const auto candidates = graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
   ASSERT_EQ(candidates.size(), 1u);
   EXPECT_EQ(candidates[0].image_index, 1u);
   // The legacy field carries the selected primary-geometry count.
@@ -93,9 +90,7 @@ TEST(ViewGraphGeometry, CalibratedEOnlyEdgeBypassesPixelFDegeneracy) {
 TEST(ViewGraphGeometry, SphericalEOnlyMetadataKeepsItsGeometryType) {
   nlohmann::json meta = {
       {"geometry",
-       {{"F", {{"estimated", false},
-                {"num_inliers", 0},
-                {"geometry_type", "spherical_e"}}},
+       {{"F", {{"estimated", false}, {"num_inliers", 0}, {"geometry_type", "spherical_e"}}},
         {"E", {{"estimated", true}, {"num_inliers", 73}}}}},
       {"twoview", {{"stable", true}, {"num_valid_points", 70}}}};
 
@@ -113,6 +108,62 @@ TEST(ViewGraphGeometry, SphericalEOnlyMetadataKeepsItsGeometryType) {
   EXPECT_EQ(serialized[0]["geometry_type"], "spherical_e");
   EXPECT_FALSE(serialized[0]["F_ok"].get<bool>());
   EXPECT_TRUE(serialized[0]["E_ok"].get<bool>());
+}
+
+TEST(ViewGraphGeometry, CalibratedFisheyeRejectsPixelFWithoutModelGeometry) {
+  PairGeoInfo p;
+  p.image1_index = 0;
+  p.image2_index = 1;
+  p.F_ok = true;
+  p.F_inliers = 88;
+  p.E_ok = false;
+  p.geometry_type = GeometryType::kCalibratedFisheyeEssential;
+
+  ViewGraph graph;
+  graph.add_pair(p);
+  EXPECT_TRUE(graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{}).empty());
+}
+
+TEST(ViewGraphGeometry, CalibratedMixedEOnlyEdgeIsAdmitted) {
+  PairGeoInfo p;
+  p.image1_index = 0;
+  p.image2_index = 1;
+  p.F_ok = false;
+  p.F_inliers = 0;
+  p.is_degenerate = true;
+  p.E_ok = true;
+  p.E_inliers = 58;
+  p.geometry_type = GeometryType::kCalibratedMixedEssential;
+
+  ViewGraph graph;
+  graph.add_pair(p);
+  const auto candidates = graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
+  ASSERT_EQ(candidates.size(), 1u);
+  EXPECT_EQ(candidates[0].F_inliers, 58);
+  EXPECT_TRUE(candidates[0].E_ok);
+
+  GeometryType parsed = GeometryType::kUnknown;
+  EXPECT_TRUE(geometry_type_from_name("calibrated_mixed_e", &parsed));
+  EXPECT_EQ(parsed, GeometryType::kCalibratedMixedEssential);
+}
+
+TEST(ViewGraphGeometry, CalibratedFisheyeEOnlyEdgeIsAdmitted) {
+  PairGeoInfo p;
+  p.image1_index = 0;
+  p.image2_index = 1;
+  p.F_ok = false;
+  p.F_inliers = 0;
+  p.is_degenerate = true;
+  p.E_ok = true;
+  p.E_inliers = 64;
+  p.geometry_type = GeometryType::kCalibratedFisheyeEssential;
+
+  ViewGraph graph;
+  graph.add_pair(p);
+  const auto candidates = graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
+  ASSERT_EQ(candidates.size(), 1u);
+  EXPECT_EQ(candidates[0].F_inliers, 64);
+  EXPECT_TRUE(candidates[0].E_ok);
 }
 
 TEST(ViewGraphGeometry, EInliersDrivePairRankingWhenAvailable) {
@@ -133,11 +184,10 @@ TEST(ViewGraphGeometry, EInliersDrivePairRankingWhenAvailable) {
   ViewGraph graph;
   graph.add_pair(e_pair);
   graph.add_pair(f_pair);
-  const auto candidates =
-      graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
+  const auto candidates = graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
   ASSERT_EQ(candidates.size(), 2u);
   EXPECT_EQ(candidates[0].image_index, 1u);
   EXPECT_EQ(candidates[0].F_inliers, 100);
 }
 
-}  // namespace insight::sfm
+} // namespace insight::sfm

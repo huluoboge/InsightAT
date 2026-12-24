@@ -58,7 +58,9 @@ int reject_outliers_angle_multiview(
 int reject_outliers_depth(
     TrackStore* store, const std::vector<Eigen::Matrix3d>& poses_R,
     const std::vector<Eigen::Vector3d>& poses_C, const std::vector<bool>& registered,
-    double max_depth_factor);
+    double max_depth_factor,
+    const std::vector<camera::Intrinsics>* cameras = nullptr,
+    const std::vector<int>* image_to_camera_index = nullptr);
 
 } // namespace sfm
 } // namespace insight

@@ -95,7 +95,7 @@ blob = {b["name"]: np.frombuffer(data, np.dtype(b["dtype"]).newbyteorder("<"),
 
   // 变量与因子定义（数组本身在 blob 中）
   "variables": {
-    "intrinsics": { "count": 1, "parameters": ["fx","aspect","cx","cy","k1","k2","k3","p1","p2"], ... },
+    "intrinsics": { "count": 1, "parameters": ["fx","aspect","cx","cy","k1","k2","k3","p1","p2","k4"], "model": "per_camera", ... },
     "poses":      { "count": 51, "convention": "x_cam = R * (X_world - C)", "gauge_anchor_added": false },
     "points":     { "count": 81234 }
   },
@@ -127,11 +127,13 @@ blob = {b["name"]: np.frombuffer(data, np.dtype(b["dtype"]).newbyteorder("<"),
 
 | blob | dtype | shape | 含义 |
 |---|---|---|---|
-| `variables/intrinsics/values` | float64 | (C, 9) | `[fx, aspect, cx, cy, k1, k2, k3, p1, p2]`，`aspect = fy / fx` |
+| `variables/intrinsics/values` | float64 | (C, 10) | `[fx, aspect, cx, cy, k1, k2, k3, p1, p2, k4]`，`aspect = fy / fx` |
 | `variables/intrinsics/image_size` | int32 | (C, 2) | 宽、高（不参与优化） |
-| `variables/intrinsics/fixed_mask` | uint32 | (C,) | 第 i 位为 1 表示第 i 个参数固定；`0x1FF` = 整组固定 |
-| `variables/intrinsics/lower` | float64 | (C, 9) | 下界，`-inf` 表示无界 |
-| `variables/intrinsics/upper` | float64 | (C, 9) | 上界，`+inf` 表示无界 |
+| `variables/intrinsics/camera_model` | uint8 | (C,) | `0` Brown，`1` OpenCV fisheye，`2` equirectangular |
+| `variables/intrinsics/theta_max` | float64 | (C,) | 鱼眼有效域上限；`0` 表示缺省前半球 |
+| `variables/intrinsics/fixed_mask` | uint32 | (C,) | 第 i 位为 1 表示第 i 个参数固定；`0x3FF` = 整组固定 |
+| `variables/intrinsics/lower` | float64 | (C, 10) | 下界，`-inf` 表示无界 |
+| `variables/intrinsics/upper` | float64 | (C, 10) | 上界，`+inf` 表示无界 |
 | `variables/poses/rotation` | float64 | (N, 3, 3) | 世界到相机的旋转 R |
 | `variables/poses/center` | float64 | (N, 3) | 相机中心 C（世界坐标） |
 | `variables/poses/camera` | int32 | (N,) | 该位姿使用的内参组 |
@@ -139,7 +141,9 @@ blob = {b["name"]: np.frombuffer(data, np.dtype(b["dtype"]).newbyteorder("<"),
 | `variables/points/xyz` | float64 | (P, 3) | 三维点 |
 | `variables/points/fixed` | uint8 | (P,) | 1 = 常量 |
 
-固定掩码位：`0 fx, 1 aspect, 2 cx, 3 cy, 4 k1, 5 k2, 6 k3, 7 p1, 8 p2`。
+固定掩码位：`0 fx, 1 aspect, 2 cx, 3 cy, 4 k1, 5 k2, 6 k3, 7 p1, 8 p2, 9 k4`。
+
+旧 schema v2 快照若内参仍是 9 列，读取时补 `k4 = 0`、固定 `k4`，缺 `camera_model` 时按 Brown，缺 `theta_max` 时按 `0`。
 
 要点：
 
@@ -152,7 +156,9 @@ blob = {b["name"]: np.frombuffer(data, np.dtype(b["dtype"]).newbyteorder("<"),
 
 ### 相机模型与投影
 
-位姿约定 `x_cam = R · (X − C)`，像素坐标与 `cx, cy` 同一坐标系（左上角为原点）：
+位姿约定 `x_cam = R · (X − C)`，像素坐标与 `cx, cy` 同一坐标系（左上角为原点）。回放必须按 `camera_model` 选择投影，不能把鱼眼问题当成 Brown。
+
+Brown：
 
 ```text
 [xc, yc, zc] = R · (X − C)
@@ -166,6 +172,18 @@ v  = aspect · fx · dy + cy
 
 注意切向畸变采用 Bentley 约定（`p1`/`p2` 与 OpenCV 的位置互换）：
 对应 OpenCV 时 `p1_opencv = p2`、`p2_opencv = p1`。
+
+OpenCV fisheye：
+
+```text
+ρ = hypot(xc, yc)
+θ = atan2(ρ, zc)
+θd = θ · (1 + k1·θ² + k2·θ⁴ + k3·θ⁶ + k4·θ⁸)
+u  = fx · (θd/ρ) · xc + cx
+v  = aspect · fx · (θd/ρ) · yc + cy
+```
+
+有效域由同一相机的 `theta_max` 决定；`0` 仍表示缺省前半球。
 
 ---
 
@@ -234,7 +252,7 @@ r = sqrt(weight) · (‖C_a − C_b‖ − distance) / distance     # 无量纲
 ```text
 r = sqrt(lambda) · (x − x_initial)
 位姿参数化  x = [qx, qy, qz, qw, Cx, Cy, Cz]        # 7 维
-内参参数化  x = [fx, aspect, cx, cy, k1, k2, k3, p1, p2]   # 9 维
+内参参数化  x = [fx, aspect, cx, cy, k1, k2, k3, p1, p2, k4]   # 10 维
 ```
 
 位姿四元数 `q_initial` 由 R 按 Eigen `Quaterniond(R)` 的方式得到，当前四元数取与
@@ -260,7 +278,7 @@ F(x) = Σ_reprojection 0.5·ρ(‖r‖²) + Σ_其他因子 0.5·‖r‖²
 | blob | dtype | shape |
 |---|---|---|
 | `reference/success` | uint8 | (1,) |
-| `reference/intrinsics/values` | float64 | (C, 9) |
+| `reference/intrinsics/values` | float64 | (C, 10) |
 | `reference/poses/rotation` | float64 | (N, 3, 3) |
 | `reference/poses/center` | float64 | (N, 3) |
 | `reference/points/xyz` | float64 | (P, 3) |
@@ -284,7 +302,7 @@ rmse_px       = sqrt(2 · F(x_ref) / num_residuals)
 接入步骤：
 
 1. 按第 2 节解析容器，按第 4、5 节读取变量和因子表。
-2. 建立参数块：每组内参 9 维、每个位姿（旋转 + 中心）、每个点 3 维。
+2. 建立参数块：每组内参 10 维、每个位姿（旋转 + 中心）、每个点 3 维。按该相机的模型投影。
    旋转可用任何流形参数化（四元数、李代数）；只有 Tikhonov 位姿因子规定了四元数形式。
 3. 应用约束：`fixed` → 常量块；`fixed_mask` → 子集固定（如 Ceres `SubsetManifold`）；
    `lower/upper` 中的有限值 → 盒约束。

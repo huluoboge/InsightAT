@@ -231,6 +231,7 @@ target_link_libraries(isat_project
     PRIVATE
         insightat_tools_logging
         InsightATDatabase
+        algorithm_camera
         glog::glog
         ${OpenCV_LIBS}
 )
@@ -380,6 +381,8 @@ endif()
 target_link_libraries(isat_sfm
     PRIVATE
         insightat_tools_logging
+        InsightATAlgorithm
+        sfm_module
         glog::glog
 )
 target_include_directories(isat_sfm
@@ -402,6 +405,22 @@ target_include_directories(isat_retrieval_match
         ${CMAKE_SOURCE_DIR}/third_party
 )
 set_property(TARGET isat_retrieval_match PROPERTY FOLDER InsightAT/CLI)
+
+# isat_export_pinhole_tiles - Overlapping PINHOLE tiles for fisheye downstream export
+add_executable(isat_export_pinhole_tiles isat_export_pinhole_tiles.cpp)
+target_link_libraries(isat_export_pinhole_tiles
+    PRIVATE
+        insightat_tools_logging
+        InsightATAlgorithm
+        glog::glog
+        ${OpenCV_LIBS}
+)
+target_include_directories(isat_export_pinhole_tiles
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/third_party
+)
+set_property(TARGET isat_export_pinhole_tiles PROPERTY FOLDER InsightAT/CLI)
 
 # isat_undistort - Undistort registered images for 3DGS / COLMAP-compatible output
 add_executable(isat_undistort isat_undistort.cpp)

@@ -4,10 +4,10 @@
  */
 
 #include "track_store_idc.h"
-#include "idc_reader.h"
-#include "idc_writer.h"
 #include "../modules/sfm/view_graph.h"
 #include "../modules/sfm/view_graph_loader.h"
+#include "idc_reader.h"
+#include "idc_writer.h"
 #include <glog/logging.h>
 #include <nlohmann/json.hpp>
 
@@ -15,8 +15,7 @@ namespace insight {
 namespace sfm {
 
 bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
-                               std::vector<uint32_t>* image_indices_out,
-                               ViewGraph* view_graph_out,
+                               std::vector<uint32_t>* image_indices_out, ViewGraph* view_graph_out,
                                SfMResultData* sfm_pose_out) {
   if (!store_out)
     return false;
@@ -32,7 +31,8 @@ bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
 
   std::vector<uint32_t> image_indices;
   if (image_indices_out || meta.contains("image_indices") || meta.contains("image_ids")) {
-    const auto& ids_arr = meta.contains("image_indices") ? meta["image_indices"] : meta["image_ids"];
+    const auto& ids_arr =
+        meta.contains("image_indices") ? meta["image_indices"] : meta["image_ids"];
     for (const auto& v : ids_arr) {
       if (v.is_number_unsigned())
         image_indices.push_back(v.get<uint32_t>());
@@ -78,7 +78,7 @@ bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
     // add_track sets the flag only on camera-ready triangulations; on-disk the bit may
     // have been set by the SfM pipeline (schema >= 1.2).
     if (flags & track_flags::kHasTriangulated)
-      store_out->set_track_xyz(t, x, y, z);  // also increments num_triangulated_
+      store_out->set_track_xyz(t, x, y, z); // also increments num_triangulated_
   }
   for (int t = 0; t < num_tracks; ++t) {
     const size_t beg = track_obs_offset[static_cast<size_t>(t)];
@@ -96,7 +96,8 @@ bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
 
   if (view_graph_out && meta.contains("view_graph_pairs") && meta["view_graph_pairs"].is_array()) {
     if (!view_graph_from_json_array(meta["view_graph_pairs"], view_graph_out)) {
-      LOG(WARNING) << "load_track_store_from_idc: failed to parse view_graph_pairs; leaving view graph empty";
+      LOG(WARNING) << "load_track_store_from_idc: failed to parse view_graph_pairs; leaving view "
+                      "graph empty";
       view_graph_out->clear();
     }
   } else if (view_graph_out) {
@@ -123,7 +124,8 @@ bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
     if (sfm_pose_out->pose_R.size() != static_cast<size_t>(n_imgs) * 9) {
       LOG(WARNING) << "load_track_store_from_idc: pose_R size mismatch, clearing pose data";
       *sfm_pose_out = SfMResultData();
-    } else if (sfm_pose_out->intrinsics.size() != static_cast<size_t>(sfm_pose_out->num_cameras) * 11) {
+    } else if (sfm_pose_out->intrinsics.size() !=
+               static_cast<size_t>(sfm_pose_out->num_cameras) * 11) {
       LOG(WARNING) << "load_track_store_from_idc: intrinsics size mismatch, clearing pose data";
       *sfm_pose_out = SfMResultData();
     } else if ((!sfm_pose_out->intrinsics_k4.empty() &&
@@ -136,6 +138,12 @@ bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
                       "clearing pose data";
       *sfm_pose_out = SfMResultData();
     } else {
+      // Older schema 1.3 files omit these optional blobs. Treat them as Brown
+      // with k4 = 0 so later readers do not have to special-case empty vectors.
+      if (sfm_pose_out->intrinsics_k4.empty())
+        sfm_pose_out->intrinsics_k4.assign(static_cast<size_t>(sfm_pose_out->num_cameras), 0.0f);
+      if (sfm_pose_out->camera_model.empty())
+        sfm_pose_out->camera_model.assign(static_cast<size_t>(sfm_pose_out->num_cameras), 0);
       LOG(INFO) << "Loaded " << n_imgs << " poses, " << sfm_pose_out->num_cameras
                 << " cameras from embedded pose data";
     }
@@ -148,69 +156,74 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
                              const std::string& path, const ViewGraph* view_graph,
                              const TrackSaveOptions* opts) {
   const size_t n_tracks = store.num_tracks();
-  const bool embed_vg  = view_graph != nullptr && view_graph->num_pairs() > 0;
-  const bool is_sfm    = opts != nullptr && opts->is_sfm_result;
+  const bool embed_vg = view_graph != nullptr && view_graph->num_pairs() > 0;
+  const bool is_sfm = opts != nullptr && opts->is_sfm_result;
 
   // Determine schema_version
   const bool has_sfm_pose = (opts != nullptr && opts->sfm_pose != nullptr);
   std::string schema_ver = "1.0";
-  if (has_sfm_pose)       schema_ver = "1.4";
-  else if (is_sfm)        schema_ver = "1.2";
-  else if (embed_vg)      schema_ver = "1.1";
+  if (has_sfm_pose)
+    schema_ver = "1.4";
+  else if (is_sfm)
+    schema_ver = "1.2";
+  else if (embed_vg)
+    schema_ver = "1.1";
 
   nlohmann::json meta;
   meta["schema_version"] = schema_ver;
-  meta["task_type"]      = "tracks";
-  meta["num_images"]     = static_cast<int>(image_indices.size());
-  meta["image_indices"]  = image_indices;
-  meta["num_tracks"]     = static_cast<int>(n_tracks);
+  meta["task_type"] = "tracks";
+  meta["num_images"] = static_cast<int>(image_indices.size());
+  meta["image_indices"] = image_indices;
+  meta["num_tracks"] = static_cast<int>(n_tracks);
 
   if (embed_vg)
     meta["view_graph_pairs"] = view_graph_pairs_to_json_array(*view_graph);
 
   // ── Serialize tracks (always all tracks, never filter) ───────────────────
-  std::vector<float>   track_xyz(static_cast<size_t>(n_tracks) * 3);
+  std::vector<float> track_xyz(static_cast<size_t>(n_tracks) * 3);
   std::vector<uint8_t> track_flag_bytes(static_cast<size_t>(n_tracks));
 
   int auto_num_triangulated = 0;
-  int auto_num_inlier       = 0;
+  int auto_num_inlier = 0;
 
   for (size_t t = 0; t < n_tracks; ++t) {
     float x, y, z;
     store.get_track_xyz(static_cast<int>(t), &x, &y, &z);
-    track_xyz[t * 3]     = x;
+    track_xyz[t * 3] = x;
     track_xyz[t * 3 + 1] = y;
     track_xyz[t * 3 + 2] = z;
 
     uint8_t flags = 0;
     const bool alive = store.is_track_valid(static_cast<int>(t));
-    const bool tri   = store.track_has_triangulated_xyz(static_cast<int>(t));
-    if (alive) flags |= track_flags::kAlive;
-    if (tri)   flags |= track_flags::kHasTriangulated;
+    const bool tri = store.track_has_triangulated_xyz(static_cast<int>(t));
+    if (alive)
+      flags |= track_flags::kAlive;
+    if (tri)
+      flags |= track_flags::kHasTriangulated;
     if (is_sfm && store.is_track_skip_ba(static_cast<int>(t)))
       flags |= track_flags::kSkipFromBA;
     track_flag_bytes[t] = flags;
 
     if (tri) {
       ++auto_num_triangulated;
-      if (alive) ++auto_num_inlier;
+      if (alive)
+        ++auto_num_inlier;
     }
   }
 
   // ── Embed SfM-result metadata ─────────────────────────────────────────────
   if (is_sfm) {
-    const int num_tri   = (opts->num_triangulated >= 0) ? opts->num_triangulated
-                                                        : auto_num_triangulated;
-    const int num_inlier = (opts->num_inlier >= 0) ? opts->num_inlier
-                                                   : auto_num_inlier;
-    const int num_outlier        = num_tri - num_inlier;
+    const int num_tri =
+        (opts->num_triangulated >= 0) ? opts->num_triangulated : auto_num_triangulated;
+    const int num_inlier = (opts->num_inlier >= 0) ? opts->num_inlier : auto_num_inlier;
+    const int num_outlier = num_tri - num_inlier;
     const int num_not_triangulated = static_cast<int>(n_tracks) - num_tri;
-    meta["is_sfm_result"]           = true;
-    meta["num_registered_images"]   = opts->num_registered_images;
-    meta["num_triangulated"]        = num_tri;
-    meta["num_inlier"]              = num_inlier;
-    meta["num_outlier"]             = num_outlier;
-    meta["num_not_triangulated"]    = num_not_triangulated;
+    meta["is_sfm_result"] = true;
+    meta["num_registered_images"] = opts->num_registered_images;
+    meta["num_triangulated"] = num_tri;
+    meta["num_inlier"] = num_inlier;
+    meta["num_outlier"] = num_outlier;
+    meta["num_not_triangulated"] = num_not_triangulated;
   }
 
   std::vector<uint32_t> track_obs_offset(static_cast<size_t>(n_tracks) + 1);
@@ -252,8 +265,9 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
   writer.add_blob("track_obs_offset", track_obs_offset.data(),
                   track_obs_offset.size() * sizeof(uint32_t), "uint32",
                   {static_cast<int>(n_tracks) + 1});
-  writer.add_blob("obs_image_index", obs_image_slot.data(), obs_image_slot.size() * sizeof(uint32_t),
-                  "uint32", {static_cast<int>(obs_image_slot.size())});
+  writer.add_blob("obs_image_index", obs_image_slot.data(),
+                  obs_image_slot.size() * sizeof(uint32_t), "uint32",
+                  {static_cast<int>(obs_image_slot.size())});
   writer.add_blob("obs_feature_id", obs_feature_id.data(), obs_feature_id.size() * sizeof(uint32_t),
                   "uint32", {static_cast<int>(obs_feature_id.size())});
   writer.add_blob("obs_u", obs_u.data(), obs_u.size() * sizeof(float), "float32",
@@ -269,20 +283,18 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
   if (has_sfm_pose) {
     const auto* sp = opts->sfm_pose;
     meta["has_pose_data"] = true;
-    meta["num_cameras"]   = sp->num_cameras;
-    meta["has_camera_model_data"] =
-        sp->camera_model.size() == static_cast<size_t>(sp->num_cameras);
-    meta["has_fisheye_k4_data"] =
-        sp->intrinsics_k4.size() == static_cast<size_t>(sp->num_cameras);
+    meta["num_cameras"] = sp->num_cameras;
+    meta["has_camera_model_data"] = sp->camera_model.size() == static_cast<size_t>(sp->num_cameras);
+    meta["has_fisheye_k4_data"] = sp->intrinsics_k4.size() == static_cast<size_t>(sp->num_cameras);
 
-    writer.add_blob("pose_R", sp->pose_R.data(), sp->pose_R.size() * sizeof(float),
-                    "float32", {static_cast<int>(sp->pose_R.size() / 9), 9});
-    writer.add_blob("pose_C", sp->pose_C.data(), sp->pose_C.size() * sizeof(float),
-                    "float32", {static_cast<int>(sp->pose_C.size() / 3), 3});
+    writer.add_blob("pose_R", sp->pose_R.data(), sp->pose_R.size() * sizeof(float), "float32",
+                    {static_cast<int>(sp->pose_R.size() / 9), 9});
+    writer.add_blob("pose_C", sp->pose_C.data(), sp->pose_C.size() * sizeof(float), "float32",
+                    {static_cast<int>(sp->pose_C.size() / 3), 3});
     writer.add_blob("registered", sp->registered.data(), sp->registered.size() * sizeof(uint8_t),
                     "uint8", {static_cast<int>(sp->registered.size())});
-    writer.add_blob("cam_idx", sp->cam_idx.data(), sp->cam_idx.size() * sizeof(int32_t),
-                    "int32", {static_cast<int>(sp->cam_idx.size())});
+    writer.add_blob("cam_idx", sp->cam_idx.data(), sp->cam_idx.size() * sizeof(int32_t), "int32",
+                    {static_cast<int>(sp->cam_idx.size())});
     writer.add_blob("intrinsics", sp->intrinsics.data(), sp->intrinsics.size() * sizeof(float),
                     "float32", {static_cast<int>(sp->num_cameras), 11});
     if (sp->intrinsics_k4.size() == static_cast<size_t>(sp->num_cameras)) {
@@ -308,9 +320,8 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
     return false;
   }
   VLOG(1) << "save_track_store_to_idc: wrote " << path << " (" << n_tracks << " tracks, " << n_obs
-          << " observations"
-          << (embed_vg ? ", view_graph embedded" : "")
-          << (is_sfm   ? ", sfm_result meta"     : "") << ")";
+          << " observations" << (embed_vg ? ", view_graph embedded" : "")
+          << (is_sfm ? ", sfm_result meta" : "") << ")";
   return true;
 }
 

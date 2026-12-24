@@ -43,19 +43,15 @@ struct BASnapshotSession;
  * @param registered_out   Output: registered flags; only [im0],[im1] set true.
  * @return true if a pair was chosen and store/poses updated; false if none succeeded.
  */
-bool run_initial_pair_loop(const ViewGraph& view_graph, TrackStore* store,
-                           const std::vector<camera::Intrinsics>& cameras,
-                           const std::vector<int>& image_to_camera_index,
-                           int min_tracks_for_intital_pair, int min_num_inliers,
-                           double max_forward_motion, double min_angle_deg,
-                           double min_median_angle_deg,
-                           uint32_t* initial_im0_out, uint32_t* initial_im1_out,
-                           std::vector<Eigen::Matrix3d>* poses_R_out,
-                           std::vector<Eigen::Vector3d>* poses_C_out,
-                           std::vector<bool>* registered_out,
-                           int max_first_images = 100, int max_second_images = 50,
-                           BASnapshotSession* snapshot_session = nullptr,
-                           std::vector<camera::Intrinsics>* cameras_in_out = nullptr);
+bool run_initial_pair_loop(
+    const ViewGraph& view_graph, TrackStore* store, const std::vector<camera::Intrinsics>& cameras,
+    const std::vector<int>& image_to_camera_index, int min_tracks_for_intital_pair,
+    int min_num_inliers, double max_forward_motion, double min_angle_deg,
+    double min_median_angle_deg, uint32_t* initial_im0_out, uint32_t* initial_im1_out,
+    std::vector<Eigen::Matrix3d>* poses_R_out, std::vector<Eigen::Vector3d>* poses_C_out,
+    std::vector<bool>* registered_out, int max_first_images = 100, int max_second_images = 50,
+    BASnapshotSession* snapshot_session = nullptr,
+    std::vector<camera::Intrinsics>* cameras_in_out = nullptr);
 
 // ─── BA (build from Store, solve, write back) ───────────────────────────────
 
@@ -68,7 +64,8 @@ struct BASolverOverrides {
   int dense_schur_max_variable_cams = 0; ///< DENSE↔SPARSE Schur threshold. 0 = built-in (30).
   int max_num_iterations = 0;    ///< 0 = use max_iterations param of run_global_ba / local BA.
   double huber_loss_delta = 0.0; ///< Huber loss δ (px). 0 = BAInput default (4.0 px).
-  double tikhonov_lambda = 0.0;  ///< Tikhonov regularization lambda. 0 = disabled. Passed to BAInput::tikhonov_lambda.
+  double tikhonov_lambda =
+      0.0; ///< Tikhonov regularization lambda. 0 = disabled. Passed to BAInput::tikhonov_lambda.
   /// Ceres `Solver::Options::num_threads`. 0 = use BAInput default (hardware concurrency).
   int num_threads = 0;
   /// Optional pipeline-owned snapshot session for local/fixed-pose BA captures.
@@ -92,8 +89,8 @@ bool run_global_ba(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
                    const std::vector<camera::Intrinsics>& cameras,
                    std::vector<camera::Intrinsics>* cameras_in_out, bool optimize_intrinsics,
                    int max_iterations, double* rmse_px_out, int anchor_image = -1,
-                   int max_observations_per_track = 0,
-                   double focal_prior_weight = 0.0, const BASolverOverrides& solver_overrides = {},
+                   int max_observations_per_track = 0, double focal_prior_weight = 0.0,
+                   const BASolverOverrides& solver_overrides = {},
                    const std::vector<uint32_t>* partial_intr_fix_per_cam = nullptr,
                    int initial_pair_global_im1 = -1,
                    const std::vector<bool>* precomputed_image_stable = nullptr,
@@ -112,8 +109,7 @@ bool run_local_ba(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
                   const std::vector<camera::Intrinsics>& cameras, int local_ba_window,
                   int max_iterations, double* rmse_px_out,
                   const std::vector<int>* indices_to_optimize = nullptr, int anchor_image = -1,
-                  int max_observations_per_track = 0,
-                  const BASolverOverrides& overrides = {});
+                  int max_observations_per_track = 0, const BASolverOverrides& overrides = {});
 
 /**
  * COLMAP-style local BA: 2-hop visibility expansion from `batch` (newly registered images).
@@ -129,7 +125,8 @@ bool run_local_ba_colmap(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_
                          const std::vector<int>& image_to_camera_index,
                          const std::vector<camera::Intrinsics>& cameras,
                          const std::vector<int>& batch, int max_variable_cameras,
-                         int max_iterations, double* rmse_px_out, int max_observations_per_track = 0,
+                         int max_iterations, double* rmse_px_out,
+                         int max_observations_per_track = 0,
                          const BASolverOverrides& overrides = {}, int scene_num_registered = 0,
                          double constant_cam_gross_outlier_px = 0.0,
                          int constant_cam_gross_outlier_min_registered = 0);
@@ -148,9 +145,8 @@ bool run_local_ba_batch_neighbor(
     const std::vector<bool>& registered, const std::vector<int>& image_to_camera_index,
     const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& batch,
     const std::vector<int>& new_track_ids, int neighbor_k, int max_iterations, double* rmse_px_out,
-    int max_observations_per_track = 0,
-    const BASolverOverrides& overrides = {}, int scene_num_registered = 0,
-    double constant_cam_gross_outlier_px = 0.0,
+    int max_observations_per_track = 0, const BASolverOverrides& overrides = {},
+    int scene_num_registered = 0, double constant_cam_gross_outlier_px = 0.0,
     int constant_cam_gross_outlier_min_registered = 0);
 
 // ─── Full pipeline ───────────────────────────────────────────────────────────
@@ -181,12 +177,12 @@ enum class LocalBAStrategy {
 struct InitPairOptions {
   int min_tracks_for_intital_pair = 50; ///< Min inlier tracks after MAD filter to accept pair.
   int min_num_inliers = 100;            ///< Min E-RANSAC inliers (COLMAP-style gate).
-  double max_forward_motion = 0.95;     ///< Reject near-pure forward motion: |tz|/||t|| must be < this.
-  int max_first_images = 100;           ///< Max first-image candidates to try.
-  int max_second_images = 50;           ///< Max second-image candidates per first image.
-  double ba_rmse_max = 10.0;            ///< Max BA RMSE (px) to accept pair.
-  double outlier_threshold_px = 4.0;    ///< MAD floor (fallback when distribution is very narrow).
-  double min_angle_deg = 2.0;           ///< Min triangulation angle per point; max is hard-coded to 60°.
+  double max_forward_motion = 0.95; ///< Reject near-pure forward motion: |tz|/||t|| must be < this.
+  int max_first_images = 100;       ///< Max first-image candidates to try.
+  int max_second_images = 50;       ///< Max second-image candidates per first image.
+  double ba_rmse_max = 10.0;        ///< Max BA RMSE (px) to accept pair.
+  double outlier_threshold_px = 4.0; ///< MAD floor (fallback when distribution is very narrow).
+  double min_angle_deg = 2.0; ///< Min triangulation angle per point; max is hard-coded to 60°.
   /// Minimum MEDIAN triangulation angle (degrees) of accepted inlier tracks after BA.
   /// Rejects forward-motion adjacent-frame pairs whose per-point angles individually pass
   /// min_angle_deg but collectively form a near-degenerate narrow-baseline geometry.
@@ -241,43 +237,50 @@ struct ResectionOptions {
 
 /// Progressive intrinsics unlock schedule + freeze policy.
 ///
-/// Per **camera model**: phases use that camera's registered-image count (see fix_masks_per_camera).
+/// Image count only provides a candidate phase for each camera:
 ///   Phase 0 (< phase1_min):              fix ALL.
-///   Phase 1 [phase1_min, phase2_min):    optimise **fx + k1**; sigma, cx, cy, k2, k3, k4,
-///                                        p1, p2 fixed.
-///   Phase 2 [phase2_min, phase3_min):    optimise **fx + k1 + k2**; sigma, cx, cy, k3, k4,
-///                                        p1, p2 fixed.
-///   Phase 3 [phase3_min, phase4_min):    optimise fx + k1 + k2 + k3; keep k4
-///                                        and principal/aspect/tangential terms fixed.
-///   Phase 4 (≥ phase4_min):             all model-active intrinsics free.
+///   Phase 1 [phase1_min, phase2_min):    candidate **fx + k1**.
+///   Phase 2 [phase2_min, phase3_min):    candidate **fx + k1 + k2**.
+///   Phase 3 [phase3_min, phase4_min):    candidate fx + k1 + k2 + k3.
+///   Phase 4 (≥ phase4_min):             candidate all model-active intrinsics.
 ///
-/// fix_mask_for(n) returns the FixIntrinsicsMask to pass as partial_intr_fix
-/// to run_global_ba().  It supersedes the old intrinsics_k3p12_free_min_images field.
+/// `cx`, `cy`, `sigma`, `k3` and `k4` are released only when the information
+/// matrix and holdout error support them. `k3`/`k4` also need edge coverage.
+///
+/// fix_mask_for(n) returns the candidate bitmask. Pipeline BA uses the overload
+/// that also sees tracks, cameras and poses.
 struct IntrinsicsSchedule {
   // ── Phase unlock thresholds ───────────────────────────────────────────────
-  int phase1_min_images = 3;   ///< Start optimising fx + k1 (distortion k2+ still fixed).
-  int phase2_min_images = 10;  ///< Also unlock k2 (still fix sigma, cx/cy, k3/k4, p1, p2 until phase 3).
-  int phase3_min_images = 50;  ///< Unlock k3 after broad multi-view support.
-  int phase4_min_images = 100; ///< Unlock k4 and the remaining active fields.
+  int phase1_min_images = 3;   ///< Candidate fx + k1.
+  int phase2_min_images = 10;  ///< Candidate also k2.
+  int phase3_min_images = 50;  ///< Candidate also k3, subject to observability.
+  int phase4_min_images = 100; ///< Candidate remaining active fields, subject to observability.
 
-  double focal_prior_weight = 100.0; ///< Prior weight on fx deviation, sigma_fx = 1/sqrt(w) px (0 = disabled).
+  double focal_prior_weight =
+      100.0; ///< Prior weight on fx deviation, sigma_fx = 1/sqrt(w) px (0 = disabled).
 
-  /// Returns the partial_intr_fix bitmask for run_global_ba() based on registration count.
+  /// Candidate partial_intr_fix from registration count only.
   uint32_t fix_mask_for(int n_registered) const;
 
-  /// Returns a per-camera vector of partial_intr_fix bitmasks.
-  /// Each camera's phase is determined by its own registered image count (images of that
-  /// specific camera that have been successfully registered), rather than the total.
+  /// Per-camera candidate masks from registered-image counts. No observability gate.
   std::vector<uint32_t> fix_masks_per_camera(const std::vector<bool>& registered,
                                              const std::vector<int>& image_to_camera_index,
                                              int n_cameras) const;
+
+  /// Candidate masks plus the observability gate for cx/cy/sigma/k3/k4.
+  std::vector<uint32_t> fix_masks_per_camera(const std::vector<bool>& registered,
+                                             const std::vector<int>& image_to_camera_index,
+                                             int n_cameras, const TrackStore& store,
+                                             const std::vector<camera::Intrinsics>& cameras,
+                                             const std::vector<Eigen::Matrix3d>& poses_R,
+                                             const std::vector<Eigen::Vector3d>& poses_C) const;
 };
 
 /// Options for local BA.
 struct LocalBAOptions {
   int switch_after_n_images = 200; ///< Switch from global to local BA.
-  int window = 20;                ///< Window size for kWindow strategy.
-  bool by_connectivity = true;    ///< Rank by co-visibility, not index.
+  int window = 20;                 ///< Window size for kWindow strategy.
+  bool by_connectivity = true;     ///< Rank by co-visibility, not index.
   LocalBAStrategy strategy = LocalBAStrategy::kColmap;
   int colmap_max_variable_images = 6; ///< Max variable cameras in kColmap.
   int neighbor_k = 5;                 ///< Anchor neighbors in kBatchNeighbor.
@@ -288,22 +291,25 @@ struct LocalBAOptions {
   /// Cap per-track observations inserted into local BA (0 = no cap).
   int max_observations_per_track = 8;
 
-  /// After local BA, mark **constant** (frozen-pose) cameras' observations as kRestorable deleted when
-  /// reproj error exceeds this (px). 0 = disabled. Intended for late incremental stages: intrinsics are
-  /// stable and gross outliers on neighbors poison the next periodic global. Early phase: keep 0 so we
-  /// do not strip observations that look bad only because fx/distortion are still moving.
+  /// After local BA, mark **constant** (frozen-pose) cameras' observations as kRestorable deleted
+  /// when reproj error exceeds this (px). 0 = disabled. Intended for late incremental stages:
+  /// intrinsics are stable and gross outliers on neighbors poison the next periodic global. Early
+  /// phase: keep 0 so we do not strip observations that look bad only because fx/distortion are
+  /// still moving.
   double constant_cam_gross_outlier_px = 0.0;
   /// Gate for `constant_cam_gross_outlier_px`: require `scene_num_registered >= this`. If 0 while
   /// `constant_cam_gross_outlier_px > 0`, `switch_after_n_images` is used instead.
   int constant_cam_gross_outlier_min_registered = 0;
 };
 
-/// Effective minimum registration count for LocalBAOptions::constant_cam_gross_outlier_px (see struct).
+/// Effective minimum registration count for LocalBAOptions::constant_cam_gross_outlier_px (see
+/// struct).
 inline int effective_local_ba_gross_constant_cam_min_reg(const LocalBAOptions& o) {
   if (o.constant_cam_gross_outlier_px <= 0.0)
     return 0;
-  return o.constant_cam_gross_outlier_min_registered > 0 ? o.constant_cam_gross_outlier_min_registered
-                                                         : o.switch_after_n_images;
+  return o.constant_cam_gross_outlier_min_registered > 0
+             ? o.constant_cam_gross_outlier_min_registered
+             : o.switch_after_n_images;
 }
 
 /**
@@ -353,10 +359,10 @@ struct GlobalBAOptions {
   /// behaviour) until this many images are registered.  0 = disabled.  Improves stability when
   /// intrinsics are still converging in the first ~100 frames.
   int early_phase_max_cameras = 100;
-  /// Phase boundary: run full **global** BA on every registration while `n_registered <` this value.
-  /// Default 41 → global every new registration for the first 40 registered images; at n≥41 enter
-  /// mid-phase (linear or fixed-step globals + local BA) until `switch_after_n_images`.
-  /// 0 = disabled (global-BA-only until switch_after_n_images when local BA is off; see pipeline).
+  /// Phase boundary: run full **global** BA on every registration while `n_registered <` this
+  /// value. Default 41 → global every new registration for the first 40 registered images; at n≥41
+  /// enter mid-phase (linear or fixed-step globals + local BA) until `switch_after_n_images`. 0 =
+  /// disabled (global-BA-only until switch_after_n_images when local BA is off; see pipeline).
   int early_phase_global_only_images = 41;
 
   /// Mid phase [early_phase_global_only_images, switch_after_n_images): when true and (a>0||b>0),
@@ -426,16 +432,17 @@ struct GlobalBAOptions {
 /// Advance linear periodic-global milestone after a successful solve at `num_registered`.
 inline void bump_periodic_global_milestone_linear(int num_registered, const GlobalBAOptions& g,
                                                   int* next_milestone) {
-  const double raw =
-      g.periodic_global_spacing_a + g.periodic_global_spacing_b * static_cast<double>(num_registered);
+  const double raw = g.periodic_global_spacing_a +
+                     g.periodic_global_spacing_b * static_cast<double>(num_registered);
   const int gap = std::max(1, static_cast<int>(std::ceil(raw)));
   *next_milestone = num_registered + gap;
 }
 
 /// Whether to run an extra full global BA after local BA this iteration (late phase cadence).
-inline bool periodic_global_ba_should_run_after_local(
-    int num_registered, bool in_late_phase, const GlobalBAOptions& g, int switch_after_n_images,
-    int* next_milestone) {
+inline bool periodic_global_ba_should_run_after_local(int num_registered, bool in_late_phase,
+                                                      const GlobalBAOptions& g,
+                                                      int switch_after_n_images,
+                                                      int* next_milestone) {
   if (!g.enabled || !in_late_phase)
     return false;
   if (g.periodic_global_linear_spacing &&
@@ -444,8 +451,7 @@ inline bool periodic_global_ba_should_run_after_local(
       *next_milestone = switch_after_n_images;
     return num_registered >= *next_milestone;
   }
-  return g.periodic_every_n_images > 0 &&
-         (num_registered % g.periodic_every_n_images == 0);
+  return g.periodic_every_n_images > 0 && (num_registered % g.periodic_every_n_images == 0);
 }
 
 inline void bump_mid_global_milestone_linear(int num_registered, const GlobalBAOptions& g,
@@ -484,7 +490,8 @@ struct TriangulationOptions {
   double min_angle_deg = 0.5;   ///< Min max pairwise angle for a triangulated point.
   double max_angle_deg = 120.0; ///< Max max pairwise angle (beyond which we assume outlier).
   double min_baseline_depth_ratio = 0.01; ///< Min baseline-to-depth ratio for triangulated points.
-  int retriangulation_every_n_iters = 3;  ///< Periodic kPendingOnly re-triangulation every N SfM iterations.
+  int retriangulation_every_n_iters =
+      3; ///< Periodic kPendingOnly re-triangulation every N SfM iterations.
 
   /// Periodic kFullScan re-triangulation every N SfM iterations, independent of global BA.
   /// Disabled by default: new-image and pending-track passes handle incremental changes;
@@ -508,7 +515,8 @@ struct TriangulationOptions {
   /// rejected by wrong intrinsics/distortion are given a fair second chance.
   double restore_reproj_px = 4.0;
 
-  /// After successful local BA: run_retriangulation with kNewImages on new_registered_image_indices.
+  /// After successful local BA: run_retriangulation with kNewImages on
+  /// new_registered_image_indices.
   bool enable_post_local_ba_retriangulation = true;
   /// After any global BA in the main loop: run_retriangulation with kFullScan (heavy).
   bool enable_full_scan_after_global_ba = true;

@@ -1,15 +1,15 @@
 #include "cuda_ba_backend.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <sstream>
 #include <utility>
 
-#include <glog/logging.h>
 #include <cuda_runtime_api.h>
+#include <glog/logging.h>
 
 namespace insight {
 namespace sfm {
@@ -30,8 +30,7 @@ bool finite_block(const BAFactorGraph::IntrinsicsBlock& block) {
 
 } // namespace
 
-bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
-                          std::string* error) {
+bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem, std::string* error) {
   if (!problem)
     return fail(error, "null cuda-ba problem output");
   const size_t n_intrinsics = graph.intrinsics.size();
@@ -45,6 +44,10 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
       graph.pose_camera.size() != n_poses || graph.pose_fixed.size() != n_poses ||
       graph.point_fixed.size() != n_points || graph.reprojection.empty())
     return fail(error, "invalid BA factor-graph array sizes");
+  for (uint8_t model : graph.intrinsics_camera_model) {
+    if (model != static_cast<uint8_t>(camera::CameraModelType::kBrownConrady))
+      return fail(error, "cuda-ba currently supports Brown cameras only");
+  }
 
   auto& converted = *problem;
   converted.observations.clear();
@@ -107,8 +110,8 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
         factor.pose < 0 || static_cast<size_t>(factor.pose) >= n_poses || factor.point < 0 ||
         static_cast<size_t>(factor.point) >= n_points ||
         graph.pose_camera[static_cast<size_t>(factor.pose)] != factor.intrinsics ||
-        !std::isfinite(factor.u) || !std::isfinite(factor.v) ||
-        !(factor.sigma_px > 0.0) || !std::isfinite(factor.sigma_px))
+        !std::isfinite(factor.u) || !std::isfinite(factor.v) || !(factor.sigma_px > 0.0) ||
+        !std::isfinite(factor.sigma_px))
       return fail(error, "invalid reprojection factor");
     converted.observations.push_back({static_cast<uint32_t>(factor.pose),
                                       static_cast<uint32_t>(factor.point), factor.u, factor.v,
@@ -122,16 +125,15 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
         !std::isfinite(factor.target_fx) || !(factor.weight >= 0.0) ||
         !std::isfinite(factor.weight))
       return fail(error, "invalid focal prior");
-    converted.focal_priors.push_back({static_cast<uint32_t>(factor.intrinsics),
-                                      factor.target_fx, factor.weight});
+    converted.focal_priors.push_back(
+        {static_cast<uint32_t>(factor.intrinsics), factor.target_fx, factor.weight});
   }
   converted.center_distance_priors.reserve(graph.center_distance_priors.size());
   for (const auto& factor : graph.center_distance_priors) {
     if (factor.pose_a < 0 || factor.pose_b < 0 || factor.pose_a == factor.pose_b ||
         static_cast<size_t>(factor.pose_a) >= n_poses ||
         static_cast<size_t>(factor.pose_b) >= n_poses || !(factor.distance > 0.0) ||
-        !std::isfinite(factor.distance) || !(factor.weight >= 0.0) ||
-        !std::isfinite(factor.weight))
+        !std::isfinite(factor.distance) || !(factor.weight >= 0.0) || !std::isfinite(factor.weight))
       return fail(error, "invalid center-distance prior");
     converted.center_distance_priors.push_back({static_cast<uint32_t>(factor.pose_a),
                                                 static_cast<uint32_t>(factor.pose_b),
@@ -183,8 +185,8 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
         cudaMemGetInfo(&free_bytes, &total_bytes) == cudaSuccess) {
       uint64_t release_threshold =
           std::min<uint64_t>(uint64_t{4} << 30, static_cast<uint64_t>(total_bytes) / 4);
-      pool_ready = cudaMemPoolSetAttribute(
-                       pool, cudaMemPoolAttrReleaseThreshold, &release_threshold) == cudaSuccess;
+      pool_ready = cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold,
+                                           &release_threshold) == cudaSuccess;
     }
     if (!pool_ready)
       LOG(WARNING) << "CUDA BA memory pool unavailable; using synchronous allocation";
@@ -202,8 +204,8 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
   options.linear_solver = cba::LinearSolver::SchurPCG;
   options.linear_precision = cba::LinearPrecision::Float32;
   options.execution_mode = cba::ExecutionMode::AsyncStream;
-  options.allocation_mode = pool_ready ? cba::AllocationMode::CudaAsyncPool
-                                       : cba::AllocationMode::Synchronous;
+  options.allocation_mode =
+      pool_ready ? cba::AllocationMode::CudaAsyncPool : cba::AllocationMode::Synchronous;
   options.cg_control = cba::CgControl::DeviceGraph;
   options.huber_pixels = graph.huber_delta;
 
@@ -259,13 +261,12 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
   }
 
   const size_t residual_dimensions = graph.reprojection.size() * 2 + graph.focal_priors.size() +
-                                    graph.center_distance_priors.size() +
-                                    graph.tikhonov_poses.size() * 7 +
-                                    graph.tikhonov_intrinsics.size() * 9;
+                                     graph.center_distance_priors.size() +
+                                     graph.tikhonov_poses.size() * 7 +
+                                     graph.tikhonov_intrinsics.size() * 9;
   solved.num_residuals = static_cast<int>(residual_dimensions);
-  solved.rmse_px = residual_dimensions
-                       ? std::sqrt(2.0 * summary.final_cost / residual_dimensions)
-                       : 0.0;
+  solved.rmse_px =
+      residual_dimensions ? std::sqrt(2.0 * summary.final_cost / residual_dimensions) : 0.0;
   if (!std::isfinite(solved.rmse_px))
     return fail(error, "cuda-ba returned non-finite RMSE");
   solved.success = true;
@@ -280,9 +281,9 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
             << std::chrono::duration<double, std::milli>(writeback_start - solve_start).count()
             << " writeback="
             << std::chrono::duration<double, std::milli>(finish - writeback_start).count();
-  LOG(INFO) << "global_bundle_analytic: cuda-ba FP32 + CUDA Graph; cost "
-            << summary.initial_cost << " -> " << summary.final_cost << ", accepted steps="
-            << summary.accepted_steps << ", CG iterations=" << summary.cg_iterations;
+  LOG(INFO) << "global_bundle_analytic: cuda-ba FP32 + CUDA Graph; cost " << summary.initial_cost
+            << " -> " << summary.final_cost << ", accepted steps=" << summary.accepted_steps
+            << ", CG iterations=" << summary.cg_iterations;
   return true;
 }
 

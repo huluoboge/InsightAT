@@ -61,7 +61,7 @@ struct BACameraDistancePrior {
   int image_index_a = 0; ///< BA image index (same convention as BAObservation.image_index).
   int image_index_b = 0;
   double distance_m = 0.0; ///< Target ‖C_a − C_b‖ (metres or same unit as poses_C).
-  double weight = 0.0;   ///< If ≤ 0, ignored. Quadratic cost uses weight as σ⁻² scale (see impl).
+  double weight = 0.0; ///< If ≤ 0, ignored. Quadratic cost uses weight as σ⁻² scale (see impl).
 };
 
 /// Single observation for BA: image index, point index, 2D pixel, optional observation stddev.
@@ -76,7 +76,7 @@ struct BAObservation {
   int observation_id = -1; ///< Optional TrackStore observation ID for cache synchronization.
   double u = 0.0;
   double v = 0.0;
-  double std_sigma_obs_px = 1.0;  ///< Pixel-domain observation stddev consumed by BA weighting.
+  double std_sigma_obs_px = 1.0; ///< Pixel-domain observation stddev consumed by BA weighting.
 };
 
 inline double sigma_to_ba_stddev(double sigma_feat) {
@@ -91,23 +91,23 @@ inline double sigma_to_ba_stddev(double sigma_feat) {
 
 /// Bitmask for per-parameter fix of intrinsics (matches the fixed 10-value layout).
 enum FixIntrinsicsMask : uint32_t {
-  kFixIntrFx    = 1u << 0,
+  kFixIntrFx = 1u << 0,
   kFixIntrSigma = 1u << 1,
-  kFixIntrCx    = 1u << 2,
-  kFixIntrCy    = 1u << 3,
-  kFixIntrK1    = 1u << 4,
-  kFixIntrK2    = 1u << 5,
-  kFixIntrK3    = 1u << 6,
-  kFixIntrP1    = 1u << 7,
-  kFixIntrP2    = 1u << 8,
-  kFixIntrK4    = 1u << 9,
-  kFixIntrAll   = (1u << 10) - 1u
+  kFixIntrCx = 1u << 2,
+  kFixIntrCy = 1u << 3,
+  kFixIntrK1 = 1u << 4,
+  kFixIntrK2 = 1u << 5,
+  kFixIntrK3 = 1u << 6,
+  kFixIntrP1 = 1u << 7,
+  kFixIntrP2 = 1u << 8,
+  kFixIntrK4 = 1u << 9,
+  kFixIntrAll = (1u << 10) - 1u
 };
 
 /// BA input: N images (poses), M points, multi-camera intrinsics. Compact layout.
 /// Gauge: set fix_pose[i]=true on exactly one (or more for local BA constants) camera(s).
-/// Optional camera_distance_priors (see BACameraDistancePrior) can stabilise scale with a fixed anchor.
-/// image_camera_index[i] = camera index for image i.
+/// Optional camera_distance_priors (see BACameraDistancePrior) can stabilise scale with a fixed
+/// anchor. image_camera_index[i] = camera index for image i.
 struct BAInput {
   std::vector<Eigen::Matrix3d> poses_R;
   std::vector<Eigen::Vector3d> poses_C; ///< Camera centres in world coords (C = -Rᵀ·t)
@@ -121,18 +121,22 @@ struct BAInput {
   std::vector<bool> fix_pose;
   std::vector<uint32_t> fix_intrinsics_flags;
   std::vector<bool> fix_point;
-  double focal_prior_weight = 0.0; ///< If > 0, adds a prior on fx: residual = sqrt(w)·(fx−fx₀) px per camera (not normalized by fx₀).
+  double focal_prior_weight = 0.0; ///< If > 0, adds a prior on fx: residual = sqrt(w)·(fx−fx₀) px
+                                   ///< per camera (not normalized by fx₀).
 
   /// Optional: soft priors ‖C_a−C_b‖ = distance_m (see BACameraDistancePrior). Empty = none.
   std::vector<BACameraDistancePrior> camera_distance_priors;
 
   // ── Optional Ceres solver overrides (0 / 0.0 = use built-in defaults) ──────
-  double huber_loss_delta              = 4.0; ///< Huber loss δ (px). Applied to all residual blocks via ceres::HuberLoss(δ).
-  int    solver_max_num_iterations     = 0;   ///< Override max_num_iterations; 0 = use the parameter passed to global_bundle_analytic.
-  double solver_gradient_tolerance     = 0.0; ///< Ceres gradient_tolerance.  0 = Ceres default.
-  double solver_function_tolerance     = 0.0; ///< Ceres function_tolerance.  0 = Ceres default.
-  double solver_parameter_tolerance    = 0.0; ///< Ceres parameter_tolerance. 0 = Ceres default.
-  int    solver_dense_schur_max_variable_cams = 0; ///< DENSE↔SPARSE Schur threshold. 0 = built-in default (30).
+  double huber_loss_delta =
+      4.0; ///< Huber loss δ (px). Applied to all residual blocks via ceres::HuberLoss(δ).
+  int solver_max_num_iterations =
+      0; ///< Override max_num_iterations; 0 = use the parameter passed to global_bundle_analytic.
+  double solver_gradient_tolerance = 0.0;  ///< Ceres gradient_tolerance.  0 = Ceres default.
+  double solver_function_tolerance = 0.0;  ///< Ceres function_tolerance.  0 = Ceres default.
+  double solver_parameter_tolerance = 0.0; ///< Ceres parameter_tolerance. 0 = Ceres default.
+  int solver_dense_schur_max_variable_cams =
+      0;               ///< DENSE↔SPARSE Schur threshold. 0 = built-in default (30).
   int num_threads = 0; ///< Ceres num_threads. 0 = auto-select based on hardware_concurrency.
   /// Tikhonov regularization lambda. 0 = disabled (default, backward-compatible).
   /// When > 0, adds L2 penalty residuals sqrt(lambda)*(x-x0) for each non-fixed pose and
@@ -166,7 +170,8 @@ struct BAResult {
   /// caller can remove the offending TrackStore observations and retry without
   /// accepting the rolled-back solution.
   std::vector<int> invalid_observation_indices;
-  /// Unweighted Euclidean RMSE in the original image-pixel domain, excluding priors and robust loss.
+  /// Unweighted Euclidean RMSE in the original image-pixel domain, excluding priors and robust
+  /// loss.
   double rmse_px = 0.0;
   /// Number of scalar pixel residuals used for rmse_px (two per valid observation).
   int num_residuals = 0;
@@ -177,20 +182,21 @@ struct BAResult {
 inline constexpr int kAnalyticIntrCount = camera::kCameraParameterCount;
 
 enum AnalyticIntrIdx : int {
-  kFx    = 0,
+  kFx = 0,
   kSigma = 1,
-  kCx    = 2,
-  kCy    = 3,
-  kK1    = 4,
-  kK2    = 5,
-  kK3    = 6,
-  kP1    = 7,
-  kP2    = 8,
-  kK4    = 9,
+  kCx = 2,
+  kCy = 3,
+  kK1 = 4,
+  kK2 = 5,
+  kK3 = 6,
+  kP1 = 7,
+  kP2 = 8,
+  kK4 = 9,
 };
 
-/// Whether global_bundle_analytic divides reprojection residuals by BAObservation::std_sigma_obs_px.
-/// BA snapshots record the noise actually applied, so they read this flag too.
+/// Whether global_bundle_analytic divides reprojection residuals by
+/// BAObservation::std_sigma_obs_px. BA snapshots record the noise actually applied, so they read
+/// this flag too.
 inline constexpr bool kAnalyticWeightsObservationsBySigma = false;
 
 /// Box bounds global_bundle_analytic applies to a camera whose intrinsics are not fully fixed,
@@ -205,18 +211,15 @@ void analytic_intrinsics_bounds(bool relaxed, double* lower, double* upper);
  * The rotation matrix is computed with the q²-form so that the Sola quaternion
  * Jacobian is consistent with the forward pass even for non-unit perturbations.
  */
-class ReprojectionCostAnalytic
-    : public ceres::SizedCostFunction<2, kAnalyticIntrCount, 7, 3> {
+class ReprojectionCostAnalytic : public ceres::SizedCostFunction<2, kAnalyticIntrCount, 7, 3> {
 public:
-  ReprojectionCostAnalytic(
-      double u_obs, double v_obs,
-      camera::CameraModelType model = camera::CameraModelType::kBrownConrady,
-      int width = 0, int height = 0)
-      : u_obs_(u_obs), v_obs_(v_obs), model_(model),
-        width_(width), height_(height) {}
+  ReprojectionCostAnalytic(double u_obs, double v_obs,
+                           camera::CameraModelType model = camera::CameraModelType::kBrownConrady,
+                           int width = 0, int height = 0, double theta_max = 0.0)
+      : u_obs_(u_obs), v_obs_(v_obs), model_(model), width_(width), height_(height),
+        theta_max_(theta_max) {}
 
-  bool Evaluate(double const* const* params, double* residuals,
-                double** jacobians) const override;
+  bool Evaluate(double const* const* params, double* residuals, double** jacobians) const override;
 
 private:
   double u_obs_;
@@ -224,6 +227,7 @@ private:
   camera::CameraModelType model_;
   int width_;
   int height_;
+  double theta_max_;
 };
 
 /**
@@ -235,14 +239,13 @@ class ReprojectionCostAnalyticWeighted
 public:
   ReprojectionCostAnalyticWeighted(
       double u_obs, double v_obs, double std_sigma_obs_px,
-      camera::CameraModelType model = camera::CameraModelType::kBrownConrady,
-      int width = 0, int height = 0)
+      camera::CameraModelType model = camera::CameraModelType::kBrownConrady, int width = 0,
+      int height = 0, double theta_max = 0.0)
       : u_obs_(u_obs), v_obs_(v_obs),
-        weight_(std_sigma_obs_px > 1e-12 ? 1.0 / std_sigma_obs_px : 1.0),
-        model_(model), width_(width), height_(height) {}
+        weight_(std_sigma_obs_px > 1e-12 ? 1.0 / std_sigma_obs_px : 1.0), model_(model),
+        width_(width), height_(height), theta_max_(theta_max) {}
 
-  bool Evaluate(double const* const* params, double* residuals,
-                double** jacobians) const override;
+  bool Evaluate(double const* const* params, double* residuals, double** jacobians) const override;
 
 private:
   double u_obs_;
@@ -251,6 +254,7 @@ private:
   camera::CameraModelType model_;
   int width_;
   int height_;
+  double theta_max_;
 };
 
 /**
@@ -265,7 +269,8 @@ private:
  *   same continuous block (Brown fixes k4, fisheye fixes p1/p2).
  *
  * Per-parameter fix: use input.fix_intrinsics_flags[c] (FixIntrinsicsMask bitmask).
- * Bit set = that parameter fixed. Empty fix_intrinsics_flags = optimise all when optimize_intrinsics.
+ * Bit set = that parameter fixed. Empty fix_intrinsics_flags = optimise all when
+ * optimize_intrinsics.
  *
  * @param input          BA inputs (poses, points, observations, cameras, fix_*).
  * @param result         Output: optimised poses, points, cameras, RMSE.
@@ -291,8 +296,8 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
 class TikhonovPoseCost : public ceres::SizedCostFunction<7, 7> {
 public:
   TikhonovPoseCost(const double* pose_snapshot, double lambda);
-  bool Evaluate(double const* const* params, double* residuals,
-                double** jacobians) const override;
+  bool Evaluate(double const* const* params, double* residuals, double** jacobians) const override;
+
 private:
   double pose0_[7];
   double sqrt_lambda_;
@@ -308,8 +313,8 @@ private:
 class TikhonovIntrCost : public ceres::SizedCostFunction<kAnalyticIntrCount, kAnalyticIntrCount> {
 public:
   TikhonovIntrCost(const double* intr_snapshot, double lambda);
-  bool Evaluate(double const* const* params, double* residuals,
-                double** jacobians) const override;
+  bool Evaluate(double const* const* params, double* residuals, double** jacobians) const override;
+
 private:
   double intr0_[kAnalyticIntrCount];
   double sqrt_lambda_;

@@ -37,6 +37,7 @@
 #include "algorithm/modules/matching/sift_matcher.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
+#include "fisheye_mask_cli.h"
 #include "pair_json_utils.h"
 #include "task_queue/task_queue.hpp"
 
@@ -97,6 +98,8 @@ struct PairTask {
   // Loaded features (stage 1)
   FeatureData features1;
   FeatureData features2;
+  std::vector<uint16_t> orig1;
+  std::vector<uint16_t> orig2;
 
   // Match result (stage 2)
   MatchResult matches;
@@ -392,6 +395,7 @@ int main(int argc, char* argv[]) {
   std::string output_dir;
   std::string output_pairs_json;
   std::string feature_dir;
+  std::string image_list_file;
   float ratio_test = 0.8f;
   int max_matches = -1;
   int max_features = -1;   // -1 = keep all; positive = spatial grid cap
@@ -411,6 +415,9 @@ int main(int argc, char* argv[]) {
               .doc("Matching feature directory (.isat_feat files from isat_extract -o). "
                    "Paths are rebuilt as {dir}/{image_id}.isat_feat, overriding the "
                    "retrieval feature paths stored in the pairs JSON."));
+  cmd.add(make_option(0, image_list_file, "image-list")
+              .doc("Optional images_all.json. Fisheye circle-outside features and matches "
+                   "are dropped. Independent runs without this flag keep previous behavior."));
 
   // Matching parameters
   cmd.add(make_option('r', ratio_test, "ratio").doc("Ratio test threshold (default: 0.8)"));
@@ -500,6 +507,12 @@ int main(int argc, char* argv[]) {
   // Create output directory
   fs::create_directories(output_dir);
 
+  insight::tools::ProjectData mask_project;
+  const bool enable_fisheye_mask =
+      !image_list_file.empty() && insight::tools::load_mask_project(image_list_file, &mask_project);
+  if (!image_list_file.empty() && !enable_fisheye_mask)
+    return 1;
+
   // Load pairs
   std::vector<PairTask> pair_tasks = loadPairsJSON(pairs_json, feature_dir);
   int total_pairs = pair_tasks.size();
@@ -524,13 +537,20 @@ int main(int argc, char* argv[]) {
   const int GPU_QUEUE_SIZE = 3;
 
   // Stage 1: Load features (multi-threaded I/O)
-  Stage loadStage("LoadFeatures", num_threads, IO_QUEUE_SIZE, [&pair_tasks](int index) {
+  Stage loadStage("LoadFeatures", num_threads, IO_QUEUE_SIZE,
+                  [&pair_tasks, enable_fisheye_mask, &mask_project](int index) {
     auto& task = pair_tasks[index];
 
     auto start = std::chrono::high_resolution_clock::now();
 
     task.features1 = loadFeaturesIDC(task.feature1_file);
     task.features2 = loadFeaturesIDC(task.feature2_file);
+    if (enable_fisheye_mask) {
+      insight::tools::mask_loaded_features(&task.features1, static_cast<int>(task.image1_index),
+                                           &mask_project, &task.orig1);
+      insight::tools::mask_loaded_features(&task.features2, static_cast<int>(task.image2_index),
+                                           &mask_project, &task.orig2);
+    }
 
     auto end = std::chrono::high_resolution_clock::now();
     int load_time = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
@@ -557,7 +577,8 @@ int main(int argc, char* argv[]) {
   }
 
   StageCurrent matchStage(
-      "GPUMatch", 1, GPU_QUEUE_SIZE, [&pair_tasks, &matcher, &match_options](int index) {
+      "GPUMatch", 1, GPU_QUEUE_SIZE,
+      [&pair_tasks, &matcher, &match_options, enable_fisheye_mask, &mask_project](int index) {
         auto& task = pair_tasks[index];
 
         if (task.features1.num_features == 0 || task.features2.num_features == 0) {
@@ -569,6 +590,11 @@ int main(int argc, char* argv[]) {
 
         task.matches = matcher.match(task.features1, task.features2, match_options);
         const size_t removed_non_unique = sanitize_matches_one_to_one(&task.matches);
+        if (enable_fisheye_mask) {
+          insight::tools::finish_masked_matches(&task.matches, static_cast<int>(task.image1_index),
+                                                static_cast<int>(task.image2_index), &mask_project,
+                                                task.orig1, task.orig2);
+        }
 
         auto end = std::chrono::high_resolution_clock::now();
         int match_time = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();

@@ -14,7 +14,7 @@
  *
  * OpenCV fisheye uses theta-domain distortion:
  *   theta_d = theta (1 + k1 theta² + k2 theta⁴ + k3 theta⁶ + k4 theta⁸)
- * where theta = atan(sqrt(x²+y²)).
+ * where theta = atan2(hypot(x, y), z).
  *
  * Usage
  * ─────
@@ -44,8 +44,10 @@ inline double horizontal_pixel_residual(const Intrinsics& K, double observed,
 }
 
 /// Project a camera-frame 3D point into the original image pixel domain.
-/// Returns false for non-finite input, z <= 0, invalid intrinsics, or an
-/// out-of-domain fisheye projection.
+/// Brown requires z > 0.  Fisheye uses the incidence angle and may succeed
+/// for z <= 0 when that angle is inside the camera's invertible theta_max.
+/// Returns false for non-finite input, invalid intrinsics, or an
+/// out-of-domain projection.
 bool project_camera_point(const Intrinsics& K, const Eigen::Vector3d& point_camera,
                           Eigen::Vector2d* pixel);
 
@@ -66,8 +68,8 @@ bool apply_fisheye_distortion(double x, double y, const Intrinsics& K,
                               double* x_distorted, double* y_distorted);
 
 /// Convert an original image pixel to a unit camera bearing. For fisheye this
-/// numerically inverts theta_d; the returned vector is not used as a
-/// replacement for pixel-domain residuals.
+/// numerically inverts theta_d on [0, theta_max] and may return a bearing with
+/// z <= 0.  The returned vector is not a replacement for pixel-domain residuals.
 bool pixel_to_bearing(const Intrinsics& K, const Eigen::Vector2d& pixel,
                       Eigen::Vector3d* bearing, int max_iterations = 20,
                       double tolerance = 1e-12);
@@ -79,7 +81,8 @@ bool pixel_to_bearing(const Intrinsics& K, const Eigen::Vector2d& pixel,
 /// The returned coordinates are `(bearing.x / bearing.z,
 /// bearing.y / bearing.z)`.  They are intended only for a calibrated
 /// projective-geometry stage (for example an ordinary F estimate); they are
-/// not a replacement for original-pixel residuals.
+/// not a replacement for original-pixel residuals.  Fisheye rays with
+/// theta >= π/2 fail this conversion even when they remain valid bearings.
 bool pixel_to_virtual_pinhole(const Intrinsics& K, const Eigen::Vector2d& pixel,
                               Eigen::Vector2d* normalized,
                               int max_iterations = 20,
@@ -89,14 +92,21 @@ bool pixel_to_virtual_pinhole(const Intrinsics& K, const Eigen::Vector2d& pixel,
 bool bearing_to_pixel(const Intrinsics& K, const Eigen::Vector3d& bearing,
                       Eigen::Vector2d* pixel);
 
+/// Default fisheye incidence limit: the open front hemisphere.
+inline constexpr double kDefaultFisheyeThetaMax = 1.5707963267948966 - 1e-9;
+
+/// Effective fisheye incidence limit.  `K.theta_max <= 0` selects the default.
+double fisheye_effective_theta_max(const Intrinsics& K);
+
 /// Check that the OpenCV fisheye radial mapping is finite and strictly
-/// monotonic over [0, theta_max]. theta_max defaults to the visible
-/// positive-z hemisphere.
-bool is_valid_fisheye_domain(const Intrinsics& K,
-                             double theta_max = 1.5707963267948966 - 1e-9,
+/// monotonic over [0, theta_max].  A non-positive theta_max uses the camera's
+/// effective limit.  Values above π/2 are allowed when the mapping stays
+/// strictly monotonic and theta_max <= π.
+bool is_valid_fisheye_domain(const Intrinsics& K, double theta_max = 0.0,
                              int samples = 512);
 
-/// Check whether a pixel can be inverse-mapped to a positive-z bearing.
+/// Check whether a pixel can be inverse-mapped to a bearing inside the
+/// camera's valid domain.
 bool is_pixel_in_valid_domain(const Intrinsics& K, const Eigen::Vector2d& pixel);
 
 // ─────────────────────────────────────────────────────────────────────────────

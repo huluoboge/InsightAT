@@ -307,7 +307,9 @@ int main(int argc, char* argv[]) {
                 "--max-features",
                 std::to_string(max_features),
                 "--threads",
-                std::to_string(match_threads)});
+                std::to_string(match_threads),
+                "--image-list",
+                image_list});
   } else if (match_impl == "cascade") {
     run_or_die("match",
                {tool_path("isat_cpu_cascade_hashing_match"),
@@ -328,7 +330,9 @@ int main(int argc, char* argv[]) {
                 "--min-output-matches",
                 std::to_string(cascade_min_output_matches),
                 "--preset",
-                cascade_cpu_preset});
+                cascade_cpu_preset,
+                "--image-list",
+                image_list});
   } else {
     run_or_die("match",
                {tool_path("isat_gpu_cascade_hashing_match"),
@@ -349,7 +353,9 @@ int main(int argc, char* argv[]) {
                 "--image-block-size",
                 std::to_string(cascade_image_block_size),
                 "--min-output-matches",
-                std::to_string(cascade_min_output_matches)});
+                std::to_string(cascade_min_output_matches),
+                "--image-list",
+                image_list});
   }
   // ── Step 3: Geometric verification (F; pairs.json = F_ok only) ────────────
   LOG(INFO) << "=== Step 3/3: Geometric verification (F, -t=" << kRetrievalGeoThreshFPx

@@ -11,10 +11,10 @@
 
 #include "algorithm/modules/camera/camera_types.h"
 #include <fstream>
-#include <string>
-#include <vector>
 #include <glog/logging.h>
 #include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
 
 namespace insight {
 namespace tools {
@@ -28,12 +28,8 @@ struct ProjectData {
   std::vector<int> image_to_camera_index;
   std::vector<std::string> image_paths;
 
-  int num_images() const {
-    return static_cast<int>(image_to_camera_index.size());
-  }
-  int num_cameras() const {
-    return static_cast<int>(cameras.size());
-  }
+  int num_images() const { return static_cast<int>(image_to_camera_index.size()); }
+  int num_cameras() const { return static_cast<int>(cameras.size()); }
 };
 
 /**
@@ -41,12 +37,16 @@ struct ProjectData {
  * Expected format: { "images": [ { "camera_index": 0, "path": "..." }, ... ],
  *                    "cameras": [ { "camera_model": "brown",
  *                                   "fx", "fy", "cx", "cy", "width", "height",
- *                                   "k1", "k2", "k3", "k4", "p1", "p2", ... }, ... ] }
+ *                                   "k1", "k2", "k3", "k4", "p1", "p2",
+ *                                   "fov_deg", "theta_max",
+ *                                   "image_circle_cx", "image_circle_cy",
+ *                                   "image_circle_radius", ... }, ... ] }
  * width/height come from isat_project extract (camera model resolution).
  * @return true if loaded successfully and at least one image; false on error.
  */
 inline bool load_project_data(const std::string& path, ProjectData* out) {
-  if (!out || path.empty()) return false;
+  if (!out || path.empty())
+    return false;
   out->cameras.clear();
   out->image_to_camera_index.clear();
   out->image_paths.clear();
@@ -98,6 +98,11 @@ inline bool load_project_data(const std::string& path, ProjectData* out) {
     K.allow_refinement = cam.value("allow_refinement", false);
     K.width = cam.value("width", 0);
     K.height = cam.value("height", 0);
+    K.theta_max = cam.value("theta_max", 0.0);
+    K.fov_deg = cam.value("fov_deg", 0.0);
+    K.image_circle_cx = cam.value("image_circle_cx", 0.0);
+    K.image_circle_cy = cam.value("image_circle_cy", 0.0);
+    K.image_circle_radius = cam.value("image_circle_radius", 0.0);
     if (K.is_equirectangular()) {
       if (!K.is_valid()) {
         LOG(ERROR) << "project_loader: equirectangular camera requires valid "

@@ -13,9 +13,13 @@
 BA 优化的参数块是：
 
 - 位姿 `[qx, qy, qz, qw, Cx, Cy, Cz]`
-- 内参 `[fx, sigma, cx, cy, k1, k2, k3, p1, p2]`，其中 `fy = sigma · fx`
+- 内参 `[fx, sigma, cx, cy, k1, k2, k3, p1, p2, k4]`，其中 `fy = sigma · fx`
+
+Ceres 内参块是 10 参数，末项为 OpenCV fisheye 的 `k4`。Brown 路径固定 `k4`。鱼眼路径固定 `p1/p2`。残差仍在原图像素上。这不改变默认 Brown 观测模型。全鱼眼默认接入见 [fisheye.md](fisheye.md)。
 
 观测模型是针孔投影加 Brown–Conrady 畸变。切向畸变使用 Bentley / ContextCapture 约定。COLMAP 导出时交换切向系数顺序；`k3 ≠ 0` 时使用 `FULL_OPENCV`。
+
+默认增量 SfM 对 Brown-only 项目仍按上述 Brown 模型叙述。全鱼眼且带用户初值的项目走同一套增量循环，但投影、深度和 BA 按鱼眼模型计算。Brown+鱼眼混合项目按边分流：Brown/Brown 仍用 F/H 与 Brown 投影，涉及鱼眼的边使用各相机自己的模型和原图像素残差。完整鱼眼支持的计划见 [fisheye.md](fisheye.md)。
 
 `CoordinateSystem` 可以保存 local / ENU / EPSG / WKT 元数据，`rotation_convention` 也可以记下 OPK 或 yaw-pitch-roll。这些字段不参与默认求解，也不驱动当前导出。`isat_project set-cs --type local|enu|epsg|wkt` 只改项目文件。
 
@@ -46,7 +50,7 @@ BA 优化的参数块是：
 6. 按节奏重三角化。
 7. global BA 后，若焦距变化明显，恢复可恢复观测。
 
-内参按每个相机自身的已注册图像数逐步解锁：先固定全部内参，再放开焦距和低阶畸变，最后放开其余参数。`--fix-intrinsics` 可全程固定。
+内参按每个相机自身的已注册图像数给出候选阶段：先固定全部内参，再放开焦距和低阶畸变。`cx, cy, σ, k3, k4` 还要信息矩阵和留出误差支持才真正放开；`k3`/`k4` 另外要求边缘覆盖。用户或导入标定在未允许细化，或指定 `--fix-intrinsics` 时全程固定；允许细化时从这些初值出发优化。`--from-k` 写入的 `imported` 与 `user` 使用同一条冻结规则。
 
 ## BA
 
@@ -54,8 +58,8 @@ BA 优化的参数块是：
 
 求解路径：
 
-- CUDA 可用时，global BA 优先走 `cuda-ba`（FP32 + CUDA Graph）。
-- `cuda-ba` 失败或不可用时回退 Ceres。
+- CUDA 可用时，Brown-only 的 global BA 优先走 `cuda-ba`（FP32 + CUDA Graph）。
+- 鱼眼或全景相机、或 `cuda-ba` 失败/不可用时回退 Ceres。
 - Ceres 稀疏后端优先级是 `CUDA_SPARSE → SUITE_SPARSE → EIGEN_SPARSE`，再回退迭代 Schur。
 - 小问题可用 dense Schur；相机数阈值默认 30。
 
@@ -64,3 +68,32 @@ BA 问题可以导出为 [BA 快照](ba-snapshot.md)，供回放和对照。
 ## 输出
 
 成功重建后写出位姿、Bundler 模型和 COLMAP `sparse/0`。`poses.json` 的格式标识是 `isat_incremental_sfm_pose_bundle_v2`。`--output-interval-sfm` 或调试间隔可以把中间迭代写入 `sfm_interval/`。轨迹文件的 schema 与标志位见 [data.md](data.md)。
+
+默认 COLMAP 文本和二进制都按相机模型写出：Brown 为 `OPENCV` / `FULL_OPENCV` 并交换切向系数，鱼眼为 `OPENCV_FISHEYE` 与 `fx fy cx cy k1 k2 k3 k4`，全景为 `EQUIRECTANGULAR`。任一相机是鱼眼或全景时，Bundler 跳过导出并打明确日志，不再把鱼眼写成 Brown。
+
+## 多模型现状与缺口
+
+下列内容描述当前代码，不是 [fisheye.md](fisheye.md) 里的目标架构。
+
+已经具备：
+
+- 算法层 `brown`、`opencv_fisheye`、`equirectangular`
+- OpenCV fisheye 投影、反投影、Jacobian 和单调性检查。缺省 `θ_max` 仍是前半球；把 `Intrinsics::theta_max` 设到可逆上限后，入射角可以超过 90°
+- Ceres BA 按模型切换投影，鱼眼固定 `p1/p2`，失败时回滚；有效域使用相机自己的 `θ_max`
+- 用户鱼眼初值可固定，也可在允许时细化
+- BA 快照写 10 列内参、每相机模型和 `θ_max`；旧 9 列 Brown 快照仍可读
+- 鱼眼 / 全景的 CPU PoseLib PnP 与模型感知三角化。鱼眼三角化、初始对前向检查和外点剔除按观测射线深度判断，允许 `z < 0`；Brown 仍用 `z > 0`
+- CUDA BA 遇到鱼眼或全景时回退 Ceres
+- `isat_sfm --camera-model opencv_fisheye` 可用用户初值创建项目。缺 `fx, fy, cx, cy, k1..k4` 直接失败；create 成功后 `images_all.json` 写出 `camera_model` 与 `k4`
+- 默认 `isat_sfm` 对全鱼眼且带用户初值的项目走 CPU 模型几何、跳过 `focal_from_geo`，增量 SfM 使用这些初值，不再 bootstrap。全鱼眼缺初值、全景+中心相机混用会失败
+- Brown+鱼眼混合默认按边分流。Brown/Brown 保持 F/H；鱼眼端缺用户初值时，混合边不进入正式几何
+- 鱼眼 BA 走 Ceres。未允许细化时固定用户/`imported` 初值；`--allow-refinement` 时从初值出发优化
+- 默认 `isat_incremental_sfm` 的 COLMAP 文本和二进制都写出真实鱼眼/全景模型；含鱼眼或全景时跳过 Bundler
+- 鱼眼 `--undistort` 默认导出重叠 `PINHOLE` 切片；原生稀疏模型仍保留 `OPENCV_FISHEYE`。Brown 继续走整图去畸变
+
+尚未成为默认能力：
+
+- 自标定后移，缺初值不会自动估计。T13 已验收用户初值鱼眼，T08 仍未执行
+- CUDA 鱼眼 geo / CUDA 鱼眼 BA 不在本轮
+
+Brown-only 项目继续走本节前面的默认路径。

@@ -8,7 +8,8 @@
  *   Phase 2    Observations from UF node iteration — O(N_unique_features), not O(N_total_inliers).
  *              (~5.7 s vs 104 s before, 18×). UF freed immediately after this phase.
  * Track xyz is left for incremental SfM (no two-view 3D). Output: single .isat_tracks IDC
- * (schema 1.1 embeds view_graph_pairs: PairGeoInfo per covisible edge after degree filter, from geo_dir).
+ * (schema 1.1 embeds view_graph_pairs: PairGeoInfo per covisible edge after degree filter, from
+ * geo_dir).
  *
  * Usage:
  *   isat_tracks -i pairs.json -m match_dir/ -g geo_dir/ -l image_list.json -o tracks.isat_tracks
@@ -37,14 +38,16 @@
 
 #include "pair_json_utils.h"
 
-#include "algorithm/io/idc_reader.h"
 #include "algorithm/io/geopack_index.h"
+#include "algorithm/io/idc_reader.h"
 #include "algorithm/io/track_store_idc.h"
+#include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
 #include "algorithm/modules/sfm/track_store.h"
 #include "algorithm/modules/sfm/view_graph.h"
 #include "algorithm/modules/sfm/view_graph_loader.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
+#include "project_loader.h"
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -73,41 +76,34 @@ struct PairDesc {
   std::string geopack_e_blob;
 };
 
-// Prefer calibrated E inlier masks when they are present.  A fisheye pair can
-// have a strong E mask while the raw pixel-domain F mask is nearly empty.
-// Fall back to F when the E blob is absent or contains no inliers, preserving
-// the uncalibrated Brown/radial-F path.
-static const uint8_t* select_inlier_mask(IDCReader& reader,
-                                         const std::vector<uint8_t>& payload,
-                                         const std::string& e_blob,
-                                         const std::string& f_blob,
-                                         size_t* mask_size) {
+// Prefer calibrated E inlier masks when they are present.  Fisheye-involving
+// edges, including Brown/fisheye, consume only that model-geometry mask: a
+// missing or empty E mask drops the edge instead of falling back to pixel F.
+// Brown/Brown keeps the existing E-then-F path.
+static const uint8_t* select_inlier_mask(IDCReader& reader, const std::vector<uint8_t>& payload,
+                                         const std::string& e_blob, const std::string& f_blob,
+                                         bool require_model_geometry, size_t* mask_size) {
   if (!mask_size)
     return nullptr;
   *mask_size = 0;
-  const auto try_blob = [&](const std::string& name) -> const uint8_t* {
-    if (name.empty())
+  const auto blob = [&](const std::string& name, size_t* size) -> const uint8_t* {
+    if (name.empty() || !size)
       return nullptr;
-    size_t size = 0;
-    const uint8_t* ptr = reader.get_blob_from_payload(name, payload, &size);
-    if (!ptr || size == 0)
-      return nullptr;
-    const bool has_inlier =
-        std::any_of(ptr, ptr + size, [](uint8_t value) { return value != 0; });
-    if (!has_inlier)
-      return nullptr;
-    *mask_size = size;
-    return ptr;
+    *size = 0;
+    return reader.get_blob_from_payload(name, payload, size);
   };
 
-  if (const uint8_t* e = try_blob(e_blob))
-    return e;
-  return try_blob(f_blob);
+  size_t e_size = 0;
+  size_t f_size = 0;
+  const uint8_t* e_ptr = blob(e_blob, &e_size);
+  const uint8_t* f_ptr = blob(f_blob, &f_size);
+  return insight::sfm::select_official_track_inlier_mask(require_model_geometry, e_ptr, e_size,
+                                                         f_ptr, f_size, mask_size);
 }
 
 static std::vector<PairDesc> load_pairs(const std::string& json_path, const std::string& match_dir,
-                                       const std::string& geo_dir,
-                                       const insight::io::GeoPackIndex* geopack_index) {
+                                        const std::string& geo_dir,
+                                        const insight::io::GeoPackIndex* geopack_index) {
   std::ifstream file(json_path);
   if (!file.is_open()) {
     LOG(FATAL) << "Cannot open pairs file: " << json_path;
@@ -127,11 +123,10 @@ static std::vector<PairDesc> load_pairs(const std::string& json_path, const std:
       std::swap(d.image1_index, d.image2_index);
     d.match_file = match_dir + "/" + std::to_string(d.image1_index) + "_" +
                    std::to_string(d.image2_index) + ".isat_match";
-    d.geo_file = geo_dir + "/" + std::to_string(d.image1_index) + "_" + std::to_string(d.image2_index) +
-                 ".isat_geo";
+    d.geo_file = geo_dir + "/" + std::to_string(d.image1_index) + "_" +
+                 std::to_string(d.image2_index) + ".isat_geo";
     if (geopack_index) {
-      const insight::io::GeoPackPairEntry* e =
-          geopack_index->find(d.image1_index, d.image2_index);
+      const insight::io::GeoPackPairEntry* e = geopack_index->find(d.image1_index, d.image2_index);
       if (e) {
         d.use_geopack = true;
         d.geopack_file = e->pack_path;
@@ -145,7 +140,8 @@ static std::vector<PairDesc> load_pairs(const std::string& json_path, const std:
   return pairs;
 }
 
-/** Load image list and validate list index == image_index (design invariant). Returns size = n_images. */
+/** Load image list and validate list index == image_index (design invariant). Returns size =
+ * n_images. */
 static std::vector<uint32_t> get_image_indices_from_list(const std::string& image_list_path) {
   if (image_list_path.empty())
     return {};
@@ -179,9 +175,7 @@ static uint64_t node_key(uint32_t image_index, uint32_t feature_id) {
   return (static_cast<uint64_t>(image_index) << 32) | feature_id;
 }
 
-static uint32_t image_index_from_node_key(uint64_t key) {
-  return static_cast<uint32_t>(key >> 32);
-}
+static uint32_t image_index_from_node_key(uint64_t key) { return static_cast<uint32_t>(key >> 32); }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Union-Find
@@ -207,8 +201,12 @@ struct UnionFind {
                                         const std::vector<uint32_t>& b) {
     size_t i = 0, j = 0;
     while (i < a.size() && j < b.size()) {
-      if (a[i] == b[j]) return true;
-      if (a[i] < b[j]) ++i; else ++j;
+      if (a[i] == b[j])
+        return true;
+      if (a[i] < b[j])
+        ++i;
+      else
+        ++j;
     }
     return false;
   }
@@ -245,14 +243,14 @@ struct UnionFind {
   // Merge two features into the same track.  Creates nodes (storing coords) if they don't
   // exist yet.  Returns false only when the merge would put two features from the same image
   // into the same track (one-feature-per-image-per-track invariant).
-  bool merge_keys(uint64_t k1, uint64_t k2,
-                  float u1, float v1, float s1,
-                  float u2, float v2, float s2) {
+  bool merge_keys(uint64_t k1, uint64_t k2, float u1, float v1, float s1, float u2, float v2,
+                  float s2) {
     int id1 = get_or_create(k1, u1, v1, s1);
     int id2 = get_or_create(k2, u2, v2, s2);
     int a = find_by_id(id1);
     int b = find_by_id(id2);
-    if (a == b) return true;
+    if (a == b)
+      return true;
 
     if (components_overlap_images(component_images_[static_cast<size_t>(a)],
                                   component_images_[static_cast<size_t>(b)]))
@@ -290,8 +288,8 @@ struct UnionFind {
 struct InlierMatch {
   uint16_t idx1;
   uint16_t idx2;
-  float x1, y1, x2, y2;  // pixel coordinates (image1, image2)
-  float s1, s2;           // scales (1.0 if not available)
+  float x1, y1, x2, y2; // pixel coordinates (image1, image2)
+  float s1, s2;         // scales (1.0 if not available)
 };
 
 struct PairRawData {
@@ -307,29 +305,27 @@ struct PairRawData {
 // ─────────────────────────────────────────────────────────────────────────────
 // Helper: build InlierMatch vector from raw pointers (used by both code paths)
 // ─────────────────────────────────────────────────────────────────────────────
-static void fill_pair_raw(PairRawData& out,
-                          const uint8_t* mask_ptr, size_t num_matches,
-                          const uint16_t* indices_data, size_t n_idx,
-                          const float* coords_all, size_t n_coord,
-                          const float* scales_all, size_t n_scale) {
+static void fill_pair_raw(PairRawData& out, const uint8_t* mask_ptr, size_t num_matches,
+                          const uint16_t* indices_data, size_t n_idx, const float* coords_all,
+                          size_t n_coord, const float* scales_all, size_t n_scale) {
   if (!mask_ptr || num_matches == 0 || !indices_data || n_idx < 2 || !coords_all || n_coord < 4)
     return;
   // Compute safe iteration bound once; avoids per-iteration multiply in the hot loop.
   const size_t safe_m = std::min({num_matches, n_idx / 2, n_coord / 4});
-  const bool have_scales = (scales_all != nullptr &&
-                            n_scale >= safe_m * 2u);
+  const bool have_scales = (scales_all != nullptr && n_scale >= safe_m * 2u);
   out.matches.reserve(safe_m);
   for (size_t m = 0; m < safe_m; ++m) {
-    if (!mask_ptr[m]) continue;
+    if (!mask_ptr[m])
+      continue;
     InlierMatch im;
     im.idx1 = indices_data[m * 2];
     im.idx2 = indices_data[m * 2 + 1];
-    im.x1   = coords_all[m * 4];
-    im.y1   = coords_all[m * 4 + 1];
-    im.x2   = coords_all[m * 4 + 2];
-    im.y2   = coords_all[m * 4 + 3];
-    im.s1   = have_scales ? scales_all[m * 2]     : 1.f;
-    im.s2   = have_scales ? scales_all[m * 2 + 1] : 1.f;
+    im.x1 = coords_all[m * 4];
+    im.y1 = coords_all[m * 4 + 1];
+    im.x2 = coords_all[m * 4 + 2];
+    im.y2 = coords_all[m * 4 + 3];
+    im.s1 = have_scales ? scales_all[m * 2] : 1.f;
+    im.s2 = have_scales ? scales_all[m * 2 + 1] : 1.f;
     out.matches.push_back(im);
   }
   // shrink_to_fit() both trims excess capacity after filtering (non-empty case)
@@ -344,12 +340,13 @@ static void uf_block(UnionFind* uf, const std::vector<PairDesc>& pairs,
   const int blk_n = static_cast<int>(idx_list.size());
   for (int bi = 0; bi < blk_n; ++bi) {
     const PairRawData& rd = blk_raw[static_cast<size_t>(bi)];
-    if (rd.matches.empty()) continue;
+    if (rd.matches.empty())
+      continue;
     const uint32_t img1 = pairs[static_cast<size_t>(idx_list[bi])].image1_index;
     const uint32_t img2 = pairs[static_cast<size_t>(idx_list[bi])].image2_index;
     for (const InlierMatch& im : rd.matches) {
-      if (uf->merge_keys(node_key(img1, im.idx1), node_key(img2, im.idx2),
-                         im.x1, im.y1, im.s1, im.x2, im.y2, im.s2))
+      if (uf->merge_keys(node_key(img1, im.idx1), node_key(img2, im.idx2), im.x1, im.y1, im.s1,
+                         im.x2, im.y2, im.s2))
         ++merged;
       else
         ++rejected;
@@ -357,8 +354,17 @@ static void uf_block(UnionFind* uf, const std::vector<PairDesc>& pairs,
   }
 }
 
+static bool pair_requires_model_geometry(const PairDesc& pd,
+                                         const std::vector<uint8_t>& image_is_fisheye) {
+  const size_t i1 = static_cast<size_t>(pd.image1_index);
+  const size_t i2 = static_cast<size_t>(pd.image2_index);
+  return (i1 < image_is_fisheye.size() && image_is_fisheye[i1] != 0) ||
+         (i2 < image_is_fisheye.size() && image_is_fisheye[i2] != 0);
+}
+
 static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
-                               int& total_loaded, int& total_skipped) {
+                              const std::vector<uint8_t>& image_is_fisheye, int& total_loaded,
+                              int& total_skipped) {
   const int n = static_cast<int>(pairs.size());
   const int log_interval = std::max(1, n / 20);
   std::atomic<int> total_done{0};
@@ -390,15 +396,15 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
       continue;
     }
     std::vector<uint8_t> pack_payload = pack_rd.read_full_payload();
-    LOG(INFO) << "Phase 0+1 block " << block_no << "/" << num_blocks << ": "
-              << idx_list.size() << " pairs, payload=" << (pack_payload.size() >> 20) << " MB";
+    LOG(INFO) << "Phase 0+1 block " << block_no << "/" << num_blocks << ": " << idx_list.size()
+              << " pairs, payload=" << (pack_payload.size() >> 20) << " MB";
 
     const int blk_n = static_cast<int>(idx_list.size());
     std::vector<PairRawData> blk_raw(static_cast<size_t>(blk_n));
     int blk_loaded = 0, blk_skipped = 0;
 
     // Phase 0 for this block: parallel I/O (mask from payload, match from disk).
-#pragma omp parallel for schedule(dynamic, 64) reduction(+:blk_loaded,blk_skipped)
+#pragma omp parallel for schedule(dynamic, 64) reduction(+ : blk_loaded, blk_skipped)
     for (int bi = 0; bi < blk_n; ++bi) {
       const int i = idx_list[static_cast<size_t>(bi)];
       const PairDesc& pd = pairs[static_cast<size_t>(i)];
@@ -406,7 +412,7 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
       size_t mask_size = 0;
       const uint8_t* mask_ptr =
           select_inlier_mask(pack_rd, pack_payload, pd.geopack_e_blob, pd.geopack_f_blob,
-                             &mask_size);
+                             pair_requires_model_geometry(pd, image_is_fisheye), &mask_size);
       if (!mask_ptr || mask_size == 0) {
         ++blk_skipped;
         const int d = ++total_done;
@@ -418,36 +424,42 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
       }
 
       IDCReader match_rd(pd.match_file);
-      if (!match_rd.is_valid()) { ++blk_skipped; ++total_done; continue; }
+      if (!match_rd.is_valid()) {
+        ++blk_skipped;
+        ++total_done;
+        continue;
+      }
       thread_local std::vector<uint8_t> tl_mpl;
       match_rd.read_full_payload_into(tl_mpl);
       size_t idx_sz = 0, coord_sz = 0, scale_sz = 0;
-      const auto* idx_ptr   = reinterpret_cast<const uint16_t*>(
-          match_rd.get_blob_from_payload("indices",      tl_mpl, &idx_sz));
+      const auto* idx_ptr = reinterpret_cast<const uint16_t*>(
+          match_rd.get_blob_from_payload("indices", tl_mpl, &idx_sz));
       const auto* coord_ptr = reinterpret_cast<const float*>(
           match_rd.get_blob_from_payload("coords_pixel", tl_mpl, &coord_sz));
       const auto* scale_ptr = reinterpret_cast<const float*>(
-          match_rd.get_blob_from_payload("scales",       tl_mpl, &scale_sz));
+          match_rd.get_blob_from_payload("scales", tl_mpl, &scale_sz));
 
-      fill_pair_raw(blk_raw[static_cast<size_t>(bi)], mask_ptr, mask_size,
-                    idx_ptr,   idx_sz   / sizeof(uint16_t),
-                    coord_ptr, coord_sz / sizeof(float),
-                    scale_ptr, scale_sz / sizeof(float));
-      if (!blk_raw[static_cast<size_t>(bi)].matches.empty()) ++blk_loaded; else ++blk_skipped;
+      fill_pair_raw(blk_raw[static_cast<size_t>(bi)], mask_ptr, mask_size, idx_ptr,
+                    idx_sz / sizeof(uint16_t), coord_ptr, coord_sz / sizeof(float), scale_ptr,
+                    scale_sz / sizeof(float));
+      if (!blk_raw[static_cast<size_t>(bi)].matches.empty())
+        ++blk_loaded;
+      else
+        ++blk_skipped;
 
       const int d = ++total_done;
       if (d % log_interval == 0) {
 #pragma omp critical(phase01_log)
         LOG(INFO) << "Phase 0+1: " << d << "/" << n << " pairs processed";
       }
-    }  // OMP
+    } // OMP
 
     // Phase 1 for this block (serial, coord-capturing UF).
     int blk_merged = 0, blk_rejected = 0;
     uf_block(uf, pairs, idx_list, blk_raw, blk_merged, blk_rejected);
-    merged_total  += blk_merged;
+    merged_total += blk_merged;
     rejected_total += blk_rejected;
-    total_loaded  += blk_loaded;
+    total_loaded += blk_loaded;
     total_skipped += blk_skipped;
     // blk_raw and pack_payload destroyed here → frees ~1.5 GB.
   }
@@ -459,37 +471,52 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
     std::vector<PairRawData> leg_raw(static_cast<size_t>(leg_n));
     int leg_loaded = 0, leg_skipped = 0;
 
-#pragma omp parallel for schedule(dynamic, 64) reduction(+:leg_loaded,leg_skipped)
+#pragma omp parallel for schedule(dynamic, 64) reduction(+ : leg_loaded, leg_skipped)
     for (int li = 0; li < leg_n; ++li) {
       const int i = legacy_idx[static_cast<size_t>(li)];
       const PairDesc& pd = pairs[static_cast<size_t>(i)];
 
       IDCReader geo_rd(pd.geo_file);
-      if (!geo_rd.is_valid()) { ++leg_skipped; ++total_done; continue; }
+      if (!geo_rd.is_valid()) {
+        ++leg_skipped;
+        ++total_done;
+        continue;
+      }
       thread_local std::vector<uint8_t> tl_gpl;
       geo_rd.read_full_payload_into(tl_gpl);
       size_t mask_size = 0;
       const uint8_t* mask_ptr =
-          select_inlier_mask(geo_rd, tl_gpl, "E_inliers", "F_inliers", &mask_size);
-      if (!mask_ptr || mask_size == 0) { ++leg_skipped; ++total_done; continue; }
+          select_inlier_mask(geo_rd, tl_gpl, "E_inliers", "F_inliers",
+                             pair_requires_model_geometry(pd, image_is_fisheye), &mask_size);
+      if (!mask_ptr || mask_size == 0) {
+        ++leg_skipped;
+        ++total_done;
+        continue;
+      }
 
       IDCReader match_rd(pd.match_file);
-      if (!match_rd.is_valid()) { ++leg_skipped; ++total_done; continue; }
+      if (!match_rd.is_valid()) {
+        ++leg_skipped;
+        ++total_done;
+        continue;
+      }
       thread_local std::vector<uint8_t> tl_mpl_leg;
       match_rd.read_full_payload_into(tl_mpl_leg);
       size_t idx_sz = 0, coord_sz = 0, scale_sz = 0;
-      const auto* idx_ptr   = reinterpret_cast<const uint16_t*>(
-          match_rd.get_blob_from_payload("indices",      tl_mpl_leg, &idx_sz));
+      const auto* idx_ptr = reinterpret_cast<const uint16_t*>(
+          match_rd.get_blob_from_payload("indices", tl_mpl_leg, &idx_sz));
       const auto* coord_ptr = reinterpret_cast<const float*>(
           match_rd.get_blob_from_payload("coords_pixel", tl_mpl_leg, &coord_sz));
       const auto* scale_ptr = reinterpret_cast<const float*>(
-          match_rd.get_blob_from_payload("scales",       tl_mpl_leg, &scale_sz));
+          match_rd.get_blob_from_payload("scales", tl_mpl_leg, &scale_sz));
 
-      fill_pair_raw(leg_raw[static_cast<size_t>(li)], mask_ptr, mask_size,
-                    idx_ptr,   idx_sz   / sizeof(uint16_t),
-                    coord_ptr, coord_sz / sizeof(float),
-                    scale_ptr, scale_sz / sizeof(float));
-      if (!leg_raw[static_cast<size_t>(li)].matches.empty()) ++leg_loaded; else ++leg_skipped;
+      fill_pair_raw(leg_raw[static_cast<size_t>(li)], mask_ptr, mask_size, idx_ptr,
+                    idx_sz / sizeof(uint16_t), coord_ptr, coord_sz / sizeof(float), scale_ptr,
+                    scale_sz / sizeof(float));
+      if (!leg_raw[static_cast<size_t>(li)].matches.empty())
+        ++leg_loaded;
+      else
+        ++leg_skipped;
 
       const int d = ++total_done;
       if (d % log_interval == 0) {
@@ -499,18 +526,17 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
     }
     int leg_merged = 0, leg_rejected = 0;
     uf_block(uf, pairs, legacy_idx, leg_raw, leg_merged, leg_rejected);
-    merged_total  += leg_merged;
+    merged_total += leg_merged;
     rejected_total += leg_rejected;
-    total_loaded  += leg_loaded;
+    total_loaded += leg_loaded;
     total_skipped += leg_skipped;
     // leg_raw freed here.
   }
 
   LOG(INFO) << "Phase 0+1 done: loaded=" << total_loaded << " skipped=" << total_skipped
-            << " merged_edges=" << merged_total
-            << " rejected_same_image=" << rejected_total
-            << " unique_nodes=" << uf->node_id_.size()
-            << " (threads=" << omp_get_max_threads() << ")";
+            << " merged_edges=" << merged_total << " rejected_same_image=" << rejected_total
+            << " unique_nodes=" << uf->node_id_.size() << " (threads=" << omp_get_max_threads()
+            << ")";
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -522,12 +548,12 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
 // Memory: ~20 M × 28 B = ~560 MB temporary sort buffer, freed after insert.
 // ─────────────────────────────────────────────────────────────────────────────
 static void phase2_from_nodes(TrackStore* store, UnionFind& uf,
-                               const std::unordered_map<int, int>& root_to_track_id) {
+                              const std::unordered_map<int, int>& root_to_track_id) {
   struct ObsEntry {
-    int      track_id;
+    int track_id;
     uint32_t image_index;
     uint32_t feature_id;
-    float    u, v, scale;
+    float u, v, scale;
   };
 
   std::vector<ObsEntry> obs;
@@ -536,27 +562,27 @@ static void phase2_from_nodes(TrackStore* store, UnionFind& uf,
   for (const auto& [key, id] : uf.node_id_) {
     const int root = uf.find_by_id(id);
     auto it = root_to_track_id.find(root);
-    if (it == root_to_track_id.end()) continue;
-    obs.push_back({it->second,
-                   image_index_from_node_key(key),
-                   static_cast<uint32_t>(key & 0xFFFFFFFFu),
-                   uf.node_u_[static_cast<size_t>(id)],
-                   uf.node_v_[static_cast<size_t>(id)],
-                   uf.node_s_[static_cast<size_t>(id)]});
+    if (it == root_to_track_id.end())
+      continue;
+    obs.push_back({it->second, image_index_from_node_key(key),
+                   static_cast<uint32_t>(key & 0xFFFFFFFFu), uf.node_u_[static_cast<size_t>(id)],
+                   uf.node_v_[static_cast<size_t>(id)], uf.node_s_[static_cast<size_t>(id)]});
   }
 
   // Sort by (track_id, image_index, feature_id) — required by TrackStore.
   std::sort(obs.begin(), obs.end(), [](const ObsEntry& a, const ObsEntry& b) {
-    if (a.track_id    != b.track_id)    return a.track_id    < b.track_id;
-    if (a.image_index != b.image_index) return a.image_index < b.image_index;
+    if (a.track_id != b.track_id)
+      return a.track_id < b.track_id;
+    if (a.image_index != b.image_index)
+      return a.image_index < b.image_index;
     return a.feature_id < b.feature_id;
   });
 
   for (const ObsEntry& e : obs)
     store->add_observation(e.track_id, e.image_index, e.feature_id, e.u, e.v, e.scale);
 
-  LOG(INFO) << "Phase 2: " << obs.size() << " observations from "
-            << uf.node_id_.size() << " unique features";
+  LOG(INFO) << "Phase 2: " << obs.size() << " observations from " << uf.node_id_.size()
+            << " unique features";
   // obs freed here (~560 MB released).
 }
 
@@ -578,7 +604,7 @@ static FilterStats compact_tracks_min_degree(const TrackStore& src, int n_images
                                              TrackStore* dst) {
   FilterStats stats;
   stats.in_tracks = static_cast<int>(src.num_tracks());
-  stats.in_obs    = static_cast<int>(src.num_observations());
+  stats.in_obs = static_cast<int>(src.num_observations());
 
   dst->set_num_images(n_images);
   dst->reserve_tracks(static_cast<size_t>(stats.in_tracks));
@@ -606,7 +632,7 @@ static FilterStats compact_tracks_min_degree(const TrackStore& src, int n_images
   }
 
   stats.out_tracks = static_cast<int>(dst->num_tracks());
-  stats.out_obs    = static_cast<int>(dst->num_observations());
+  stats.out_obs = static_cast<int>(dst->num_observations());
   return stats;
 }
 
@@ -627,13 +653,16 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option('m', match_dir, "match-dir").doc("Directory of .isat_match files"));
   cmd.add(make_option('g', geo_dir, "geo-dir").doc("Directory of .isat_geo files"));
   cmd.add(make_option('l', image_list, "image-list")
-              .doc("Image list JSON from isat_project extract (required). Defines image_index baseline for SfM."));
+              .doc("Image list JSON from isat_project extract (required). Defines image_index "
+                   "baseline for SfM."));
   cmd.add(make_option('o', output_path, "output").doc("Output .isat_tracks IDC path"));
   int min_track_length = 1;
-  cmd.add(make_option(0, min_track_length, "min-track-length")
-              .doc("Remove tracks with fewer than N observations (degree filter). Default=1 (keep all). "
-                   "Use 3 to discard degree-1 and degree-2 tracks."));
-  int num_threads = 0;  // 0 = auto (use all available cores)
+  cmd.add(
+      make_option(0, min_track_length, "min-track-length")
+          .doc(
+              "Remove tracks with fewer than N observations (degree filter). Default=1 (keep all). "
+              "Use 3 to discard degree-1 and degree-2 tracks."));
+  int num_threads = 0; // 0 = auto (use all available cores)
   cmd.add(make_option(0, num_threads, "num-threads")
               .doc("Number of threads for parallel I/O pre-load. Default=0 (all cores)."));
   cmd.add(make_switch(0, "stats").doc("Only load existing IDC and print stats to stderr"));
@@ -671,12 +700,12 @@ int main(int argc, char* argv[]) {
               << "  Images: " << image_indices.size()
               << "  view_graph_pairs: " << view_graph.num_pairs();
     print_event({{"type", "tracks.stats"},
-                {"ok", true},
-                {"data",
-                 {{"num_tracks", static_cast<int>(store.num_tracks())},
-                  {"num_observations", static_cast<int>(store.num_observations())},
-                  {"num_images", static_cast<int>(image_indices.size())},
-                  {"view_graph_pairs", static_cast<int>(view_graph.num_pairs())}}}});
+                 {"ok", true},
+                 {"data",
+                  {{"num_tracks", static_cast<int>(store.num_tracks())},
+                   {"num_observations", static_cast<int>(store.num_observations())},
+                   {"num_images", static_cast<int>(image_indices.size())},
+                   {"view_graph_pairs", static_cast<int>(view_graph.num_pairs())}}}});
     return 0;
   }
 
@@ -686,7 +715,8 @@ int main(int argc, char* argv[]) {
     return 1;
   }
   if (image_list.empty()) {
-    std::cerr << "Error: -l/--image-list is required (export JSON with image_index) so tracks match SfM baseline\n\n";
+    std::cerr << "Error: -l/--image-list is required (export JSON with image_index) so tracks "
+                 "match SfM baseline\n\n";
     cmd.printHelp(std::cerr, argv[0]);
     return 1;
   }
@@ -703,7 +733,8 @@ int main(int argc, char* argv[]) {
   insight::io::GeoPackIndex geopack_index;
   const bool has_geopack = geopack_index.load_from_dir(geo_dir);
   if (has_geopack)
-    LOG(INFO) << "Geo input mode: geopack_index.isat_gpkx + .isat_geopack (fallback .isat_geo/.json-index)";
+    LOG(INFO) << "Geo input mode: geopack_index.isat_gpkx + .isat_geopack (fallback "
+                 ".isat_geo/.json-index)";
   else
     LOG(INFO) << "Geo input mode: legacy per-pair .isat_geo";
 
@@ -728,6 +759,15 @@ int main(int argc, char* argv[]) {
     return 1;
   }
   const int n_images = static_cast<int>(image_indices.size());
+  std::vector<uint8_t> image_is_fisheye(static_cast<size_t>(n_images), 0);
+  insight::tools::ProjectData proj;
+  if (insight::tools::load_project_data(image_list, &proj) && proj.num_images() == n_images) {
+    for (int i = 0; i < n_images; ++i) {
+      const int c = proj.image_to_camera_index[static_cast<size_t>(i)];
+      if (c >= 0 && c < proj.num_cameras() && proj.cameras[static_cast<size_t>(c)].is_fisheye())
+        image_is_fisheye[static_cast<size_t>(i)] = 1;
+    }
+  }
 
   // ── Phase 0+1 combined: block-interleaved I/O + Union-Find ────────────────
   // Pre-reserve node_id_ to avoid repeated rehash. Estimate: n_images * 512 matched features.
@@ -743,7 +783,7 @@ int main(int argc, char* argv[]) {
   LOG(INFO) << "Phase 0+1: loading+UF " << pairs.size() << " pairs (block-interleaved)...";
   auto t0 = std::chrono::steady_clock::now();
   int loaded_count = 0, skipped_count = 0;
-  phase0_1_pipeline(pairs, &uf, loaded_count, skipped_count);
+  phase0_1_pipeline(pairs, &uf, image_is_fisheye, loaded_count, skipped_count);
   auto t1 = std::chrono::steady_clock::now();
   LOG(INFO) << "Phase 0+1 wall time: "
             << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << " ms";
@@ -781,18 +821,17 @@ int main(int argc, char* argv[]) {
   // Use move-assignment from a default-constructed object to guarantee full deallocation
   // (including bucket arrays that unordered_map::clear() would retain).
   uf = UnionFind{};
-  root_to_track_id = std::unordered_map<int,int>();
+  root_to_track_id = std::unordered_map<int, int>();
 
   // ── Optional degree filter ─────────────────────────────────────────────────
   const TrackStore* store_to_save = &store;
   TrackStore filtered_store;
   if (min_track_length > 1) {
-    const FilterStats fstats = compact_tracks_min_degree(store, n_images, min_track_length,
-                                                         &filtered_store);
+    const FilterStats fstats =
+        compact_tracks_min_degree(store, n_images, min_track_length, &filtered_store);
     LOG(INFO) << "Degree filter (min=" << min_track_length << "):"
               << "  removed_tracks=" << fstats.removed_tracks
-              << "  removed_obs=" << fstats.removed_obs
-              << "  kept_tracks=" << fstats.out_tracks
+              << "  removed_obs=" << fstats.removed_obs << "  kept_tracks=" << fstats.out_tracks
               << "  kept_obs=" << fstats.out_obs;
     store_to_save = &filtered_store;
     // Release the unfiltered store (~560 MB) now that filtered_store is canonical.
@@ -806,19 +845,19 @@ int main(int argc, char* argv[]) {
 
   ViewGraph view_graph;
   if (!build_view_graph_from_pairs_list_and_track_store(direct_pairs, geo_dir, *store_to_save,
-                                                      &view_graph)) {
+                                                        &view_graph)) {
     LOG(ERROR) << "Failed to build view graph from pairs list + filtered tracks + geo_dir";
     return 1;
   }
   if (!save_track_store_to_idc(*store_to_save, image_indices, output_path, &view_graph))
     return 1;
   print_event({{"type", "tracks.build"},
-              {"ok", true},
-              {"data",
-               {{"output", output_path},
-                {"min_track_length", min_track_length},
-                {"num_tracks", static_cast<int>(store_to_save->num_tracks())},
-                {"num_observations", static_cast<int>(store_to_save->num_observations())},
-                {"view_graph_pairs", static_cast<int>(view_graph.num_pairs())}}}});
+               {"ok", true},
+               {"data",
+                {{"output", output_path},
+                 {"min_track_length", min_track_length},
+                 {"num_tracks", static_cast<int>(store_to_save->num_tracks())},
+                 {"num_observations", static_cast<int>(store_to_save->num_observations())},
+                 {"view_graph_pairs", static_cast<int>(view_graph.num_pairs())}}}});
   return 0;
 }

@@ -230,6 +230,13 @@
               <select id="camGroupSelect"></select>
             </label>
             <label class="settings-field">
+              Model
+              <select id="camModel">
+                <option value="brown">Brown</option>
+                <option value="opencv_fisheye">OpenCV fisheye</option>
+              </select>
+            </label>
+            <label class="settings-field" id="camConventionField">
               Convention
               <select id="camConvention">
                 <option value="context-capture">Context Capture (p1/p2 vs OpenCV)</option>
@@ -239,6 +246,10 @@
             <label class="check-row">
               <input id="camFix" type="checkbox">
               <span>Fix intrinsics during reconstruction</span>
+            </label>
+            <label class="check-row">
+              <input id="camAllowRefinement" type="checkbox">
+              <span>Allow BA to refine supplied intrinsics</span>
             </label>
             <label class="settings-field">
               Preset
@@ -270,13 +281,14 @@
             </div>
           </section>
           <section class="camera-section">
-            <h3>Distortion (Brown)</h3>
+            <h3 id="camDistortionTitle">Distortion (Brown)</h3>
             <div class="camera-grid camera-grid-distortion">
               <label class="settings-field">k1<input id="camK1" type="number" step="any" value="0"></label>
               <label class="settings-field">k2<input id="camK2" type="number" step="any" value="0"></label>
               <label class="settings-field">k3<input id="camK3" type="number" step="any" value="0"></label>
-              <label class="settings-field">p1<input id="camP1" type="number" step="any" value="0"></label>
-              <label class="settings-field">p2<input id="camP2" type="number" step="any" value="0"></label>
+              <label class="settings-field" id="camK4Field" hidden>k4<input id="camK4" type="number" step="any" value="0"></label>
+              <label class="settings-field" id="camP1Field">p1<input id="camP1" type="number" step="any" value="0"></label>
+              <label class="settings-field" id="camP2Field">p2<input id="camP2" type="number" step="any" value="0"></label>
             </div>
           </section>
         </div>

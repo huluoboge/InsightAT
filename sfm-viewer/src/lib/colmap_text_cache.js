@@ -7,7 +7,8 @@ const readline = require('readline');
 const MODEL_IDS = new Map([
   ['SIMPLE_PINHOLE', 0], ['PINHOLE', 1], ['SIMPLE_RADIAL', 2], ['RADIAL', 3],
   ['OPENCV', 4], ['OPENCV_FISHEYE', 5], ['FULL_OPENCV', 6], ['FOV', 7],
-  ['SIMPLE_RADIAL_FISHEYE', 8], ['RADIAL_FISHEYE', 9], ['THIN_PRISM_FISHEYE', 10]
+  ['SIMPLE_RADIAL_FISHEYE', 8], ['RADIAL_FISHEYE', 9], ['THIN_PRISM_FISHEYE', 10],
+  ['EQUIRECTANGULAR', 17]
 ]);
 
 class BinaryWriter {

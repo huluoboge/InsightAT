@@ -21,6 +21,21 @@
 | 2026-12-23 | [剩余设计稿分类整理](2026-12-23-design-classification.md) |
 | 2026-12-23 | [归档剩余材料整理](2026-12-23-archive-guides.md) |
 | 2026-12-23 | [删除剩余归档材料](2026-12-23-archive-removed.md) |
+| 2026-12-24 | [鱼眼完整支持的架构裁定](2026-12-24-fisheye-architecture-plan.md) |
+| 2026-12-24 | [鱼眼计划拆成可执行任务](2026-12-24-fisheye-task-plans.md) |
+| 2026-12-24 | [鱼眼本轮改为只接受用户初值](2026-12-24-fisheye-user-intrinsics-first.md) |
+| 2026-12-24 | [鱼眼投影内核扩到可逆 θ_max](2026-12-24-fisheye-t02-projection-domain.md) |
+| 2026-12-24 | [鱼眼 create 强制用户初值](2026-12-24-fisheye-t01-cli-contract.md) |
+| 2026-12-24 | [鱼眼成像圆外特征屏蔽](2026-12-24-fisheye-t03-image-circle-mask.md) |
+| 2026-12-24 | [鱼眼原生 COLMAP 与 Bundler 导出](2026-12-24-fisheye-t06-native-export.md) |
+| 2026-12-24 | [鱼眼项目 JSON、轨迹 IDC 与 Viewer 往返](2026-12-24-fisheye-t07-data-roundtrip.md) |
+| 2026-12-24 | [鱼眼 BA 可观测性释放与快照回放](2026-12-24-fisheye-t04-ba-observability-snapshot.md) |
+| 2026-12-24 | [鱼眼三角化、PnP 与外点剔除的超半球深度](2026-12-24-fisheye-t05-triangulation-pnp-depth.md) |
+| 2026-12-24 | [用户初值上的鱼眼几何、two-view 与 tracks](2026-12-24-fisheye-t09-calibrated-geometry.md) |
+| 2026-12-24 | [默认流水线重接全鱼眼项目](2026-12-24-fisheye-t10-default-pipeline.md) |
+| 2026-12-24 | [Brown 与鱼眼混合项目按边分流](2026-12-24-fisheye-t11-mixed-brown-fisheye.md) |
+| 2026-12-24 | [超广角与鱼眼的切针孔下游出口](2026-12-24-fisheye-t12-pinhole-tiles.md) |
+| 2026-12-24 | [用户初值鱼眼本轮验收](2026-12-24-fisheye-t13-acceptance.md) |
 
 ## 历史记录
 

@@ -24,10 +24,14 @@
 
 ## 算法扩展
 
+- 完整单中心鱼眼重建。目标、类型裁定和实施阶段见 [fisheye.md](fisheye.md)。可执行任务见 [fisheye-tasks/README.md](fisheye-tasks/README.md)。本轮用户初值鱼眼已由 T13 验收：缺初值失败，BA 可固定或细化，默认管线、混合按边和切针孔出口可用。自标定后移到 T08。CUDA 鱼眼 geo / CUDA 鱼眼 BA 尚未完成
+- 原始双鱼眼刚体重建。Insta360 一类原图有两个投影中心，不能按单中心鱼眼处理
 - 全 CUDA 增量 SfM 与持久化 GPU 状态
+- CUDA 鱼眼 / 全景几何与 CUDA 鱼眼 BA
 - 默认流水线中的 VLAD / 词汇树检索
 - GPU 几何路径上的 5 点法 E 估计和内点重精化
 - SQLite 数据后端
 - COLMAP 以外的标准导出，例如 Agisoft 风格 XML 和行业 POS
+- 已拼接全景与鱼眼、Brown 的默认同工程混合重建
 
 独立工具 `isat_retrieve` 提供 exhaustive / sequential / GPS / VLAD 检索，供评测和手工流程使用。当前标准导出是 COLMAP。

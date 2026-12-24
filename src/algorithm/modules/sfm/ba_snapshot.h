@@ -48,7 +48,7 @@ struct BASnapshotSession {
 /// Create a unique run directory below `root`, e.g. `root/run_YYYYMMDD_HHMMSS_pid`.
 /// Existing runs are never reused.
 std::filesystem::path create_ba_snapshot_run_directory(const std::filesystem::path& root,
-                                                        std::string* run_id_out = nullptr);
+                                                       std::string* run_id_out = nullptr);
 
 /// Solver-independent BA problem description.
 ///
@@ -94,6 +94,8 @@ struct BAFactorGraph {
   // Intrinsics variables, layout [fx, aspect=fy/fx, cx, cy, k1, k2, k3, p1, p2, k4].
   std::vector<IntrinsicsBlock> intrinsics;
   std::vector<std::array<int, 2>> intrinsics_image_size; ///< width, height (not optimized)
+  std::vector<uint8_t> intrinsics_camera_model;          ///< CameraModelType
+  std::vector<double> intrinsics_theta_max;              ///< 0 = default front hemisphere
   std::vector<uint32_t> intrinsics_fixed_mask;           ///< FixIntrinsicsMask bits
   std::vector<IntrinsicsBlock> intrinsics_lower;         ///< -inf = unbounded
   std::vector<IntrinsicsBlock> intrinsics_upper;         ///< +inf = unbounded

@@ -14,12 +14,20 @@ namespace sfm {
 
 namespace {
 
+bool requires_model_geometry(const PairGeoInfo& p) {
+  return p.geometry_type == GeometryType::kSphericalEssential ||
+         p.geometry_type == GeometryType::kCalibratedFisheyeEssential ||
+         p.geometry_type == GeometryType::kCalibratedMixedEssential;
+}
+
 int primary_geometry_inliers(const PairGeoInfo& p) {
   // A calibrated pair may have a valid E even when the pixel-domain F is a
   // poor model for a strongly distorted fisheye image.  In that case the
   // E-supported graph is the geometry actually consumed by initialization.
   if (p.E_ok)
     return std::max(0, p.E_inliers);
+  if (requires_model_geometry(p))
+    return 0;
   return std::max(0, p.F_inliers);
 }
 
@@ -27,6 +35,9 @@ bool has_usable_geometry(const PairGeoInfo& p) {
   // F/H degeneracy is computed in the uncalibrated pixel domain.  It must not
   // gate a calibrated E-only edge: the subsequent two-view reconstruction
   // performs the cheirality and parallax checks in the selected camera model.
+  // Fisheye / spherical edges never admit a pixel-F fallback.
+  if (requires_model_geometry(p))
+    return p.E_ok;
   if (p.E_ok)
     return true;
   return p.F_ok && !p.is_degenerate;
@@ -94,8 +105,7 @@ double ViewGraph::get_pair_score(size_t pair_index, double w_f_inliers, double w
   double s = 0.0;
   // Primary geometry inliers (E when available, otherwise F), in log scale
   // to avoid one high-overlap edge dominating the graph.
-  s += w_f_inliers *
-       std::log(1.0 + static_cast<double>(primary_geometry_inliers(p)));
+  s += w_f_inliers * std::log(1.0 + static_cast<double>(primary_geometry_inliers(p)));
   // Preliminary geometric score (from isat_geo) as soft signal
   if (p.score_prelim > 0.0)
     s += w_prelim * std::log(1.0 + p.score_prelim);
@@ -203,8 +213,7 @@ ViewGraph::get_second_image_candidates_sorted(uint32_t first_image,
     sc.score_prelim = p.score_prelim;
     sc.median_pixel_disp = p.median_pixel_disp;
     sc.median_parallax_deg = p.stability.median_parallax_deg;
-    if (sc.twoview_ok && sc.median_parallax_deg > 0.0 &&
-        sc.median_parallax_deg < 2.0) {
+    if (sc.twoview_ok && sc.median_parallax_deg > 0.0 && sc.median_parallax_deg < 2.0) {
       // Parallax <2° is often too low for stable reconstruction, so we skip these pairs in
       // second-image selection.
       continue;
@@ -212,18 +221,18 @@ ViewGraph::get_second_image_candidates_sorted(uint32_t first_image,
     result.push_back(sc);
   }
 
-  std::stable_sort(result.begin(), result.end(), [](const SecondImageCandidate& a,
-                                                    const SecondImageCandidate& b) {
-    const double sa = second_image_rank_score(a);
-    const double sb = second_image_rank_score(b);
-    if (sa != sb)
-      return sa > sb;
-    if (a.median_parallax_deg != b.median_parallax_deg)
-      return a.median_parallax_deg > b.median_parallax_deg;
-    if (a.num_valid_points != b.num_valid_points)
-      return a.num_valid_points > b.num_valid_points;
-    return a.F_inliers > b.F_inliers;
-  });
+  std::stable_sort(result.begin(), result.end(),
+                   [](const SecondImageCandidate& a, const SecondImageCandidate& b) {
+                     const double sa = second_image_rank_score(a);
+                     const double sb = second_image_rank_score(b);
+                     if (sa != sb)
+                       return sa > sb;
+                     if (a.median_parallax_deg != b.median_parallax_deg)
+                       return a.median_parallax_deg > b.median_parallax_deg;
+                     if (a.num_valid_points != b.num_valid_points)
+                       return a.num_valid_points > b.num_valid_points;
+                     return a.F_inliers > b.F_inliers;
+                   });
   return result;
 }
 

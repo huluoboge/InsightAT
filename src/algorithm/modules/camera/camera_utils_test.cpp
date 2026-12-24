@@ -191,6 +191,8 @@ TEST(CameraProjection, FisheyeDomainRejectsNonMonotonicModel) {
   EXPECT_TRUE(is_valid_fisheye_domain(K));
   K.k4 = -0.5;
   EXPECT_FALSE(is_valid_fisheye_domain(K));
+  K.theta_max = 1.8;
+  EXPECT_FALSE(is_valid_fisheye_domain(K));
 }
 
 TEST(CameraProjection, FisheyePointJacobianMatchesFiniteDifference) {
@@ -237,6 +239,91 @@ TEST(CameraProjection, FisheyePointJacobianMatchesFiniteDifference) {
     EXPECT_NEAR(jac_intrinsics(1, j),
                 finite_difference(plus_pixel.y(), minus_pixel.y(), h), 1e-5);
   }
+}
+
+TEST(CameraProjection, FisheyeBeyondHemisphereIsInvertible) {
+  Intrinsics K = fisheye_fixture();
+  const double theta = 1.7;
+  const double phi = 0.35;
+  const Eigen::Vector3d point(std::sin(theta) * std::cos(phi),
+                              std::sin(theta) * std::sin(phi), std::cos(theta));
+  Eigen::Vector2d pixel;
+  EXPECT_FALSE(project_camera_point(K, point, &pixel));
+
+  K.theta_max = 1.8;
+  EXPECT_TRUE(is_valid_fisheye_domain(K));
+  Eigen::Vector3d bearing;
+  Eigen::Vector2d recovered;
+  ASSERT_TRUE(project_camera_point(K, point, &pixel));
+  ASSERT_TRUE(pixel_to_bearing(K, pixel, &bearing));
+  EXPECT_LT(bearing.z(), 0.0);
+  EXPECT_NEAR(bearing.normalized().dot(point.normalized()), 1.0, 1e-10);
+  ASSERT_TRUE(bearing_to_pixel(K, bearing, &recovered));
+  EXPECT_NEAR(recovered.x(), pixel.x(), 1e-8);
+  EXPECT_NEAR(recovered.y(), pixel.y(), 1e-8);
+  EXPECT_TRUE(is_pixel_in_valid_domain(K, pixel));
+
+  Eigen::Vector2d virtual_xy;
+  EXPECT_FALSE(pixel_to_virtual_pinhole(K, pixel, &virtual_xy));
+
+  const auto theta_distorted = [&K](double t) {
+    const double t2 = t * t;
+    return t * (1.0 + K.k1 * t2 + K.k2 * t2 * t2 +
+                K.k3 * t2 * t2 * t2 + K.k4 * t2 * t2 * t2 * t2);
+  };
+  const Eigen::Vector2d outside(
+      K.cx + K.fx * (theta_distorted(K.theta_max) + 0.01), K.cy);
+  EXPECT_FALSE(pixel_to_bearing(K, outside, &bearing));
+  EXPECT_FALSE(is_pixel_in_valid_domain(K, outside));
+}
+
+TEST(CameraProjection, FisheyeBeyondHemisphereJacobianMatchesFiniteDifference) {
+  Intrinsics K = fisheye_fixture();
+  K.theta_max = 1.8;
+  const double theta = 1.7;
+  const Eigen::Vector3d point(std::sin(theta), 0.15 * std::sin(theta),
+                              std::cos(theta));
+  Eigen::Vector2d pixel;
+  Eigen::Matrix<double, 2, 3> jac_point;
+  Eigen::Matrix<double, 2, kCameraParameterCount> jac_intrinsics;
+  ASSERT_TRUE(project_camera_point_with_jacobian(
+      K, point, &pixel, &jac_point, &jac_intrinsics));
+  EXPECT_TRUE(jac_point.allFinite());
+  EXPECT_TRUE(jac_intrinsics.allFinite());
+
+  constexpr double h = 1e-7;
+  for (int j = 0; j < 3; ++j) {
+    Eigen::Vector3d plus_point = point;
+    Eigen::Vector3d minus_point = point;
+    plus_point[j] += h;
+    minus_point[j] -= h;
+    Eigen::Vector2d plus_pixel;
+    Eigen::Vector2d minus_pixel;
+    ASSERT_TRUE(project_camera_point(K, plus_point, &plus_pixel));
+    ASSERT_TRUE(project_camera_point(K, minus_point, &minus_pixel));
+    EXPECT_NEAR(jac_point(0, j),
+                finite_difference(plus_pixel.x(), minus_pixel.x(), h), 1e-5);
+    EXPECT_NEAR(jac_point(1, j),
+                finite_difference(plus_pixel.y(), minus_pixel.y(), h), 1e-5);
+  }
+}
+
+TEST(CameraProjection, BrownZeroDistortionRoundTrip) {
+  Intrinsics K;
+  K.fx = K.fy = 500.0;
+  K.cx = K.cy = 250.0;
+  const Eigen::Vector3d point(0.2, -0.1, 1.5);
+  Eigen::Vector2d pixel;
+  Eigen::Vector3d bearing;
+  Eigen::Vector2d recovered;
+  ASSERT_TRUE(project_camera_point(K, point, &pixel));
+  EXPECT_NEAR(pixel.x(), K.fx * point.x() / point.z() + K.cx, 1e-12);
+  EXPECT_NEAR(pixel.y(), K.fy * point.y() / point.z() + K.cy, 1e-12);
+  ASSERT_TRUE(pixel_to_bearing(K, pixel, &bearing));
+  ASSERT_TRUE(bearing_to_pixel(K, bearing, &recovered));
+  EXPECT_NEAR(recovered.x(), pixel.x(), 1e-8);
+  EXPECT_NEAR(recovered.y(), pixel.y(), 1e-8);
+  EXPECT_FALSE(project_camera_point(K, Eigen::Vector3d(0.1, 0.0, -1.0), &pixel));
 }
 
 TEST(CameraProjection, BrownRemainsTheDefaultModel) {

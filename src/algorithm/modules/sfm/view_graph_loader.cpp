@@ -12,9 +12,9 @@
 #include <filesystem>
 #include <fstream>
 #include <glog/logging.h>
+#include <nlohmann/json.hpp>
 #include <set>
 #include <unordered_set>
-#include <nlohmann/json.hpp>
 
 namespace insight {
 namespace sfm {
@@ -34,11 +34,18 @@ void pair_geo_info_from_geopack_entry(const io::GeoPackPairEntry& e, PairGeoInfo
   info->F_ok = e.F_ok;
   info->F_radial = e.F_radial;
   info->F_calibrated = e.F_calibrated;
-  info->geometry_type = e.F_calibrated
-                            ? GeometryType::kCalibratedVirtualPinholeFundamental
-                            : (e.F_radial ? GeometryType::kDivisionRadialFundamental
-                                          : (e.F_ok ? GeometryType::kBrownFundamental
-                                                    : GeometryType::kUnknown));
+  if (!e.F_ok && e.E_ok) {
+    // E-only geopack edges are model geometry.  Spherical, fisheye and mixed
+    // Brown/fisheye all refuse a pixel-F fallback, so this label is sufficient
+    // for admission even when the pack does not store the mixed type.
+    info->geometry_type = GeometryType::kCalibratedFisheyeEssential;
+  } else {
+    info->geometry_type =
+        e.F_calibrated
+            ? GeometryType::kCalibratedVirtualPinholeFundamental
+            : (e.F_radial ? GeometryType::kDivisionRadialFundamental
+                          : (e.F_ok ? GeometryType::kBrownFundamental : GeometryType::kUnknown));
+  }
   info->F_inliers = e.F_inliers;
   info->F_inlier_ratio = e.F_inlier_ratio;
   info->H_ok = e.H_ok;
@@ -82,10 +89,8 @@ void pair_geo_info_from_isat_geo_metadata(const nlohmann::json& meta, PairGeoInf
       }
       if (jF.contains("residual_domain")) {
         const std::string domain = jF["residual_domain"].get<std::string>();
-        info->F_radial = info->F_radial ||
-                         domain == "radial_tangent_pixel_equivalent";
-        info->F_calibrated = info->F_calibrated ||
-                             domain == "virtual_pinhole_normalized";
+        info->F_radial = info->F_radial || domain == "radial_tangent_pixel_equivalent";
+        info->F_calibrated = info->F_calibrated || domain == "virtual_pinhole_normalized";
       }
       if (info->geometry_type == GeometryType::kUnknown) {
         info->geometry_type = info->F_calibrated
@@ -93,6 +98,12 @@ void pair_geo_info_from_isat_geo_metadata(const nlohmann::json& meta, PairGeoInf
                                   : (info->F_radial ? GeometryType::kDivisionRadialFundamental
                                                     : GeometryType::kBrownFundamental);
       }
+    }
+    if (gm.contains("E") && gm["E"].contains("geometry_type")) {
+      GeometryType parsed = GeometryType::kUnknown;
+      if (geometry_type_from_name(gm["E"]["geometry_type"].get<std::string>(), &parsed) &&
+          parsed != GeometryType::kUnknown)
+        info->geometry_type = parsed;
     }
     if (gm.contains("H")) {
       const auto& jH = gm["H"];
@@ -145,8 +156,8 @@ bool load_pair_geo_info_from_isat_geo_file(const std::string& geo_path, uint32_t
   return true;
 }
 
-void collect_covisible_image_pairs_from_track_store(const TrackStore& store,
-                                                    std::vector<std::pair<uint32_t, uint32_t>>* out_pairs) {
+void collect_covisible_image_pairs_from_track_store(
+    const TrackStore& store, std::vector<std::pair<uint32_t, uint32_t>>* out_pairs) {
   if (!out_pairs)
     return;
   out_pairs->clear();
@@ -242,10 +253,11 @@ bool build_view_graph_from_pairs_list_and_track_store(
     out->add_pair(info);
     ++loaded;
   }
-  LOG(INFO) << "build_view_graph_from_pairs_list_and_track_store: " << loaded << " pairs embedded (from "
-            << canonical_pairs.size() << " direct pairs; skipped_not_covisible=" << skipped_not_covisible
-            << " skipped_no_geo_file=" << skipped_no_geo << " loaded_from_geopack="
-            << loaded_from_geopack << " geo_dir=" << geo_dir << ")";
+  LOG(INFO) << "build_view_graph_from_pairs_list_and_track_store: " << loaded
+            << " pairs embedded (from " << canonical_pairs.size()
+            << " direct pairs; skipped_not_covisible=" << skipped_not_covisible
+            << " skipped_no_geo_file=" << skipped_no_geo
+            << " loaded_from_geopack=" << loaded_from_geopack << " geo_dir=" << geo_dir << ")";
   return true;
 }
 
@@ -300,10 +312,12 @@ bool view_graph_from_json_array(const nlohmann::json& arr, ViewGraph* out) {
     if (!geometry_name.empty())
       geometry_type_from_name(geometry_name, &p.geometry_type);
     if (p.geometry_type == GeometryType::kUnknown) {
-      p.geometry_type = p.F_calibrated
-                            ? GeometryType::kCalibratedVirtualPinholeFundamental
-                            : (p.F_radial ? GeometryType::kDivisionRadialFundamental
-                                          : GeometryType::kBrownFundamental);
+      if (!p.F_ok && p.E_ok)
+        p.geometry_type = GeometryType::kCalibratedFisheyeEssential; // E-only model geometry
+      else
+        p.geometry_type = p.F_calibrated ? GeometryType::kCalibratedVirtualPinholeFundamental
+                                         : (p.F_radial ? GeometryType::kDivisionRadialFundamental
+                                                       : GeometryType::kBrownFundamental);
     }
     p.H_ok = el.value("H_ok", false);
     p.H_inliers = el.value("H_inliers", 0);
@@ -391,8 +405,9 @@ bool build_view_graph_from_geo(const std::string& pairs_json_path, const std::st
     out->add_pair(info);
     ++num_loaded;
   }
-  LOG(INFO) << "build_view_graph_from_geo: " << num_loaded << " pairs loaded from " << num_pairs_json
-            << " (from_geopack=" << num_loaded_geopack << ", geo_dir=" << geo_dir << ")";
+  LOG(INFO) << "build_view_graph_from_geo: " << num_loaded << " pairs loaded from "
+            << num_pairs_json << " (from_geopack=" << num_loaded_geopack << ", geo_dir=" << geo_dir
+            << ")";
   return true;
 }
 

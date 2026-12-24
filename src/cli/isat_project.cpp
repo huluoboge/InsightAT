@@ -33,6 +33,8 @@
 #include <sstream>
 #include <unordered_set>
 
+#include "algorithm/modules/camera/camera_types.h"
+#include "algorithm/modules/camera/camera_utils.h"
 #include "database/database_types.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
@@ -569,6 +571,9 @@ static int runSetCamera(int argc, char* argv[]) {
   double fx = 0.0, fy = 0.0, cx = 0.0, cy = 0.0;
   double k1 = 0.0, k2 = 0.0, k3 = 0.0, k4 = 0.0, p1 = 0.0, p2 = 0.0;
   double aspect_ratio = 1.0;
+  double fov_deg = 0.0;
+  double image_circle_cx = 0.0, image_circle_cy = 0.0, image_circle_radius = 0.0;
+  double theta_max = 0.0;
   std::string camera_name;
   std::string camera_model = "brown";
   std::string brown_convention = "context-capture";
@@ -599,6 +604,16 @@ static int runSetCamera(int argc, char* argv[]) {
                    "opencv (p1/p2 swapped vs OpenCV/COLMAP on ingest)"));
   cmd.add(make_option(0, aspect_ratio, "aspect").doc("Aspect ratio fy/fx (optional, default 1.0)"));
   cmd.add(make_option(0, camera_name, "camera-name").doc("Camera name (optional)"));
+  cmd.add(make_option(0, fov_deg, "fov-deg")
+              .doc("Optional fisheye field of view in degrees. Unset by default."));
+  cmd.add(make_option(0, image_circle_cx, "image-circle-cx")
+              .doc("Optional fisheye imaging-circle center x in pixels"));
+  cmd.add(make_option(0, image_circle_cy, "image-circle-cy")
+              .doc("Optional fisheye imaging-circle center y in pixels"));
+  cmd.add(make_option(0, image_circle_radius, "image-circle-radius")
+              .doc("Optional fisheye imaging-circle radius in pixels"));
+  cmd.add(make_option(0, theta_max, "theta-max")
+              .doc("Optional invertible fisheye incidence limit in radians"));
   cmd.add(make_switch(0, "allow-refinement")
               .doc("Allow automatic calibration/BA to modify supplied parameters"));
   std::string log_level;
@@ -646,6 +661,12 @@ static int runSetCamera(int argc, char* argv[]) {
   const bool p2_set = cmd.used("p2");
   bool from_k_has_cx = false;
   bool from_k_has_cy = false;
+  bool from_k_has_fy = false;
+  bool from_k_has_k1 = false;
+  bool from_k_has_k2 = false;
+  bool from_k_has_k3 = false;
+  bool from_k_has_k4 = false;
+  json from_k_json = json::object();
 
   // ── Load intrinsics from K.json if --from-k is given ──────────────────
   if (!from_k_file.empty()) {
@@ -655,42 +676,63 @@ static int runSetCamera(int argc, char* argv[]) {
       return 2;
     }
     try {
-      json kj;
-      kfs >> kj;
-      if (!cmd.used("camera-model") && kj.contains("camera_model"))
-        camera_model = kj.at("camera_model").get<std::string>();
-      fx = kj.value("fx", 0.0);
-      fy = kj.value("fy", 0.0);
-      if (!cx_set && kj.contains("cx")) {
-        cx = kj.at("cx").get<double>();
+      kfs >> from_k_json;
+      if (!cmd.used("camera-model") && from_k_json.contains("camera_model"))
+        camera_model = from_k_json.at("camera_model").get<std::string>();
+      fx = from_k_json.value("fx", 0.0);
+      if (!cmd.used("fy") && from_k_json.contains("fy")) {
+        fy = from_k_json.at("fy").get<double>();
+        from_k_has_fy = true;
+      }
+      if (!cx_set && from_k_json.contains("cx")) {
+        cx = from_k_json.at("cx").get<double>();
         from_k_has_cx = true;
       }
-      if (!cy_set && kj.contains("cy")) {
-        cy = kj.at("cy").get<double>();
+      if (!cy_set && from_k_json.contains("cy")) {
+        cy = from_k_json.at("cy").get<double>();
         from_k_has_cy = true;
-      }      if (!k1_set && kj.contains("k1"))
-        k1 = kj.at("k1").get<double>();
-      if (!k2_set && kj.contains("k2"))
-        k2 = kj.at("k2").get<double>();
-      if (!k3_set && kj.contains("k3"))
-        k3 = kj.at("k3").get<double>();
-      if (!k4_set && kj.contains("k4"))
-        k4 = kj.at("k4").get<double>();
-      if (!p1_set && kj.contains("p1"))
-        p1 = kj.at("p1").get<double>();
-      if (!p2_set && kj.contains("p2"))
-        p2 = kj.at("p2").get<double>();
-      if (kj.contains("width") && width_override == 0)
-        width_override = kj["width"];
-      if (kj.contains("height") && height_override == 0)
-        height_override = kj["height"];
-      if (kj.contains("brown_convention")) {
-        const std::string c = kj["brown_convention"].get<std::string>();
+      }
+      if (!k1_set && from_k_json.contains("k1")) {
+        k1 = from_k_json.at("k1").get<double>();
+        from_k_has_k1 = true;
+      }
+      if (!k2_set && from_k_json.contains("k2")) {
+        k2 = from_k_json.at("k2").get<double>();
+        from_k_has_k2 = true;
+      }
+      if (!k3_set && from_k_json.contains("k3")) {
+        k3 = from_k_json.at("k3").get<double>();
+        from_k_has_k3 = true;
+      }
+      if (!k4_set && from_k_json.contains("k4")) {
+        k4 = from_k_json.at("k4").get<double>();
+        from_k_has_k4 = true;
+      }
+      if (!p1_set && from_k_json.contains("p1"))
+        p1 = from_k_json.at("p1").get<double>();
+      if (!p2_set && from_k_json.contains("p2"))
+        p2 = from_k_json.at("p2").get<double>();
+      if (from_k_json.contains("width") && width_override == 0)
+        width_override = from_k_json["width"];
+      if (from_k_json.contains("height") && height_override == 0)
+        height_override = from_k_json["height"];
+      if (from_k_json.contains("brown_convention")) {
+        const std::string c = from_k_json["brown_convention"].get<std::string>();
         if (c == "opencv" || c == "context-capture")
           brown_convention = c;
       }
-      if (!cmd.used("allow-refinement") && kj.contains("allow_refinement"))
-        allow_refinement = kj.at("allow_refinement").get<bool>();
+      if (!cmd.used("allow-refinement") && from_k_json.contains("allow_refinement"))
+        allow_refinement = from_k_json.at("allow_refinement").get<bool>();
+      if (!cmd.used("fov-deg") && from_k_json.contains("fov_deg"))
+        fov_deg = from_k_json.at("fov_deg").get<double>();
+      if (!cmd.used("image-circle-cx") && from_k_json.contains("image_circle_cx"))
+        image_circle_cx = from_k_json.at("image_circle_cx").get<double>();
+      if (!cmd.used("image-circle-cy") && from_k_json.contains("image_circle_cy"))
+        image_circle_cy = from_k_json.at("image_circle_cy").get<double>();
+      if (!cmd.used("image-circle-radius") && from_k_json.contains("image_circle_radius"))
+        image_circle_radius = from_k_json.at("image_circle_radius").get<double>();
+      if (!cmd.used("theta-max") && from_k_json.contains("theta_max"))
+        theta_max = from_k_json.at("theta_max").get<double>();
     } catch (const std::exception& e) {
       std::cerr << "Error: failed to parse --from-k JSON: " << e.what() << "\n";
       return 2;
@@ -726,6 +768,45 @@ static int runSetCamera(int argc, char* argv[]) {
        std::abs(k3) > 1e-15 || std::abs(k4) > 1e-15 ||
        std::abs(p1) > 1e-15 || std::abs(p2) > 1e-15)) {
     std::cerr << "Error: equirectangular does not accept distortion coefficients\n";
+    return 2;
+  }
+  if (is_fisheye_model && !from_k_file.empty()) {
+    const bool fy_ok = cmd.used("fy") || from_k_has_fy;
+    const bool cx_ok = cx_set || from_k_has_cx;
+    const bool cy_ok = cy_set || from_k_has_cy;
+    const bool k1_ok = k1_set || from_k_has_k1;
+    const bool k2_ok = k2_set || from_k_has_k2;
+    const bool k3_ok = k3_set || from_k_has_k3;
+    const bool k4_ok = k4_set || from_k_has_k4;
+    if (!from_k_json.contains("fx") && !cmd.used("fx")) {
+      std::cerr << "Error: OpenCV fisheye --from-k requires explicit fx\n";
+      return 2;
+    }
+    if (!fy_ok || !cx_ok || !cy_ok || !k1_ok || !k2_ok || !k3_ok || !k4_ok) {
+      std::cerr << "Error: OpenCV fisheye requires explicit fx, fy, cx, cy, k1, k2, k3, k4. "
+                   "Distortion may be 0 but must be present.\n";
+      return 2;
+    }
+  }
+  const bool circle_any = cmd.used("image-circle-cx") || cmd.used("image-circle-cy") ||
+                          cmd.used("image-circle-radius") ||
+                          from_k_json.contains("image_circle_cx") ||
+                          from_k_json.contains("image_circle_cy") ||
+                          from_k_json.contains("image_circle_radius") ||
+                          image_circle_radius > 0.0;
+  const bool circle_complete =
+      (cmd.used("image-circle-cx") || from_k_json.contains("image_circle_cx")) &&
+      (cmd.used("image-circle-cy") || from_k_json.contains("image_circle_cy")) &&
+      (cmd.used("image-circle-radius") || from_k_json.contains("image_circle_radius")) &&
+      image_circle_radius > 0.0;
+  if (circle_any && !circle_complete) {
+    std::cerr << "Error: imaging circle requires --image-circle-cx, --image-circle-cy and "
+                 "--image-circle-radius > 0\n";
+    return 2;
+  }
+  if ((cmd.used("fov-deg") || from_k_json.contains("fov_deg") || fov_deg != 0.0) &&
+      !(fov_deg > 0.0 && fov_deg <= 360.0)) {
+    std::cerr << "Error: --fov-deg must be in (0, 360]\n";
     return 2;
   }
   if (fx <= 0.0 && !is_equirectangular_model) {
@@ -823,8 +904,54 @@ static int runSetCamera(int argc, char* argv[]) {
   cam.parameter_source = from_k_file.empty() ? CameraParameterSource::kUser
                                              : CameraParameterSource::kImported;
   cam.allow_refinement = allow_refinement;
+  cam.fov_deg = 0.0;
+  cam.image_circle_cx = 0.0;
+  cam.image_circle_cy = 0.0;
+  cam.image_circle_radius = 0.0;
+  cam.theta_max = 0.0;
+  if (is_fisheye_model) {
+    if (fov_deg > 0.0)
+      cam.fov_deg = fov_deg;
+    if (image_circle_radius > 0.0) {
+      cam.image_circle_cx = image_circle_cx;
+      cam.image_circle_cy = image_circle_cy;
+      cam.image_circle_radius = image_circle_radius;
+    }
+    if (theta_max > 0.0)
+      cam.theta_max = theta_max;
+    else if (fov_deg > 0.0)
+      cam.theta_max = fov_deg * 3.14159265358979323846 / 360.0;
+  }
   if (!camera_name.empty())
     cam.camera_name = camera_name;
+
+  if (is_fisheye_model) {
+    if (!cam.is_valid()) {
+      std::cerr << "Error: OpenCV fisheye camera parameters are invalid\n";
+      return 2;
+    }
+    insight::camera::Intrinsics K;
+    K.model = insight::camera::CameraModelType::kOpenCVFisheye;
+    K.fx = cam.focal_length;
+    K.fy = cam.focal_length * cam.aspect_ratio;
+    K.cx = cam.principal_point_x;
+    K.cy = cam.principal_point_y;
+    K.width = static_cast<int>(cam.width);
+    K.height = static_cast<int>(cam.height);
+    K.k1 = cam.k1;
+    K.k2 = cam.k2;
+    K.k3 = cam.k3;
+    K.k4 = cam.k4;
+    K.theta_max = cam.theta_max;
+    if (!insight::camera::is_valid_fisheye_domain(K)) {
+      std::cerr << "Error: OpenCV fisheye distortion is not monotonic on the valid domain\n";
+      return 2;
+    }
+    if (!insight::camera::is_pixel_in_valid_domain(K, Eigen::Vector2d(K.cx, K.cy))) {
+      std::cerr << "Error: OpenCV fisheye principal point cannot be inverse-mapped\n";
+      return 2;
+    }
+  }
 
   group->camera_mode = ImageGroup::CameraMode::kGroupLevel;
   group->group_camera = cam;
@@ -860,6 +987,11 @@ static int runSetCamera(int argc, char* argv[]) {
                 {"p2_stored", store_p2},
                 {"brown_convention", brown_convention},
                 {"allow_refinement", allow_refinement},
+                {"fov_deg", cam.fov_deg},
+                {"image_circle_cx", cam.image_circle_cx},
+                {"image_circle_cy", cam.image_circle_cy},
+                {"image_circle_radius", cam.image_circle_radius},
+                {"theta_max", cam.theta_max},
                 {"from_k", !from_k_file.empty()},
                 {"intrinsics_source", "manual"}}}});
   return 0;
@@ -1394,6 +1526,15 @@ static int runExtract(int argc, char* argv[]) {
     cam_obj["p1"] = cam->p1;
     cam_obj["p2"] = cam->p2;
     cam_obj["allow_refinement"] = cam->allow_refinement;
+    if (cam->fov_deg > 0.0)
+      cam_obj["fov_deg"] = cam->fov_deg;
+    if (cam->image_circle_radius > 0.0) {
+      cam_obj["image_circle_cx"] = cam->image_circle_cx;
+      cam_obj["image_circle_cy"] = cam->image_circle_cy;
+      cam_obj["image_circle_radius"] = cam->image_circle_radius;
+    }
+    if (cam->theta_max > 0.0)
+      cam_obj["theta_max"] = cam->theta_max;
     switch (cam->parameter_source) {
     case CameraParameterSource::kUser:
       cam_obj["parameter_source"] = "user";

@@ -20,6 +20,7 @@
 
 #include "algorithm/io/geopack_index.h"
 #include "algorithm/io/idc_reader.h"
+#include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
 #include "algorithm/modules/sfm/focal_from_view_graph.h"
 #include "project_loader.h"
 
@@ -44,10 +45,10 @@
 
 using json = nlohmann::json;
 namespace fs = std::filesystem;
-using insight::tools::ProjectData;
+using insight::sfm::estimate_focals_from_view_graph;
 using insight::sfm::FocalFromViewGraphOptions;
 using insight::sfm::FocalPairConstraint;
-using insight::sfm::estimate_focals_from_view_graph;
+using insight::tools::ProjectData;
 
 static bool F_from_payload(const insight::io::IDCReader& rd, const std::vector<uint8_t>& payload,
                            const std::string& blob_name, Eigen::Matrix3d* F) {
@@ -62,9 +63,18 @@ static bool F_from_payload(const insight::io::IDCReader& rd, const std::vector<u
   return true;
 }
 
+static bool image_uses_brown_camera(const ProjectData& project, uint32_t image_index) {
+  if (image_index >= static_cast<uint32_t>(project.num_images()))
+    return false;
+  const int camera_index = project.image_to_camera_index[image_index];
+  if (camera_index < 0 || camera_index >= project.num_cameras())
+    return false;
+  const auto& K = project.cameras[static_cast<size_t>(camera_index)];
+  return !K.is_fisheye() && !K.is_equirectangular();
+}
+
 static FocalPairConstraint make_constraint(const ProjectData& project, uint32_t i, uint32_t j,
-                                           const Eigen::Matrix3d& F, int weight,
-                                           bool degenerate) {
+                                           const Eigen::Matrix3d& F, int weight, bool degenerate) {
   FocalPairConstraint c;
   c.F = F;
   const int ci = project.image_to_camera_index[i];
@@ -171,12 +181,17 @@ static bool collect_from_geopack_index(const std::string& geo_dir, const Project
         ++n_hard_reject;
         continue;
       }
+      if (!image_uses_brown_camera(project, e.image1_index) ||
+          !image_uses_brown_camera(project, e.image2_index)) {
+        ++n_hard_reject;
+        continue;
+      }
       if (e.pack_path.empty()) {
         ++n_hard_reject;
         continue;
       }
       const double score = pair_focal_quality(e, min_inliers, min_pixel_disp, min_parallax_deg,
-                                             max_parallax_deg, require_stable);
+                                              max_parallax_deg, require_stable);
       if (!(score > 0.0)) {
         ++n_hard_reject;
         continue;
@@ -221,8 +236,7 @@ static bool collect_from_geopack_index(const std::string& geo_dir, const Project
     cands.clear();
     for (auto& kv : by_cam) {
       auto& v = kv.second;
-      std::sort(v.begin(), v.end(),
-                [](const Cand& a, const Cand& b) { return a.score > b.score; });
+      std::sort(v.begin(), v.end(), [](const Cand& a, const Cand& b) { return a.score > b.score; });
       if (static_cast<int>(v.size()) > max_pairs)
         v.resize(static_cast<size_t>(max_pairs));
       cands.insert(cands.end(), v.begin(), v.end());
@@ -233,9 +247,8 @@ static bool collect_from_geopack_index(const std::string& geo_dir, const Project
       cross.resize(static_cast<size_t>(max_pairs));
     cands.insert(cands.end(), cross.begin(), cross.end());
 
-    LOG(INFO) << "Focal-from-geo: capped " << before_cap << " → " << cands.size()
-              << " (max " << max_pairs << " same-cam pairs / camera, max " << max_pairs
-              << " cross-cam)";
+    LOG(INFO) << "Focal-from-geo: capped " << before_cap << " → " << cands.size() << " (max "
+              << max_pairs << " same-cam pairs / camera, max " << max_pairs << " cross-cam)";
   } else {
     std::sort(cands.begin(), cands.end(),
               [](const Cand& a, const Cand& b) { return a.score > b.score; });
@@ -271,8 +284,8 @@ static bool collect_from_geopack_index(const std::string& geo_dir, const Project
     pack_cands_list.push_back(std::move(kv.second));
   }
 
-  LOG(INFO) << "Focal-from-geo geopack: " << cands.size() << " pairs across "
-            << pack_paths.size() << " blocks (threads=" << num_threads << ")";
+  LOG(INFO) << "Focal-from-geo geopack: " << cands.size() << " pairs across " << pack_paths.size()
+            << " blocks (threads=" << num_threads << ")";
 
   std::vector<std::vector<FocalPairConstraint>> per_pack(pack_paths.size());
 
@@ -298,19 +311,18 @@ static bool collect_from_geopack_index(const std::string& geo_dir, const Project
     local.reserve(pack_cands.size());
     for (const auto& cand : pack_cands) {
       const auto& e = *cand.e;
-      const std::string blob =
-          "pair/" + std::to_string(e.image1_index) + "_" + std::to_string(e.image2_index) +
-          "/F_matrix";
+      const std::string blob = "pair/" + std::to_string(e.image1_index) + "_" +
+                               std::to_string(e.image2_index) + "/F_matrix";
       Eigen::Matrix3d F;
       if (!F_from_payload(rd, payload, blob, &F))
         continue;
       // Weight = inliers × quality (quality already folds H/parallax/E/…).
       const int w = std::max(1, static_cast<int>(std::lround(cand.score)));
-      local.push_back(make_constraint(project, e.image1_index, e.image2_index, F, w,
-                                      e.is_degenerate));
+      local.push_back(
+          make_constraint(project, e.image1_index, e.image2_index, F, w, e.is_degenerate));
     }
-    VLOG(1) << "geopack " << fs::path(pack_path).filename().string() << ": loaded "
-            << local.size() << "/" << pack_cands.size() << " F matrices";
+    VLOG(1) << "geopack " << fs::path(pack_path).filename().string() << ": loaded " << local.size()
+            << "/" << pack_cands.size() << " F matrices";
   }
 
   out->clear();
@@ -319,8 +331,7 @@ static bool collect_from_geopack_index(const std::string& geo_dir, const Project
     total += v.size();
   out->reserve(total);
   for (auto& v : per_pack) {
-    out->insert(out->end(), std::make_move_iterator(v.begin()),
-                std::make_move_iterator(v.end()));
+    out->insert(out->end(), std::make_move_iterator(v.begin()), std::make_move_iterator(v.end()));
   }
   return !out->empty();
 }
@@ -364,6 +375,8 @@ static bool collect_from_legacy_isat_geo(const std::string& geo_dir, const Proje
     }
     if (i >= project.num_images() || j >= project.num_images())
       continue;
+    if (!image_uses_brown_camera(project, i) || !image_uses_brown_camera(project, j))
+      continue;
 
     insight::io::IDCReader rd(path.string());
     if (!rd.is_valid())
@@ -398,8 +411,7 @@ static bool collect_from_legacy_isat_geo(const std::string& geo_dir, const Proje
 static bool collect_pairs_from_geo(const std::string& geo_dir, const ProjectData& project,
                                    int min_inliers, int max_pairs, int num_threads,
                                    double min_pixel_disp, double min_parallax_deg,
-                                   double max_parallax_deg,
-                                   std::vector<FocalPairConstraint>* out) {
+                                   double max_parallax_deg, std::vector<FocalPairConstraint>* out) {
   if (collect_from_geopack_index(geo_dir, project, min_inliers, max_pairs, num_threads,
                                  min_pixel_disp, min_parallax_deg, max_parallax_deg, out))
     return true;
@@ -425,8 +437,7 @@ int main(int argc, char** argv) {
 
   cmd.add(make_option('p', project_path, "project").doc("images_all.json / project JSON"));
   cmd.add(make_option('g', geo_dir, "geo").doc("Geo directory (.isat_geo / geopack)"));
-  cmd.add(make_option('o', output_path, "output")
-              .doc("Output JSON (default: overwrite -p)"));
+  cmd.add(make_option('o', output_path, "output").doc("Output JSON (default: overwrite -p)"));
   cmd.add(make_option(0, min_inliers, "min-inliers").doc("Min F inliers per pair (default 30)"));
   cmd.add(make_option(0, min_pairs, "min-pairs").doc("Min pairs per camera (default 3)"));
   cmd.add(make_option(0, max_pairs, "max-pairs")
@@ -470,6 +481,20 @@ int main(int argc, char** argv) {
     LOG(ERROR) << "Failed to load project " << project_path;
     return 1;
   }
+  bool has_fisheye = false;
+  bool has_equirect = false;
+  bool has_brown = false;
+  std::string camera_contract_reason;
+  if (!insight::sfm::check_default_sfm_camera_contract(project.cameras, &has_fisheye, &has_equirect,
+                                                       &camera_contract_reason, &has_brown)) {
+    LOG(ERROR) << camera_contract_reason;
+    return 1;
+  }
+  if (has_equirect || (has_fisheye && !has_brown)) {
+    LOG(ERROR) << "isat_focal_from_geo only writes Brown focals from ordinary F; "
+                  "all-fisheye and panorama projects must keep their current initials";
+    return 1;
+  }
 
   std::vector<FocalPairConstraint> pairs;
   if (!collect_pairs_from_geo(geo_dir, project, min_inliers, max_pairs, num_threads, min_pixel_disp,
@@ -496,9 +521,8 @@ int main(int argc, char** argv) {
     pr.height = K.height;
     insight::sfm::focal_bounds_from_image_size(K.width, K.height, &pr.f_min, &pr.f_max,
                                                &pr.soft_prior);
-    LOG(INFO) << "Camera " << ci << " " << K.width << "x" << K.height << ": f∈[" << pr.f_min
-              << ", " << pr.f_max << "] soft_prior=" << pr.soft_prior
-              << " (ignore fx=" << K.fx << ")";
+    LOG(INFO) << "Camera " << ci << " " << K.width << "x" << K.height << ": f∈[" << pr.f_min << ", "
+              << pr.f_max << "] soft_prior=" << pr.soft_prior << " (ignore fx=" << K.fx << ")";
   }
   if (!opts.camera_priors.empty()) {
     opts.f_min = opts.camera_priors[0].f_min;
@@ -509,8 +533,8 @@ int main(int argc, char** argv) {
   const auto res = estimate_focals_from_view_graph(pairs, opts);
   if (!res.ok) {
     LOG(ERROR) << "Focal estimation failed (pairs_used=" << res.num_pairs_used
-               << " skipped=" << res.num_pairs_skipped
-               << " cross=" << res.num_cross_pairs_used << ")";
+               << " skipped=" << res.num_pairs_skipped << " cross=" << res.num_cross_pairs_used
+               << ")";
     return 1;
   }
 
@@ -518,12 +542,13 @@ int main(int argc, char** argv) {
   for (const auto& cam_est : res.cameras) {
     if (!cam_est.ok)
       continue;
-    if (cam_est.camera_id < 0 ||
-        cam_est.camera_id >= static_cast<int>(project.cameras.size()))
+    if (cam_est.camera_id < 0 || cam_est.camera_id >= static_cast<int>(project.cameras.size()))
       continue;
     auto& K = project.cameras[static_cast<size_t>(cam_est.camera_id)];
-    LOG(INFO) << "Update camera " << cam_est.camera_id << " fx: " << K.fx << " → "
-              << cam_est.focal << " (" << res.method << ", same_pairs=" << cam_est.num_pairs
+    if (K.is_fisheye() || K.is_equirectangular())
+      continue;
+    LOG(INFO) << "Update camera " << cam_est.camera_id << " fx: " << K.fx << " → " << cam_est.focal
+              << " (" << res.method << ", same_pairs=" << cam_est.num_pairs
               << ", cross_pairs=" << cam_est.num_cross_pairs << ")";
     K.fx = cam_est.focal;
     K.fy = cam_est.focal;
@@ -542,8 +567,11 @@ int main(int argc, char** argv) {
     for (const auto& cam_est : res.cameras) {
       if (!cam_est.ok)
         continue;
-      if (cam_est.camera_id < 0 ||
-          cam_est.camera_id >= static_cast<int>(root["cameras"].size()))
+      if (cam_est.camera_id < 0 || cam_est.camera_id >= static_cast<int>(root["cameras"].size()))
+        continue;
+      if (cam_est.camera_id < project.num_cameras() &&
+          (project.cameras[static_cast<size_t>(cam_est.camera_id)].is_fisheye() ||
+           project.cameras[static_cast<size_t>(cam_est.camera_id)].is_equirectangular()))
         continue;
       root["cameras"][cam_est.camera_id]["fx"] = cam_est.focal;
       root["cameras"][cam_est.camera_id]["fy"] = cam_est.focal;

@@ -25,7 +25,7 @@ namespace camera {
 namespace {
 
 constexpr double kProjectionEpsilon = 1e-12;
-constexpr double kHalfPi = 1.57079632679489661923;
+constexpr double kPi = 3.14159265358979323846;
 
 inline bool finite2(double x, double y) {
   return std::isfinite(x) && std::isfinite(y);
@@ -113,24 +113,19 @@ bool fisheye_distort_normalized_with_jacobian(
   return true;
 }
 
-bool fisheye_undistort_normalized(double xd, double yd, const Intrinsics& K,
-                                  double* xu, double* yu, int max_iterations,
-                                  double tolerance) {
-  if (!finite2(xd, yd) || !K.is_valid() || !K.is_fisheye() || !xu || !yu ||
+bool fisheye_theta_from_distorted(double theta_d, const Intrinsics& K,
+                                  double theta_max, int max_iterations,
+                                  double tolerance, double* theta_out) {
+  if (!theta_out || !std::isfinite(theta_d) || theta_d < 0.0 ||
       max_iterations <= 0 || tolerance <= 0.0)
     return false;
-
-  const double theta_d = std::hypot(xd, yd);
   if (theta_d < kProjectionEpsilon) {
-    *xu = 0.0;
-    *yu = 0.0;
+    *theta_out = 0.0;
     return true;
   }
 
-  const double theta_max = kHalfPi - 1e-10;
   const double theta_d_max = fisheye_theta_distorted(theta_max, K);
-  if (!std::isfinite(theta_d_max) || theta_d < 0.0 ||
-      theta_d > theta_d_max + 1e-10)
+  if (!std::isfinite(theta_d_max) || theta_d > theta_d_max + 1e-10)
     return false;
 
   double theta = std::min(theta_d, theta_max);
@@ -139,32 +134,175 @@ bool fisheye_undistort_normalized(double xd, double yd, const Intrinsics& K,
     const double f = fisheye_theta_distorted(theta, K) - theta_d;
     const double df = fisheye_theta_derivative(theta, K);
     if (!std::isfinite(f) || !std::isfinite(df) || std::abs(df) < 1e-12)
-      return false;
+      break;
     if (std::abs(f) <= tolerance) {
       converged = true;
       break;
     }
     const double next = theta - f / df;
-    if (!std::isfinite(next) || next < 0.0 || next > theta_max)
-      return false;
-    theta = next;
+    if (!std::isfinite(next))
+      break;
+    theta = std::min(theta_max, std::max(0.0, next));
   }
   if (!converged &&
-      std::abs(fisheye_theta_distorted(theta, K) - theta_d) > tolerance)
+      std::abs(fisheye_theta_distorted(theta, K) - theta_d) > tolerance) {
+    double lo = 0.0;
+    double hi = theta_max;
+    for (int i = 0; i < 80; ++i) {
+      theta = 0.5 * (lo + hi);
+      const double value = fisheye_theta_distorted(theta, K);
+      if (!std::isfinite(value))
+        return false;
+      if (value < theta_d)
+        lo = theta;
+      else
+        hi = theta;
+    }
+    theta = 0.5 * (lo + hi);
+  }
+  if (std::abs(fisheye_theta_distorted(theta, K) - theta_d) >
+      std::max(tolerance, 1e-10))
+    return false;
+  *theta_out = theta;
+  return true;
+}
+
+bool fisheye_pixel_to_bearing(const Intrinsics& K, const Eigen::Vector2d& pixel,
+                              Eigen::Vector3d* bearing, int max_iterations,
+                              double tolerance) {
+  if (!bearing)
+    return false;
+  const double xd = (pixel.x() - K.cx) / K.fx;
+  const double yd = (pixel.y() - K.cy) / K.fy;
+  const double theta_d = std::hypot(xd, yd);
+  double theta = 0.0;
+  if (!fisheye_theta_from_distorted(theta_d, K, fisheye_effective_theta_max(K),
+                                    max_iterations, tolerance, &theta))
+    return false;
+  if (theta_d < kProjectionEpsilon) {
+    *bearing = Eigen::Vector3d(0.0, 0.0, 1.0);
+    return true;
+  }
+  const double scale = std::sin(theta) / theta_d;
+  *bearing = Eigen::Vector3d(xd * scale, yd * scale, std::cos(theta));
+  return bearing->allFinite();
+}
+
+bool fisheye_project_theta(
+    const Intrinsics& K, const Eigen::Vector3d& point_camera,
+    Eigen::Vector2d* pixel, Eigen::Matrix<double, 2, 3>* jac_point,
+    Eigen::Matrix<double, 2, kCameraParameterCount>* jac_intrinsics) {
+  if (!pixel)
+    return false;
+  const double theta_max = fisheye_effective_theta_max(K);
+  if (theta_max > kPi + 1e-12)
     return false;
 
-  const double r = std::tan(theta);
-  const double scale = r / theta_d;
-  *xu = xd * scale;
-  *yu = yd * scale;
-  return finite2(*xu, *yu);
+  const double x = point_camera.x();
+  const double y = point_camera.y();
+  const double z = point_camera.z();
+  const double rho = std::hypot(x, y);
+  if (rho < kProjectionEpsilon) {
+    if (z <= kProjectionEpsilon)
+      return false;
+    (*pixel).x() = K.cx;
+    (*pixel).y() = K.cy;
+    if (jac_point) {
+      jac_point->setZero();
+      (*jac_point)(0, 0) = K.fx / z;
+      (*jac_point)(1, 1) = K.fy / z;
+      (*jac_point)(0, 2) = 0.0;
+      (*jac_point)(1, 2) = 0.0;
+    }
+    if (jac_intrinsics) {
+      jac_intrinsics->setZero();
+      (*jac_intrinsics)(0, kCx) = 1.0;
+      (*jac_intrinsics)(1, kCy) = 1.0;
+    }
+    return pixel->allFinite();
+  }
+
+  const double theta = std::atan2(rho, z);
+  if (!std::isfinite(theta) || theta < 0.0 || theta > theta_max + 1e-12)
+    return false;
+  const double theta_d = fisheye_theta_distorted(theta, K);
+  const double dtheta_d = fisheye_theta_derivative(theta, K);
+  if (!std::isfinite(theta_d) || theta_d < 0.0 || !std::isfinite(dtheta_d) ||
+      dtheta_d <= 0.0)
+    return false;
+
+  const double inv_rho = 1.0 / rho;
+  const double xd = x * inv_rho * theta_d;
+  const double yd = y * inv_rho * theta_d;
+  const double fy = K.fy;
+  (*pixel).x() = K.fx * xd + K.cx;
+  (*pixel).y() = fy * yd + K.cy;
+  if (!pixel->allFinite())
+    return false;
+
+  if (jac_intrinsics) {
+    jac_intrinsics->setZero();
+    (*jac_intrinsics)(0, kFx) = xd;
+    (*jac_intrinsics)(0, kCx) = 1.0;
+    (*jac_intrinsics)(1, kFx) = (K.fx != 0.0 ? fy / K.fx : 1.0) * yd;
+    (*jac_intrinsics)(1, kSigma) = K.fx * yd;
+    (*jac_intrinsics)(1, kCy) = 1.0;
+    const double theta2 = theta * theta;
+    const double theta4 = theta2 * theta2;
+    const double theta6 = theta4 * theta2;
+    const double theta8 = theta6 * theta2;
+    (*jac_intrinsics)(0, kK1) = K.fx * x * inv_rho * theta * theta2;
+    (*jac_intrinsics)(0, kK2) = K.fx * x * inv_rho * theta * theta4;
+    (*jac_intrinsics)(0, kK3) = K.fx * x * inv_rho * theta * theta6;
+    (*jac_intrinsics)(0, kK4) = K.fx * x * inv_rho * theta * theta8;
+    (*jac_intrinsics)(1, kK1) = fy * y * inv_rho * theta * theta2;
+    (*jac_intrinsics)(1, kK2) = fy * y * inv_rho * theta * theta4;
+    (*jac_intrinsics)(1, kK3) = fy * y * inv_rho * theta * theta6;
+    (*jac_intrinsics)(1, kK4) = fy * y * inv_rho * theta * theta8;
+  }
+
+  if (jac_point) {
+    const double rho2_z2 = rho * rho + z * z;
+    const double dtheta_dx = (z * x) / (rho * rho2_z2);
+    const double dtheta_dy = (z * y) / (rho * rho2_z2);
+    const double dtheta_dz = -rho / rho2_z2;
+    const double dtheta_d_dx = dtheta_d * dtheta_dx;
+    const double dtheta_d_dy = dtheta_d * dtheta_dy;
+    const double dtheta_d_dz = dtheta_d * dtheta_dz;
+    const double rho3 = rho * rho * rho;
+    const double dxd_dx =
+        (y * y) / rho3 * theta_d + (x * inv_rho) * dtheta_d_dx;
+    const double dxd_dy =
+        (-x * y) / rho3 * theta_d + (x * inv_rho) * dtheta_d_dy;
+    const double dxd_dz = (x * inv_rho) * dtheta_d_dz;
+    const double dyd_dx =
+        (-x * y) / rho3 * theta_d + (y * inv_rho) * dtheta_d_dx;
+    const double dyd_dy =
+        (x * x) / rho3 * theta_d + (y * inv_rho) * dtheta_d_dy;
+    const double dyd_dz = (y * inv_rho) * dtheta_d_dz;
+    (*jac_point)(0, 0) = K.fx * dxd_dx;
+    (*jac_point)(0, 1) = K.fx * dxd_dy;
+    (*jac_point)(0, 2) = K.fx * dxd_dz;
+    (*jac_point)(1, 0) = fy * dyd_dx;
+    (*jac_point)(1, 1) = fy * dyd_dy;
+    (*jac_point)(1, 2) = fy * dyd_dz;
+  }
+  return true;
 }
 
 } // namespace
 
+double fisheye_effective_theta_max(const Intrinsics& K) {
+  if (std::isfinite(K.theta_max) && K.theta_max > 0.0)
+    return K.theta_max;
+  return kDefaultFisheyeThetaMax;
+}
+
 bool is_valid_fisheye_domain(const Intrinsics& K, double theta_max, int samples) {
+  if (theta_max <= 0.0)
+    theta_max = fisheye_effective_theta_max(K);
   if (!K.is_valid() || !K.is_fisheye() || !std::isfinite(theta_max) ||
-      theta_max <= 0.0 || theta_max >= kHalfPi + 1e-9 || samples < 2)
+      theta_max <= 0.0 || theta_max > kPi + 1e-12 || samples < 2)
     return false;
 
   double previous = fisheye_theta_distorted(0.0, K);
@@ -225,6 +363,14 @@ bool project_camera_point_with_jacobian(
     return equirectangular_project_point_with_jacobian(
         K.width, K.height, point_camera, pixel, jac_point);
   }
+  if (K.is_fisheye()) {
+    if (jac_point)
+      jac_point->setZero();
+    if (jac_intrinsics)
+      jac_intrinsics->setZero();
+    return fisheye_project_theta(K, point_camera, pixel, jac_point,
+                                 jac_intrinsics);
+  }
   if (point_camera.z() <= kProjectionEpsilon)
     return false;
   if (jac_point)
@@ -238,28 +384,22 @@ bool project_camera_point_with_jacobian(
   double xd = 0.0, yd = 0.0;
   double dxd_dx = 0.0, dxd_dy = 0.0, dyd_dx = 0.0, dyd_dy = 0.0;
 
-  if (K.is_fisheye()) {
-    if (!fisheye_distort_normalized_with_jacobian(
-            x, y, K, &xd, &yd, &dxd_dx, &dxd_dy, &dyd_dx, &dyd_dy))
-      return false;
-  } else {
-    const double r2 = x * x + y * y;
-    const double r4 = r2 * r2;
-    const double r6 = r4 * r2;
-    const double radial = 1.0 + K.k1 * r2 + K.k2 * r4 + K.k3 * r6;
-    const double drad_dx = 2.0 * x * (K.k1 + 2.0 * K.k2 * r2 +
-                                       3.0 * K.k3 * r4);
-    const double drad_dy = 2.0 * y * (K.k1 + 2.0 * K.k2 * r2 +
-                                       3.0 * K.k3 * r4);
-    const double tx = 2.0 * K.p2 * x * y + K.p1 * (r2 + 2.0 * x * x);
-    const double ty = 2.0 * K.p1 * x * y + K.p2 * (r2 + 2.0 * y * y);
-    xd = radial * x + tx;
-    yd = radial * y + ty;
-    dxd_dx = radial + x * drad_dx + 2.0 * K.p2 * y + 6.0 * K.p1 * x;
-    dxd_dy = x * drad_dy + 2.0 * K.p2 * x + 2.0 * K.p1 * y;
-    dyd_dx = y * drad_dx + 2.0 * K.p1 * y + 2.0 * K.p2 * x;
-    dyd_dy = radial + y * drad_dy + 2.0 * K.p1 * x + 6.0 * K.p2 * y;
-  }
+  const double r2 = x * x + y * y;
+  const double r4 = r2 * r2;
+  const double r6 = r4 * r2;
+  const double radial = 1.0 + K.k1 * r2 + K.k2 * r4 + K.k3 * r6;
+  const double drad_dx = 2.0 * x * (K.k1 + 2.0 * K.k2 * r2 +
+                                     3.0 * K.k3 * r4);
+  const double drad_dy = 2.0 * y * (K.k1 + 2.0 * K.k2 * r2 +
+                                     3.0 * K.k3 * r4);
+  const double tx = 2.0 * K.p2 * x * y + K.p1 * (r2 + 2.0 * x * x);
+  const double ty = 2.0 * K.p1 * x * y + K.p2 * (r2 + 2.0 * y * y);
+  xd = radial * x + tx;
+  yd = radial * y + ty;
+  dxd_dx = radial + x * drad_dx + 2.0 * K.p2 * y + 6.0 * K.p1 * x;
+  dxd_dy = x * drad_dy + 2.0 * K.p2 * x + 2.0 * K.p1 * y;
+  dyd_dx = y * drad_dx + 2.0 * K.p1 * y + 2.0 * K.p2 * x;
+  dyd_dy = radial + y * drad_dy + 2.0 * K.p1 * x + 6.0 * K.p2 * y;
 
   const double fy = K.fy;
   (*pixel).x() = K.fx * xd + K.cx;
@@ -275,42 +415,16 @@ bool project_camera_point_with_jacobian(
     (*jac_intrinsics)(1, kSigma) = K.fx * yd;
     (*jac_intrinsics)(1, kCy) = 1.0;
 
-    if (K.is_fisheye()) {
-      const double theta = std::atan2(std::hypot(x, y), 1.0);
-      const double theta2 = theta * theta;
-      const double theta4 = theta2 * theta2;
-      const double theta6 = theta4 * theta2;
-      const double theta8 = theta6 * theta2;
-      // x_d = x * theta_d / r and theta_d contains
-      // theta^(2n+1) for k_n.  The theta/r factor is easy to
-      // miss away from the optical axis.
-      const double r = std::hypot(x, y);
-      // lim_{r->0} atan(r)/r = 1.  Avoid manufacturing NaNs in the
-      // centre Jacobian when the projected ray is exactly on-axis.
-      const double theta_over_r = r < kProjectionEpsilon ? 1.0 : theta / r;
-      (*jac_intrinsics)(0, kK1) = K.fx * x * theta_over_r * theta2;
-      (*jac_intrinsics)(0, kK2) = K.fx * x * theta_over_r * theta4;
-      (*jac_intrinsics)(0, kK3) = K.fx * x * theta_over_r * theta6;
-      (*jac_intrinsics)(0, kK4) = K.fx * x * theta_over_r * theta8;
-      (*jac_intrinsics)(1, kK1) = fy * y * theta_over_r * theta2;
-      (*jac_intrinsics)(1, kK2) = fy * y * theta_over_r * theta4;
-      (*jac_intrinsics)(1, kK3) = fy * y * theta_over_r * theta6;
-      (*jac_intrinsics)(1, kK4) = fy * y * theta_over_r * theta8;
-    } else {
-      const double r2 = x * x + y * y;
-      const double r4 = r2 * r2;
-      const double r6 = r4 * r2;
-      (*jac_intrinsics)(0, kK1) = K.fx * x * r2;
-      (*jac_intrinsics)(0, kK2) = K.fx * x * r4;
-      (*jac_intrinsics)(0, kK3) = K.fx * x * r6;
-      (*jac_intrinsics)(0, kP1) = K.fx * (r2 + 2.0 * x * x);
-      (*jac_intrinsics)(0, kP2) = K.fx * 2.0 * x * y;
-      (*jac_intrinsics)(1, kK1) = fy * y * r2;
-      (*jac_intrinsics)(1, kK2) = fy * y * r4;
-      (*jac_intrinsics)(1, kK3) = fy * y * r6;
-      (*jac_intrinsics)(1, kP1) = fy * 2.0 * x * y;
-      (*jac_intrinsics)(1, kP2) = fy * (r2 + 2.0 * y * y);
-    }
+    (*jac_intrinsics)(0, kK1) = K.fx * x * r2;
+    (*jac_intrinsics)(0, kK2) = K.fx * x * r4;
+    (*jac_intrinsics)(0, kK3) = K.fx * x * r6;
+    (*jac_intrinsics)(0, kP1) = K.fx * (r2 + 2.0 * x * x);
+    (*jac_intrinsics)(0, kP2) = K.fx * 2.0 * x * y;
+    (*jac_intrinsics)(1, kK1) = fy * y * r2;
+    (*jac_intrinsics)(1, kK2) = fy * y * r4;
+    (*jac_intrinsics)(1, kK3) = fy * y * r6;
+    (*jac_intrinsics)(1, kP1) = fy * 2.0 * x * y;
+    (*jac_intrinsics)(1, kP2) = fy * (r2 + 2.0 * y * y);
   }
 
   if (jac_point) {
@@ -334,31 +448,29 @@ bool pixel_to_bearing(const Intrinsics& K, const Eigen::Vector2d& pixel,
   if (!bearing || !K.is_valid() || !pixel.allFinite() ||
       K.fx <= 0.0 || K.fy <= 0.0)
     return false;
-  const double xd = (pixel.x() - K.cx) / K.fx;
-  const double yd = (pixel.y() - K.cy) / K.fy;
-  double xu = 0.0, yu = 0.0;
   if (K.is_fisheye()) {
-    if (!fisheye_undistort_normalized(xd, yd, K, &xu, &yu,
-                                      max_iterations, tolerance))
-      return false;
-  } else {
     if (max_iterations <= 0 || tolerance <= 0.0)
       return false;
-    xu = xd;
-    yu = yd;
-    for (int i = 0; i < max_iterations; ++i) {
-      double x_distorted = 0.0, y_distorted = 0.0;
-      distort_normalised(xu, yu, K.k1, K.k2, K.k3, K.p1, K.p2,
-                         &x_distorted, &y_distorted);
-      const double dx = x_distorted - xd;
-      const double dy = y_distorted - yd;
-      xu -= dx;
-      yu -= dy;
-      if (std::hypot(dx, dy) <= tolerance)
-        break;
-      if (i + 1 == max_iterations)
-        return false;
-    }
+    return fisheye_pixel_to_bearing(K, pixel, bearing, max_iterations,
+                                    tolerance);
+  }
+  const double xd = (pixel.x() - K.cx) / K.fx;
+  const double yd = (pixel.y() - K.cy) / K.fy;
+  double xu = xd, yu = yd;
+  if (max_iterations <= 0 || tolerance <= 0.0)
+    return false;
+  for (int i = 0; i < max_iterations; ++i) {
+    double x_distorted = 0.0, y_distorted = 0.0;
+    distort_normalised(xu, yu, K.k1, K.k2, K.k3, K.p1, K.p2,
+                       &x_distorted, &y_distorted);
+    const double dx = x_distorted - xd;
+    const double dy = y_distorted - yd;
+    xu -= dx;
+    yu -= dy;
+    if (std::hypot(dx, dy) <= tolerance)
+      break;
+    if (i + 1 == max_iterations)
+      return false;
   }
   Eigen::Vector3d ray(xu, yu, 1.0);
   const double norm = ray.norm();
@@ -402,7 +514,9 @@ bool bearing_to_pixel(const Intrinsics& K, const Eigen::Vector3d& bearing,
   if (K.is_equirectangular())
     return K.is_valid() && equirectangular_bearing_to_pixel(
                                K.width, K.height, bearing, pixel);
-  if (!bearing.allFinite() || bearing.z() <= kProjectionEpsilon)
+  if (!bearing.allFinite())
+    return false;
+  if (!K.is_fisheye() && bearing.z() <= kProjectionEpsilon)
     return false;
   return project_camera_point(K, bearing, pixel);
 }
@@ -459,7 +573,8 @@ void undistort_point(const Intrinsics& K, double u_px_in, double v_px_in,
   }
   if (K.is_fisheye()) {
     Eigen::Vector3d bearing;
-    if (!pixel_to_bearing(K, Eigen::Vector2d(u_px_in, v_px_in), &bearing)) {
+    if (!pixel_to_bearing(K, Eigen::Vector2d(u_px_in, v_px_in), &bearing) ||
+        bearing.z() <= kProjectionEpsilon) {
       *u_px_out = std::numeric_limits<double>::quiet_NaN();
       *v_px_out = std::numeric_limits<double>::quiet_NaN();
       return;

@@ -38,9 +38,11 @@
 #include "cmdLine/cmdLine.h"
 #include "project_loader.h"
 
-#include "algorithm/io/track_store_idc.h"
+#include "algorithm/export/colmap_camera_model.h"
 #include "algorithm/export/point_color_utils.h"
+#include "algorithm/io/track_store_idc.h"
 #include "algorithm/modules/camera/camera_utils.h"
+#include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
 #include "algorithm/modules/sfm/incremental_sfm_pipeline.h"
 #include "algorithm/modules/sfm/track_store.h"
 
@@ -133,14 +135,16 @@ static bool write_bundler(const std::string& out_dir, const std::vector<std::str
                           const std::vector<bool>& registered,
                           const std::vector<camera::Intrinsics>& cameras,
                           const std::vector<int>& image_to_camera_index, const TrackStore& store,
-                          int bundler_max_cameras = -1,
-                          const std::string& features_dir = "",
+                          int bundler_max_cameras = -1, const std::string& features_dir = "",
                           bool nest_under_bundler_subdir = true) {
-  for (const auto& K : cameras) {
-    if (K.is_equirectangular()) {
-      LOG(INFO) << "Bundler export skipped: Bundler cameras cannot represent a full panorama";
-      return false;
-    }
+  std::string bundler_skip_reason;
+  if (!algorithm::bundler_supports_cameras(cameras, &bundler_skip_reason)) {
+    LOG(WARNING) << bundler_skip_reason;
+    const std::string stale_dir = nest_under_bundler_subdir ? (out_dir + "/bundler") : out_dir;
+    std::error_code ec;
+    std::filesystem::remove(stale_dir + "/bundle.out", ec);
+    std::filesystem::remove(stale_dir + "/list.txt", ec);
+    return false;
   }
   std::string write_dir = out_dir;
   if (nest_under_bundler_subdir) {
@@ -164,14 +168,13 @@ static bool write_bundler(const std::string& out_dir, const std::vector<std::str
   std::vector<int> reg_indices;
   if (bundler_max_cameras > 0 && static_cast<int>(all_reg_indices.size()) > bundler_max_cameras) {
     reg_indices.reserve(static_cast<size_t>(bundler_max_cameras));
-    const double step =
-        static_cast<double>(all_reg_indices.size() - 1) / (bundler_max_cameras - 1);
+    const double step = static_cast<double>(all_reg_indices.size() - 1) / (bundler_max_cameras - 1);
     for (int k = 0; k < bundler_max_cameras; ++k) {
       const int idx = static_cast<int>(std::round(k * step));
       reg_indices.push_back(all_reg_indices[static_cast<size_t>(idx)]);
     }
-    LOG(INFO) << "write_bundler: subsampled " << all_reg_indices.size()
-              << " registered cameras → " << reg_indices.size() << " for Bundler output";
+    LOG(INFO) << "write_bundler: subsampled " << all_reg_indices.size() << " registered cameras → "
+              << reg_indices.size() << " for Bundler output";
   } else {
     reg_indices = all_reg_indices;
   }
@@ -315,8 +318,14 @@ static double track_mean_reprojection_error_px(
     const Eigen::Vector3d& C = poses_C[static_cast<size_t>(im)];
     Eigen::Vector3d p = R * (X - C);
     const camera::Intrinsics& K = cameras[static_cast<size_t>(ci)];
-    if (!K.is_equirectangular() && p(2) <= 1e-12)
+    if (K.is_fisheye()) {
+      Eigen::Vector3d bearing;
+      if (!camera::pixel_to_bearing(K, Eigen::Vector2d(o.u, o.v), &bearing) ||
+          p.dot(bearing) <= 1e-12)
+        continue;
+    } else if (!K.is_equirectangular() && p(2) <= 1e-12) {
       continue;
+    }
     Eigen::Vector2d predicted;
     if (!camera::project_camera_point(K, p, &predicted))
       continue;
@@ -356,9 +365,9 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
   const std::string sparse_dir = out_dir + "/colmap/sparse/0";
   try {
     fs::create_directories(sparse_dir);
-    const std::vector<const char*> stale_files = text_format
-        ? std::vector<const char*>{"cameras.bin", "images.bin", "points3D.bin"}
-        : std::vector<const char*>{"cameras.txt", "images.txt", "points3D.txt"};
+    const std::vector<const char*> stale_files =
+        text_format ? std::vector<const char*>{"cameras.bin", "images.bin", "points3D.bin"}
+                    : std::vector<const char*>{"cameras.txt", "images.txt", "points3D.txt"};
     for (const char* name : stale_files) {
       std::error_code ec;
       fs::remove(fs::path(sparse_dir) / name, ec);
@@ -395,85 +404,29 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
       cam_to_colmap_id[static_cast<size_t>(ci)] = next_cam_id++;
   }
 
-  // COLMAP binary model IDs: OPENCV=4, FULL_OPENCV=6. The format is little-endian.
+  // COLMAP binary model IDs: OPENCV=4, OPENCV_FISHEYE=5, FULL_OPENCV=6, EQUIRECTANGULAR=17.
   auto write_binary = [](std::ofstream& f, const auto& value) {
     f.write(reinterpret_cast<const char*>(&value), sizeof(value));
   };
 
   // ── cameras.bin / cameras.txt ────────────────────────────────────────────
   const std::string cams_path = sparse_dir + (text_format ? "/cameras.txt" : "/cameras.bin");
-  if (text_format) {
-    std::ofstream f(cams_path);
-    if (!f.is_open()) {
-      LOG(ERROR) << "Cannot write " << cams_path;
-      return false;
-    }
-    f << "# Camera list with one line of data per camera:\n"
-      << "#   CAMERA_ID, MODEL, WIDTH, HEIGHT, PARAMS[]\n"
-      << "# Number of cameras: " << (next_cam_id - 1) << "\n";
-    f << std::fixed << std::setprecision(6);
-    for (int ci = 0; ci < n_cams; ++ci) {
-      if (cam_to_colmap_id[static_cast<size_t>(ci)] == 0)
-        continue;
-      const camera::Intrinsics& K = cameras[static_cast<size_t>(ci)];
-      const int cmap_id = cam_to_colmap_id[static_cast<size_t>(ci)];
-      // COLMAP OpenCV tangential order differs from internal ContextCapture: OpenCV p1 = K.p2,
-      // OpenCV p2 = K.p1.
-      // - OPENCV: fx fy cx cy k1 k2 p1 p2 — only two radial coeffs (no k3 in this model).
-      // - FULL_OPENCV: fx fy cx cy k1 k2 p1 p2 k3 k4 k5 k6 — rational radial; with k4=k5=k6=0
-      //   matches polynomial (1 + k1*r² + k2*r⁴ + k3*r⁶) / 1, i.e. standard OpenCV + k3.
-      if (K.is_equirectangular()) {
-        f << cmap_id << " EQUIRECTANGULAR " << K.width << " " << K.height
-          << " " << K.width << " " << K.height << "\n";
-      } else if (K.is_fisheye()) {
-        f << cmap_id << " OPENCV_FISHEYE " << K.width << " " << K.height << " "
-          << K.fx << " " << K.fy << " " << K.cx << " " << K.cy << " "
-          << K.k1 << " " << K.k2 << " " << K.k3 << " " << K.k4 << "\n";
-      } else if (std::abs(K.k3) <= 1e-12) {
-        f << cmap_id << " OPENCV " << K.width << " " << K.height << " " << K.fx << " " << K.fy
-          << " " << K.cx << " " << K.cy << " " << K.k1 << " " << K.k2 << " " << K.p2 << " " << K.p1
-          << "\n";
-      } else {
-        f << cmap_id << " FULL_OPENCV " << K.width << " " << K.height << " " << K.fx << " " << K.fy
-          << " " << K.cx << " " << K.cy << " " << K.k1 << " " << K.k2 << " " << K.p2 << " " << K.p1
-          << " " << K.k3 << " 0 0 0\n";
-      }
-    }
-  } else {
-    std::ofstream f(cams_path, std::ios::binary);
-    if (!f.is_open()) {
-      LOG(ERROR) << "Cannot write " << cams_path;
-      return false;
-    }
-    const uint64_t count = static_cast<uint64_t>(next_cam_id - 1);
-    write_binary(f, count);
-    for (int ci = 0; ci < n_cams; ++ci) {
-      const uint32_t camera_id = static_cast<uint32_t>(cam_to_colmap_id[static_cast<size_t>(ci)]);
-      if (camera_id == 0)
-        continue;
-      const camera::Intrinsics& K = cameras[static_cast<size_t>(ci)];
-      const bool full_opencv = std::abs(K.k3) > 1e-12;
-      const uint32_t model_id = full_opencv ? 6u : 4u;
-      const uint64_t width = static_cast<uint64_t>(K.width);
-      const uint64_t height = static_cast<uint64_t>(K.height);
-      const double params[] = {K.fx, K.fy, K.cx, K.cy, K.k1, K.k2, K.p2, K.p1};
-      write_binary(f, camera_id);
-      write_binary(f, model_id);
-      write_binary(f, width);
-      write_binary(f, height);
-      for (double param : params)
-        write_binary(f, param);
-      if (full_opencv) {
-        const double tail[] = {K.k3, 0.0, 0.0, 0.0};
-        for (double param : tail)
-          write_binary(f, param);
-      }
-    }
-    if (!f) {
-      LOG(ERROR) << "Write failed for " << cams_path;
-      return false;
-    }
+  std::vector<algorithm::ColmapCameraExport> colmap_cameras;
+  colmap_cameras.reserve(static_cast<size_t>(next_cam_id - 1));
+  for (int ci = 0; ci < n_cams; ++ci) {
+    const uint32_t camera_id = static_cast<uint32_t>(cam_to_colmap_id[static_cast<size_t>(ci)]);
+    if (camera_id == 0)
+      continue;
+    algorithm::ColmapCameraExport exported;
+    exported.camera_id = camera_id;
+    exported.K = cameras[static_cast<size_t>(ci)];
+    colmap_cameras.push_back(exported);
   }
+  const bool cameras_ok = text_format
+                              ? algorithm::write_colmap_cameras_txt(cams_path, colmap_cameras)
+                              : algorithm::write_colmap_cameras_bin(cams_path, colmap_cameras);
+  if (!cameras_ok)
+    return false;
   LOG(INFO) << "write_colmap: wrote " << cams_path;
 
   // ── Build per-image 2D → 3D observation lists (for images.txt + points3D.txt) ────
@@ -487,7 +440,7 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
   // Collect valid tracks and assign 1-based COLMAP point3D IDs
   struct ColmapPoint3D {
     float x, y, z;
-    int point3d_id;                         // 1-based
+    int point3d_id; // 1-based
     uint8_t r = 128, g = 128, b = 128;
     double mean_reproj_px;                  ///< COLMAP points3D.txt ERROR field
     std::vector<std::pair<int, int>> track; // (colmap_image_id, point2d_idx)
@@ -613,10 +566,12 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
       const int ci = image_to_camera_index[static_cast<size_t>(i)];
       const uint32_t camera_id = static_cast<uint32_t>(cam_to_colmap_id[static_cast<size_t>(ci)]);
       const Eigen::Quaterniond q(poses_R[static_cast<size_t>(i)]);
-      const Eigen::Vector3d t = poses_R[static_cast<size_t>(i)] * (-poses_C[static_cast<size_t>(i)]);
-      const std::string name = (i < static_cast<int>(image_paths.size()))
-          ? fs::path(image_paths[static_cast<size_t>(i)]).filename().string()
-          : "image_" + std::to_string(i) + ".jpg";
+      const Eigen::Vector3d t =
+          poses_R[static_cast<size_t>(i)] * (-poses_C[static_cast<size_t>(i)]);
+      const std::string name =
+          (i < static_cast<int>(image_paths.size()))
+              ? fs::path(image_paths[static_cast<size_t>(i)]).filename().string()
+              : "image_" + std::to_string(i) + ".jpg";
       write_binary(f, image_id);
       for (double value : {q.w(), q.x(), q.y(), q.z(), t(0), t(1), t(2)})
         write_binary(f, value);
@@ -763,8 +718,7 @@ int main(int argc, char* argv[]) {
               .doc("Maximum BA snapshots to write (0=unlimited)."));
   cmd.add(make_option(0, ba_snapshot_capture_failures, "ba-snapshot-capture-failures")
               .doc("Keep failed BA problems too (1=on, 0=off)."));
-  cmd.add(make_switch(0, "text")
-              .doc("Write COLMAP text (.txt); default is binary (.bin)."));
+  cmd.add(make_switch(0, "text").doc("Write COLMAP text (.txt); default is binary (.bin)."));
   cmd.add(make_option(0, max_registered_images, "max-registered-images")
               .doc("Early stop when registered image count reaches this cap (0=disabled)."));
   cmd.add(make_option(0, init_min_inliers, "init-min-inliers")
@@ -772,11 +726,15 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, init_max_forward_motion, "init-max-forward-motion")
               .doc("Initial pair gate: max |tz|/||t|| forward-motion ratio (default: 0.95)."));
   cmd.add(make_option(0, init_min_angle_deg, "init-min-angle-deg")
-              .doc("Initial pair gate: minimum per-point triangulation angle in degrees (default: 2.0)."));
-  cmd.add(make_option(0, init_min_median_angle_deg, "init-min-median-angle-deg")
-              .doc("Initial pair gate: minimum median triangulation angle in degrees (default: 30.0)."));
+              .doc("Initial pair gate: minimum per-point triangulation angle in degrees (default: "
+                   "2.0)."));
+  cmd.add(
+      make_option(0, init_min_median_angle_deg, "init-min-median-angle-deg")
+          .doc(
+              "Initial pair gate: minimum median triangulation angle in degrees (default: 30.0)."));
   cmd.add(make_option(0, resection_min_inliers, "resection-min-inliers")
-              .doc("Resection gate: minimum PnP RANSAC inliers to accept new image registration (default: 30)."));
+              .doc("Resection gate: minimum PnP RANSAC inliers to accept new image registration "
+                   "(default: 30)."));
   cmd.add(make_switch('v', "verbose").doc("Verbose (INFO)"));
   cmd.add(make_switch('q', "quiet").doc("Quiet (ERROR only)"));
   cmd.add(make_switch('h', "help").doc("Show help"));
@@ -806,15 +764,14 @@ int main(int argc, char* argv[]) {
     cmd.printHelp(std::cerr, argv[0]);
     return 1;
   }
-  if (ba_snapshot_max_cases < 0 || (ba_snapshot_capture_failures != 0 &&
-                                    ba_snapshot_capture_failures != 1)) {
+  if (ba_snapshot_max_cases < 0 ||
+      (ba_snapshot_capture_failures != 0 && ba_snapshot_capture_failures != 1)) {
     std::cerr << "Error: invalid BA snapshot option\n\n";
     cmd.printHelp(std::cerr, argv[0]);
     return 1;
   }
   if (cmd.used("ba-snapshot") && ba_snapshot_dir.empty())
-    ba_snapshot_dir =
-        (std::filesystem::path(output_dir) / "ba_snapshot").string();
+    ba_snapshot_dir = (std::filesystem::path(output_dir) / "ba_snapshot").string();
   if (max_registered_images < 0) {
     std::cerr << "Error: --max-registered-images must be >= 0\n\n";
     cmd.printHelp(std::cerr, argv[0]);
@@ -861,6 +818,14 @@ int main(int argc, char* argv[]) {
     ScopedTimer timer("load_project_data");
     if (!load_project_data(project_path, &project)) {
       LOG(ERROR) << "Failed to load project from " << project_path;
+      return 1;
+    }
+  }
+  {
+    std::string camera_contract_reason;
+    if (!check_default_sfm_camera_contract(project.cameras, nullptr, nullptr,
+                                           &camera_contract_reason)) {
+      LOG(ERROR) << camera_contract_reason;
       return 1;
     }
   }
@@ -917,8 +882,7 @@ int main(int argc, char* argv[]) {
   // late no-candidate rescue path, and low-overlap sequence tails could never
   // be registered.
   if (cmd.used("resection-min-inliers")) {
-    opts.resection.min_3d2d_count =
-        std::min(opts.resection.min_3d2d_count, resection_min_inliers);
+    opts.resection.min_3d2d_count = std::min(opts.resection.min_3d2d_count, resection_min_inliers);
     LOG(INFO) << "--resection-min-inliers=" << resection_min_inliers
               << ": candidate minimum 3D-2D count=" << opts.resection.min_3d2d_count;
   }
@@ -983,21 +947,20 @@ int main(int argc, char* argv[]) {
     const int snap_max_cams = bundler_max_cameras;
     const std::string snap_base = debug_dir;
     const std::string snap_features_dir = features_dir;
-    opts.debug.on_snapshot = [snap_image_paths, snap_cameras, snap_img2cam, snap_max_cams,
-                              snap_base, snap_features_dir](
-                                 int sfm_iter, int num_registered,
-                                 const std::vector<Eigen::Matrix3d>& R,
-                                 const std::vector<Eigen::Vector3d>& C,
-                                 const std::vector<bool>& reg, const TrackStore& store) {
-      std::ostringstream ss;
-      ss << snap_base << "/iter_" << std::setw(4) << std::setfill('0') << sfm_iter;
-      const std::string iter_dir = ss.str();
-      std::filesystem::create_directories(iter_dir);
-      write_bundler(iter_dir, snap_image_paths, R, C, reg, snap_cameras, snap_img2cam, store,
-                    snap_max_cams, snap_features_dir, /*nest_under_bundler_subdir=*/false);
-      LOG(INFO) << "[debug] iter=" << sfm_iter << " n_reg=" << num_registered << " snapshot → "
-                << iter_dir;
-    };
+    opts.debug.on_snapshot =
+        [snap_image_paths, snap_cameras, snap_img2cam, snap_max_cams, snap_base,
+         snap_features_dir](int sfm_iter, int num_registered, const std::vector<Eigen::Matrix3d>& R,
+                            const std::vector<Eigen::Vector3d>& C, const std::vector<bool>& reg,
+                            const TrackStore& store) {
+          std::ostringstream ss;
+          ss << snap_base << "/iter_" << std::setw(4) << std::setfill('0') << sfm_iter;
+          const std::string iter_dir = ss.str();
+          std::filesystem::create_directories(iter_dir);
+          write_bundler(iter_dir, snap_image_paths, R, C, reg, snap_cameras, snap_img2cam, store,
+                        snap_max_cams, snap_features_dir, /*nest_under_bundler_subdir=*/false);
+          LOG(INFO) << "[debug] iter=" << sfm_iter << " n_reg=" << num_registered << " snapshot → "
+                    << iter_dir;
+        };
     LOG(INFO) << "--debug-dir=" << debug_dir << "  interval=" << opts.debug.snapshot_every_n_iters
               << "  max_cameras="
               << (bundler_max_cameras > 0 ? std::to_string(bundler_max_cameras) : "all");
@@ -1067,16 +1030,25 @@ int main(int argc, char* argv[]) {
 
     for (int i = 0; i < n_imgs; ++i) {
       sfm_pose.registered[static_cast<size_t>(i)] = registered[static_cast<size_t>(i)] ? 1 : 0;
-      sfm_pose.cam_idx[static_cast<size_t>(i)] = project.image_to_camera_index[static_cast<size_t>(i)];
+      sfm_pose.cam_idx[static_cast<size_t>(i)] =
+          project.image_to_camera_index[static_cast<size_t>(i)];
       if (registered[static_cast<size_t>(i)]) {
         const auto& R = poses_R[static_cast<size_t>(i)];
         const auto& C = poses_C[static_cast<size_t>(i)];
         float* r = &sfm_pose.pose_R[static_cast<size_t>(i) * 9];
-        r[0] = static_cast<float>(R(0,0)); r[1] = static_cast<float>(R(0,1)); r[2] = static_cast<float>(R(0,2));
-        r[3] = static_cast<float>(R(1,0)); r[4] = static_cast<float>(R(1,1)); r[5] = static_cast<float>(R(1,2));
-        r[6] = static_cast<float>(R(2,0)); r[7] = static_cast<float>(R(2,1)); r[8] = static_cast<float>(R(2,2));
+        r[0] = static_cast<float>(R(0, 0));
+        r[1] = static_cast<float>(R(0, 1));
+        r[2] = static_cast<float>(R(0, 2));
+        r[3] = static_cast<float>(R(1, 0));
+        r[4] = static_cast<float>(R(1, 1));
+        r[5] = static_cast<float>(R(1, 2));
+        r[6] = static_cast<float>(R(2, 0));
+        r[7] = static_cast<float>(R(2, 1));
+        r[8] = static_cast<float>(R(2, 2));
         float* c = &sfm_pose.pose_C[static_cast<size_t>(i) * 3];
-        c[0] = static_cast<float>(C(0)); c[1] = static_cast<float>(C(1)); c[2] = static_cast<float>(C(2));
+        c[0] = static_cast<float>(C(0));
+        c[1] = static_cast<float>(C(1));
+        c[2] = static_cast<float>(C(2));
       }
     }
 
@@ -1087,11 +1059,16 @@ int main(int argc, char* argv[]) {
     for (int ci = 0; ci < sfm_pose.num_cameras; ++ci) {
       const auto& K = project.cameras[static_cast<size_t>(ci)];
       float* k = &sfm_pose.intrinsics[static_cast<size_t>(ci) * 11];
-      k[0] = static_cast<float>(K.fx);  k[1] = static_cast<float>(K.fy);
-      k[2] = static_cast<float>(K.cx);  k[3] = static_cast<float>(K.cy);
-      k[4] = static_cast<float>(K.width); k[5] = static_cast<float>(K.height);
-      k[6] = static_cast<float>(K.k1);  k[7] = static_cast<float>(K.k2);
-      k[8] = static_cast<float>(K.k3);  k[9] = static_cast<float>(K.p1);
+      k[0] = static_cast<float>(K.fx);
+      k[1] = static_cast<float>(K.fy);
+      k[2] = static_cast<float>(K.cx);
+      k[3] = static_cast<float>(K.cy);
+      k[4] = static_cast<float>(K.width);
+      k[5] = static_cast<float>(K.height);
+      k[6] = static_cast<float>(K.k1);
+      k[7] = static_cast<float>(K.k2);
+      k[8] = static_cast<float>(K.k3);
+      k[9] = static_cast<float>(K.p1);
       k[10] = static_cast<float>(K.p2);
       sfm_pose.intrinsics_k4[static_cast<size_t>(ci)] = static_cast<float>(K.k4);
       sfm_pose.camera_model[static_cast<size_t>(ci)] =

@@ -7,6 +7,7 @@
 #include "../camera/equirectangular_camera.h"
 
 #include "../camera/camera_utils.h"
+#include "observation_depth.h"
 #include "../geometry/gpu_geo_ransac.h"
 
 #include <PoseLib/robust.h>
@@ -762,7 +763,10 @@ int prune_resection_observations_reprojection(TrackStore* store, int image_index
     const Eigen::Vector3d X(static_cast<double>(tx), static_cast<double>(ty),
                             static_cast<double>(tz));
     const Eigen::Vector3d p = R * (X - C);
-    if (!K.is_equirectangular() && p(2) <= 1e-12) {
+    Observation depth_obs;
+    store->get_obs(obs_id, &depth_obs);
+    if (!observation_in_front(K, R, C, X, static_cast<double>(depth_obs.u),
+                              static_cast<double>(depth_obs.v))) {
       store->mark_observation_deleted(obs_id);
       dirty_tracks.insert(tid);
       ++marked;

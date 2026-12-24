@@ -557,6 +557,15 @@ struct CameraModel {
   bool allow_refinement = false; ///< 用户是否允许自动估计/BA 修改已提供参数
   OptimizationFlags optimization_flags; ///< BA中的优化标记
 
+  /// Optional fisheye field of view in degrees.  `<= 0` means unset.
+  double fov_deg = 0.0;
+  /// Optional imaging-circle center and radius in pixels.  Radius `<= 0` means unset.
+  double image_circle_cx = 0.0;
+  double image_circle_cy = 0.0;
+  double image_circle_radius = 0.0;
+  /// Optional invertible fisheye incidence limit in radians.  `<= 0` means unset.
+  double theta_max = 0.0;
+
   // ─────────────────────────────────────────────────────────
   // 5. 方法（仅数据验证和格式化，不包含算法）
   // ─────────────────────────────────────────────────────────
@@ -613,6 +622,10 @@ struct CameraModel {
     }
     if (version >= 4) {
       ar(CEREAL_NVP(parameter_source), CEREAL_NVP(allow_refinement));
+    }
+    if (version >= 5) {
+      ar(CEREAL_NVP(fov_deg), CEREAL_NVP(image_circle_cx), CEREAL_NVP(image_circle_cy),
+         CEREAL_NVP(image_circle_radius), CEREAL_NVP(theta_max));
     }
   }
 };
@@ -1176,7 +1189,7 @@ CEREAL_CLASS_VERSION(insight::database::Measurement::SLAMMeasurement, 1);
 CEREAL_CLASS_VERSION(insight::database::OptimizedPose, 1);
 CEREAL_CLASS_VERSION(insight::database::OptimizationFlags, 3); ///< v3: 增加 fisheye k4
 CEREAL_CLASS_VERSION(insight::database::OptimizationConfig, 1); ///< v1: 新增优化参数配置
-CEREAL_CLASS_VERSION(insight::database::CameraModel, 4); ///< v4: 增加 fisheye k4 与参数来源状态
+CEREAL_CLASS_VERSION(insight::database::CameraModel, 5); ///< v5: 增加鱼眼视场、成像圆与 theta_max
 CEREAL_CLASS_VERSION(insight::database::CameraRig, 1);
 CEREAL_CLASS_VERSION(insight::database::CameraRig::CameraMount, 1);
 CEREAL_CLASS_VERSION(insight::database::Image, 2);      ///< v2: 增加gnss_data字段

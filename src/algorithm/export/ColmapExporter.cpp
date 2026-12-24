@@ -7,12 +7,13 @@
  */
 
 #include "ColmapExporter.h"
+#include "algorithm/export/colmap_camera_model.h"
+#include "algorithm/modules/camera/camera_types.h"
 #include "database/database_types.h"
-#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <glog/logging.h>
-#include <iomanip>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -71,7 +72,7 @@ bool ColmapExporter::create_directory_structure(const std::string& outputDir) {
 }
 
 bool ColmapExporter::create_colmap_database(const insight::database::Project& project,
-                                             const std::string& dbPath) {
+                                            const std::string& dbPath) {
   // TODO: 实现COLMAP数据库创建
   // 这需要：
   // 1. SQLite库支持
@@ -140,7 +141,7 @@ bool ColmapExporter::link_image_files(const insight::database::Project& project,
 }
 
 bool ColmapExporter::create_sparse_files(const insight::database::Project& project,
-                                          const std::string& sparseDir) {
+                                         const std::string& sparseDir) {
   // 创建images.txt
   std::string imagesPath = sparseDir + "/images.txt";
   if (!write_images_text(project, imagesPath)) {
@@ -163,7 +164,7 @@ bool ColmapExporter::create_sparse_files(const insight::database::Project& proje
 }
 
 bool ColmapExporter::write_images_text(const insight::database::Project& project,
-                                     const std::string& filepath) {
+                                       const std::string& filepath) {
   std::ofstream file(filepath);
   if (!file.is_open()) {
     LOG(ERROR) << "Failed to open images.txt for writing: " << filepath;
@@ -195,63 +196,53 @@ bool ColmapExporter::write_images_text(const insight::database::Project& project
   return true;
 }
 
-bool ColmapExporter::write_cameras_text(const insight::database::Project& project,
-                                      const std::string& filepath) {
-  std::ofstream file(filepath);
-  if (!file.is_open()) {
-    LOG(ERROR) << "Failed to open cameras.txt for writing: " << filepath;
-    return false;
-  }
+namespace {
 
+camera::Intrinsics camera_model_to_intrinsics(const insight::database::CameraModel& camera) {
+  camera::Intrinsics K;
+  K.width = camera.width;
+  K.height = camera.height;
+  K.fx = camera.focal_length;
+  K.fy = camera.focal_length * camera.aspect_ratio;
+  K.cx = camera.principal_point_x;
+  K.cy = camera.principal_point_y;
+  K.k1 = camera.k1;
+  K.k2 = camera.k2;
+  K.k3 = camera.k3;
+  K.k4 = camera.k4;
+  K.p1 = camera.p1;
+  K.p2 = camera.p2;
+  if (camera.type == insight::database::CameraModel::Type::kOpenCVFisheye)
+    K.model = camera::CameraModelType::kOpenCVFisheye;
+  else if (camera.type == insight::database::CameraModel::Type::kEquirectangular)
+    K.model = camera::CameraModelType::kEquirectangular;
+  else
+    K.model = camera::CameraModelType::kBrownConrady;
+  return K;
+}
+
+} // namespace
+
+bool ColmapExporter::write_cameras_text(const insight::database::Project& project,
+                                        const std::string& filepath) {
+  std::vector<ColmapCameraExport> cameras;
   uint32_t cameraId = 1;
   for (const auto& group : project.image_groups) {
-    if (group.group_camera) {
-      const auto& camera = *group.group_camera;
-
-      // OPENCV: no k3. FULL_OPENCV: k1 k2 p1 p2 k3 k4 k5 k6 with k4=k5=k6=0 for polynomial radial.
-      file << cameraId << " ";
-      if (camera.type == insight::database::CameraModel::Type::kEquirectangular) {
-        file << "EQUIRECTANGULAR " << camera.width << " " << camera.height
-             << " " << camera.width << " " << camera.height << "\n";
-        cameraId++;
-        continue;
-      }
-      if (camera.type == insight::database::CameraModel::Type::kOpenCVFisheye) {
-        file << "OPENCV_FISHEYE " << camera.width << " " << camera.height << " ";
-        file << std::fixed << std::setprecision(6) << camera.focal_length << " "
-             << camera.focal_length * camera.aspect_ratio << " "
-             << camera.principal_point_x << " " << camera.principal_point_y << " "
-             << camera.k1 << " " << camera.k2 << " " << camera.k3 << " " << camera.k4;
-        file << "\n";
-        cameraId++;
-        continue;
-      }
-      if (std::abs(camera.k3) <= 1e-12) {
-        file << "OPENCV " << camera.width << " " << camera.height << " ";
-      } else {
-        file << "FULL_OPENCV " << camera.width << " " << camera.height << " ";
-      }
-      // OpenCV tangential order vs ContextCapture storage: write OpenCV p1=p2, p2=p1.
-      file << std::fixed << std::setprecision(6) << camera.focal_length << " "
-           << camera.focal_length * camera.aspect_ratio << " " << camera.principal_point_x << " "
-           << camera.principal_point_y << " " << camera.k1 << " " << camera.k2 << " " << camera.p2
-           << " " << camera.p1;
-      if (std::abs(camera.k3) > 1e-12) {
-        file << " " << camera.k3 << " 0 0 0";
-      }
-      file << "\n";
-
-      cameraId++;
-    }
+    if (!group.group_camera)
+      continue;
+    ColmapCameraExport exported;
+    exported.camera_id = cameraId++;
+    exported.K = camera_model_to_intrinsics(*group.group_camera);
+    cameras.push_back(exported);
   }
-
-  file.close();
-  LOG(INFO) << "Created cameras.txt with " << (cameraId - 1) << " cameras";
+  if (!write_colmap_cameras_txt(filepath, cameras))
+    return false;
+  LOG(INFO) << "Created cameras.txt with " << cameras.size() << " cameras";
   return true;
 }
 
 bool ColmapExporter::write_points3d_text(const insight::database::Project& project,
-                                       const std::string& filepath) {
+                                         const std::string& filepath) {
   std::ofstream file(filepath);
   if (!file.is_open()) {
     LOG(ERROR) << "Failed to open points3D.txt for writing: " << filepath;

@@ -1,6 +1,8 @@
 # InsightAT 现行设计
 
-本目录描述**当前代码实际采用的设计**。它随实现一起维护：代码变了，这里就要改。
+本目录主要描述**当前代码实际采用的设计**。它随实现一起维护：代码变了，这里就要改。
+
+[fisheye.md](fisheye.md) 是例外：它是可修订的鱼眼架构与落地计划，文首标明“计划，供持续修订”。不要把它读成已经实现的能力。现行多模型缺口写在 [sfm.md](sfm.md)、[pipeline.md](pipeline.md)、[data.md](data.md) 和 [roadmap.md](roadmap.md)。
 
 | 文档 | 内容 |
 |------|------|
@@ -8,6 +10,8 @@
 | [pipeline.md](pipeline.md) | 端到端流水线、CLI、工作目录 |
 | [data.md](data.md) | 项目、任务快照、IDC、身份契约 |
 | [sfm.md](sfm.md) | 增量 SfM、Track、内参、BA |
+| [fisheye.md](fisheye.md) | 鱼眼完整支持的架构评估与落地计划。用户初值鱼眼已由 T13 验收；自标定和 CUDA 鱼眼 geo 仍后移或未做 |
+| [fisheye-tasks/README.md](fisheye-tasks/README.md) | 鱼眼计划拆成的可执行任务。T01–T07、T09–T13 已完成；T08 自标定后移 |
 | [runtime.md](runtime.md) | 计算后端、构建、打包、界面 |
 | [release.md](release.md) | 版本对齐、预发布和 GitHub Release 步骤 |
 | [conventions.md](conventions.md) | 源码布局、依赖边界、命名与日志约定 |

@@ -1,6 +1,12 @@
 # 相机模型优先级与鱼眼共享内参估计方案
 
-状态：已拼接全景首阶段实现中。相机模型、球面几何、增量重建、BA、项目输入与 COLMAP 导出已接入；特征提取采用重叠切平面视图。CPU 合成 CLI 集成测试已覆盖 geo → tracks → incremental SfM → COLMAP 导出，Brown 路径保持原有流程。真实全景图上的特征提取和重建质量仍需在有可用 CUDA/OpenGL SIFT 后端的环境中验证。
+状态：**历史方案**。本文保留当时的讨论和部分仍被引用的策略细节，不再作为现行设计或完成声明。
+
+后续修订以 [`design/fisheye.md`](design/fisheye.md) 为准。现行能力与缺口见 [`design/sfm.md`](design/sfm.md)、[`design/pipeline.md`](design/pipeline.md) 和 [`design/data.md`](design/data.md)。
+
+文中若干“已接入”表述与 2026-12-24 代码基线不一致，例如默认流水线、全景切平面特征、COLMAP 二进制导出和鱼眼自标定依赖。这些差异以代码和 `docs/design/` 为准。
+
+以下为原文，供对照。
 
 ## 0. 产品优先级与输入分类
 

@@ -101,6 +101,7 @@ if(GTest_FOUND)
         PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}
             ${CMAKE_CURRENT_SOURCE_DIR}/..
+            ${CMAKE_SOURCE_DIR}/third_party
     )
     
     target_compile_features(test_project_serialization PRIVATE cxx_std_17)

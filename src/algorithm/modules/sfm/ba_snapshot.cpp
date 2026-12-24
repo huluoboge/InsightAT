@@ -8,8 +8,8 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <ctime>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -133,9 +133,9 @@ bool read_bool_vector(Reader* reader, std::vector<bool>* values) {
 
 bool read_intrinsics(Reader* reader, camera::Intrinsics* camera) {
   return reader->f64(&camera->fx) && reader->f64(&camera->fy) && reader->f64(&camera->cx) &&
-         reader->f64(&camera->cy) && reader->i32(&camera->width) &&
-         reader->i32(&camera->height) && reader->f64(&camera->k1) && reader->f64(&camera->k2) &&
-         reader->f64(&camera->k3) && reader->f64(&camera->p1) && reader->f64(&camera->p2);
+         reader->f64(&camera->cy) && reader->i32(&camera->width) && reader->i32(&camera->height) &&
+         reader->f64(&camera->k1) && reader->f64(&camera->k2) && reader->f64(&camera->k3) &&
+         reader->f64(&camera->p1) && reader->f64(&camera->p2);
 }
 
 bool read_rotation(Reader* reader, Eigen::Matrix3d* rotation) {
@@ -161,8 +161,7 @@ bool read_distance_prior(Reader* reader, BACameraDistancePrior* prior) {
          reader->f64(&prior->distance_m) && reader->f64(&prior->weight);
 }
 
-template <typename Problem>
-bool read_common_arrays(Reader* reader, Problem* problem) {
+template <typename Problem> bool read_common_arrays(Reader* reader, Problem* problem) {
   return read_vector(reader, &problem->cameras,
                      [&](camera::Intrinsics* camera) { return read_intrinsics(reader, camera); }) &&
          read_vector(reader, &problem->poses_R,
@@ -171,10 +170,9 @@ bool read_common_arrays(Reader* reader, Problem* problem) {
                      [&](Eigen::Vector3d* center) { return read_vector3(reader, center); }) &&
          read_vector(reader, &problem->points3d,
                      [&](Eigen::Vector3d* point) { return read_vector3(reader, point); }) &&
-         read_vector(reader, &problem->observations,
-                     [&](BAObservation* observation) {
-                       return read_observation(reader, observation);
-                     }) &&
+         read_vector(
+             reader, &problem->observations,
+             [&](BAObservation* observation) { return read_observation(reader, observation); }) &&
          read_vector(reader, &problem->image_camera_index,
                      [&](int* value) { return reader->i32(value); }) &&
          read_bool_vector(reader, &problem->fix_pose) &&
@@ -183,10 +181,9 @@ bool read_common_arrays(Reader* reader, Problem* problem) {
          read_bool_vector(reader, &problem->fix_point) &&
          read_vector(reader, &problem->camera_total_obs,
                      [&](int* value) { return reader->i32(value); }) &&
-         read_vector(reader, &problem->camera_distance_priors,
-                     [&](BACameraDistancePrior* prior) {
-                       return read_distance_prior(reader, prior);
-                     });
+         read_vector(reader, &problem->camera_distance_priors, [&](BACameraDistancePrior* prior) {
+           return read_distance_prior(reader, prior);
+         });
 }
 
 bool read_problem(Reader* reader, BAProblem* problem) {
@@ -206,8 +203,7 @@ bool read_problem(Reader* reader, BAProblem* problem) {
 // The pre-BAProblem payload also stored solver options; they are discarded.
 bool read_legacy_input(Reader* reader, BAInput* input) {
   std::string magic;
-  if (!reader->string(&magic) || magic != "ISAT_BA_INPUT_V1" ||
-      !read_common_arrays(reader, input))
+  if (!reader->string(&magic) || magic != "ISAT_BA_INPUT_V1" || !read_common_arrays(reader, input))
     return false;
   uint8_t optimize = 0;
   uint8_t ignored_allow = 0;
@@ -297,9 +293,8 @@ void metadata_from_json(const json& value, BASnapshotMetadata* metadata) {
 // ─── IDC blob helpers ────────────────────────────────────────────────────────
 
 template <typename T>
-void add_blob(insight::io::IDCWriter* writer, const std::string& name,
-              const std::vector<T>& values, const std::string& dtype,
-              const std::vector<int>& shape) {
+void add_blob(insight::io::IDCWriter* writer, const std::string& name, const std::vector<T>& values,
+              const std::string& dtype, const std::vector<int>& shape) {
   static const uint8_t empty_value = 0;
   const void* data = values.empty() ? static_cast<const void*>(&empty_value)
                                     : static_cast<const void*>(values.data());
@@ -307,8 +302,8 @@ void add_blob(insight::io::IDCWriter* writer, const std::string& name,
 }
 
 template <typename T>
-bool read_blob(insight::io::IDCReader& reader, const std::string& name,
-               size_t expected_size, std::vector<T>* values) {
+bool read_blob(insight::io::IDCReader& reader, const std::string& name, size_t expected_size,
+               std::vector<T>* values) {
   if (!reader.has_blob(name)) {
     values->clear();
     return expected_size == 0;
@@ -321,8 +316,8 @@ size_t blob_dim0(const insight::io::IDCReader& reader, const std::string& name) 
   if (!reader.has_blob(name))
     return 0;
   const json descriptor = reader.get_blob_descriptor(name);
-  if (!descriptor.is_object() || !descriptor.contains("shape") ||
-      !descriptor["shape"].is_array() || descriptor["shape"].empty())
+  if (!descriptor.is_object() || !descriptor.contains("shape") || !descriptor["shape"].is_array() ||
+      descriptor["shape"].empty())
     return 0;
   const int dimension = descriptor["shape"][0].get<int>();
   return dimension > 0 ? static_cast<size_t>(dimension) : 0;
@@ -359,8 +354,7 @@ bool unflatten_rotations(const std::vector<double>& values,
   return true;
 }
 
-bool unflatten_vectors(const std::vector<double>& values,
-                       std::vector<Eigen::Vector3d>* vectors) {
+bool unflatten_vectors(const std::vector<double>& values, std::vector<Eigen::Vector3d>* vectors) {
   if (values.size() != vectors->size() * 3)
     return false;
   for (size_t i = 0; i < vectors->size(); ++i)
@@ -389,12 +383,17 @@ bool unflatten_arrays(const std::vector<T>& values, std::vector<std::array<T, N>
 
 BAFactorGraph::IntrinsicsBlock intrinsics_to_block(const camera::Intrinsics& camera) {
   return {camera.fx, camera.fx != 0.0 ? camera.fy / camera.fx : 1.0,
-          camera.cx, camera.cy, camera.k1, camera.k2, camera.k3, camera.p1, camera.p2,
-          camera.k4};
+          camera.cx, camera.cy,
+          camera.k1, camera.k2,
+          camera.k3, camera.p1,
+          camera.p2, camera.k4};
 }
 
-camera::Intrinsics block_to_intrinsics(const BAFactorGraph::IntrinsicsBlock& block,
-                                       const std::array<int, 2>& image_size) {
+camera::Intrinsics
+block_to_intrinsics(const BAFactorGraph::IntrinsicsBlock& block,
+                    const std::array<int, 2>& image_size,
+                    camera::CameraModelType model = camera::CameraModelType::kBrownConrady,
+                    double theta_max = 0.0) {
   camera::Intrinsics camera;
   camera.fx = block[kFx];
   camera.fy = block[kSigma] * block[kFx];
@@ -408,7 +407,45 @@ camera::Intrinsics block_to_intrinsics(const BAFactorGraph::IntrinsicsBlock& blo
   camera.k4 = block[kK4];
   camera.width = image_size[0];
   camera.height = image_size[1];
+  camera.model = model;
+  camera.theta_max = theta_max;
   return camera;
+}
+
+camera::CameraModelType graph_camera_model(const BAFactorGraph& graph, size_t index) {
+  if (index < graph.intrinsics_camera_model.size())
+    return static_cast<camera::CameraModelType>(graph.intrinsics_camera_model[index]);
+  return camera::CameraModelType::kBrownConrady;
+}
+
+double graph_theta_max(const BAFactorGraph& graph, size_t index) {
+  return index < graph.intrinsics_theta_max.size() ? graph.intrinsics_theta_max[index] : 0.0;
+}
+
+size_t blob_dim1(const insight::io::IDCReader& reader, const std::string& name) {
+  if (!reader.has_blob(name))
+    return 0;
+  const json descriptor = reader.get_blob_descriptor(name);
+  if (!descriptor.is_object() || !descriptor.contains("shape") || !descriptor["shape"].is_array() ||
+      descriptor["shape"].size() < 2)
+    return 0;
+  const int dimension = descriptor["shape"][1].get<int>();
+  return dimension > 0 ? static_cast<size_t>(dimension) : 0;
+}
+
+bool expand_intrinsics_columns(const std::vector<double>& values, size_t n_cam, size_t cols,
+                               std::vector<BAFactorGraph::IntrinsicsBlock>* blocks) {
+  if ((cols != 9 && cols != static_cast<size_t>(kAnalyticIntrCount)) ||
+      values.size() != n_cam * cols)
+    return false;
+  blocks->assign(n_cam, BAFactorGraph::IntrinsicsBlock{});
+  for (size_t c = 0; c < n_cam; ++c) {
+    for (size_t k = 0; k < cols; ++k)
+      (*blocks)[c][k] = values[c * cols + k];
+    if (cols == 9)
+      (*blocks)[c][kK4] = 0.0;
+  }
+  return true;
 }
 
 BAFactorGraph::IntrinsicsBlock bounds_block(bool relaxed, bool lower) {
@@ -427,54 +464,54 @@ BAFactorGraph::IntrinsicsBlock filled_block(double value) {
 // ─── v2 descriptor ───────────────────────────────────────────────────────────
 
 json graph_descriptor(const BAFactorGraph& graph) {
-  return {
-      {"variables",
-       {{"intrinsics",
-         {{"count", graph.intrinsics.size()},
-          {"parameters", {"fx", "aspect", "cx", "cy", "k1", "k2", "k3", "p1", "p2", "k4"}},
-          {"model", "pinhole_brown_conrady_bentley"},
-          {"fixed_mask", "bit i set = parameter i is constant"}}},
-        {"poses",
-         {{"count", graph.pose_R.size()},
-          {"convention", "x_cam = R * (X_world - C)"},
-          {"gauge_anchor_added", graph.gauge_anchor_added}}},
-        {"points", {{"count", graph.points.size()}}}}},
-      {"factors",
-       {{"reprojection",
-         {{"count", graph.reprojection.size()},
-          {"residual_dim", 2},
-          {"variables", {"intrinsics", "pose", "point"}},
-          {"residual", "(project(intrinsics, pose, point) - measurement) / sigma_px"},
-          {"loss", {{"type", "huber"}, {"delta", graph.huber_delta}}}}},
-        {"focal_prior",
-         {{"count", graph.focal_priors.size()},
-          {"residual_dim", 1},
-          {"variables", {"intrinsics"}},
-          {"residual", "sqrt(weight) * (fx - target_fx)"},
-          {"loss", {{"type", "none"}}}}},
-        {"center_distance_prior",
-         {{"count", graph.center_distance_priors.size()},
-          {"residual_dim", 1},
-          {"variables", {"pose", "pose"}},
-          {"residual", "sqrt(weight) * (||C_a - C_b|| - distance) / distance"},
-          {"loss", {{"type", "none"}}}}},
-        {"tikhonov_pose",
-         {{"count", graph.tikhonov_poses.size()},
-          {"residual_dim", 7},
-          {"variables", {"pose"}},
-          {"lambda", graph.tikhonov_lambda},
-          {"parameterization", "[qx, qy, qz, qw, Cx, Cy, Cz]"},
-          {"residual", "sqrt(lambda) * (x - x_initial)"},
-          {"loss", {{"type", "none"}}}}},
-        {"tikhonov_intrinsics",
-         {{"count", graph.tikhonov_intrinsics.size()},
-          {"residual_dim", kAnalyticIntrCount},
-          {"variables", {"intrinsics"}},
-          {"lambda", graph.tikhonov_lambda},
-          {"parameterization", "[fx, aspect, cx, cy, k1, k2, k3, p1, p2, k4]"},
-          {"residual", "sqrt(lambda) * (x - x_initial)"},
-          {"loss", {{"type", "none"}}}}}}},
-      {"objective", "0.5 * sum(loss(||r||^2))"}};
+  return {{"variables",
+           {{"intrinsics",
+             {{"count", graph.intrinsics.size()},
+              {"parameters", {"fx", "aspect", "cx", "cy", "k1", "k2", "k3", "p1", "p2", "k4"}},
+              {"model", "per_camera"},
+              {"theta_max", "0 selects the default front hemisphere"},
+              {"fixed_mask", "bit i set = parameter i is constant"}}},
+            {"poses",
+             {{"count", graph.pose_R.size()},
+              {"convention", "x_cam = R * (X_world - C)"},
+              {"gauge_anchor_added", graph.gauge_anchor_added}}},
+            {"points", {{"count", graph.points.size()}}}}},
+          {"factors",
+           {{"reprojection",
+             {{"count", graph.reprojection.size()},
+              {"residual_dim", 2},
+              {"variables", {"intrinsics", "pose", "point"}},
+              {"residual", "(project(intrinsics, pose, point) - measurement) / sigma_px"},
+              {"loss", {{"type", "huber"}, {"delta", graph.huber_delta}}}}},
+            {"focal_prior",
+             {{"count", graph.focal_priors.size()},
+              {"residual_dim", 1},
+              {"variables", {"intrinsics"}},
+              {"residual", "sqrt(weight) * (fx - target_fx)"},
+              {"loss", {{"type", "none"}}}}},
+            {"center_distance_prior",
+             {{"count", graph.center_distance_priors.size()},
+              {"residual_dim", 1},
+              {"variables", {"pose", "pose"}},
+              {"residual", "sqrt(weight) * (||C_a - C_b|| - distance) / distance"},
+              {"loss", {{"type", "none"}}}}},
+            {"tikhonov_pose",
+             {{"count", graph.tikhonov_poses.size()},
+              {"residual_dim", 7},
+              {"variables", {"pose"}},
+              {"lambda", graph.tikhonov_lambda},
+              {"parameterization", "[qx, qy, qz, qw, Cx, Cy, Cz]"},
+              {"residual", "sqrt(lambda) * (x - x_initial)"},
+              {"loss", {{"type", "none"}}}}},
+            {"tikhonov_intrinsics",
+             {{"count", graph.tikhonov_intrinsics.size()},
+              {"residual_dim", kAnalyticIntrCount},
+              {"variables", {"intrinsics"}},
+              {"lambda", graph.tikhonov_lambda},
+              {"parameterization", "[fx, aspect, cx, cy, k1, k2, k3, p1, p2, k4]"},
+              {"residual", "sqrt(lambda) * (x - x_initial)"},
+              {"loss", {{"type", "none"}}}}}}},
+          {"objective", "0.5 * sum(loss(||r||^2))"}};
 }
 
 void add_graph_blobs(insight::io::IDCWriter* writer, const BAFactorGraph& graph) {
@@ -489,23 +526,28 @@ void add_graph_blobs(insight::io::IDCWriter* writer, const BAFactorGraph& graph)
   for (const auto& size : graph.intrinsics_image_size)
     image_size.insert(image_size.end(), {size[0], size[1]});
   add_blob(writer, "variables/intrinsics/image_size", image_size, "int32", {n_cam, 2});
+  std::vector<uint8_t> camera_model = graph.intrinsics_camera_model;
+  camera_model.resize(static_cast<size_t>(n_cam),
+                      static_cast<uint8_t>(camera::CameraModelType::kBrownConrady));
+  add_blob(writer, "variables/intrinsics/camera_model", camera_model, "uint8", {n_cam});
+  std::vector<double> theta_max = graph.intrinsics_theta_max;
+  theta_max.resize(static_cast<size_t>(n_cam), 0.0);
+  add_blob(writer, "variables/intrinsics/theta_max", theta_max, "float64", {n_cam});
   add_blob(writer, "variables/intrinsics/fixed_mask", graph.intrinsics_fixed_mask, "uint32",
            {n_cam});
-  add_blob(writer, "variables/intrinsics/lower", flatten_arrays(graph.intrinsics_lower),
-           "float64", {n_cam, k});
-  add_blob(writer, "variables/intrinsics/upper", flatten_arrays(graph.intrinsics_upper),
-           "float64", {n_cam, k});
+  add_blob(writer, "variables/intrinsics/lower", flatten_arrays(graph.intrinsics_lower), "float64",
+           {n_cam, k});
+  add_blob(writer, "variables/intrinsics/upper", flatten_arrays(graph.intrinsics_upper), "float64",
+           {n_cam, k});
 
   add_blob(writer, "variables/poses/rotation", flatten_rotations(graph.pose_R), "float64",
            {n_pose, 3, 3});
-  add_blob(writer, "variables/poses/center", flatten_vectors(graph.pose_C), "float64",
-           {n_pose, 3});
+  add_blob(writer, "variables/poses/center", flatten_vectors(graph.pose_C), "float64", {n_pose, 3});
   std::vector<int32_t> pose_camera(graph.pose_camera.begin(), graph.pose_camera.end());
   add_blob(writer, "variables/poses/camera", pose_camera, "int32", {n_pose});
   add_blob(writer, "variables/poses/fixed", graph.pose_fixed, "uint8", {n_pose});
 
-  add_blob(writer, "variables/points/xyz", flatten_vectors(graph.points), "float64",
-           {n_point, 3});
+  add_blob(writer, "variables/points/xyz", flatten_vectors(graph.points), "float64", {n_point, 3});
   add_blob(writer, "variables/points/fixed", graph.point_fixed, "uint8", {n_point});
 
   const int n_reproj = as_int(graph.reprojection.size());
@@ -547,8 +589,7 @@ void add_graph_blobs(insight::io::IDCWriter* writer, const BAFactorGraph& graph)
   add_blob(writer, "factors/center_distance_prior/values", dist_values, "float64", {n_dist, 2});
 
   std::vector<int32_t> tik_pose(graph.tikhonov_poses.begin(), graph.tikhonov_poses.end());
-  std::vector<int32_t> tik_intr(graph.tikhonov_intrinsics.begin(),
-                                graph.tikhonov_intrinsics.end());
+  std::vector<int32_t> tik_intr(graph.tikhonov_intrinsics.begin(), graph.tikhonov_intrinsics.end());
   add_blob(writer, "factors/tikhonov_pose/variables", tik_pose, "int32",
            {as_int(tik_pose.size()), 1});
   add_blob(writer, "factors/tikhonov_intrinsics/variables", tik_intr, "int32",
@@ -598,17 +639,16 @@ size_t json_count(const json& descriptor, const char* section, const char* name)
   return descriptor.value(section, json::object()).value(name, json::object()).value("count", 0u);
 }
 
-bool read_ba_graph_idc(insight::io::IDCReader& reader, BAFactorGraph* graph,
-                       BAResult* reference) {
+bool read_ba_graph_idc(insight::io::IDCReader& reader, BAFactorGraph* graph, BAResult* reference) {
   const json& descriptor = reader.get_metadata();
   const size_t n_cam = json_count(descriptor, "variables", "intrinsics");
   const size_t n_pose = json_count(descriptor, "variables", "poses");
   const size_t n_point = json_count(descriptor, "variables", "points");
   const size_t k = kAnalyticIntrCount;
   const json factors = descriptor.value("factors", json::object());
-  static const std::set<std::string> kKnownFactors = {
-      "reprojection", "focal_prior", "center_distance_prior", "tikhonov_pose",
-      "tikhonov_intrinsics"};
+  static const std::set<std::string> kKnownFactors = {"reprojection", "focal_prior",
+                                                      "center_distance_prior", "tikhonov_pose",
+                                                      "tikhonov_intrinsics"};
   for (auto it = factors.begin(); it != factors.end(); ++it) {
     if (!kKnownFactors.count(it.key())) {
       LOG(WARNING) << "BA snapshot uses unknown factor type: " << it.key();
@@ -619,6 +659,9 @@ bool read_ba_graph_idc(insight::io::IDCReader& reader, BAFactorGraph* graph,
   *graph = BAFactorGraph{};
   graph->intrinsics.resize(n_cam);
   graph->intrinsics_image_size.resize(n_cam);
+  graph->intrinsics_camera_model.assign(
+      n_cam, static_cast<uint8_t>(camera::CameraModelType::kBrownConrady));
+  graph->intrinsics_theta_max.assign(n_cam, 0.0);
   graph->intrinsics_lower.resize(n_cam);
   graph->intrinsics_upper.resize(n_cam);
   graph->pose_R.resize(n_pose);
@@ -628,18 +671,25 @@ bool read_ba_graph_idc(insight::io::IDCReader& reader, BAFactorGraph* graph,
                                   .value("poses", json::object())
                                   .value("gauge_anchor_added", false);
 
-  std::vector<double> values, lower, upper, rotations, centers, xyz;
+  std::vector<double> values, lower, upper, rotations, centers, xyz, theta_max;
   std::vector<int32_t> image_size, pose_camera;
-  if (!read_blob(reader, "variables/intrinsics/values", n_cam * k, &values) ||
-      !unflatten_arrays(values, &graph->intrinsics) ||
+  std::vector<uint8_t> camera_model;
+  const size_t cols = blob_dim1(reader, "variables/intrinsics/values");
+  if (cols != 9 && cols != k)
+    return false;
+  if (!read_blob(reader, "variables/intrinsics/values", n_cam * cols, &values) ||
+      !expand_intrinsics_columns(values, n_cam, cols, &graph->intrinsics) ||
       !read_blob(reader, "variables/intrinsics/image_size", n_cam * 2, &image_size) ||
       !unflatten_arrays(image_size, &graph->intrinsics_image_size) ||
-      !read_blob(reader, "variables/intrinsics/fixed_mask", n_cam,
-                 &graph->intrinsics_fixed_mask) ||
-      !read_blob(reader, "variables/intrinsics/lower", n_cam * k, &lower) ||
-      !unflatten_arrays(lower, &graph->intrinsics_lower) ||
-      !read_blob(reader, "variables/intrinsics/upper", n_cam * k, &upper) ||
-      !unflatten_arrays(upper, &graph->intrinsics_upper) ||
+      !read_blob(reader, "variables/intrinsics/fixed_mask", n_cam, &graph->intrinsics_fixed_mask) ||
+      !read_blob(reader, "variables/intrinsics/lower",
+                 n_cam * blob_dim1(reader, "variables/intrinsics/lower"), &lower) ||
+      !expand_intrinsics_columns(lower, n_cam, blob_dim1(reader, "variables/intrinsics/lower"),
+                                 &graph->intrinsics_lower) ||
+      !read_blob(reader, "variables/intrinsics/upper",
+                 n_cam * blob_dim1(reader, "variables/intrinsics/upper"), &upper) ||
+      !expand_intrinsics_columns(upper, n_cam, blob_dim1(reader, "variables/intrinsics/upper"),
+                                 &graph->intrinsics_upper) ||
       !read_blob(reader, "variables/poses/rotation", n_pose * 9, &rotations) ||
       !unflatten_rotations(rotations, &graph->pose_R) ||
       !read_blob(reader, "variables/poses/center", n_pose * 3, &centers) ||
@@ -651,6 +701,43 @@ bool read_ba_graph_idc(insight::io::IDCReader& reader, BAFactorGraph* graph,
       !read_blob(reader, "variables/points/fixed", n_point, &graph->point_fixed))
     return false;
   graph->pose_camera.assign(pose_camera.begin(), pose_camera.end());
+  if (reader.has_blob("variables/intrinsics/camera_model")) {
+    if (!read_blob(reader, "variables/intrinsics/camera_model", n_cam, &camera_model))
+      return false;
+    graph->intrinsics_camera_model = camera_model;
+  }
+  if (reader.has_blob("variables/intrinsics/theta_max")) {
+    if (!read_blob(reader, "variables/intrinsics/theta_max", n_cam, &theta_max))
+      return false;
+    graph->intrinsics_theta_max = theta_max;
+  }
+  if (cols == 9) {
+    const auto tight_lo = bounds_block(false, true), tight_hi = bounds_block(false, false);
+    const auto relax_lo = bounds_block(true, true), relax_hi = bounds_block(true, false);
+    for (size_t c = 0; c < n_cam; ++c) {
+      graph->intrinsics_fixed_mask[c] |= static_cast<uint32_t>(kFixIntrK4);
+      auto match9 = [](const BAFactorGraph::IntrinsicsBlock& a,
+                       const BAFactorGraph::IntrinsicsBlock& b) {
+        for (int i = 0; i < 9; ++i) {
+          if (a[static_cast<size_t>(i)] != b[static_cast<size_t>(i)])
+            return false;
+        }
+        return true;
+      };
+      if (match9(graph->intrinsics_lower[c], tight_lo) &&
+          match9(graph->intrinsics_upper[c], tight_hi)) {
+        graph->intrinsics_lower[c] = tight_lo;
+        graph->intrinsics_upper[c] = tight_hi;
+      } else if (match9(graph->intrinsics_lower[c], relax_lo) &&
+                 match9(graph->intrinsics_upper[c], relax_hi)) {
+        graph->intrinsics_lower[c] = relax_lo;
+        graph->intrinsics_upper[c] = relax_hi;
+      } else {
+        graph->intrinsics_lower[c][kK4] = graph->intrinsics_lower[c][0];
+        graph->intrinsics_upper[c][kK4] = graph->intrinsics_upper[c][0];
+      }
+    }
+  }
 
   const size_t n_reproj = json_count(descriptor, "factors", "reprojection");
   graph->huber_delta = factors.value("reprojection", json::object())
@@ -693,11 +780,10 @@ bool read_ba_graph_idc(insight::io::IDCReader& reader, BAFactorGraph* graph,
       !read_blob(reader, "factors/center_distance_prior/values", n_dist * 2, &dist_values))
     return false;
   for (size_t i = 0; i < n_dist; ++i)
-    graph->center_distance_priors.push_back({dist_vars[i * 2], dist_vars[i * 2 + 1],
-                                             dist_values[i * 2], dist_values[i * 2 + 1]});
+    graph->center_distance_priors.push_back(
+        {dist_vars[i * 2], dist_vars[i * 2 + 1], dist_values[i * 2], dist_values[i * 2 + 1]});
 
-  graph->tikhonov_lambda =
-      factors.value("tikhonov_pose", json::object()).value("lambda", 0.0);
+  graph->tikhonov_lambda = factors.value("tikhonov_pose", json::object()).value("lambda", 0.0);
   std::vector<int32_t> tik_pose, tik_intr;
   if (!read_blob(reader, "factors/tikhonov_pose/variables",
                  json_count(descriptor, "factors", "tikhonov_pose"), &tik_pose) ||
@@ -710,15 +796,16 @@ bool read_ba_graph_idc(insight::io::IDCReader& reader, BAFactorGraph* graph,
   if (reference && descriptor.value("reference_present", false)) {
     const json reference_metadata = descriptor.value("reference", json::object());
     const size_t ref_cam = blob_dim0(reader, "reference/intrinsics/values");
+    const size_t ref_cols = blob_dim1(reader, "reference/intrinsics/values");
     std::vector<uint8_t> success;
     std::vector<double> ref_intr, ref_rot, ref_center, ref_xyz;
-    std::vector<BAFactorGraph::IntrinsicsBlock> blocks(ref_cam);
+    std::vector<BAFactorGraph::IntrinsicsBlock> blocks;
     reference->poses_R.resize(n_pose);
     reference->poses_C.resize(n_pose);
     reference->points3d.resize(n_point);
     if (!read_blob(reader, "reference/success", 1, &success) ||
-        !read_blob(reader, "reference/intrinsics/values", ref_cam * k, &ref_intr) ||
-        !unflatten_arrays(ref_intr, &blocks) ||
+        !read_blob(reader, "reference/intrinsics/values", ref_cam * ref_cols, &ref_intr) ||
+        !expand_intrinsics_columns(ref_intr, ref_cam, ref_cols, &blocks) ||
         !read_blob(reader, "reference/poses/rotation", n_pose * 9, &ref_rot) ||
         !unflatten_rotations(ref_rot, &reference->poses_R) ||
         !read_blob(reader, "reference/poses/center", n_pose * 3, &ref_center) ||
@@ -730,7 +817,8 @@ bool read_ba_graph_idc(insight::io::IDCReader& reader, BAFactorGraph* graph,
     reference->cameras.clear();
     for (size_t c = 0; c < ref_cam; ++c)
       reference->cameras.push_back(block_to_intrinsics(
-          blocks[c], c < n_cam ? graph->intrinsics_image_size[c] : std::array<int, 2>{0, 0}));
+          blocks[c], c < n_cam ? graph->intrinsics_image_size[c] : std::array<int, 2>{0, 0},
+          graph_camera_model(*graph, c), graph_theta_max(*graph, c)));
     reference->rmse_px = reference_metadata.value("rmse_px", 0.0);
     reference->num_residuals = reference_metadata.value("num_residuals", 0);
   }
@@ -740,7 +828,7 @@ bool read_ba_graph_idc(insight::io::IDCReader& reader, BAFactorGraph* graph,
 // ─── Schema v1 (BAProblem fields stored verbatim) ────────────────────────────
 
 void unflatten_v1_cameras(const std::vector<double>& values, const std::vector<int32_t>& dims,
-                        std::vector<camera::Intrinsics>* cameras, bool* ok) {
+                          std::vector<camera::Intrinsics>* cameras, bool* ok) {
   if (values.size() != cameras->size() * 9 || dims.size() != cameras->size() * 2) {
     *ok = false;
     return;
@@ -800,10 +888,8 @@ bool read_ba_problem_idc_v1(insight::io::IDCReader& reader, BAProblem* problem,
 
   std::vector<int32_t> observation_indices;
   std::vector<double> observation_values;
-  if (!read_blob(reader, "problem/observations/indices", observations * 3,
-                 &observation_indices) ||
-      !read_blob(reader, "problem/observations/values", observations * 3,
-                 &observation_values))
+  if (!read_blob(reader, "problem/observations/indices", observations * 3, &observation_indices) ||
+      !read_blob(reader, "problem/observations/values", observations * 3, &observation_values))
     return false;
   for (size_t i = 0; i < observations; ++i) {
     auto& observation = problem->observations[i];
@@ -819,8 +905,7 @@ bool read_ba_problem_idc_v1(insight::io::IDCReader& reader, BAProblem* problem,
   std::vector<uint8_t> fix_pose, fix_point;
   if (!read_blob(reader, "problem/image_camera_index", poses, &image_camera_index) ||
       !read_blob(reader, "problem/fix_pose", poses, &fix_pose) ||
-      !read_blob(reader, "problem/fix_intrinsics_flags", cameras,
-                 &problem->fix_intrinsics_flags) ||
+      !read_blob(reader, "problem/fix_intrinsics_flags", cameras, &problem->fix_intrinsics_flags) ||
       !read_blob(reader, "problem/fix_point", points, &fix_point) ||
       !read_blob(reader, "problem/camera_total_obs", blob_dim0(reader, "problem/camera_total_obs"),
                  &camera_total_obs))
@@ -877,9 +962,8 @@ bool read_ba_problem_idc_v1(insight::io::IDCReader& reader, BAProblem* problem,
 
 /// Opens problem.isat_ba and dispatches on schema_version. Exactly one of
 /// problem/graph is filled, depending on the stored version.
-bool read_idc_snapshot(const std::filesystem::path& path, BAProblem* problem,
-                       BAFactorGraph* graph, int* version, BAResult* reference,
-                       BASnapshotMetadata* metadata) {
+bool read_idc_snapshot(const std::filesystem::path& path, BAProblem* problem, BAFactorGraph* graph,
+                       int* version, BAResult* reference, BASnapshotMetadata* metadata) {
   insight::io::IDCReader reader(path.string());
   if (!reader.is_valid())
     return false;
@@ -936,8 +1020,7 @@ bool read_legacy_manifest_snapshot(const std::filesystem::path& directory, BAPro
     if (counts.value("cameras", problem->cameras.size()) != problem->cameras.size() ||
         counts.value("poses", problem->poses_R.size()) != problem->poses_R.size() ||
         counts.value("points", problem->points3d.size()) != problem->points3d.size() ||
-        counts.value("observations", problem->observations.size()) !=
-            problem->observations.size())
+        counts.value("observations", problem->observations.size()) != problem->observations.size())
       return false;
   }
 
@@ -974,7 +1057,7 @@ std::filesystem::path BASnapshotSession::allocate(BASnapshotMetadata* metadata) 
 }
 
 std::filesystem::path create_ba_snapshot_run_directory(const std::filesystem::path& root,
-                                                        std::string* run_id_out) {
+                                                       std::string* run_id_out) {
   if (root.empty())
     return {};
   std::error_code error;
@@ -982,8 +1065,7 @@ std::filesystem::path create_ba_snapshot_run_directory(const std::filesystem::pa
   if (error)
     return {};
 
-  const std::time_t now = std::chrono::system_clock::to_time_t(
-      std::chrono::system_clock::now());
+  const std::time_t now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
   std::tm local_tm{};
 #if defined(_WIN32)
   localtime_s(&local_tm, &now);
@@ -1024,8 +1106,7 @@ BAProblem make_ba_problem(const BAInput& input) {
   problem.fix_pose = input.fix_pose;
   problem.fix_intrinsics_flags = input.fix_intrinsics_flags;
   if (problem.fix_intrinsics_flags.size() != problem.cameras.size())
-    problem.fix_intrinsics_flags.assign(problem.cameras.size(),
-                                        static_cast<uint32_t>(kFixIntrAll));
+    problem.fix_intrinsics_flags.assign(problem.cameras.size(), static_cast<uint32_t>(kFixIntrAll));
   problem.fix_point = input.fix_point;
   problem.camera_total_obs = input.camera_total_obs;
   problem.camera_distance_priors = input.camera_distance_priors;
@@ -1081,6 +1162,8 @@ static bool build_ba_factor_graph_impl(const Problem& problem, BAFactorGraph* gr
   // absent from the next problem (e.g. local BA after a global solve with priors).
   g.intrinsics.clear();
   g.intrinsics_image_size.clear();
+  g.intrinsics_camera_model.clear();
+  g.intrinsics_theta_max.clear();
   g.intrinsics_fixed_mask.clear();
   g.intrinsics_lower.clear();
   g.intrinsics_upper.clear();
@@ -1149,6 +1232,8 @@ static bool build_ba_factor_graph_impl(const Problem& problem, BAFactorGraph* gr
     const auto& camera = problem.cameras[static_cast<size_t>(c)];
     g.intrinsics.push_back(intrinsics_to_block(camera));
     g.intrinsics_image_size.push_back({camera.width, camera.height});
+    g.intrinsics_camera_model.push_back(static_cast<uint8_t>(camera.model));
+    g.intrinsics_theta_max.push_back(camera.theta_max);
     uint32_t mask = static_cast<uint32_t>(kFixIntrAll);
     if (problem.optimize_intrinsics &&
         !(normalize_input_flags && problem.fix_intrinsics_flags.size() != problem.cameras.size()))
@@ -1243,6 +1328,8 @@ bool ba_factor_graph_to_problem(const BAFactorGraph& g, BAProblem* problem, std:
   const size_t n_point = g.points.size();
   if (g.intrinsics_image_size.size() != n_cam || g.intrinsics_fixed_mask.size() != n_cam ||
       g.intrinsics_lower.size() != n_cam || g.intrinsics_upper.size() != n_cam ||
+      (!g.intrinsics_camera_model.empty() && g.intrinsics_camera_model.size() != n_cam) ||
+      (!g.intrinsics_theta_max.empty() && g.intrinsics_theta_max.size() != n_cam) ||
       g.pose_C.size() != n_pose || g.pose_camera.size() != n_pose ||
       g.pose_fixed.size() != n_pose || g.point_fixed.size() != n_point)
     return fail(error, "variable arrays have inconsistent sizes");
@@ -1284,7 +1371,8 @@ bool ba_factor_graph_to_problem(const BAFactorGraph& g, BAProblem* problem, std:
   const auto tight_lo = bounds_block(false, true), tight_hi = bounds_block(false, false);
   const auto relax_lo = bounds_block(true, true), relax_hi = bounds_block(true, false);
   for (size_t c = 0; c < n_cam; ++c) {
-    p.cameras.push_back(block_to_intrinsics(g.intrinsics[c], g.intrinsics_image_size[c]));
+    p.cameras.push_back(block_to_intrinsics(g.intrinsics[c], g.intrinsics_image_size[c],
+                                            graph_camera_model(g, c), graph_theta_max(g, c)));
     p.fix_intrinsics_flags.push_back(g.intrinsics_fixed_mask[c] & kFixIntrAll);
     p.optimize_intrinsics = p.optimize_intrinsics || p.fix_intrinsics_flags.back() != kFixIntrAll;
     if (!camera_present[c] || p.fix_intrinsics_flags.back() == kFixIntrAll)

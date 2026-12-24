@@ -35,6 +35,7 @@
 #include "algorithm/modules/cpu_cascade_hash/cpu_cascade_hash.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
+#include "fisheye_mask_cli.h"
 #include "pair_json_utils.h"
 #include "task_queue/task_queue.hpp"
 
@@ -89,6 +90,7 @@ struct ImageCacheEntry {
   std::string feature_file;
   FeatureData features;
   ImageFeatures image_features;
+  std::vector<uint16_t> orig_indices;
   bool valid = false;
 };
 
@@ -305,12 +307,14 @@ static std::vector<ImageCacheEntry> collect_unique_images(const std::vector<Pair
     if (image_to_cache_idx->find(task.image1_index) == image_to_cache_idx->end()) {
       const int idx = static_cast<int>(images.size());
       image_to_cache_idx->emplace(task.image1_index, idx);
-      images.push_back({task.image1_index, task.feature1_file, FeatureData(), ImageFeatures(), false});
+      images.push_back(
+          {task.image1_index, task.feature1_file, FeatureData(), ImageFeatures(), {}, false});
     }
     if (image_to_cache_idx->find(task.image2_index) == image_to_cache_idx->end()) {
       const int idx = static_cast<int>(images.size());
       image_to_cache_idx->emplace(task.image2_index, idx);
-      images.push_back({task.image2_index, task.feature2_file, FeatureData(), ImageFeatures(), false});
+      images.push_back(
+          {task.image2_index, task.feature2_file, FeatureData(), ImageFeatures(), {}, false});
     }
   }
   return images;
@@ -451,6 +455,7 @@ int main(int argc, char* argv[]) {
   std::string output_dir;
   std::string output_pairs_json;
   std::string feature_dir;
+  std::string image_list_file;
   int num_threads = -1;
   int sample_images = 256;
   int image_block_size = 1000;
@@ -472,6 +477,9 @@ int main(int argc, char* argv[]) {
               .doc("Optional JSON path listing only pairs whose .isat_match files were written."));
   cmd.add(make_option('f', feature_dir, "feature-dir")
               .doc("Matching feature directory (.isat_feat files from isat_extract -o)"));
+  cmd.add(make_option(0, image_list_file, "image-list")
+              .doc("Optional images_all.json. Fisheye circle-outside features and matches "
+                   "are dropped."));
   cmd.add(make_option('j', num_threads, "threads")
               .doc("Number of CPU threads (-1 = auto detect, default: -1)"));
   cmd.add(make_option(0, sample_images, "sample-images")
@@ -535,6 +543,12 @@ int main(int argc, char* argv[]) {
   }
 
   insight::tools::apply_log_level(cmd.used('v'), cmd.used('q'), log_level);
+
+  insight::tools::ProjectData mask_project;
+  const bool enable_fisheye_mask =
+      !image_list_file.empty() && insight::tools::load_mask_project(image_list_file, &mask_project);
+  if (!image_list_file.empty() && !enable_fisheye_mask)
+    return 1;
 
   std::vector<PairTask> pair_tasks = load_pairs_json(pairs_json, feature_dir);
   const int total_pairs = static_cast<int>(pair_tasks.size());
@@ -606,7 +620,7 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
-  auto preload_block = [&](int block_idx) -> BlockRuntimeData {
+    auto preload_block = [&, enable_fisheye_mask](int block_idx) -> BlockRuntimeData {
     const BlockRange range = blocks[static_cast<size_t>(block_idx)];
     const int block_begin = range.begin;
     const int block_end = range.end;
@@ -624,8 +638,8 @@ int main(int argc, char* argv[]) {
       if (it1 == image_to_cache_idx.end()) {
         const int idx = static_cast<int>(runtime.image_cache.size());
         image_to_cache_idx.emplace(task.image1_index, idx);
-        runtime.image_cache.push_back(
-            {task.image1_index, task.feature1_file, FeatureData(), ImageFeatures(), false});
+        runtime.image_cache.push_back({task.image1_index, task.feature1_file, FeatureData(),
+                                       ImageFeatures(), {}, false});
         task.image1_cache_idx = idx;
       } else {
         task.image1_cache_idx = it1->second;
@@ -635,8 +649,8 @@ int main(int argc, char* argv[]) {
       if (it2 == image_to_cache_idx.end()) {
         const int idx = static_cast<int>(runtime.image_cache.size());
         image_to_cache_idx.emplace(task.image2_index, idx);
-        runtime.image_cache.push_back(
-            {task.image2_index, task.feature2_file, FeatureData(), ImageFeatures(), false});
+        runtime.image_cache.push_back({task.image2_index, task.feature2_file, FeatureData(),
+                                       ImageFeatures(), {}, false});
         task.image2_cache_idx = idx;
       } else {
         task.image2_cache_idx = it2->second;
@@ -645,9 +659,14 @@ int main(int argc, char* argv[]) {
 
     auto preload_start = std::chrono::high_resolution_clock::now();
     Stage preload_stage("PreloadBlockImages", num_threads, queue_size,
-                        [&runtime, &model](int index) {
+                        [&runtime, &model, enable_fisheye_mask, &mask_project](int index) {
                           auto& entry = runtime.image_cache[static_cast<size_t>(index)];
                           entry.features = load_features_idc(entry.feature_file);
+                          if (enable_fisheye_mask) {
+                            insight::tools::mask_loaded_features(
+                                &entry.features, static_cast<int>(entry.image_index), &mask_project,
+                                &entry.orig_indices);
+                          }
                           if (entry.features.num_features == 0) {
                             entry.valid = false;
                             return;
@@ -700,7 +719,8 @@ int main(int argc, char* argv[]) {
 
     auto block_match_start = std::chrono::high_resolution_clock::now();
     Stage match_stage("CpuCascadeHashMatchBlock", num_threads, queue_size,
-                      [&pair_tasks, &runtime, &model, block_begin](int local_index) {
+                      [&pair_tasks, &runtime, &model, block_begin, enable_fisheye_mask,
+                       &mask_project](int local_index) {
                         const int global_index = block_begin + local_index;
                         auto& task = pair_tasks[static_cast<size_t>(global_index)];
                         const auto& left = runtime.image_cache[static_cast<size_t>(task.image1_cache_idx)];
@@ -711,6 +731,12 @@ int main(int argc, char* argv[]) {
                         task.matches = match_cascade_hash(left.features, left.image_features, right.features,
                                                           right.image_features, model);
                         task.match_scales = build_scales_flat(task.matches, left.features, right.features);
+                        if (enable_fisheye_mask) {
+                          insight::tools::finish_masked_matches(
+                              &task.matches, static_cast<int>(task.image1_index),
+                              static_cast<int>(task.image2_index), &mask_project, left.orig_indices,
+                              right.orig_indices, &task.match_scales);
+                        }
                       });
 
     match_stage.setTaskCount(block_pairs);
