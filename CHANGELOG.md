@@ -8,6 +8,20 @@ For the current implementation, see the
 Development records, including dated copies of notes through 2026-09-28, are kept in the
 [development journal](docs/journal/README.md).
 
+## 0.3.3 - 2026-12-24 (Pre-release)
+
+### 中文（要点）
+
+- **Linux AppImage 目录权限**：重新打包后把目录恢复为 `755`，`AppRun` 保持 `755`。这样非文件主人启动时也能进入 AppImage，例如沙箱或目录测试环境。用户直接运行不受影响。
+- **版本对齐**：仓库根 `VERSION`、GUI / Viewer 的 `package.json` 与 lockfile、CLI 工程版本都以 `0.3.3` 为准。Git 标签使用 `v0.3.3`。
+- **下载**：Linux `InsightAT-desktop-0.3.3-cuda12.8-linux-x86_64.AppImage`；Windows `InsightAT-desktop-0.3.3-cuda12.8-windows-x64.zip`。说明见 [`packaging/RELEASE_ASSETS.md`](packaging/RELEASE_ASSETS.md) 和 [`packaging/README.md`](packaging/README.md)。
+
+### English (highlights)
+
+- **Linux AppImage directory permissions:** after repacking, directories are restored to `755` and `AppRun` stays `755`. Non-owner launchers, such as a sandbox or catalog test, can then enter the AppImage. Direct launches by the user are unchanged.
+- **Version alignment:** repo `VERSION`, GUI / Viewer package metadata, and the CMake CLI project version all use `0.3.3`. The Git tag is `v0.3.3`.
+- **Downloads:** Linux `InsightAT-desktop-0.3.3-cuda12.8-linux-x86_64.AppImage`; Windows `InsightAT-desktop-0.3.3-cuda12.8-windows-x64.zip`. See [`packaging/RELEASE_ASSETS.md`](packaging/RELEASE_ASSETS.md) and [`packaging/README.md`](packaging/README.md).
+
 ## 0.3.2 - 2026-12-23 (Pre-release)
 
 ### 中文（要点）
