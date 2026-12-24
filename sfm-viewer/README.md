@@ -2,16 +2,19 @@
 
 Independent Electron + Three.js viewer and measurement editor for COLMAP sparse reconstructions (`cameras/images/points3D` `.txt` or `.bin`).
 
+User guide: [`help/viewer.html`](help/viewer.html) (English) and [`help/viewer.zh.html`](help/viewer.zh.html) (中文). The same documents are published at [`../docs/help/viewer.html`](../docs/help/viewer.html) and [`../docs/help/viewer.zh.html`](../docs/help/viewer.zh.html).
+
 ## Features
 
 - Colored track point cloud + camera frustums
 - Min-observation filter, point/frustum size controls
 - Pick a track → observation list → image with crosshair
-- Show control points with tracks in the 3D view; pick to inspect a short selection summary
+- Show control points with tracks in the 3D view; markers are a small triangle with a center point at a fixed screen size
 - Linked control-point editor window for import, create, measure, and single-point updates
 - Editor measurements automatically run depth assist, candidate projection, triangulation, and single-point BA
-- Main window keeps viewing controls; session save, image path, global RANSAC align, and bundle adjustment stay in a collapsed Session panel
-- Save / save-as `*.isat_edit.json` sessions
+- Main window keeps viewing controls; project save, image path, global RANSAC align, and bundle adjustment stay in a collapsed Project panel
+- Save / save-as readable `*.iat_view.json` Viewer projects; older `*.isat_edit.json` files still open
+- Local Help in the Viewer (`F1` or **Help**)
 - Launched from SfM GUI **View Reconstruction**
 
 ## Develop

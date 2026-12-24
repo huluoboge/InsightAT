@@ -7,6 +7,8 @@
  *   isat_edit align       --sparse DIR --session FILE [--out-session FILE] [--out-sparse DIR]
  *   isat_edit ba          --sparse DIR --session FILE [--out-session FILE] [--out-sparse DIR]
  *
+ * --project / --out-project are aliases of --session / --out-session.
+ *
  * stdout is reserved for ISAT_EVENT lines.
  */
 
@@ -94,7 +96,7 @@ bool save_json_file(const std::string& path, const json& j, std::string* error) 
 json ensure_session(json session, const std::string& sparse) {
   if (!session.is_object())
     session = json::object();
-  session["format"] = "isat_edit_session_v1";
+  session["format"] = "isat_viewer_project_v1";
   if (!session.contains("sparse_dir") || session["sparse_dir"].get<std::string>().empty())
     session["sparse_dir"] = sparse;
   if (!session.contains("tie_edits") || !session["tie_edits"].is_object())
@@ -805,7 +807,9 @@ int main(int argc, char** argv) {
   const std::string command = argv[1];
   std::string sparse;
   std::string session_path;
+  std::string project_path;
   std::string out_session;
+  std::string out_project;
   std::string out_sparse;
   std::string log_level;
   std::string tie_id;
@@ -815,8 +819,10 @@ int main(int argc, char** argv) {
   double v = 0.0;
   CmdLine cmd("Editor triangulation, alignment and GCP BA");
   cmd.add(make_option(0, sparse, "sparse").doc("COLMAP sparse directory"));
-  cmd.add(make_option(0, session_path, "session").doc("isat_edit session JSON"));
-  cmd.add(make_option(0, out_session, "out-session").doc("Output session JSON"));
+  cmd.add(make_option(0, session_path, "session").doc("Viewer project JSON"));
+  cmd.add(make_option(0, project_path, "project").doc("Alias of --session"));
+  cmd.add(make_option(0, out_session, "out-session").doc("Output Viewer project JSON"));
+  cmd.add(make_option(0, out_project, "out-project").doc("Alias of --out-session"));
   cmd.add(make_option(0, out_sparse, "out-sparse").doc("Output COLMAP text sparse directory"));
   cmd.add(make_option(0, log_level, "log-level").doc("Log level"));
   cmd.add(make_option(0, gcp_id, "gcp-id").doc("Control point id for single-point edit"));
@@ -824,7 +830,7 @@ int main(int argc, char** argv) {
   cmd.add(make_option(0, image_id, "image-id").doc("Image id for depth assist"));
   cmd.add(make_option(0, u, "u").doc("Observation u for depth assist"));
   cmd.add(make_option(0, v, "v").doc("Observation v for depth assist"));
-  cmd.add(make_switch(0, "no-write-sparse").doc("Update session only"));
+  cmd.add(make_switch(0, "no-write-sparse").doc("Update project only"));
   cmd.add(make_switch('h', "help").doc("Show help"));
   try {
     std::vector<char*> forwarded;
@@ -839,8 +845,12 @@ int main(int argc, char** argv) {
   }
   insight::tools::apply_log_level(false, false, log_level);
   const bool no_write_sparse = cmd.used("no-write-sparse");
+  if (session_path.empty())
+    session_path = project_path;
+  if (out_session.empty())
+    out_session = out_project;
   if (sparse.empty() || session_path.empty()) {
-    emit_fail("edit." + command, "--sparse and --session are required");
+    emit_fail("edit." + command, "--sparse and --session/--project are required");
     return 2;
   }
   if (out_session.empty())

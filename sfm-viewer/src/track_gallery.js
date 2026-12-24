@@ -92,16 +92,20 @@ function drawPatch(canvas, img, obs, mode) {
     ctx.strokeStyle = kind === 'check' ? '#f5b041' : '#5dade2';
     ctx.beginPath();
     if (kind === 'check') {
-      ctx.moveTo(sx, sy + 10);
-      ctx.lineTo(sx - 10, sy - 8);
-      ctx.lineTo(sx + 10, sy - 8);
+      ctx.moveTo(sx, sy + 8);
+      ctx.lineTo(sx - 8, sy - 6);
+      ctx.lineTo(sx + 8, sy - 6);
     } else {
-      ctx.moveTo(sx, sy - 10);
-      ctx.lineTo(sx - 10, sy + 8);
-      ctx.lineTo(sx + 10, sy + 8);
+      ctx.moveTo(sx, sy - 8);
+      ctx.lineTo(sx - 8, sy + 6);
+      ctx.lineTo(sx + 8, sy + 6);
     }
     ctx.closePath();
     ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     ctx.strokeStyle = '#ffe066';
     ctx.beginPath();

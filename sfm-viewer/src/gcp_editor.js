@@ -114,25 +114,27 @@ function drawSymbol(ctx, x, y, kind) {
     ctx.moveTo(x, y - 12);
     ctx.lineTo(x, y + 12);
     ctx.stroke();
-  } else if (kind === 'check') {
-    ctx.strokeStyle = '#f5b041';
+  } else if (kind === 'check' || kind === 'gcp') {
+    ctx.strokeStyle = kind === 'check' ? '#f5b041' : '#5dade2';
     ctx.beginPath();
-    ctx.moveTo(x, y + 10);
-    ctx.lineTo(x - 10, y - 8);
-    ctx.lineTo(x + 10, y - 8);
+    if (kind === 'check') {
+      ctx.moveTo(x, y + 8);
+      ctx.lineTo(x - 8, y - 6);
+      ctx.lineTo(x + 8, y - 6);
+    } else {
+      ctx.moveTo(x, y - 8);
+      ctx.lineTo(x - 8, y + 6);
+      ctx.lineTo(x + 8, y + 6);
+    }
     ctx.closePath();
     ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath();
+    ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+    ctx.fill();
   } else if (kind === 'browse') {
     ctx.restore();
     return;
-  } else {
-    ctx.strokeStyle = '#5dade2';
-    ctx.beginPath();
-    ctx.moveTo(x, y - 10);
-    ctx.lineTo(x - 10, y + 8);
-    ctx.lineTo(x + 10, y + 8);
-    ctx.closePath();
-    ctx.stroke();
   }
   ctx.restore();
 }
@@ -513,7 +515,13 @@ async function onTileClick(canvas, tile, ev) {
   const rect = canvas.getBoundingClientRect();
   const [u, v] = canvas._unmap(ev.clientX - rect.left, ev.clientY - rect.top);
   gcp.observations = (gcp.observations || []).filter((o) => observationImageId(o) !== Number(tile.imageId));
-  gcp.observations.push({ image_id: tile.imageId, imageId: tile.imageId, u, v });
+  gcp.observations.push({
+    image_id: tile.imageId,
+    imageId: tile.imageId,
+    image: tile.name,
+    u,
+    v
+  });
   gcp.dirty = true;
   if (imageFilterEl.value) {
     imageFilterEl.value = '';
@@ -672,6 +680,14 @@ document.getElementById('nextBtn').addEventListener('click', () => {
 });
 window.addEventListener('resize', () => renderPage());
 
+const helpBtn = document.getElementById('helpBtn');
+if (helpBtn) helpBtn.addEventListener('click', () => window.sfmViewer.openHelp());
+window.addEventListener('keydown', (ev) => {
+  if (ev.key === 'F1') {
+    ev.preventDefault();
+    window.sfmViewer.openHelp();
+  }
+});
 window.sfmViewer.onGcpEditorState(applyState);
 window.sfmViewer.onEditCliEvent((ev) => {
   if (ev && ev.type === 'progress' && ev.data) {

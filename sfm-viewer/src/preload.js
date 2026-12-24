@@ -5,6 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('sfmViewer', {
   getInitialPath: () => ipcRenderer.invoke('viewer:getInitialPath'),
   getLaunchOptions: () => ipcRenderer.invoke('viewer:getLaunchOptions'),
+  openHelp: () => ipcRenderer.invoke('viewer:openHelp'),
   getImagesRoot: () => ipcRenderer.invoke('viewer:getImagesRoot'),
   openDirectory: () => ipcRenderer.invoke('viewer:openDirectory'),
   chooseImagesRoot: () => ipcRenderer.invoke('viewer:chooseImagesRoot'),

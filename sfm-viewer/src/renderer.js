@@ -29,6 +29,7 @@ const imagePanel = document.getElementById('imagePanel');
 const obsImage = document.getElementById('obsImage');
 const crosshair = document.getElementById('crosshair');
 const hintEl = document.getElementById('hint');
+const gcpLabelsEl = document.getElementById('gcpLabels');
 const loadingEl = document.getElementById('loading');
 const loadingText = document.getElementById('loadingText');
 const loadingProgress = document.getElementById('loadingProgress');
@@ -45,6 +46,8 @@ let trackballGizmo = null;
 let highlightGroup = null;
 let gcpGroup = null;
 const gcpSpriteCache = new Map();
+let hoverGcpId = null;
+const GCP_MARK_PX = 18;
 let visibleIndices = [];
 let pickIndex = -1;
 let sceneRadius = 1;
@@ -329,7 +332,8 @@ function disposeObject(obj) {
   if (!obj) return;
   scene.remove(obj);
   obj.traverse((child) => {
-    if (child.geometry) child.geometry.dispose();
+    // Three.js sprites share one geometry; disposing it hides every later marker.
+    if (child.geometry && !child.isSprite) child.geometry.dispose();
     if (child.material) {
       if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
       else child.material.dispose();
@@ -717,32 +721,118 @@ function gcpDisplayXyz(gcp) {
 function makeGcpTexture(kind, selected) {
   const key = `${kind}:${selected ? 1 : 0}`;
   if (gcpSpriteCache.has(key)) return gcpSpriteCache.get(key);
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
+  const canvasEl = document.createElement('canvas');
+  canvasEl.width = 64;
+  canvasEl.height = 64;
+  const ctx = canvasEl.getContext('2d');
   ctx.clearRect(0, 0, 64, 64);
-  ctx.lineWidth = selected ? 6 : 4;
-  ctx.strokeStyle = kind === 'check' ? '#f5b041' : '#5dade2';
+  const color = kind === 'check' ? '#f5b041' : '#5dade2';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = selected ? 7 : 6;
+  ctx.strokeStyle = color;
   ctx.beginPath();
   if (kind === 'check') {
-    ctx.moveTo(32, 52);
-    ctx.lineTo(12, 16);
-    ctx.lineTo(52, 16);
+    ctx.moveTo(32, 54);
+    ctx.lineTo(10, 14);
+    ctx.lineTo(54, 14);
   } else {
-    ctx.moveTo(32, 12);
-    ctx.lineTo(12, 48);
-    ctx.lineTo(52, 48);
+    ctx.moveTo(32, 10);
+    ctx.lineTo(10, 50);
+    ctx.lineTo(54, 50);
   }
   ctx.closePath();
   ctx.stroke();
-  const tex = new THREE.CanvasTexture(canvas);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(32, 32, selected ? 6.4 : 5.6, 0, Math.PI * 2);
+  ctx.fill();
+  if (selected) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(32, 32, 12, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvasEl);
+  tex.needsUpdate = true;
   gcpSpriteCache.set(key, tex);
   return tex;
 }
 
+function worldSizeForPixels(worldPos, pixels) {
+  const dist = camera.position.distanceTo(worldPos);
+  const vFov = (camera.fov * Math.PI) / 180;
+  const worldHeight = 2 * Math.tan(vFov / 2) * Math.max(dist, 1e-6);
+  const viewH = Math.max(canvas.clientHeight, 1);
+  return worldHeight * (pixels / viewH);
+}
+
+function syncGcpSprites() {
+  if (!gcpGroup) return;
+  for (const sprite of gcpGroup.children) {
+    const scale = worldSizeForPixels(sprite.position, GCP_MARK_PX);
+    sprite.scale.set(scale, scale, 1);
+  }
+  syncGcpLabels();
+}
+
+function nearestGcpAt(clientX, clientY, maxPix) {
+  const session = editor && editor.getSession();
+  if (!session) return null;
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(rect.width, 1);
+  const h = Math.max(rect.height, 1);
+  let best = null;
+  let bestPix = maxPix;
+  const proj = new THREE.Vector3();
+  for (const gcp of session.control_points || []) {
+    const xyz = gcpDisplayXyz(gcp);
+    if (!xyz) continue;
+    proj.set(xyz[0], xyz[1], xyz[2]).project(camera);
+    if (proj.z < -1 || proj.z > 1) continue;
+    const sx = (proj.x * 0.5 + 0.5) * w;
+    const sy = (-proj.y * 0.5 + 0.5) * h;
+    const d = Math.hypot(sx - (clientX - rect.left), sy - (clientY - rect.top));
+    if (d < bestPix) {
+      bestPix = d;
+      best = { gcp, sx, sy };
+    }
+  }
+  return best;
+}
+
+function syncGcpLabels() {
+  if (!gcpLabelsEl) return;
+  const show = !showGcpsInput || showGcpsInput.checked;
+  gcpLabelsEl.innerHTML = '';
+  if (!show || !gcpGroup || !gcpGroup.visible) return;
+  const session = editor && editor.getSession();
+  const selection = editor && editor.getSelection();
+  if (!session) return;
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(rect.width, 1);
+  const h = Math.max(rect.height, 1);
+  const proj = new THREE.Vector3();
+  for (const gcp of session.control_points || []) {
+    const selected = selection && selection.kind === 'gcp' && Number(selection.id) === Number(gcp.id);
+    const hovered = hoverGcpId != null && Number(hoverGcpId) === Number(gcp.id);
+    if (!selected && !hovered) continue;
+    const xyz = gcpDisplayXyz(gcp);
+    if (!xyz) continue;
+    proj.set(xyz[0], xyz[1], xyz[2]).project(camera);
+    if (proj.z < -1 || proj.z > 1) continue;
+    const label = document.createElement('div');
+    label.className = 'gcp-label';
+    label.textContent = gcp.name || `GCP_${gcp.id}`;
+    label.style.left = `${(proj.x * 0.5 + 0.5) * w}px`;
+    label.style.top = `${(-proj.y * 0.5 + 0.5) * h}px`;
+    gcpLabelsEl.appendChild(label);
+  }
+}
+
 function rebuildGcps() {
-  disposeObject(gcpGroup);
+  if (gcpGroup) scene.remove(gcpGroup);
   gcpGroup = new THREE.Group();
   const session = editor && editor.getSession();
   const selection = editor && editor.getSelection();
@@ -753,18 +843,19 @@ function rebuildGcps() {
       const selected = selection && selection.kind === 'gcp' && Number(selection.id) === Number(gcp.id);
       const material = new THREE.SpriteMaterial({
         map: makeGcpTexture(gcp.type === 'check' ? 'check' : 'gcp', selected),
-        depthTest: false
+        depthTest: false,
+        transparent: true
       });
       const sprite = new THREE.Sprite(material);
       sprite.position.set(xyz[0], xyz[1], xyz[2]);
-      const scale = Math.max(sceneRadius * 0.04, 0.03) * (selected ? 1.35 : 1);
-      sprite.scale.set(scale, scale, 1);
+      sprite.renderOrder = 10;
       sprite.userData.gcpId = gcp.id;
       gcpGroup.add(sprite);
     }
   }
   gcpGroup.visible = !showGcpsInput || showGcpsInput.checked;
   scene.add(gcpGroup);
+  syncGcpSprites();
 }
 
 async function publishEditorState() {
@@ -1007,6 +1098,7 @@ function animate() {
   requestAnimationFrame(animate);
   controls.update();
   syncTrackballGizmo();
+  syncGcpSprites();
   renderer.render(scene, camera);
 }
 
@@ -1031,6 +1123,7 @@ showPointsInput.addEventListener('change', () => {
 if (showGcpsInput) {
   showGcpsInput.addEventListener('change', () => {
     if (gcpGroup) gcpGroup.visible = showGcpsInput.checked;
+    syncGcpLabels();
   });
 }
 showCamerasInput.addEventListener('change', () => {
@@ -1077,6 +1170,20 @@ let down = null;
 canvas.addEventListener('pointerdown', (e) => {
   down = { x: e.clientX, y: e.clientY, button: e.button };
 });
+canvas.addEventListener('pointermove', (e) => {
+  const hit = nearestGcpAt(e.clientX, e.clientY, 14);
+  const nextId = hit ? hit.gcp.id : null;
+  if (Number(nextId) !== Number(hoverGcpId) && !(nextId == null && hoverGcpId == null)) {
+    hoverGcpId = nextId;
+    syncGcpLabels();
+  }
+});
+canvas.addEventListener('pointerleave', () => {
+  if (hoverGcpId != null) {
+    hoverGcpId = null;
+    syncGcpLabels();
+  }
+});
 canvas.addEventListener('pointerup', (e) => {
   if (!down || down.button !== 0) {
     down = null;
@@ -1104,28 +1211,8 @@ setPickMode('none');
 animate();
 
 function pickGcp(clientX, clientY) {
-  const session = editor && editor.getSession();
-  if (!session) return;
-  const rect = canvas.getBoundingClientRect();
-  const w = Math.max(rect.width, 1);
-  const h = Math.max(rect.height, 1);
-  let best = null;
-  let bestPix = 18;
-  const proj = new THREE.Vector3();
-  for (const gcp of session.control_points || []) {
-    const xyz = gcpDisplayXyz(gcp);
-    if (!xyz) continue;
-    proj.set(xyz[0], xyz[1], xyz[2]).project(camera);
-    if (proj.z < -1 || proj.z > 1) continue;
-    const sx = (proj.x * 0.5 + 0.5) * w;
-    const sy = (-proj.y * 0.5 + 0.5) * h;
-    const d = Math.hypot(sx - (clientX - rect.left), sy - (clientY - rect.top));
-    if (d < bestPix) {
-      bestPix = d;
-      best = gcp;
-    }
-  }
-  if (best) editor.selectGcp(best.id, true);
+  const hit = nearestGcpAt(clientX, clientY, 14);
+  if (hit) editor.selectGcp(hit.gcp.id, true);
 }
 
 editor = createEditor({

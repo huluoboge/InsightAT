@@ -18,7 +18,7 @@ function setSession(next, pathValue) {
   session = next;
   if (pathValue !== undefined) sessionPath = pathValue;
   if (sessionLabel) {
-    sessionLabel.textContent = sessionPath ? `Session: ${sessionPath}` : 'Session: unsaved';
+    sessionLabel.textContent = sessionPath ? `Project: ${sessionPath}` : 'Project: unsaved';
   }
   refreshGcpSummary();
   if (host && host.onSessionChanged) host.onSessionChanged(session, selection);
@@ -37,6 +37,14 @@ async function selectGcp(id, openEditor) {
 }
 
 function bindUi() {
+  const helpBtn = document.getElementById('helpBtn');
+  if (helpBtn) helpBtn.addEventListener('click', () => window.sfmViewer.openHelp());
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'F1') {
+      ev.preventDefault();
+      window.sfmViewer.openHelp();
+    }
+  });
   document.getElementById('openSessionBtn').addEventListener('click', async () => {
     const result = await window.sfmViewer.openSession();
     if (!result) return;

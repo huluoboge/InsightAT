@@ -10,6 +10,7 @@
   <div id="app">
     <div id="viewport">
       <canvas id="c"></canvas>
+      <div id="gcpLabels"></div>
       <div id="loading" hidden>
         <div class="loading-spinner" aria-hidden="true"></div>
         <p id="loadingText">Loading…</p>
@@ -21,14 +22,15 @@
       <header>
         <h1>SfM Viewer</h1>
         <p id="pathLabel" class="muted">No model loaded</p>
-        <p id="sessionLabel" class="muted">Session: unsaved</p>
+        <p id="sessionLabel" class="muted">Project: unsaved</p>
       </header>
       <div class="row">
         <button id="openBtn" type="button">Open sparse…</button>
         <button id="resetBtn" type="button">Reset view</button>
       </div>
       <div class="row">
-        <button id="openSessionBtn" type="button">Open session…</button>
+        <button id="openSessionBtn" type="button">Open project…</button>
+        <button id="helpBtn" type="button">Help</button>
       </div>
       <dl id="stats">
         <div><dt>Points</dt><dd id="statPoints">—</dd></div>
@@ -86,7 +88,7 @@
       </section>
 
       <details id="sessionPanel">
-        <summary>Session &amp; process</summary>
+        <summary>Project &amp; process</summary>
         <div class="fold-body">
           <div class="row">
             <button id="saveSessionBtn" type="button">Save</button>

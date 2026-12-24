@@ -81,6 +81,26 @@ html, body {
   pointer-events: none;
 }
 
+#gcpLabels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.gcp-label {
+  position: absolute;
+  transform: translate(10px, -18px);
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(8, 10, 14, 0.62);
+  color: #e8eaed;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
 #sidebar {
   border-left: 1px solid #2a3140;
   background: #181c24;

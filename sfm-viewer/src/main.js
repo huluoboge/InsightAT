@@ -10,6 +10,7 @@ const { loadColmapDirectory, detectFormat } = require('./lib/colmap_loader');
 const {
   emptySession,
   isSessionPath,
+  withProjectExt,
   loadSession,
   saveSession,
   parseGcpCsv,
@@ -20,6 +21,7 @@ const {
 let mainWindow = null;
 let galleryWindow = null;
 let gcpEditorWindow = null;
+let helpWindow = null;
 let currentRoot = null;
 let imagesRoot = null;
 let initialPath = null;
@@ -101,11 +103,11 @@ function parseLaunchArgs() {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (!a || a === '--') continue;
-    if (a === '--images' || a === '--session' || a === '--cli-dir' || a === '--work') {
+    if (a === '--images' || a === '--session' || a === '--project' || a === '--cli-dir' || a === '--work') {
       const value = args[++i];
       if (!value) continue;
       if (a === '--images') options.images = path.resolve(value);
-      if (a === '--session') options.session = path.resolve(value);
+      if (a === '--session' || a === '--project') options.session = path.resolve(value);
       if (a === '--cli-dir') options.cliDir = path.resolve(value);
       if (a === '--work') options.workDir = path.resolve(value);
       continue;
@@ -142,6 +144,60 @@ function parseLaunchArgs() {
   return options;
 }
 
+function preferredHelpLang() {
+  const locale = String(app.getLocale() || '').toLowerCase();
+  return locale.startsWith('zh') ? 'zh' : 'en';
+}
+
+function resolveHelpPath(lang) {
+  const names = lang === 'zh' ? ['viewer.zh.html', 'viewer.html'] : ['viewer.html', 'viewer.zh.html'];
+  const dirs = [
+    path.join(__dirname, '..', 'help'),
+    path.join(process.resourcesPath || '', 'help'),
+    path.join(__dirname, '..', '..', 'docs', 'help')
+  ];
+  for (const name of names) {
+    for (const dir of dirs) {
+      const filePath = path.join(dir, name);
+      if (filePath && fs.existsSync(filePath)) return filePath;
+    }
+  }
+  return '';
+}
+
+function openHelpWindow() {
+  const helpPath = resolveHelpPath(preferredHelpLang());
+  if (!helpPath) {
+    dialog.showErrorBox('Viewer Help', 'Help file not found.');
+    return null;
+  }
+  if (helpWindow && !helpWindow.isDestroyed()) {
+    if (helpWindow.isMinimized()) helpWindow.restore();
+    helpWindow.show();
+    helpWindow.focus();
+    return helpWindow;
+  }
+  helpWindow = new BrowserWindow({
+    width: 860,
+    height: 900,
+    minWidth: 640,
+    minHeight: 520,
+    title: 'InsightAT Viewer Help',
+    backgroundColor: '#ffffff',
+    autoHideMenuBar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  helpWindow.setMenuBarVisibility(false);
+  helpWindow.loadFile(helpPath);
+  helpWindow.on('closed', () => {
+    helpWindow = null;
+  });
+  return helpWindow;
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1480,
@@ -166,6 +222,7 @@ function createWindow() {
     mainWindow = null;
     if (galleryWindow && !galleryWindow.isDestroyed()) galleryWindow.close();
     if (gcpEditorWindow && !gcpEditorWindow.isDestroyed()) gcpEditorWindow.close();
+    if (helpWindow && !helpWindow.isDestroyed()) helpWindow.close();
   });
 }
 
@@ -332,6 +389,7 @@ function parseEvents(text) {
 
 ipcMain.handle('viewer:getInitialPath', async () => initialPath);
 ipcMain.handle('viewer:getLaunchOptions', async () => launchOptions);
+ipcMain.handle('viewer:openHelp', async () => Boolean(openHelpWindow()));
 ipcMain.handle('viewer:getImagesRoot', async () => imagesRoot);
 
 ipcMain.handle('viewer:openDirectory', async () => {
@@ -441,9 +499,11 @@ ipcMain.handle('edit:setSession', async (_event, session) => {
 
 ipcMain.handle('edit:openSession', async () => {
   const result = await dialog.showOpenDialog(dialogParent(), {
-    title: 'Open edit session',
+    title: 'Open Viewer project',
     properties: ['openFile'],
-    filters: [{ name: 'InsightAT edit session', extensions: ['json'] }]
+    filters: [
+      { name: 'InsightAT Viewer project', extensions: ['json'] }
+    ]
   });
   if (result.canceled || !result.filePaths.length) return null;
   const filePath = result.filePaths[0];
@@ -457,35 +517,31 @@ ipcMain.handle('edit:saveSession', async (_event, session) => {
   if (session) editSession = session;
   if (!sessionPath) {
     const result = await dialog.showSaveDialog(dialogParent(), {
-      title: 'Save edit session',
-      defaultPath: 'reconstruction.isat_edit.json',
-      filters: [{ name: 'InsightAT edit session', extensions: ['json'] }]
+      title: 'Save Viewer project',
+      defaultPath: 'reconstruction.iat_view.json',
+      filters: [{ name: 'InsightAT Viewer project', extensions: ['json'] }]
     });
     if (result.canceled || !result.filePath) return null;
-    sessionPath = result.filePath.endsWith('.isat_edit.json')
-      ? result.filePath
-      : `${result.filePath}.isat_edit.json`;
+    sessionPath = withProjectExt(result.filePath);
   }
   editSession.sparse_dir = editSession.sparse_dir || currentRoot;
   editSession.images_dir = imagesRoot || editSession.images_dir;
-  saveSession(sessionPath, editSession);
+  editSession = saveSession(sessionPath, editSession);
   return { session: editSession, sessionPath };
 });
 
 ipcMain.handle('edit:saveSessionAs', async (_event, session) => {
   if (session) editSession = session;
   const result = await dialog.showSaveDialog(dialogParent(), {
-    title: 'Save edit session as',
-    defaultPath: sessionPath || 'reconstruction.isat_edit.json',
-    filters: [{ name: 'InsightAT edit session', extensions: ['json'] }]
+    title: 'Save Viewer project as',
+    defaultPath: sessionPath || 'reconstruction.iat_view.json',
+    filters: [{ name: 'InsightAT Viewer project', extensions: ['json'] }]
   });
   if (result.canceled || !result.filePath) return null;
-  sessionPath = result.filePath.endsWith('.isat_edit.json')
-    ? result.filePath
-    : `${result.filePath}.isat_edit.json`;
+  sessionPath = withProjectExt(result.filePath);
   editSession.sparse_dir = editSession.sparse_dir || currentRoot;
   editSession.images_dir = imagesRoot || editSession.images_dir;
-  saveSession(sessionPath, editSession);
+  editSession = saveSession(sessionPath, editSession);
   return { session: editSession, sessionPath };
 });
 
@@ -529,7 +585,7 @@ ipcMain.handle('edit:runCli', async (event, payload) => {
   }
   if (payload.session) editSession = payload.session;
   if (!sessionPath) {
-    const tmp = path.join(app.getPath('userData'), 'edit-sessions', 'current.isat_edit.json');
+    const tmp = path.join(app.getPath('userData'), 'edit-sessions', 'current.iat_view.json');
     sessionPath = tmp;
   }
   editSession.sparse_dir = editSession.sparse_dir || currentRoot;

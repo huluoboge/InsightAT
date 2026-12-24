@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InsightAT Viewer 使用说明</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", "Segoe UI", "Noto Sans SC", sans-serif;
+      color: #1f2933;
+      background: #f7f8fa;
+      line-height: 1.65;
+    }
+    main {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 32px 24px 64px;
+    }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    h2 { margin: 28px 0 10px; font-size: 20px; }
+    h3 { margin: 18px 0 8px; font-size: 16px; }
+    p, li { color: #334155; }
+    .lead { color: #64748b; margin-top: 0; }
+    .lang { margin: 0 0 18px; font-size: 14px; }
+    .lang a { color: #2563eb; text-decoration: none; }
+    .lang a:hover { text-decoration: underline; }
+    .lang .current { color: #64748b; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92em;
+      background: #eef2f7;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    pre {
+      background: #111827;
+      color: #e5e7eb;
+      padding: 12px 14px;
+      border-radius: 8px;
+      overflow: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      margin: 8px 0 16px;
+    }
+    th, td {
+      border: 1px solid #e2e8f0;
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #f1f5f9; }
+    .note {
+      background: #fff;
+      border: 1px solid #dbe3ee;
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="lang"><a href="viewer.html">English</a> · <span class="current">中文</span></p>
+    <h1>InsightAT Viewer 使用说明</h1>
+    <p class="lead">查看 COLMAP 稀疏成果，并编辑连接点与控制点。Viewer 只负责量测和工程管理，求解由配套 CLI 完成。</p>
+
+    <h2>打开成果</h2>
+    <ol>
+      <li>用 <strong>Open sparse…</strong> 打开 COLMAP <code>sparse/0</code> 目录，或直接把稀疏目录拖给启动命令。</li>
+      <li>量测控制点前，用 <strong>Project &amp; process → Set images…</strong> 指定原始影像目录。未指定时 Viewer 会在稀疏目录附近自动查找。</li>
+      <li>已有工程用 <strong>Open project…</strong> 打开。旧版 <code>*.isat_edit.json</code> 仍可打开，保存后会写成新的工程格式。</li>
+    </ol>
+    <pre>isat_sfm_viewer --images /path/to/images --cli-dir /path/to/cli --project recon.iat_view.json /path/to/sparse/0</pre>
+    <p><code>--session</code> 与 <code>--project</code> 含义相同。</p>
+
+    <h2>主窗口</h2>
+    <p>主窗口用于查看点云、相机和控制点。左侧保留查看、拾取和显示筛选。控制点数量显示为 <code>Control points: N</code>。导入、新建、删除和字段编辑都在独立的控制点编辑窗口中完成。</p>
+    <ul>
+      <li><strong>Navigate</strong>：旋转、平移、缩放。双击点云可把旋转中心移到该点。</li>
+      <li><strong>Pick point</strong>：选择连接点，查看观测并打开 track gallery。</li>
+      <li><strong>Pick camera</strong>：选择相机。</li>
+      <li><strong>Pick GCP</strong>：选择控制点，并打开控制点编辑窗口。</li>
+    </ul>
+    <p>按 <kbd>F1</kbd> 或点 <strong>Help</strong> 可再次打开本说明。</p>
+
+    <h2>三维与影像符号</h2>
+    <table>
+      <thead>
+        <tr><th>对象</th><th>符号</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>连接点</td><td>×</td><td>实测像点或三维连接点高亮。</td></tr>
+        <tr><td>预测位置</td><td>+</td><td>由深度或投影给出的候选位置。</td></tr>
+        <tr><td>控制点</td><td>小三角 + 中心点</td><td>中心点落在三维坐标或实测像素上。符号保持固定屏幕大小。</td></tr>
+        <tr><td>检查点</td><td>倒置小三角 + 中心点</td><td>不参与控制，只用于检核。</td></tr>
+      </tbody>
+    </table>
+    <p>选中的控制点会加一圈高亮，尺寸保持不变。悬停或选中时显示点名。</p>
+
+    <h2>控制点编辑</h2>
+    <ol>
+      <li>点主窗口的 <strong>Open GCP editor</strong>。</li>
+      <li>用 <strong>Import CSV</strong> 导入控制点，或用 <strong>Import project.iat</strong> 从 GUI 工程导入已有 GCP。也可以 <strong>New GCP</strong> 新建。</li>
+      <li>填写名称、类型和测量坐标。类型为 <code>full</code>、<code>horizontal</code>、<code>vertical</code>、<code>check</code>。</li>
+      <li>在影像图库中单击刺点。第一次刺点会浏览全部影像；之后编辑器自动估计深度、列出候选影像，并在观测足够时做单点三角化和单点 BA。</li>
+    </ol>
+    <p>编辑窗口不做全局光束法平差。全局对齐和全局 BA 在主窗口折叠的 <strong>Project &amp; process</strong> 中。</p>
+
+    <h3>CSV 交换</h3>
+    <p>CSV 用于控制点交换，至少包含名称和 XYZ。可选列：<code>sx,sy,sz,type</code>。</p>
+    <pre>name,x,y,z,sx,sy,sz,type
+GCP_1,100.0,200.0,30.0,0.02,0.02,0.05,full
+GCP_2,110.0,205.0,31.2,0.02,0.02,0.05,check</pre>
+
+    <h2>Viewer 工程文件</h2>
+    <p>Viewer 工程是可读 JSON，扩展名为 <code>*.iat_view.json</code>，格式标记为 <code>isat_viewer_project_v1</code>。它记录稀疏目录、影像目录、连接点增删改和控制点观测，不改写源 COLMAP 模型。</p>
+    <ul>
+      <li><code>project.iat</code> 只用于从 GUI 工程导入控制点，不是 Viewer 的保存格式。</li>
+      <li>CSV 只交换控制点坐标，不保存连接点编辑。</li>
+      <li>保存和另存放在主窗口 <strong>Project &amp; process</strong>。</li>
+    </ul>
+    <div class="note">
+      默认 SfM 流水线仍不读取 Viewer 工程。控制点对齐和 BA 是 Viewer 旁路，通过 <code>isat_edit</code> 调用。
+    </div>
+
+    <h2>对齐与平差</h2>
+    <ol>
+      <li>至少三个可用控制点完成刺点并得到重建坐标后，打开 <strong>Project &amp; process</strong>。</li>
+      <li><strong>Align RANSAC</strong> 用控制点做相似变换，把模型放到测量坐标系。</li>
+      <li><strong>Bundle adjust</strong> 做带控制点约束的全局 BA，并写出更新后的稀疏模型。</li>
+    </ol>
+    <p>检查点不参与对齐和 BA，只用于事后比较。</p>
+  </main>
+</body>
+</html>
