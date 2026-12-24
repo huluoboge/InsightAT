@@ -35,6 +35,7 @@
 #include <thread>
 #include <utility>
 
+#include <Eigen/Cholesky>
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <ceres/ceres.h>
@@ -1035,6 +1036,76 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
     }
   }
 
+  // ── Surveyed control-point constraints (Ceres path; cuda-ba does not consume these) ──
+  for (const auto& gcp : input.control_constraints) {
+    if (gcp.type == BAControlType::kCheck)
+      continue;
+    if (gcp.point_index < 0 || gcp.point_index >= n_pts)
+      continue;
+    double* xp = result->points3d[static_cast<size_t>(gcp.point_index)].data();
+    if (!problem.HasParameterBlock(xp))
+      continue;
+
+    Eigen::Matrix3d cov = gcp.covariance;
+    const double default_var =
+        (gcp.default_sigma > 1e-12) ? gcp.default_sigma * gcp.default_sigma : 1.0;
+    if (cov.cwiseAbs().maxCoeff() < 1e-18)
+      cov = Eigen::Matrix3d::Identity() * default_var;
+    for (int i = 0; i < 3; ++i) {
+      if (!(cov(i, i) > 1e-18))
+        cov(i, i) = default_var;
+    }
+
+    Eigen::Matrix3d sqrt_info = Eigen::Matrix3d::Identity();
+    Eigen::LLT<Eigen::Matrix3d> llt(cov);
+    if (llt.info() == Eigen::Success) {
+      sqrt_info = llt.matrixL().solve(Eigen::Matrix3d::Identity());
+    } else {
+      for (int i = 0; i < 3; ++i)
+        sqrt_info(i, i) = 1.0 / std::sqrt(std::max(cov(i, i), 1e-18));
+    }
+
+    std::vector<int> axes;
+    if (gcp.type == BAControlType::kFull)
+      axes = {0, 1, 2};
+    else if (gcp.type == BAControlType::kHorizontal)
+      axes = {0, 1};
+    else if (gcp.type == BAControlType::kVertical)
+      axes = {2};
+    if (axes.empty())
+      continue;
+
+    struct ControlCost : public ceres::CostFunction {
+      ControlCost(const Eigen::Vector3d& xyz, const Eigen::Matrix3d& sqrt_info,
+                  const std::vector<int>& axes)
+          : xyz_(xyz), sqrt_info_(sqrt_info), axes_(axes) {
+        set_num_residuals(static_cast<int>(axes_.size()));
+        mutable_parameter_block_sizes()->push_back(3);
+      }
+      bool Evaluate(double const* const* parameters, double* residuals,
+                    double** jacobians) const override {
+        Eigen::Vector3d delta(parameters[0][0] - xyz_.x(), parameters[0][1] - xyz_.y(),
+                              parameters[0][2] - xyz_.z());
+        const Eigen::Vector3d weighted = sqrt_info_ * delta;
+        for (size_t r = 0; r < axes_.size(); ++r)
+          residuals[r] = weighted[axes_[r]];
+        if (jacobians && jacobians[0]) {
+          for (size_t r = 0; r < axes_.size(); ++r) {
+            jacobians[0][r * 3 + 0] = sqrt_info_(axes_[r], 0);
+            jacobians[0][r * 3 + 1] = sqrt_info_(axes_[r], 1);
+            jacobians[0][r * 3 + 2] = sqrt_info_(axes_[r], 2);
+          }
+        }
+        return true;
+      }
+      Eigen::Vector3d xyz_;
+      Eigen::Matrix3d sqrt_info_;
+      std::vector<int> axes_;
+    };
+
+    problem.AddResidualBlock(new ControlCost(gcp.xyz, sqrt_info, axes), nullptr, xp);
+  }
+
   // ── Optional camera-centre distance priors (gauge / scale assist with fixed anchor) ──
   for (const auto& dp : input.camera_distance_priors) {
     if (dp.weight <= 0.0 || dp.distance_m <= 1e-12)
@@ -1190,7 +1261,9 @@ bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iter
   thread_local BAFactorGraph graph;
   std::string error;
   const auto graph_start = std::chrono::steady_clock::now();
-  if (!has_runtime_cuda_device()) {
+  if (!input.control_constraints.empty()) {
+    error = "control-point constraints require the Ceres BA path";
+  } else if (!has_runtime_cuda_device()) {
     error = "no CUDA-capable device is detected";
   } else if (build_ba_factor_graph(input, &graph, &error)) {
     LOG(INFO) << "  [cuda_ba][detail_ms] factor_graph="

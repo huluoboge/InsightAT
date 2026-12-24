@@ -263,14 +263,22 @@ ipcMain.handle('project:viewReconstruction', async () => {
   let command = '';
   let args = [];
 
+  const launchArgs = ['--no-sandbox'];
+  if (state.workDir) launchArgs.push('--work', state.workDir);
+  const imagesGuess = path.join(state.workDir || '', 'images');
+  if (state.workDir && fs.existsSync(imagesGuess)) launchArgs.push('--images', imagesGuess);
+  const cliDir = state.cliBinDir || state.binDir || pipeline.resolveCliBinDir();
+  if (cliDir) launchArgs.push('--cli-dir', cliDir);
+  launchArgs.push(viewPath);
+
   if (viewerExe) {
     // Dedicated viewer binary (installed package or bundled next to GUI).
     command = viewerExe;
-    args = ['--no-sandbox', viewPath];
+    args = [...launchArgs];
   } else if (sfmViewerApp && pipeline.isSfmViewerAppDir(sfmViewerApp) && !app.isPackaged) {
     // Dev only: the Electron binary can load another app directory.
     command = process.execPath;
-    args = ['--no-sandbox', sfmViewerApp, viewPath];
+    args = ['--no-sandbox', sfmViewerApp, ...launchArgs.slice(1)];
   } else {
     throw new Error(
       'SfM Viewer executable not found. Install insightat-sfm-viewer (or insightat-all) ' +

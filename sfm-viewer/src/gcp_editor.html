@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob:; connect-src 'self' file:" />
+  <title>Control Point Editor</title>
+  <link rel="stylesheet" href="gcp_editor.css" />
+</head>
+<body>
+  <aside id="sidebar">
+    <header>
+      <h1>Control points</h1>
+      <p id="meta" class="muted">Select a control point in the 3D view</p>
+    </header>
+    <div class="row">
+      <button id="importCsvBtn" type="button">Import CSV</button>
+      <button id="importProjectBtn" type="button">Import project</button>
+    </div>
+    <div class="row">
+      <button id="newGcpBtn" type="button">New GCP</button>
+      <button id="deleteBtn" type="button">Delete</button>
+    </div>
+    <ul id="gcpList"></ul>
+    <label class="ctrl">
+      <span>Name</span>
+      <input id="gcpName" type="text" />
+    </label>
+    <label class="ctrl">
+      <span>Type</span>
+      <select id="gcpType">
+        <option value="full">Full XYZ</option>
+        <option value="horizontal">Horizontal XY</option>
+        <option value="vertical">Vertical Z</option>
+        <option value="check">Check point</option>
+      </select>
+    </label>
+    <div class="coord-grid">
+      <label>X<input id="gcpX" type="number" step="any" /></label>
+      <label>Y<input id="gcpY" type="number" step="any" /></label>
+      <label>Z<input id="gcpZ" type="number" step="any" /></label>
+      <label>σx<input id="gcpSx" type="number" step="any" value="0" /></label>
+      <label>σy<input id="gcpSy" type="number" step="any" value="0" /></label>
+      <label>σz<input id="gcpSz" type="number" step="any" value="0" /></label>
+    </div>
+    <button id="applyBtn" type="button">Apply fields</button>
+    <p id="xyzRecon" class="muted">No reconstruction XYZ yet</p>
+    <p id="cliStatus" class="muted">CLI idle</p>
+    <p id="error" class="error" hidden></p>
+  </aside>
+  <section id="gallery">
+    <header class="bar">
+      <div class="title">
+        <h1>Observations</h1>
+        <p id="galleryMeta" class="muted">Measured tiles use △ / ▽. Candidate tiles use +.</p>
+      </div>
+      <div class="controls">
+        <label>
+          View
+          <select id="viewMode">
+            <option value="patch" selected>Patch (local zoom)</option>
+            <option value="full">Full image</option>
+          </select>
+        </label>
+        <label>
+          Per page
+          <select id="pageSize">
+            <option value="9" selected>9</option>
+            <option value="12">12</option>
+          </select>
+        </label>
+        <label>
+          Patch radius
+          <input id="patchRadius" type="range" min="32" max="256" step="16" value="96" />
+          <output id="patchRadiusVal">96</output>px
+        </label>
+        <label>
+          Image
+          <input id="imageFilter" type="text" placeholder="filter name / id" />
+        </label>
+        <button id="prevBtn" type="button">Prev</button>
+        <span id="pageLabel">0 / 0</span>
+        <button id="nextBtn" type="button">Next</button>
+      </div>
+    </header>
+    <main id="grid" class="grid cols-3"></main>
+  </section>
+  <script type="module" src="gcp_editor.js"></script>
+</body>
+</html>

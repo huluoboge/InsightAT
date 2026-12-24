@@ -68,6 +68,8 @@ add_library(sfm_module STATIC
     bundle_adjustment_analytic.h
     ba_snapshot.cpp
     ba_snapshot.h
+    gcp_alignment.cpp
+    gcp_alignment.h
     # Incremental SfM helpers excluded (used only by incremental_sfm; files kept)
     # incremental_sfm_helpers.cpp
     # incremental_sfm_helpers.h
@@ -105,6 +107,27 @@ target_link_libraries(test_ba_analytic
 )
 set_property(TARGET test_ba_analytic PROPERTY FOLDER InsightAT/Tests)
 add_test(NAME ba_analytic_contracts COMMAND test_ba_analytic)
+
+add_executable(test_gcp_alignment gcp_alignment_test.cpp)
+target_link_libraries(test_gcp_alignment
+    PRIVATE
+        sfm_module
+        Eigen3::Eigen
+)
+set_property(TARGET test_gcp_alignment PROPERTY FOLDER InsightAT/Tests)
+add_test(NAME gcp_alignment COMMAND test_gcp_alignment)
+
+add_executable(test_gcp_ba gcp_ba_test.cpp)
+target_link_libraries(test_gcp_ba
+    PRIVATE
+        sfm_module
+        algorithm_camera
+        Eigen3::Eigen
+        ceres
+        glog::glog
+)
+set_property(TARGET test_gcp_ba PROPERTY FOLDER InsightAT/Tests)
+add_test(NAME gcp_ba_constraints COMMAND test_gcp_ba)
 
 # ── Unit test: solver-independent BA snapshot round-trip ────────────────────
 add_executable(test_ba_snapshot ba_snapshot_test.cpp)

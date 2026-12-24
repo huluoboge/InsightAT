@@ -10,7 +10,7 @@
   "scripts": {
     "start": "electron --no-sandbox .",
     "postinstall": "node ../sfm-gui/scripts/ensure-electron.js",
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/lib/colmap_loader.js && node --check src/lib/scene_math.js",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/lib/colmap_loader.js && node --check src/lib/scene_math.js && node --check src/lib/edit_session.js && node --check src/lib/camera_project.js && node --check src/editor.js && node --check src/renderer.js && node --check src/track_gallery.js && node --check src/gcp_editor.js && node --check src/lib/colmap_worker.js",
     "pack": "bash ../packaging/electron/run_electron_builder.sh --linux dir",
     "pack:win": "bash ../packaging/electron/run_electron_builder.sh --win zip"
   },

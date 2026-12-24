@@ -54,6 +54,7 @@ function drawPatch(canvas, img, obs, mode) {
   let sy;
   let sw;
   let sh;
+  let mapPoint = (pu, pv) => [pu, pv];
   if (mode === 'full') {
     const scale = Math.min(css / iw, css / ih);
     const dw = iw * scale;
@@ -61,8 +62,8 @@ function drawPatch(canvas, img, obs, mode) {
     const ox = (css - dw) / 2;
     const oy = (css - dh) / 2;
     ctx.drawImage(img, 0, 0, iw, ih, ox, oy, dw, dh);
-    sx = ox + (u / iw) * dw;
-    sy = oy + (v / ih) * dh;
+    mapPoint = (pu, pv) => [ox + (pu / iw) * dw, oy + (pv / ih) * dh];
+    [sx, sy] = mapPoint(u, v);
   } else {
     const r = patchRadius();
     const x0 = Math.max(0, Math.min(iw - 1, u - r));
@@ -73,25 +74,62 @@ function drawPatch(canvas, img, obs, mode) {
     sh = y1 - y0;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, x0, y0, sw, sh, 0, 0, css, css);
-    sx = ((u - x0) / sw) * css;
-    sy = ((v - y0) / sh) * css;
+    mapPoint = (pu, pv) => [((pu - x0) / sw) * css, ((pv - y0) / sh) * css];
+    [sx, sy] = mapPoint(u, v);
   }
 
-  // Crosshair
-  ctx.strokeStyle = '#ffe066';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(sx - 14, sy);
-  ctx.lineTo(sx + 14, sy);
-  ctx.moveTo(sx, sy - 14);
-  ctx.lineTo(sx, sy + 14);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(sx, sy, 7, 0, Math.PI * 2);
-  ctx.stroke();
+  const kind = obs.kind || track.kind || 'tie';
+  ctx.lineWidth = 1.6;
+  if (kind === 'pred') {
+    ctx.strokeStyle = '#7dcea0';
+    ctx.beginPath();
+    ctx.moveTo(sx - 12, sy);
+    ctx.lineTo(sx + 12, sy);
+    ctx.moveTo(sx, sy - 12);
+    ctx.lineTo(sx, sy + 12);
+    ctx.stroke();
+  } else if (kind === 'gcp' || kind === 'check') {
+    ctx.strokeStyle = kind === 'check' ? '#f5b041' : '#5dade2';
+    ctx.beginPath();
+    if (kind === 'check') {
+      ctx.moveTo(sx, sy + 10);
+      ctx.lineTo(sx - 10, sy - 8);
+      ctx.lineTo(sx + 10, sy - 8);
+    } else {
+      ctx.moveTo(sx, sy - 10);
+      ctx.lineTo(sx - 10, sy + 8);
+      ctx.lineTo(sx + 10, sy + 8);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = '#ffe066';
+    ctx.beginPath();
+    ctx.moveTo(sx - 8, sy - 8);
+    ctx.lineTo(sx + 8, sy + 8);
+    ctx.moveTo(sx + 8, sy - 8);
+    ctx.lineTo(sx - 8, sy + 8);
+    ctx.stroke();
+  }
+  if (obs.predU != null && obs.predV != null) {
+    const [px, py] = mapPoint(obs.predU, obs.predV);
+    ctx.strokeStyle = '#7dcea0';
+    ctx.beginPath();
+    ctx.moveTo(px - 8, py);
+    ctx.lineTo(px + 8, py);
+    ctx.moveTo(px, py - 8);
+    ctx.lineTo(px, py + 8);
+    ctx.stroke();
+    ctx.strokeStyle = '#ff8a80';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(px, py);
+    ctx.stroke();
+  }
 
   // Coordinate badge
-  const label = `(${u.toFixed(1)}, ${v.toFixed(1)})`;
+  const err = obs.err != null ? `  ${Number(obs.err).toFixed(2)} px` : '';
+  const label = `(${u.toFixed(1)}, ${v.toFixed(1)})${err}`;
   ctx.font = '11px sans-serif';
   const tw = ctx.measureText(label).width + 8;
   ctx.fillStyle = 'rgba(0,0,0,0.65)';

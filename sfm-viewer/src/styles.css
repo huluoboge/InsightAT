@@ -13,7 +13,7 @@ html, body {
 
 #app {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 320px;
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
   overflow: hidden;
@@ -213,13 +213,38 @@ button.mode-btn.active {
   align-items: center;
 }
 
-#trackGalleryBtn {
-  flex: 0 0 auto;
-  align-self: stretch;
-  width: 100%;
-  height: auto;
-  min-height: 0;
-  justify-content: center;
+#sessionPanel {
+  border: 1px solid #2a3140;
+  border-radius: 6px;
+  background: #1f2530;
+  padding: 8px 10px;
+}
+
+#sessionPanel summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: #e8eaed;
+  list-style: none;
+}
+
+#sessionPanel summary::-webkit-details-marker {
+  display: none;
+}
+
+#sessionPanel summary::before {
+  content: "▸ ";
+  color: #8b93a7;
+}
+
+#sessionPanel[open] summary::before {
+  content: "▾ ";
+}
+
+#sessionPanel .fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
 }
 
 #pickPanel h2,
@@ -236,6 +261,8 @@ button.mode-btn.active {
   margin: 0;
   padding: 0;
   max-height: 160px;
+  min-height: 36px;
+  flex-shrink: 0;
   overflow: auto;
   border: 1px solid #2a3140;
   border-radius: 6px;
@@ -282,10 +309,14 @@ button.mode-btn.active {
   margin: 0;
 }
 
-@media (max-width: 900px) {
+#obsList[hidden] {
+  display: none;
+}
+
+@media (max-width: 1100px) {
   #app {
     grid-template-columns: 1fr;
-    grid-template-rows: 1fr auto;
+    grid-template-rows: 1fr auto auto;
   }
   #sidebar {
     border-left: none;

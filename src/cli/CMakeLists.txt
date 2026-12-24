@@ -286,6 +286,22 @@ target_include_directories(isat_incremental_sfm
 )
 set_property(TARGET isat_incremental_sfm PROPERTY FOLDER InsightAT/CLI)
 
+# isat_edit - Viewer-side triangulation, Sim3 alignment and GCP BA
+add_executable(isat_edit isat_edit.cpp colmap_sparse_io.cpp)
+target_link_libraries(isat_edit
+    PRIVATE
+        insightat_tools_logging
+        InsightATAlgorithm
+        sfm_module
+        glog::glog
+)
+target_include_directories(isat_edit
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/third_party
+)
+set_property(TARGET isat_edit PROPERTY FOLDER InsightAT/CLI)
+
 # isat_ba_replay - Replay a serialized Ceres BA problem
 add_executable(isat_ba_replay isat_ba_replay.cpp)
 target_link_libraries(isat_ba_replay

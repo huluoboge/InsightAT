@@ -21,16 +21,15 @@
       <header>
         <h1>SfM Viewer</h1>
         <p id="pathLabel" class="muted">No model loaded</p>
+        <p id="sessionLabel" class="muted">Session: unsaved</p>
       </header>
       <div class="row">
         <button id="openBtn" type="button">Open sparse…</button>
         <button id="resetBtn" type="button">Reset view</button>
       </div>
       <div class="row">
-        <button id="imagesBtn" type="button">Set images…</button>
-        <button id="imagesClearBtn" type="button">Clear images</button>
+        <button id="openSessionBtn" type="button">Open session…</button>
       </div>
-      <p id="imagesLabel" class="muted">Images: (auto)</p>
       <dl id="stats">
         <div><dt>Points</dt><dd id="statPoints">—</dd></div>
         <div><dt>Cameras</dt><dd id="statCameras">—</dd></div>
@@ -44,7 +43,14 @@
           <button id="pickNoneBtn" type="button" class="mode-btn active" data-mode="none">Navigate</button>
           <button id="pickPointBtn" type="button" class="mode-btn" data-mode="point">Pick point</button>
           <button id="pickCameraBtn" type="button" class="mode-btn" data-mode="camera">Pick camera</button>
+          <button id="pickGcpBtn" type="button" class="mode-btn" data-mode="gcp">Pick GCP</button>
         </div>
+      </div>
+
+      <p id="gcpSummary" class="muted">Control points: 0</p>
+      <div class="row">
+        <button id="trackGalleryBtn" class="mode-btn" type="button">Open track gallery</button>
+        <button id="gcpEditorBtn" type="button">Open GCP editor</button>
       </div>
 
       <label class="ctrl">
@@ -61,10 +67,11 @@
         <input id="frustumScale" type="range" min="0.001" max="1.5" step="0.001" value="0.2" />
       </label>
       <label class="check"><input id="showPoints" type="checkbox" checked /> Points</label>
+      <label class="check"><input id="showGcps" type="checkbox" checked /> Control points</label>
       <label class="check"><input id="showCameras" type="checkbox" checked /> Cameras</label>
       <label class="check"><input id="showAxes" type="checkbox" checked /> Camera axes (X right / Y down / Z fwd)</label>
       <label class="check"><input id="showTrackball" type="checkbox" checked /> Trackball gizmo</label>
-      <button id="trackGalleryBtn" class="mode-btn" type="button">Open track gallery</button>
+
       <section id="pickPanel" hidden>
         <h2 id="pickTitle">Selection</h2>
         <p id="pickInfo" class="muted"></p>
@@ -77,6 +84,26 @@
           <canvas id="crosshair"></canvas>
         </div>
       </section>
+
+      <details id="sessionPanel">
+        <summary>Session &amp; process</summary>
+        <div class="fold-body">
+          <div class="row">
+            <button id="saveSessionBtn" type="button">Save</button>
+            <button id="saveSessionAsBtn" type="button">Save as…</button>
+          </div>
+          <div class="row">
+            <button id="imagesBtn" type="button">Set images…</button>
+            <button id="imagesClearBtn" type="button">Clear images</button>
+          </div>
+          <p id="imagesLabel" class="muted">Images: (auto)</p>
+          <div class="row">
+            <button id="alignBtn" type="button">Align RANSAC</button>
+            <button id="baBtn" type="button">Bundle adjust</button>
+          </div>
+          <p id="cliStatus" class="muted">CLI idle</p>
+        </div>
+      </details>
       <p id="error" class="error" hidden></p>
     </aside>
   </div>

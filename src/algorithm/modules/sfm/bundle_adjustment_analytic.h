@@ -95,6 +95,22 @@ enum FixIntrinsicsMask : uint32_t {
   kFixIntrAll   = (1u << 9) - 1u
 };
 
+enum class BAControlType : int {
+  kFull = 0,        ///< Constrain X, Y and Z.
+  kHorizontal = 1,  ///< Constrain X and Y only.
+  kVertical = 2,    ///< Constrain Z only.
+  kCheck = 3        ///< Not used in the solve; residuals reported by the caller.
+};
+
+/// Soft 3D constraint from a surveyed control point onto an existing BA point.
+struct BAControlConstraint {
+  int point_index = -1;
+  BAControlType type = BAControlType::kFull;
+  Eigen::Vector3d xyz = Eigen::Vector3d::Zero();
+  Eigen::Matrix3d covariance = Eigen::Matrix3d::Zero(); ///< If near zero, default_sigma is used.
+  double default_sigma = 1.0;
+};
+
 /// BA input: N images (poses), M points, multi-camera intrinsics. Compact layout.
 /// Gauge: set fix_pose[i]=true on exactly one (or more for local BA constants) camera(s).
 /// Optional camera_distance_priors (see BACameraDistancePrior) can stabilise scale with a fixed anchor.
@@ -116,6 +132,9 @@ struct BAInput {
 
   /// Optional: soft priors ‖C_a−C_b‖ = distance_m (see BACameraDistancePrior). Empty = none.
   std::vector<BACameraDistancePrior> camera_distance_priors;
+
+  /// Optional surveyed control-point constraints. Check-type entries are ignored by the solver.
+  std::vector<BAControlConstraint> control_constraints;
 
   // ── Optional Ceres solver overrides (0 / 0.0 = use built-in defaults) ──────
   double huber_loss_delta              = 4.0; ///< Huber loss δ (px). Applied to all residual blocks via ceres::HuberLoss(δ).
