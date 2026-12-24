@@ -15,7 +15,10 @@ Independent Electron + Three.js viewer for COLMAP sparse reconstructions (`camer
 cd sfm-viewer
 npm install
 npm start -- /path/to/sparse/0
+npm start -- --help
 ```
+
+`--help` prints usage and exits. Agents should call `isat inspect-result` instead of opening this window.
 
 ## Package
 

@@ -1,8 +1,8 @@
 # Repository Guidelines
 
-## Agent-native handoff
+## Agent-native interface
 
-If you are continuing InsightAT agent-native adaptation, work only in the `feat/agent-native` worktree and read [`docs/journal/2026-12-25-agent-native-handoff.md`](docs/journal/2026-12-25-agent-native-handoff.md) first. That note is the confirmed plan. It is not a description of current `main` behavior.
+Public Agent usage is documented in [`docs/design/agent.md`](docs/design/agent.md). After building the CLIs, run `isat catalog` first. Do not treat GUI or Viewer screens as an Agent interface.
 
 ## Project Structure
 

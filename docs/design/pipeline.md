@@ -112,6 +112,7 @@ GUI 续跑走同一契约：`create-at-task` → `extract -t <id>` → `isat_sfm
 
 | 工具 | 职责 |
 |------|------|
+| `isat` | 发现目录、工具描述、数据集/工作目录/结果查询 |
 | `isat_sfm` | 流水线驱动器 |
 | `isat_project` | 项目、任务快照、输入清单导出 |
 | `isat_camera_estimator` | 基于 EXIF 的逐组内参估计 |
@@ -135,7 +136,7 @@ GUI 续跑走同一契约：`create-at-task` → `extract -t <id>` → `isat_sfm
 
 ## CLI 约定
 
-- 退出码 `0` 表示成功，非零表示失败。
+- 退出码 `0` 表示成功，`2` 表示用法错误，`1` 表示运行失败。
 - stderr 承载 glog 日志、警告和错误。
 - stdout 只输出 `ISAT_EVENT ` 前缀的单行 JSON，供 GUI 和脚本解析。
 

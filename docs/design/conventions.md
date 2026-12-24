@@ -47,8 +47,9 @@ src/
 ## 错误与日志
 
 - 算法层使用 glog。可恢复错误返回 `false` / `std::optional`。
-- CLI 的机器可读结果走 stdout 的 `ISAT_EVENT`，日志走 stderr。细节见 [pipeline.md](pipeline.md)。
-- `main` 捕获命令行解析错误并返回非零退出码。
+- CLI 的机器可读结果走 stdout 的 `ISAT_EVENT`，日志走 stderr。细节见 [pipeline.md](pipeline.md) 和 [agent.md](agent.md)。
+- `main` 捕获命令行解析错误并返回 `2`；运行失败返回 `1`。
+- 新的公开命令要同时出现在 `isat catalog` 中，并提供结构化查询或完成事件。
 
 ## 序列化
 

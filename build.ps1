@@ -207,7 +207,7 @@ function Invoke-CliBuild {
   Copy-RuntimeData
 
   Write-Info 'CLI binaries:'
-  Get-ChildItem -Path $ReleaseDir -Filter 'isat_*.exe' | ForEach-Object {
+  Get-ChildItem -Path $ReleaseDir -Filter 'isat*.exe' | ForEach-Object {
     Write-Host "  $($_.Name)"
   }
 }
@@ -267,7 +267,7 @@ function Stage-CliForElectron {
   $staging = Join-Path $BuildDir 'staging\bin'
   if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
   New-Item -ItemType Directory -Path $staging | Out-Null
-  Get-ChildItem -Path $ReleaseDir -Filter 'isat_*.exe' -File | Copy-Item -Destination $staging -Force
+  Get-ChildItem -Path $ReleaseDir -Filter 'isat*.exe' -File | Copy-Item -Destination $staging -Force
   Get-ChildItem -Path $ReleaseDir -Filter '*.dll' -File -ErrorAction SilentlyContinue |
     Copy-Item -Destination $staging -Force
   $data = Join-Path $ReleaseDir 'data'

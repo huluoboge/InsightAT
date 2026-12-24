@@ -46,7 +46,7 @@ Linux 发布基线是 Ubuntu 22.04 Docker 镜像。Windows 发布使用 `windows
 
 `sfm-gui/` 通过子进程调用 CLI，读取 `ISAT_EVENT` 进度。工作流是：建项目、加图像组、估内参、创建任务快照、导出输入、`isat_sfm --existing-task`。
 
-`sfm-viewer/` 读取 COLMAP 稀疏目录，显示点云、相机视锥和轨迹。它不重新计算 SfM。
+`sfm-viewer/` 读取 COLMAP 稀疏目录，显示点云、相机视锥和轨迹。它不重新计算 SfM。`isat_sfm_viewer --help` 打印给人看的用法。Agent 用 `isat inspect-result` 读取注册率和模型路径，不打开 Viewer。
 
 ## 测试与 CI
 
