@@ -7,13 +7,13 @@
 1. **无屏幕操作。** 输入是路径、参数和 JSON；输出是 `ISAT_EVENT`、产物文件和退出码。
 2. **软件自描述。** 先运行 `isat catalog` / `isat describe <tool>`，再决定调用哪条命令。
 3. **一份能力，两个客户端。** GUI 和 Viewer 给人用；Agent 用同一套 CLI 和工作目录文件。
-4. **先查询，再执行。** 用 `inspect-dataset`、`inspect-work`、`inspect-result` 判断数据、进度和结果。
+4. **先查询，再执行。** 用 `inspect-dataset`、`inspect-work`、`inspect-result`、`inspect-edit` 判断数据、进度、结果和 Viewer 工程。
 5. **文件是阶段边界。** 每个算法是独立 CLI，状态写在工作目录。
 6. **机器通道稳定。** 真正执行任务时，stdout 只出 `ISAT_EVENT` 行；日志走 stderr。`--help` 仍是给人看的 stdout 文本。
 7. **默认可跑。** `isat_sfm -i DIR -w DIR` 仍是默认重建路径。
 8. **新功能同时交付 Agent 面。** 没有自描述、结构化输出和查询方式的公开能力，不算完成。
 
-控制点刺点如果以后给 Agent 用，提交的是影像上的 `(image_id, u, v)`，不是 Viewer 屏幕坐标。
+控制点刺点提交的是影像上的 `(image_id, u, v)`，不是 Viewer 屏幕坐标。
 
 ## 入口
 
@@ -24,13 +24,15 @@ isat --help
 isat --version
 isat catalog
 isat describe isat_sfm
+isat describe isat_edit
 isat inspect-dataset --input /data/images
 isat inspect-work --work /data/work
 isat inspect-result --work /data/work
+isat inspect-edit --project /data/work/scene.iat_view.json
 isat_sfm -i /data/images -w /data/work
 ```
 
-`catalog`、`describe` 和三个 `inspect-*` 的 stdout 是 `ISAT_EVENT` 行。事件形状是 `{"type","ok","data"}`，失败时带 `error` 和稳定 `code`。
+`catalog`、`describe` 和四个 `inspect-*` 的 stdout 是 `ISAT_EVENT` 行。事件形状是 `{"type","ok","data"}`，失败时带 `error` 和稳定 `code`。
 
 退出码：
 
@@ -48,6 +50,18 @@ isat_sfm -i /data/images -w /data/work
 
 不要把打开 Viewer 当作验收步骤。Viewer 的 `--help` 只给人看。
 
+## 控制点编辑怎么给 Agent 用
+
+人继续用 Viewer 窗口刺点。Agent 走同一份 Viewer 工程和 `isat_edit`：
+
+1. `isat inspect-work --work WORK` 列出已有的 `*.iat_view.json` / `*.isat_edit.json`。
+2. `isat inspect-edit --project FILE` 读取控制点、观测和连接点增删改。观测字段是 `image_id`、`u`、`v`。
+3. `isat_edit add-gcp --sparse DIR --project FILE --name NAME --x X --y Y --z Z` 新建控制点。
+4. `isat_edit observe --sparse DIR --project FILE --gcp-id ID --image-id ID --u U --v V` 写入影像像素观测。
+5. 需要时再调用 `isat_edit assist|triangulate|refine|align|ba`。这些命令的 stdout 仍是 `ISAT_EVENT`。
+
+`image_id` 是 COLMAP 稀疏模型里的影像编号。`u`、`v` 是该影像的像素坐标。不要提交窗口坐标、屏幕坐标或截图像素。
+
 ## 工作目录里的权威文件
 
 - `project.iat`
@@ -55,6 +69,7 @@ isat_sfm -i /data/images -w /data/work
 - `incremental_sfm/`
 - `logs/run_*/events.ndjson`
 - `isat_pipeline_options.json`：GUI 写入的 `fix_intrinsics` 等求解选项
+- `*.iat_view.json`：Viewer 工程；旧版 `*.isat_edit.json` 仍可打开
 
 `insightat-simple-project.json` 仍可保存界面偏好。仅有 `project.iat` 的工作目录，GUI 也能打开。
 

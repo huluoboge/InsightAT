@@ -7,6 +7,7 @@
  *   isat inspect-dataset --input DIR
  *   isat inspect-work --work DIR
  *   isat inspect-result --work DIR
+ *   isat inspect-edit --project FILE
  *
  * catalog / describe / inspect-* write ISAT_EVENT on stdout.
  * --help and --version stay human text on stdout.
@@ -71,9 +72,11 @@ json catalog_tools() {
       "isat", "Discover capabilities and inspect datasets, work dirs, and results",
       json::array(
           {arg_desc("command", "string", true,
-                    "catalog | describe | inspect-dataset | inspect-work | inspect-result")}),
+                    "catalog | describe | inspect-dataset | inspect-work | inspect-result | "
+                    "inspect-edit")}),
       json::array({"paths"}), json::array({"ISAT_EVENT"}),
-      json::array({"catalog", "describe", "inspect.dataset", "inspect.work", "inspect.result"}),
+      json::array({"catalog", "describe", "inspect.dataset", "inspect.work", "inspect.result",
+                   "inspect.edit"}),
       json::array()));
   tools.push_back(tool_desc(
       "isat_sfm", "End-to-end sparse reconstruction driver",
@@ -167,6 +170,25 @@ json catalog_tools() {
   tools.push_back(tool_desc("isat_train_vlad", "Train a VLAD codebook", json::array(),
                             json::array({"images"}), json::array({"ISAT_EVENT"}), json::array(),
                             json::array()));
+  tools.push_back(tool_desc(
+      "isat_edit", "Headless tie-point and control-point editing using image pixel observations",
+      json::array({arg_desc("subcommand", "string", true,
+                            "assist|observe|add-gcp|triangulate|refine|align|ba"),
+                   arg_desc("--sparse", "dir", true, "COLMAP sparse directory"),
+                   arg_desc("--project/--session", "file", true, "Viewer project JSON"),
+                   arg_desc("--image-id", "int", false, "COLMAP image id for an observation"),
+                   arg_desc("--u", "float", false, "Observation u in image pixels"),
+                   arg_desc("--v", "float", false, "Observation v in image pixels"),
+                   arg_desc("--gcp-id", "int", false, "Control point id"),
+                   arg_desc("--tie-id", "string", false, "Tie point id"),
+                   arg_desc("--name", "string", false, "Control point name for add-gcp"),
+                   arg_desc("--x/--y/--z", "float", false, "Survey coordinates for add-gcp"),
+                   arg_desc("--type", "string", false, "full|horizontal|vertical|check", "full")}),
+      json::array({"COLMAP sparse", "*.iat_view.json or *.isat_edit.json"}),
+      json::array({"ISAT_EVENT", "Viewer project JSON"}),
+      json::array({"progress", "edit.assist", "edit.observe", "edit.add-gcp", "edit.triangulate",
+                   "edit.refine", "edit.align", "edit.ba"}),
+      json::array({"*.iat_view.json", "colmap_edit/sparse/0/"})));
   return tools;
 }
 
@@ -368,6 +390,22 @@ int run_inspect_work(int argc, char* argv[]) {
   else if (has_project)
     resume_from = "create";
 
+  json viewer_projects = json::array();
+  std::error_code scan_ec;
+  for (fs::recursive_directory_iterator it(work, scan_ec), end; it != end; it.increment(scan_ec)) {
+    if (scan_ec)
+      break;
+    if (!it->is_regular_file())
+      continue;
+    const std::string name = it->path().filename().string();
+    if ((name.size() >= 14 && name.compare(name.size() - 14, 14, ".iat_view.json") == 0) ||
+        (name.size() >= 15 && name.compare(name.size() - 15, 15, ".isat_edit.json") == 0)) {
+      viewer_projects.push_back(fs::absolute(it->path()).string());
+      if (viewer_projects.size() >= 20)
+        break;
+    }
+  }
+
   print_event(make_event("inspect.work", true,
                          {{"work", fs::absolute(work).string()},
                           {"has_project", has_project},
@@ -383,7 +421,140 @@ int run_inspect_work(int argc, char* argv[]) {
                           {"resume_from", resume_from},
                           {"fix_intrinsics", fix_intrinsics},
                           {"fix_intrinsics_source", fix_source},
-                          {"gui_sidecar", fs::exists(work / "insightat-simple-project.json")}}));
+                          {"gui_sidecar", fs::exists(work / "insightat-simple-project.json")},
+                          {"viewer_projects", viewer_projects}}));
+  return kExitOk;
+}
+
+json inspect_observation(const json& obs) {
+  json out = {{"image_id", obs.value("image_id", obs.value("imageId", 0))},
+              {"u", obs.value("u", 0.0)},
+              {"v", obs.value("v", 0.0)}};
+  if (obs.contains("image") || obs.contains("name"))
+    out["image"] = obs.value("image", obs.value("name", ""));
+  return out;
+}
+
+int run_inspect_edit(int argc, char* argv[]) {
+  CmdLine cmd("Inspect a Viewer project without opening the Viewer");
+  std::string project_path;
+  std::string session_path;
+  std::string work_dir;
+  cmd.add(make_option(0, project_path, "project").doc("Viewer project JSON"));
+  cmd.add(make_option(0, session_path, "session").doc("Alias of --project"));
+  cmd.add(make_option('w', work_dir, "work").doc("Work directory containing a Viewer project"));
+  cmd.add(make_switch('h', "help").doc("Show help"));
+  try {
+    cmd.process(argc, argv);
+  } catch (const std::string& s) {
+    std::cerr << "Error: " << s << "\n";
+    return kExitUsage;
+  }
+  if (cmd.checkHelp(argv[0]))
+    return kExitOk;
+  if (project_path.empty())
+    project_path = session_path;
+  if (project_path.empty() && !work_dir.empty()) {
+    std::vector<fs::path> found;
+    const fs::path work(work_dir);
+    if (!fs::is_directory(work)) {
+      print_event(make_event("inspect.edit", false, {{"work", work_dir}}, "work is not a directory",
+                             "not_directory"));
+      return kExitRun;
+    }
+    std::error_code scan_ec;
+    for (fs::recursive_directory_iterator it(work, scan_ec), end; it != end;
+         it.increment(scan_ec)) {
+      if (scan_ec)
+        break;
+      if (!it->is_regular_file())
+        continue;
+      const std::string name = it->path().filename().string();
+      if ((name.size() >= 14 && name.compare(name.size() - 14, 14, ".iat_view.json") == 0) ||
+          (name.size() >= 15 && name.compare(name.size() - 15, 15, ".isat_edit.json") == 0))
+        found.push_back(it->path());
+    }
+    if (found.size() == 1) {
+      project_path = found[0].string();
+    } else if (found.empty()) {
+      print_event(make_event("inspect.edit", false, {{"work", work_dir}}, "no Viewer project found",
+                             "missing_project"));
+      return kExitRun;
+    } else {
+      json paths = json::array();
+      for (const auto& p : found)
+        paths.push_back(fs::absolute(p).string());
+      print_event(make_event("inspect.edit", false,
+                             {{"work", work_dir}, {"viewer_projects", paths}},
+                             "multiple Viewer projects found; pass --project", "usage_error"));
+      return kExitUsage;
+    }
+  }
+  if (project_path.empty()) {
+    std::cerr << "Error: --project is required\n";
+    return kExitUsage;
+  }
+  const fs::path project(project_path);
+  if (!fs::exists(project) || !fs::is_regular_file(project)) {
+    print_event(make_event("inspect.edit", false, {{"project", project_path}},
+                           "Viewer project not found", "missing_project"));
+    return kExitRun;
+  }
+  json raw = read_json_file(project);
+  if (!raw.is_object()) {
+    print_event(make_event("inspect.edit", false, {{"project", project_path}},
+                           "Viewer project is not valid JSON", "load_failed"));
+    return kExitRun;
+  }
+
+  json control_points = json::array();
+  int observation_count = 0;
+  if (raw.contains("control_points") && raw["control_points"].is_array()) {
+    for (const auto& gcp : raw["control_points"]) {
+      if (!gcp.is_object())
+        continue;
+      json obs = json::array();
+      if (gcp.contains("observations") && gcp["observations"].is_array()) {
+        for (const auto& item : gcp["observations"]) {
+          if (!item.is_object())
+            continue;
+          obs.push_back(inspect_observation(item));
+          ++observation_count;
+        }
+      }
+      json xyz = gcp.value("xyz", json::array());
+      control_points.push_back({{"id", gcp.value("id", 0)},
+                                {"name", gcp.value("name", "")},
+                                {"type", gcp.value("type", "full")},
+                                {"xyz", xyz},
+                                {"observation_count", static_cast<int>(obs.size())},
+                                {"observations", obs}});
+    }
+  }
+
+  json tie =
+      raw.contains("tie_edits") && raw["tie_edits"].is_object() ? raw["tie_edits"] : json::object();
+  const int deleted = tie.contains("deleted") && tie["deleted"].is_array()
+                          ? static_cast<int>(tie["deleted"].size())
+                          : 0;
+  const int modified = tie.contains("modified") && tie["modified"].is_array()
+                           ? static_cast<int>(tie["modified"].size())
+                           : 0;
+  const int added =
+      tie.contains("added") && tie["added"].is_array() ? static_cast<int>(tie["added"].size()) : 0;
+
+  print_event(make_event(
+      "inspect.edit", true,
+      {{"project", fs::absolute(project).string()},
+       {"format", raw.value("format", "")},
+       {"sparse_dir", raw.value("sparse_dir", "")},
+       {"images_dir", raw.value("images_dir", "")},
+       {"result_sparse_dir", raw.value("result_sparse_dir", "")},
+       {"aligned", raw.value("aligned", false)},
+       {"control_point_count", static_cast<int>(control_points.size())},
+       {"observation_count", observation_count},
+       {"control_points", control_points},
+       {"tie_edits", {{"deleted", deleted}, {"modified", modified}, {"added", added}}}}));
   return kExitOk;
 }
 
@@ -513,7 +684,8 @@ void print_top_help() {
              "  isat describe <tool>\n"
              "  isat inspect-dataset --input DIR\n"
              "  isat inspect-work --work DIR\n"
-             "  isat inspect-result --work DIR\n\n"
+             "  isat inspect-result --work DIR\n"
+             "  isat inspect-edit --project FILE\n\n"
              "catalog, describe, and inspect-* write ISAT_EVENT lines on stdout.\n"
              "--help and --version print human text on stdout.\n");
 }
@@ -547,6 +719,8 @@ int main(int argc, char* argv[]) {
     return run_inspect_work(argc - 1, argv + 1);
   if (cmd == "inspect-result")
     return run_inspect_result(argc - 1, argv + 1);
+  if (cmd == "inspect-edit")
+    return run_inspect_edit(argc - 1, argv + 1);
 
   std::cerr << "Error: unknown command: " << cmd << "\n";
   print_top_help();

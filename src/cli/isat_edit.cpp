@@ -1,17 +1,21 @@
 /**
  * isat_edit - Editor-side triangulation, Sim3 alignment and GCP bundle adjustment.
  *
- *   isat_edit assist      --sparse DIR --session FILE --image-id ID --u U --v V [--gcp-id ID]
- *   isat_edit triangulate --sparse DIR --session FILE [--gcp-id ID] [--tie-id ID] [--no-write-sparse]
+ *   isat_edit assist      --sparse DIR --session FILE --image-id ID --u U --v V
+ *   isat_edit observe     --sparse DIR --session FILE --image-id ID --u U --v V
+ *                         [--gcp-id ID] [--tie-id ID]
+ *   isat_edit add-gcp     --sparse DIR --session FILE --name NAME --x X --y Y --z Z
+ *   isat_edit triangulate --sparse DIR --session FILE [--gcp-id ID] [--tie-id ID]
  *   isat_edit refine      --sparse DIR --session FILE --gcp-id ID
- *   isat_edit align       --sparse DIR --session FILE [--out-session FILE] [--out-sparse DIR]
- *   isat_edit ba          --sparse DIR --session FILE [--out-session FILE] [--out-sparse DIR]
+ *   isat_edit align       --sparse DIR --session FILE [--out-session FILE]
+ *   isat_edit ba          --sparse DIR --session FILE [--out-session FILE]
  *
  * --project / --out-project are aliases of --session / --out-session.
  *
  * stdout is reserved for ISAT_EVENT lines.
  */
 
+#include "cli_events.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
 #include "colmap_sparse_io.h"
@@ -43,22 +47,52 @@ namespace fs = std::filesystem;
 
 namespace {
 
-void print_event(const json& j) {
-  std::cout << "ISAT_EVENT " << j.dump() << "\n";
-  std::cout.flush();
-}
+void print_event(const json& j) { insight::tools::print_event(j); }
 
 void emit_progress(const std::string& step, double fraction, const std::string& message) {
   print_event({{"type", "progress"},
                {"ok", true},
-               {"data",
-                {{"step", step},
-                 {"fraction", fraction},
-                 {"message", message}}}});
+               {"data", {{"step", step}, {"fraction", fraction}, {"message", message}}}});
 }
 
-void emit_fail(const std::string& type, const std::string& error) {
-  print_event({{"type", type}, {"ok", false}, {"error", error}});
+void emit_fail(const std::string& type, const std::string& error,
+               const std::string& code = "run_failed") {
+  print_event(insight::tools::make_event(type, false, json::object(), error, code));
+}
+
+void print_edit_help() {
+  insight::tools::print_help(
+      "isat_edit - headless tie-point and control-point editing\n\n"
+      "Usage:\n"
+      "  isat_edit --help\n"
+      "  isat_edit assist      --sparse DIR --project FILE --image-id ID --u U --v V\n"
+      "  isat_edit observe     --sparse DIR --project FILE --image-id ID --u U --v V "
+      "[--gcp-id ID] [--tie-id ID]\n"
+      "  isat_edit add-gcp     --sparse DIR --project FILE --name NAME --x X --y Y --z Z "
+      "[--type full|horizontal|vertical|check]\n"
+      "  isat_edit triangulate --sparse DIR --project FILE [--gcp-id ID] [--tie-id ID]\n"
+      "  isat_edit refine      --sparse DIR --project FILE --gcp-id ID\n"
+      "  isat_edit align       --sparse DIR --project FILE\n"
+      "  isat_edit ba          --sparse DIR --project FILE\n\n"
+      "Observations are image pixel coordinates (image_id, u, v), not Viewer screen pixels.\n"
+      "--session is an alias of --project. Runtime stdout is ISAT_EVENT only.\n");
+}
+
+json* find_gcp(json* session, int gcp_id) {
+  if (!session || gcp_id <= 0)
+    return nullptr;
+  for (auto& gcp : (*session)["control_points"]) {
+    if (gcp.value("id", -1) == gcp_id)
+      return &gcp;
+  }
+  return nullptr;
+}
+
+int next_gcp_id(const json& session) {
+  int next = 1;
+  for (const auto& gcp : session["control_points"])
+    next = std::max(next, gcp.value("id", 0) + 1);
+  return next;
 }
 
 BAControlType parse_control_type(const std::string& type);
@@ -100,9 +134,8 @@ json ensure_session(json session, const std::string& sparse) {
   if (!session.contains("sparse_dir") || session["sparse_dir"].get<std::string>().empty())
     session["sparse_dir"] = sparse;
   if (!session.contains("tie_edits") || !session["tie_edits"].is_object())
-    session["tie_edits"] = {{"deleted", json::array()},
-                            {"modified", json::array()},
-                            {"added", json::array()}};
+    session["tie_edits"] = {
+        {"deleted", json::array()}, {"modified", json::array()}, {"added", json::array()}};
   if (!session.contains("control_points") || !session["control_points"].is_array())
     session["control_points"] = json::array();
   if (!session.contains("aligned"))
@@ -134,8 +167,8 @@ struct EditObservation {
   double v = 0.0;
 };
 
-bool project_world(const ColmapSparseModel& model, const ColmapImage& image, const Eigen::Vector3d& xyz,
-                   double* u, double* v, double* depth) {
+bool project_world(const ColmapSparseModel& model, const ColmapImage& image,
+                   const Eigen::Vector3d& xyz, double* u, double* v, double* depth) {
   auto cam_it = model.cameras.find(image.camera_id);
   if (cam_it == model.cameras.end())
     return false;
@@ -195,7 +228,8 @@ bool estimate_depth_xyz(const ColmapSparseModel& model, int image_id, double u, 
   return xyz->allFinite();
 }
 
-json candidate_images_json(const ColmapSparseModel& model, const Eigen::Vector3d& xyz, int current_id) {
+json candidate_images_json(const ColmapSparseModel& model, const Eigen::Vector3d& xyz,
+                           int current_id) {
   const ColmapImage* current = find_image(model, current_id);
   json arr = json::array();
   for (const auto& image : model.images) {
@@ -235,8 +269,8 @@ json candidate_images_json(const ColmapSparseModel& model, const Eigen::Vector3d
   return arr;
 }
 
-bool triangulate_observations(const ColmapSparseModel& model, const std::vector<EditObservation>& obs,
-                              Eigen::Vector3d* xyz) {
+bool triangulate_observations(const ColmapSparseModel& model,
+                              const std::vector<EditObservation>& obs, Eigen::Vector3d* xyz) {
   std::vector<Eigen::Matrix3d> R_list;
   std::vector<Eigen::Vector3d> C_list;
   std::vector<Eigen::Vector2d> rays;
@@ -464,7 +498,8 @@ int run_assist(const ColmapSparseModel& model, json* session, int image_id, doub
     for (const auto& gcp : (*session)["control_points"]) {
       if (gcp.value("id", 0) != gcp_id)
         continue;
-      if (gcp.contains("xyz_recon") && gcp["xyz_recon"].is_array() && gcp["xyz_recon"].size() == 3 &&
+      if (gcp.contains("xyz_recon") && gcp["xyz_recon"].is_array() &&
+          gcp["xyz_recon"].size() == 3 &&
           json_observations(gcp.value("observations", json::array())).size() >= 2) {
         xyz = Eigen::Vector3d(gcp["xyz_recon"][0], gcp["xyz_recon"][1], gcp["xyz_recon"][2]);
         used_recon = true;
@@ -490,6 +525,95 @@ int run_assist(const ColmapSparseModel& model, json* session, int image_id, doub
   return static_cast<int>(candidates.size());
 }
 
+int run_observe(const ColmapSparseModel& model, json* session, int gcp_id,
+                const std::string& tie_id, int image_id, double u, double v, std::string* error) {
+  if (image_id <= 0) {
+    if (error)
+      *error = "--image-id --u --v are required";
+    return -1;
+  }
+  if (!find_image(model, image_id)) {
+    if (error)
+      *error = "image_id not found in sparse model";
+    return -1;
+  }
+  json obs = {{"image_id", image_id}, {"u", u}, {"v", v}};
+  if (gcp_id > 0) {
+    json* gcp = find_gcp(session, gcp_id);
+    if (!gcp) {
+      if (error)
+        *error = "control point not found";
+      return -1;
+    }
+    if (!gcp->contains("observations") || !(*gcp)["observations"].is_array())
+      (*gcp)["observations"] = json::array();
+    bool replaced = false;
+    for (auto& existing : (*gcp)["observations"]) {
+      if (existing.value("image_id", existing.value("imageId", 0)) == image_id) {
+        existing = obs;
+        replaced = true;
+        break;
+      }
+    }
+    if (!replaced)
+      (*gcp)["observations"].push_back(obs);
+    (*session)["last_observation"] = {
+        {"gcp_id", gcp_id}, {"image_id", image_id}, {"u", u}, {"v", v}};
+    return static_cast<int>((*gcp)["observations"].size());
+  }
+  if (tie_id.empty()) {
+    if (error)
+      *error = "--gcp-id or --tie-id is required";
+    return -1;
+  }
+  if (!(*session)["tie_edits"].contains("modified") ||
+      !(*session)["tie_edits"]["modified"].is_array())
+    (*session)["tie_edits"]["modified"] = json::array();
+  json* target = nullptr;
+  for (auto& item : (*session)["tie_edits"]["modified"]) {
+    if (std::to_string(item.value("point_id", -1)) == tie_id ||
+        std::to_string(item.value("source_index", -1)) == tie_id) {
+      target = &item;
+      break;
+    }
+  }
+  if (!target) {
+    (*session)["tie_edits"]["modified"].push_back(
+        {{"point_id", std::atoi(tie_id.c_str())}, {"observations", json::array()}});
+    target = &(*session)["tie_edits"]["modified"].back();
+  }
+  if (!target->contains("observations") || !(*target)["observations"].is_array())
+    (*target)["observations"] = json::array();
+  (*target)["observations"].push_back(obs);
+  (*session)["last_observation"] = {{"tie_id", tie_id}, {"image_id", image_id}, {"u", u}, {"v", v}};
+  return static_cast<int>((*target)["observations"].size());
+}
+
+int run_add_gcp(json* session, const std::string& name, double x, double y, double z,
+                const std::string& type, std::string* error) {
+  if (name.empty()) {
+    if (error)
+      *error = "--name is required";
+    return -1;
+  }
+  std::string gcp_type = type.empty() ? "full" : type;
+  if (gcp_type != "full" && gcp_type != "horizontal" && gcp_type != "vertical" &&
+      gcp_type != "check") {
+    if (error)
+      *error = "--type must be full, horizontal, vertical, or check";
+    return -1;
+  }
+  const int id = next_gcp_id(*session);
+  (*session)["control_points"].push_back({{"id", id},
+                                          {"name", name},
+                                          {"xyz", {x, y, z}},
+                                          {"type", gcp_type},
+                                          {"observations", json::array()}});
+  (*session)["next_gcp_id"] = id + 1;
+  (*session)["last_gcp_id"] = id;
+  return id;
+}
+
 int run_refine(const ColmapSparseModel& model, json* session, int gcp_id, std::string* error) {
   emit_progress("refine", 0.1, "building single-point BA");
   json* gcp = nullptr;
@@ -511,7 +635,8 @@ int run_refine(const ColmapSparseModel& model, json* session, int gcp_id, std::s
     return -1;
   }
   Eigen::Vector3d xyz = Eigen::Vector3d::Zero();
-  if (gcp->contains("xyz_recon") && (*gcp)["xyz_recon"].is_array() && (*gcp)["xyz_recon"].size() == 3)
+  if (gcp->contains("xyz_recon") && (*gcp)["xyz_recon"].is_array() &&
+      (*gcp)["xyz_recon"].size() == 3)
     xyz = Eigen::Vector3d((*gcp)["xyz_recon"][0], (*gcp)["xyz_recon"][1], (*gcp)["xyz_recon"][2]);
   else if (!triangulate_observations(model, obs, &xyz)) {
     if (error)
@@ -584,9 +709,8 @@ int run_refine(const ColmapSparseModel& model, json* session, int gcp_id, std::s
 }
 
 void bake_session_edits(json* session) {
-  (*session)["tie_edits"] = {{"deleted", json::array()},
-                             {"modified", json::array()},
-                             {"added", json::array()}};
+  (*session)["tie_edits"] = {
+      {"deleted", json::array()}, {"modified", json::array()}, {"added", json::array()}};
 }
 
 int run_align(ColmapSparseModel* model, json* session, std::string* error) {
@@ -631,9 +755,8 @@ int run_align(ColmapSparseModel* model, json* session, std::string* error) {
     gcp["xyz_recon"] = {x.x(), x.y(), x.z()};
   }
   (*session)["aligned"] = true;
-  (*session)["sim3"] = {{"scale", result.sim3.scale},
-                        {"rmse", result.rmse},
-                        {"inliers", result.num_inliers}};
+  (*session)["sim3"] = {
+      {"scale", result.sim3.scale}, {"rmse", result.rmse}, {"inliers", result.num_inliers}};
   emit_progress("align", 1.0, "done");
   return result.num_inliers;
 }
@@ -800,11 +923,17 @@ int run_ba(ColmapSparseModel* model, json* session, std::string* error) {
 } // namespace
 
 int main(int argc, char** argv) {
+  google::InitGoogleLogging(argv[0]);
+  FLAGS_logtostderr = 1;
   if (argc < 2) {
-    emit_fail("edit", "usage: isat_edit triangulate|align|ba --sparse DIR --session FILE");
+    print_edit_help();
     return 2;
   }
   const std::string command = argv[1];
+  if (command == "-h" || command == "--help" || command == "help") {
+    print_edit_help();
+    return 0;
+  }
   std::string sparse;
   std::string session_path;
   std::string project_path;
@@ -813,10 +942,15 @@ int main(int argc, char** argv) {
   std::string out_sparse;
   std::string log_level;
   std::string tie_id;
+  std::string gcp_name;
+  std::string gcp_type = "full";
   int gcp_id = -1;
   int image_id = -1;
   double u = 0.0;
   double v = 0.0;
+  double gcp_x = 0.0;
+  double gcp_y = 0.0;
+  double gcp_z = 0.0;
   CmdLine cmd("Editor triangulation, alignment and GCP BA");
   cmd.add(make_option(0, sparse, "sparse").doc("COLMAP sparse directory"));
   cmd.add(make_option(0, session_path, "session").doc("Viewer project JSON"));
@@ -827,9 +961,15 @@ int main(int argc, char** argv) {
   cmd.add(make_option(0, log_level, "log-level").doc("Log level"));
   cmd.add(make_option(0, gcp_id, "gcp-id").doc("Control point id for single-point edit"));
   cmd.add(make_option(0, tie_id, "tie-id").doc("Tie point id for single-point edit"));
-  cmd.add(make_option(0, image_id, "image-id").doc("Image id for depth assist"));
-  cmd.add(make_option(0, u, "u").doc("Observation u for depth assist"));
-  cmd.add(make_option(0, v, "v").doc("Observation v for depth assist"));
+  cmd.add(make_option(0, image_id, "image-id").doc("Image id for an observation"));
+  cmd.add(make_option(0, u, "u").doc("Observation u in image pixels"));
+  cmd.add(make_option(0, v, "v").doc("Observation v in image pixels"));
+  cmd.add(make_option(0, gcp_name, "name").doc("Control point name for add-gcp"));
+  cmd.add(make_option(0, gcp_x, "x").doc("Survey X for add-gcp"));
+  cmd.add(make_option(0, gcp_y, "y").doc("Survey Y for add-gcp"));
+  cmd.add(make_option(0, gcp_z, "z").doc("Survey Z for add-gcp"));
+  cmd.add(
+      make_option(0, gcp_type, "type").doc("Control point type: full|horizontal|vertical|check"));
   cmd.add(make_switch(0, "no-write-sparse").doc("Update project only"));
   cmd.add(make_switch('h', "help").doc("Show help"));
   try {
@@ -840,8 +980,12 @@ int main(int argc, char** argv) {
     int forwarded_argc = static_cast<int>(forwarded.size());
     cmd.process(forwarded_argc, forwarded.data());
   } catch (const std::string& e) {
-    emit_fail("edit." + command, e);
+    emit_fail("edit." + command, e, "usage_error");
     return 2;
+  }
+  if (cmd.checkHelp(argv[0])) {
+    print_edit_help();
+    return 0;
   }
   insight::tools::apply_log_level(false, false, log_level);
   const bool no_write_sparse = cmd.used("no-write-sparse");
@@ -850,7 +994,7 @@ int main(int argc, char** argv) {
   if (out_session.empty())
     out_session = out_project;
   if (sparse.empty() || session_path.empty()) {
-    emit_fail("edit." + command, "--sparse and --session/--project are required");
+    emit_fail("edit." + command, "--sparse and --session/--project are required", "usage_error");
     return 2;
   }
   if (out_session.empty())
@@ -864,34 +1008,47 @@ int main(int argc, char** argv) {
     session = ensure_session(json::object(), sparse);
     error.clear();
   } else if (!error.empty()) {
-    emit_fail("edit." + command, error);
+    emit_fail("edit." + command, error, "load_failed");
     return 1;
   }
 
   ColmapSparseModel model;
-  const std::string load_dir =
-      session.contains("result_sparse_dir") && fs::exists(session["result_sparse_dir"].get<std::string>())
-          ? session["result_sparse_dir"].get<std::string>()
-          : sparse;
+  const std::string load_dir = session.contains("result_sparse_dir") &&
+                                       fs::exists(session["result_sparse_dir"].get<std::string>())
+                                   ? session["result_sparse_dir"].get<std::string>()
+                                   : sparse;
   if (!load_colmap_sparse(load_dir, &model, &error)) {
-    emit_fail("edit." + command, error);
+    emit_fail("edit." + command, error, "load_failed");
     return 1;
   }
 
   int metric = 0;
-  const bool session_only =
-      no_write_sparse || command == "assist" || command == "refine" || gcp_id > 0 || !tie_id.empty();
+  const bool session_only = no_write_sparse || command == "assist" || command == "refine" ||
+                            command == "observe" || command == "add-gcp" || gcp_id > 0 ||
+                            !tie_id.empty();
   if (command == "assist") {
     if (image_id <= 0) {
-      emit_fail("edit.assist", "--image-id --u --v are required");
+      emit_fail("edit.assist", "--image-id --u --v are required", "usage_error");
       return 2;
     }
     metric = run_assist(model, &session, image_id, u, v, gcp_id, &error);
+  } else if (command == "observe") {
+    if (image_id <= 0 || !cmd.used("u") || !cmd.used("v")) {
+      emit_fail("edit.observe", "--image-id --u --v are required", "usage_error");
+      return 2;
+    }
+    metric = run_observe(model, &session, gcp_id, tie_id, image_id, u, v, &error);
+  } else if (command == "add-gcp") {
+    if (!cmd.used("x") || !cmd.used("y") || !cmd.used("z")) {
+      emit_fail("edit.add-gcp", "--name --x --y --z are required", "usage_error");
+      return 2;
+    }
+    metric = run_add_gcp(&session, gcp_name, gcp_x, gcp_y, gcp_z, gcp_type, &error);
   } else if (command == "triangulate") {
     metric = run_triangulate(&model, &session, &error, gcp_id, tie_id);
   } else if (command == "refine") {
     if (gcp_id <= 0) {
-      emit_fail("edit.refine", "--gcp-id is required");
+      emit_fail("edit.refine", "--gcp-id is required", "usage_error");
       return 2;
     }
     metric = run_refine(model, &session, gcp_id, &error);
@@ -900,11 +1057,11 @@ int main(int argc, char** argv) {
   } else if (command == "ba") {
     metric = run_ba(&model, &session, &error);
   } else {
-    emit_fail("edit", "unknown command: " + command);
+    emit_fail("edit", "unknown command: " + command, "usage_error");
     return 2;
   }
   if (metric < 0) {
-    emit_fail("edit." + command, error.empty() ? "command failed" : error);
+    emit_fail("edit." + command, error.empty() ? "command failed" : error, "run_failed");
     return 1;
   }
 
@@ -914,22 +1071,30 @@ int main(int argc, char** argv) {
     session["result_sparse_dir"] = out_sparse;
     bake_session_edits(&session);
     if (!write_colmap_sparse_text(out_sparse, model, &error)) {
-      emit_fail("edit." + command, error);
+      emit_fail("edit." + command, error, "write_failed");
       return 1;
     }
   }
-  if (!save_json_file(out_session, session, &error)) {
-    emit_fail("edit." + command, error);
-    return 1;
-  }
-
   json data = {{"session", out_session},
+               {"project", out_session},
                {"metric", metric},
                {"aligned", session.value("aligned", false)}};
   if (!session_only)
     data["sparse"] = out_sparse;
   if (session.contains("assist"))
     data["assist"] = session["assist"];
-  print_event({{"type", "edit." + command}, {"ok", true}, {"data", data}});
+  if (session.contains("last_observation")) {
+    data["observation"] = session["last_observation"];
+    session.erase("last_observation");
+  }
+  if (session.contains("last_gcp_id")) {
+    data["gcp_id"] = session["last_gcp_id"];
+    session.erase("last_gcp_id");
+  }
+  if (!save_json_file(out_session, session, &error)) {
+    emit_fail("edit." + command, error, "write_failed");
+    return 1;
+  }
+  print_event(insight::tools::make_event("edit." + command, true, data));
   return 0;
 }

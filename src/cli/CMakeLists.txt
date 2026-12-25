@@ -68,7 +68,8 @@ add_test(NAME cli_agent_contracts COMMAND test_cli_agent)
 add_test(NAME isat_catalog COMMAND isat catalog)
 add_test(NAME isat_help COMMAND isat --help)
 add_test(NAME isat_describe_sfm COMMAND isat describe isat_sfm)
-set_tests_properties(isat_catalog isat_help isat_describe_sfm PROPERTIES
+add_test(NAME isat_describe_edit COMMAND isat describe isat_edit)
+set_tests_properties(isat_catalog isat_help isat_describe_sfm isat_describe_edit PROPERTIES
     ENVIRONMENT "PATH=$<TARGET_FILE_DIR:isat>:$ENV{PATH}")
 
 # ─────────────────────────────────────────────────────────────
@@ -332,6 +333,7 @@ set_property(TARGET isat_incremental_sfm PROPERTY FOLDER InsightAT/CLI)
 add_executable(isat_edit isat_edit.cpp colmap_sparse_io.cpp)
 target_link_libraries(isat_edit
     PRIVATE
+        insightat_cli_events
         insightat_tools_logging
         InsightATAlgorithm
         sfm_module
@@ -343,6 +345,19 @@ target_include_directories(isat_edit
         ${CMAKE_SOURCE_DIR}/third_party
 )
 set_property(TARGET isat_edit PROPERTY FOLDER InsightAT/CLI)
+
+add_executable(test_isat_edit_agent test_isat_edit_agent.cpp)
+target_include_directories(test_isat_edit_agent
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/third_party
+)
+set_property(TARGET test_isat_edit_agent PROPERTY FOLDER InsightAT/Tests)
+add_dependencies(test_isat_edit_agent isat isat_edit)
+add_test(NAME isat_edit_help COMMAND isat_edit --help)
+add_test(NAME cli_edit_agent COMMAND test_isat_edit_agent
+    $<TARGET_FILE:isat> $<TARGET_FILE:isat_edit>)
 
 # isat_ba_replay - Replay a serialized Ceres BA problem
 add_executable(isat_ba_replay isat_ba_replay.cpp)
