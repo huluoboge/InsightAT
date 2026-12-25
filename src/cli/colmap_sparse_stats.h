@@ -14,6 +14,7 @@ struct ColmapSparseStats {
   int registered_images = 0;
   int points3d = 0;
   std::vector<std::string> image_names;
+  std::vector<int> image_ids;
   std::string error;
 };
 

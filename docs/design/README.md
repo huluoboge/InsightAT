@@ -8,7 +8,7 @@
 | [pipeline.md](pipeline.md) | 端到端流水线、CLI、工作目录 |
 | [data.md](data.md) | 项目、任务快照、IDC、身份契约 |
 | [sfm.md](sfm.md) | 增量 SfM、Track、内参、BA |
-| [runtime.md](runtime.md) | 计算后端、构建、打包、界面 |
+| [runtime.md](runtime.md) | 计算后端、构建、打包、界面与 Viewer 编辑协议 |
 | [release.md](release.md) | 版本对齐、预发布和 GitHub Release 步骤 |
 | [conventions.md](conventions.md) | 源码布局、依赖边界、命名与日志约定 |
 | [agent.md](agent.md) | Agent 发现、查询、事件和验收约定 |

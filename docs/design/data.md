@@ -42,6 +42,8 @@ SfM 真正读取的项目信息很薄：`images_all.json` 加上逐图相机内�
 
 GCP 集中存放在 `Project.gcp_database`。`Measurement::Type::kGCP` 只保留兼容含义。
 
+Viewer 工程使用可读 JSON `isat_viewer_project_v1`（`*.iat_view.json`）。它记录源 sparse 路径、影像目录、相对源模型的连接点增删改，以及控制点。控制点字段包括名称、测量坐标 `xyz`、协方差、类型 `full|horizontal|vertical|check` 和像素观测。旧版 `*.isat_edit.json`（`isat_edit_session_v1`）仍可打开，保存后写成新格式。CSV 只做控制点交换；`project.iat` 只用于从 GUI 工程导入 GCP。编辑窗口的 `assist` / 单点 `triangulate` / `refine` 只更新工程；主窗口的全局对齐和 BA 成功后可写出 `result_sparse_dir` 指向更新后的 COLMAP 文本模型，并把已写入该模型的连接点增删改从工程中清空。默认求解仍不读取该工程。Agent 通过 `isat inspect-edit` 读取该工程、残差和影像编号对照，并通过 `isat_edit` 新增、修改、删除、导入控制点，以及写入或删除影像像素观测 `(image_id, u, v)`。用户说明见 [`../help/viewer.html`](../help/viewer.html) 与 [`../help/viewer.zh.html`](../help/viewer.zh.html)。
+
 ## 图像身份
 
 图像身份就是 `images_all.json` 中 `images[]` 的数组下标 `0 .. n-1`。后续阶段共用同一套 `image_index`。相机身份是 `cameras[]` 的下标，由 `image_to_camera_index[i]` 给出。

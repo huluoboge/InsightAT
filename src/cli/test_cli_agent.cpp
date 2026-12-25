@@ -90,6 +90,7 @@ int main() {
   expect(stats.registered_images == 1, "registered image count");
   expect(stats.points3d == 2, "point count");
   expect(!stats.image_names.empty() && stats.image_names[0] == "a.jpg", "image name");
+  expect(!stats.image_ids.empty() && stats.image_ids[0] == 1, "image id");
 
   fs::remove_all(dir);
   if (g_fails) {

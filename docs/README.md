@@ -5,6 +5,8 @@
 | 内容 | 位置 |
 |------|------|
 | 项目主页 | [`index.html`](index.html) |
+| Viewer Help (English) | [`help/viewer.html`](help/viewer.html) |
+| Viewer 用户说明（中文） | [`help/viewer.zh.html`](help/viewer.zh.html) |
 | 现行设计（随实现维护） | [`design/`](design/README.md) |
 | 发布流程 | [`design/release.md`](design/release.md) |
 | 技术报告（中文） | [`report/report.md`](report/report.md) |

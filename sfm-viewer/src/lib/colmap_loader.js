@@ -160,8 +160,18 @@ function makeImageRecord(imageId, name, cameraId, cam, qw, qx, qy, qz, tx, ty, t
     width: cam.width,
     height: cam.height,
     focal: cam.focal,
+    fx: cam.model === 'PINHOLE' || cam.model === 'OPENCV' || cam.model === 'FULL_OPENCV' ||
+        cam.model === 'OPENCV_FISHEYE'
+      ? cam.params[0]
+      : cam.focal,
+    fy: cam.model === 'PINHOLE' || cam.model === 'OPENCV' || cam.model === 'FULL_OPENCV' ||
+        cam.model === 'OPENCV_FISHEYE'
+      ? cam.params[1]
+      : cam.focal,
     cx: cam.cx,
     cy: cam.cy,
+    model: cam.model,
+    params: cam.params.slice(),
     R: applyCvToViewerRotation(Rcv),
     t: [t[0], -t[1], -t[2]],
     center,
