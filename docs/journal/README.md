@@ -36,6 +36,7 @@
 | 2026-12-24 | [Brown 与鱼眼混合项目按边分流](2026-12-24-fisheye-t11-mixed-brown-fisheye.md) |
 | 2026-12-24 | [超广角与鱼眼的切针孔下游出口](2026-12-24-fisheye-t12-pinhole-tiles.md) |
 | 2026-12-24 | [用户初值鱼眼本轮验收](2026-12-24-fisheye-t13-acceptance.md) |
+| 2026-12-25 | [鱼眼 Track 关联交接说明](2026-12-25-fisheye-track-association-handover.md) |
 
 ## 历史记录
 

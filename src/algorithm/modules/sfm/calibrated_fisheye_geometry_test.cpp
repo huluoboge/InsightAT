@@ -329,6 +329,24 @@ TEST(CalibratedFisheyeGeometry, MixedEdgeWithoutFisheyeInitialsIsRejected) {
             nullptr);
 }
 
+TEST(CalibratedFisheyeGeometry, FisheyeSecondImageRequiresEOkEvenIfTwoviewMissing) {
+  PairGeoInfo edge;
+  edge.image1_index = 0;
+  edge.image2_index = 1;
+  edge.F_ok = false;
+  edge.E_ok = true;
+  edge.E_inliers = 42;
+  edge.twoview_ok = false;
+  edge.geometry_type = GeometryType::kCalibratedFisheyeEssential;
+
+  ViewGraph graph;
+  graph.add_pair(edge);
+  const auto candidates = graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
+  ASSERT_EQ(candidates.size(), 1u);
+  EXPECT_TRUE(candidates[0].E_ok);
+  EXPECT_FALSE(candidates[0].twoview_ok);
+}
+
 TEST(CalibratedFisheyeGeometry, BrownFundamentalAdmissionStillWorks) {
   PairGeoInfo p;
   p.image1_index = 0;

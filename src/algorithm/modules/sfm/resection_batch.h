@@ -10,6 +10,7 @@
 #include "../camera/camera_types.h"
 #include "track_store.h"
 #include <Eigen/Core>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
@@ -92,6 +93,28 @@ std::vector<ResectionCandidate> choose_resection_candidates(
     const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
     int min_3d2d_count, int max_candidates, float min_coverage_good = 0.02f,
     size_t visibility_pyramid_levels = 6, ResectionScoreCache* score_cache = nullptr);
+
+/**
+ * Collect alive triangulated observations on \p image_index whose track also has an
+ * alive observation on a registered image joined to \p image_index by a twoview_ok edge.
+ * \p twoview_neighbors[i] lists images with a twoview_ok edge to image i.
+ * Observations that only entered the track through a non-twoview_ok edge are omitted.
+ */
+int collect_twoview_supported_observations(
+    const TrackStore& store, int image_index, const std::vector<bool>& registered,
+    const std::vector<std::vector<uint32_t>>& twoview_neighbors, std::vector<int>* obs_ids_out);
+
+/**
+ * Fisheye next-image selection.  Eligibility, coverage, and ranking use only
+ * twoview_ok-supported observations from collect_twoview_supported_observations().
+ * Thresholds and the candidate cap match choose_resection_candidates().
+ * Perspective callers must keep using choose_resection_candidates().
+ */
+std::vector<ResectionCandidate> choose_fisheye_twoview_resection_candidates(
+    TrackStore& store, const std::vector<bool>& registered,
+    const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
+    const std::vector<std::vector<uint32_t>>& twoview_neighbors, int min_3d2d_count,
+    int max_candidates, float min_coverage_good = 0.02f, size_t visibility_pyramid_levels = 6);
 
 /**
  * Run resection for each image in the batch; intrinsics = cameras[image_to_camera_index[im]].

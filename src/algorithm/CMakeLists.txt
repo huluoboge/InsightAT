@@ -70,6 +70,8 @@ set(ALGORITHM_SOURCES
     # Modules - Feature Extraction
     modules/extraction/sift_gpu_extractor.h
     modules/extraction/sift_gpu_extractor.cpp
+    modules/extraction/sift_input_image.h
+    modules/extraction/sift_input_image.cpp
     modules/extraction/feature_distribution.h
     modules/extraction/feature_distribution.cpp
     modules/extraction/key_points_node.h
@@ -191,6 +193,21 @@ if(GTest_FOUND)
   )
   add_test(NAME FisheyeFeatureMaskTests COMMAND test_fisheye_feature_mask)
   set_property(TARGET test_fisheye_feature_mask PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_sift_input_image
+      modules/extraction/sift_input_image_test.cpp
+      modules/extraction/sift_input_image.cpp)
+  target_link_libraries(test_sift_input_image
+      PRIVATE
+          GTest::gtest_main
+          ${OpenCV_LIBS}
+  )
+  target_include_directories(test_sift_input_image
+      PRIVATE
+          ${CMAKE_CURRENT_SOURCE_DIR}/..
+  )
+  add_test(NAME SiftInputImageTests COMMAND test_sift_input_image)
+  set_property(TARGET test_sift_input_image PROPERTY FOLDER InsightAT/Tests)
 endif()
 
 # Add CUDA PCA source when CUDA toolkit is available

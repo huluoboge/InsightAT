@@ -5,16 +5,19 @@
 
 #include "resection_batch.h"
 
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <string>
 #include <vector>
 
 using insight::camera::Intrinsics;
+using insight::sfm::choose_fisheye_twoview_resection_candidates;
+using insight::sfm::choose_resection_candidates;
+using insight::sfm::collect_twoview_supported_observations;
 using insight::sfm::ResectionCandidate;
 using insight::sfm::ResectionScoreCache;
 using insight::sfm::TrackStore;
-using insight::sfm::choose_resection_candidates;
 
 namespace {
 
@@ -37,8 +40,8 @@ Intrinsics make_test_intrinsics() {
 void add_triangulated_obs(TrackStore* store, int image_index, uint32_t feature_id, float u, float v,
                           std::vector<int>* obs_ids_out) {
   const int tid = store->add_track(0.0f, 0.0f, 0.0f);
-  const int obs_id = store->add_observation(tid, static_cast<uint32_t>(image_index), feature_id,
-                                            u, v, 1.0f);
+  const int obs_id =
+      store->add_observation(tid, static_cast<uint32_t>(image_index), feature_id, u, v, 1.0f);
   store->set_track_xyz(tid, static_cast<float>(feature_id), 1.0f, 5.0f);
   if (obs_ids_out)
     obs_ids_out->push_back(obs_id);
@@ -148,8 +151,8 @@ int test_parameter_only_rerank() {
   const float image1_cov = cache.entries[1].score;
   const float image2_cov = cache.entries[2].score;
 
-  const auto limited = choose_resection_candidates(store, registered, cameras, image_to_camera_index,
-                                                   4, 1, 0.0f, 4, &cache);
+  const auto limited = choose_resection_candidates(store, registered, cameras,
+                                                   image_to_camera_index, 4, 1, 0.0f, 4, &cache);
   if (limited.size() != 1)
     return fail("max_candidates change must rerank down to one candidate");
   if (limited[0].image_index != full[0].image_index)
@@ -165,10 +168,100 @@ int test_parameter_only_rerank() {
 
 } // namespace
 
+void add_track_observation(TrackStore* store, int track_id, int image_index, uint32_t feature_id,
+                           float u, float v) {
+  store->add_observation(track_id, static_cast<uint32_t>(image_index), feature_id, u, v, 1.0f);
+}
+
+int test_twoview_support_ignores_non_ok_track_extension() {
+  std::cout << "[test3] twoview support ignores observations joined without a twoview_ok edge\n";
+
+  TrackStore store;
+  store.set_num_images(3);
+  // Image 0 is registered. This track reaches image 1, and pair (0, 1) is twoview_ok.
+  const int supported = store.add_track(0.0f, 0.0f, 0.0f);
+  add_track_observation(&store, supported, 0, 1, 10.0f, 10.0f);
+  add_track_observation(&store, supported, 1, 2, 20.0f, 20.0f);
+  store.set_track_xyz(supported, 1.0f, 2.0f, 5.0f);
+  // This track also reaches registered image 0, but pair (0, 2) is not twoview_ok.
+  const int extended = store.add_track(0.0f, 0.0f, 0.0f);
+  add_track_observation(&store, extended, 0, 3, 30.0f, 30.0f);
+  add_track_observation(&store, extended, 2, 5, 50.0f, 50.0f);
+  store.set_track_xyz(extended, 3.0f, 4.0f, 5.0f);
+
+  std::vector<bool> registered = {true, false, false};
+  std::vector<std::vector<uint32_t>> neighbors(3);
+  neighbors[0].push_back(1);
+  neighbors[1].push_back(0);
+  std::vector<int> supported_obs;
+  const int n1 =
+      collect_twoview_supported_observations(store, 1, registered, neighbors, &supported_obs);
+  if (n1 != 1 || supported_obs.size() != 1)
+    return fail(
+        "image 1 must keep the observation whose track meets a twoview_ok registered image");
+  if (store.obs_track_id(supported_obs[0]) != supported)
+    return fail("supported observation must belong to the twoview_ok track");
+
+  const int n2 =
+      collect_twoview_supported_observations(store, 2, registered, neighbors, &supported_obs);
+  if (n2 != 0)
+    return fail(
+        "an observation whose only registered co-observer is not twoview_ok must not count");
+
+  std::cout << "  PASS\n";
+  return 0;
+}
+
+int test_fisheye_chooser_ranks_by_twoview_support() {
+  std::cout << "[test4] fisheye chooser ranks by twoview_ok-supported observations\n";
+
+  TrackStore store;
+  store.set_num_images(3);
+  // Image 1 has fewer raw correspondences, all supported by a twoview_ok edge to image 0.
+  for (uint32_t fid = 0; fid < 5; ++fid) {
+    const int tid = store.add_track(0.0f, 0.0f, 0.0f);
+    add_track_observation(&store, tid, 0, fid, 100.0f + static_cast<float>(fid), 110.0f);
+    add_track_observation(&store, tid, 1, fid + 100, 200.0f + static_cast<float>(fid), 210.0f);
+    store.set_track_xyz(tid, static_cast<float>(fid), 1.0f, 5.0f);
+  }
+  // Image 2 has more raw correspondences, but none of its tracks has a twoview_ok edge to image 0.
+  for (uint32_t fid = 0; fid < 8; ++fid) {
+    const int tid = store.add_track(0.0f, 0.0f, 0.0f);
+    add_track_observation(&store, tid, 0, fid + 200, 120.0f + static_cast<float>(fid), 130.0f);
+    add_track_observation(&store, tid, 2, fid + 300, 300.0f + static_cast<float>(fid), 310.0f);
+    store.set_track_xyz(tid, static_cast<float>(fid), 2.0f, 6.0f);
+  }
+  store.clear_dirty_sets();
+
+  std::vector<bool> registered = {true, false, false};
+  std::vector<Intrinsics> cameras = {make_test_intrinsics()};
+  std::vector<int> image_to_camera_index = {0, 0, 0};
+  const auto raw = choose_resection_candidates(store, registered, cameras, image_to_camera_index, 4,
+                                               10, 0.0f, 4, nullptr);
+  if (raw.empty() || raw[0].image_index != 2)
+    return fail("raw 3D-2D ranking must still prefer the image with more correspondences");
+
+  std::vector<std::vector<uint32_t>> neighbors(3);
+  neighbors[0].push_back(1);
+  neighbors[1].push_back(0);
+  const auto supported = choose_fisheye_twoview_resection_candidates(
+      store, registered, cameras, image_to_camera_index, neighbors, 4, 10, 0.0f, 4);
+  if (supported.size() != 1 || supported[0].image_index != 1)
+    return fail(
+        "fisheye chooser must keep the twoview_ok-supported image and drop the extended one");
+  if (supported[0].num_3d2d != 5)
+    return fail("fisheye chooser must score the supported observation count");
+
+  std::cout << "  PASS\n";
+  return 0;
+}
+
 int main() {
   int failures = 0;
   failures += test_snapshot_hit_and_partial_refresh();
   failures += test_parameter_only_rerank();
+  failures += test_twoview_support_ignores_non_ok_track_extension();
+  failures += test_fisheye_chooser_ranks_by_twoview_support();
   if (failures == 0)
     std::cout << "\nAll tests PASSED.\n";
   return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

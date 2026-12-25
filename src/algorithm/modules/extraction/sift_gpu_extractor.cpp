@@ -5,6 +5,7 @@
 
 #include "sift_gpu_extractor.h"
 #include "feature_distribution.h"
+#include "sift_input_image.h"
 
 #ifndef INSIGHTAT_ENABLE_SIFTGPU
 #define INSIGHTAT_ENABLE_SIFTGPU 0
@@ -236,12 +237,10 @@ int SiftGPUExtractor::extract(const cv::Mat& image, std::vector<SiftGPU::SiftKey
     return 0;
   }
 
-  // Convert to grayscale if needed
   cv::Mat gray;
-  if (image.channels() == 3) {
-    cv::cvtColor(image, gray, cv::COLOR_BGR2GRAY);
-  } else {
-    gray = image;
+  if (!convert_image_to_sift_gray_u8(image, &gray)) {
+    LOG(ERROR) << "Failed to convert image to 8-bit grayscale for SiftGPU";
+    return 0;
   }
 
   // Run SIFT GPU
@@ -418,7 +417,8 @@ bool SiftGPUExtractor::initialize_popsift(const SiftGPUParams& param) {
 #endif
 }
 
-int SiftGPUExtractor::extract_popsift(const cv::Mat& image, std::vector<SiftGPU::SiftKeypoint>& keypoints,
+int SiftGPUExtractor::extract_popsift(const cv::Mat& image,
+                                      std::vector<SiftGPU::SiftKeypoint>& keypoints,
                                       std::vector<float>& descriptors) {
 #if INSIGHTAT_HAS_POPSIFT
   try {
@@ -428,20 +428,9 @@ int SiftGPUExtractor::extract_popsift(const cv::Mat& image, std::vector<SiftGPU:
     }
 
     cv::Mat gray;
-    if (image.channels() == 1 && image.depth() == CV_8U) {
-      gray = image;
-    } else if (image.channels() == 3) {
-      cv::cvtColor(image, gray, cv::COLOR_BGR2GRAY);
-      if (gray.depth() != CV_8U) {
-        gray.convertTo(gray, CV_8U);
-      }
-    } else if (image.channels() == 4) {
-      cv::cvtColor(image, gray, cv::COLOR_BGRA2GRAY);
-      if (gray.depth() != CV_8U) {
-        gray.convertTo(gray, CV_8U);
-      }
-    } else {
-      image.convertTo(gray, CV_8U);
+    if (!convert_image_to_sift_gray_u8(image, &gray)) {
+      LOG(ERROR) << "Failed to convert image to 8-bit grayscale for PopSift";
+      return 0;
     }
 
     // Internal fallback: if caller did not pre-resize, guard PopSift memory by resizing here.

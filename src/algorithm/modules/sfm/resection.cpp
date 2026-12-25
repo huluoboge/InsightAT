@@ -845,7 +845,8 @@ bool resection_single_image(TrackStore& store, int image_index, double fx, doubl
                             int min_inliers, double ransac_thresh_px, int* inliers_out,
                             double* rmse_px_out, double min_inlier_ratio, bool commit_outliers,
                             std::vector<int>* pnp_obs_ids_out,
-                            std::vector<char>* inlier_mask_out) {
+                            std::vector<char>* inlier_mask_out,
+                            const std::vector<int>* allowed_obs_ids) {
   if (!R_out || !t_out)
     return false;
   if (pnp_obs_ids_out)
@@ -860,12 +861,20 @@ bool resection_single_image(TrackStore& store, int image_index, double fx, doubl
   const int n_obs = store.get_image_observation_indices(image_index, &obs_ids_all);
   if (n_obs < static_cast<int>(min_inliers))
     return false;
+  std::unordered_set<int> allowed_obs;
+  if (allowed_obs_ids) {
+    allowed_obs.insert(allowed_obs_ids->begin(), allowed_obs_ids->end());
+    if (static_cast<int>(allowed_obs.size()) < min_inliers)
+      return false;
+  }
 
   std::vector<int> pnp_obs_ids;
   std::vector<Point3D2D> pts_pnp;
   pnp_obs_ids.reserve(static_cast<size_t>(n_obs));
   pts_pnp.reserve(static_cast<size_t>(n_obs));
   for (int obs_id : obs_ids_all) {
+    if (allowed_obs_ids && allowed_obs.find(obs_id) == allowed_obs.end())
+      continue;
     const int tid = store.obs_track_id(obs_id);
     if (!store.track_has_triangulated_xyz(tid))
       continue;
@@ -1008,19 +1017,26 @@ bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int 
                             double ransac_thresh_px, int* inliers_out, double* rmse_px_out,
                             double min_inlier_ratio, bool commit_outliers,
                             std::vector<int>* pnp_obs_ids_out,
-                            std::vector<char>* inlier_mask_out) {
+                            std::vector<char>* inlier_mask_out,
+                            const std::vector<int>* allowed_obs_ids) {
   if (!K.has_distortion() && !K.is_fisheye() &&
       !K.is_equirectangular()) {
     return resection_single_image(store, image_index, K.fx, K.fy, K.cx, K.cy, R_out, t_out,
                                   min_inliers, ransac_thresh_px, inliers_out, rmse_px_out,
                                   min_inlier_ratio, commit_outliers, pnp_obs_ids_out,
-                                  inlier_mask_out);
+                                  inlier_mask_out, allowed_obs_ids);
   }
 
   std::vector<int> obs_ids_all;
   const int n = store.get_image_observation_indices(image_index, &obs_ids_all);
   if (n < static_cast<int>(min_inliers))
     return false;
+  std::unordered_set<int> allowed_obs;
+  if (allowed_obs_ids) {
+    allowed_obs.insert(allowed_obs_ids->begin(), allowed_obs_ids->end());
+    if (static_cast<int>(allowed_obs.size()) < min_inliers)
+      return false;
+  }
   if (pnp_obs_ids_out)
     pnp_obs_ids_out->clear();
   if (inlier_mask_out)
@@ -1048,12 +1064,15 @@ bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int 
     pts3d.reserve(static_cast<size_t>(n));
     pts2d.reserve(static_cast<size_t>(n));
     for (int i = 0; i < n; ++i) {
-      const int tid = store.obs_track_id(obs_ids_all[static_cast<size_t>(i)]);
+      const int obs_id = obs_ids_all[static_cast<size_t>(i)];
+      if (allowed_obs_ids && allowed_obs.find(obs_id) == allowed_obs.end())
+        continue;
+      const int tid = store.obs_track_id(obs_id);
       if (!store.track_has_triangulated_xyz(tid))
         continue;
       float x, y, z;
       store.get_track_xyz(tid, &x, &y, &z);
-      pnp_obs_ids.push_back(obs_ids_all[static_cast<size_t>(i)]);
+      pnp_obs_ids.push_back(obs_id);
       pts3d.emplace_back(static_cast<double>(x), static_cast<double>(y),
                          static_cast<double>(z));
       pts2d.emplace_back(static_cast<double>(u_raw[static_cast<size_t>(i)]),
@@ -1086,7 +1105,10 @@ bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int 
   u_raw_pnp.reserve(static_cast<size_t>(n));
   v_raw_pnp.reserve(static_cast<size_t>(n));
   for (int i = 0; i < n; ++i) {
-    const int tid = store.obs_track_id(obs_ids_all[static_cast<size_t>(i)]);
+    const int obs_id = obs_ids_all[static_cast<size_t>(i)];
+    if (allowed_obs_ids && allowed_obs.find(obs_id) == allowed_obs.end())
+      continue;
+    const int tid = store.obs_track_id(obs_id);
     if (!store.track_has_triangulated_xyz(tid))
       continue;
     float x, y, z;
@@ -1097,7 +1119,7 @@ bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int 
     pt.z = z;
     pt.u = u_und[static_cast<size_t>(i)];
     pt.v = v_und[static_cast<size_t>(i)];
-    pnp_obs_ids.push_back(obs_ids_all[static_cast<size_t>(i)]);
+    pnp_obs_ids.push_back(obs_id);
     pts_pnp.push_back(pt);
     u_raw_pnp.push_back(static_cast<double>(u_raw[static_cast<size_t>(i)]));
     v_raw_pnp.push_back(static_cast<double>(v_raw[static_cast<size_t>(i)]));

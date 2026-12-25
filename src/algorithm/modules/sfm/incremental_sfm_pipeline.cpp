@@ -6042,6 +6042,29 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   // Local BA (e.g. kColmap) still expects a single new camera per iteration.
   constexpr int kResectionCandidateListMax = 40; ///< max ranked candidates to try per iteration
   const int resection_max_candidates = kResectionCandidateListMax;
+  bool project_has_fisheye = false;
+  for (const auto& K : *cameras) {
+    if (camera::is_fisheye(K.model)) {
+      project_has_fisheye = true;
+      break;
+    }
+  }
+  std::vector<std::vector<uint32_t>> twoview_neighbors;
+  if (project_has_fisheye) {
+    LOG(INFO) << "run_incremental_sfm_pipeline: fisheye resection uses observations "
+                 "supported by twoview_ok edges to registered images";
+    twoview_neighbors.resize(static_cast<size_t>(n_images));
+    for (size_t pi = 0; pi < view_graph.num_pairs(); ++pi) {
+      const PairGeoInfo& edge = view_graph.pair_at(pi);
+      if (!edge.twoview_ok)
+        continue;
+      if (edge.image1_index >= static_cast<uint32_t>(n_images) ||
+          edge.image2_index >= static_cast<uint32_t>(n_images))
+        continue;
+      twoview_neighbors[edge.image1_index].push_back(edge.image2_index);
+      twoview_neighbors[edge.image2_index].push_back(edge.image1_index);
+    }
+  }
 
   std::vector<ResectionCandidate> resection_candidates;
 
@@ -6165,11 +6188,21 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
 
     auto t_choose0 = Clock::now();
     std::vector<int> new_registered_image_indices;
-    resection_candidates = choose_resection_candidates(
-        *store_out, *registered_out, *cameras, image_to_camera_index, opts.resection.min_3d2d_count,
-        resection_max_candidates, opts.resection.min_visibility_coverage,
-        static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
-        &resection_score_cache);
+    int resection_candidate_min_3d2d = opts.resection.min_3d2d_count;
+    if (project_has_fisheye) {
+      resection_candidates = choose_fisheye_twoview_resection_candidates(
+          *store_out, *registered_out, *cameras, image_to_camera_index, twoview_neighbors,
+          resection_candidate_min_3d2d, resection_max_candidates,
+          opts.resection.min_visibility_coverage,
+          static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)));
+    } else {
+      resection_candidates = choose_resection_candidates(
+          *store_out, *registered_out, *cameras, image_to_camera_index,
+          resection_candidate_min_3d2d, resection_max_candidates,
+          opts.resection.min_visibility_coverage,
+          static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
+          &resection_score_cache);
+    }
     auto t_choose1 = Clock::now();
     add_ms(&ms_choose_candidates, t_choose0, t_choose1);
     VLOG(1) << "[PERF] choose_resection_candidates: "
@@ -6244,11 +6277,18 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         const int relaxed_min =
             std::max(opts.resection.min_inliers, opts.resection.min_3d2d_count / 2);
         if (relaxed_min < opts.resection.min_3d2d_count) {
-          auto relaxed_candidates = choose_resection_candidates(
-              *store_out, *registered_out, *cameras, image_to_camera_index, relaxed_min,
-              resection_max_candidates, opts.resection.min_visibility_coverage,
-              static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
-              &resection_score_cache);
+          auto relaxed_candidates =
+              project_has_fisheye
+                  ? choose_fisheye_twoview_resection_candidates(
+                        *store_out, *registered_out, *cameras, image_to_camera_index,
+                        twoview_neighbors, relaxed_min, resection_max_candidates,
+                        opts.resection.min_visibility_coverage,
+                        static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)))
+                  : choose_resection_candidates(
+                        *store_out, *registered_out, *cameras, image_to_camera_index, relaxed_min,
+                        resection_max_candidates, opts.resection.min_visibility_coverage,
+                        static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
+                        &resection_score_cache);
           if (!relaxed_candidates.empty()) {
             LOG(INFO) << "  [no_cand_retry] relaxed min_3d2d=" << relaxed_min << " unlocked "
                       << relaxed_candidates.size() << " candidates"
@@ -6256,6 +6296,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                       << " 3d2d=" << relaxed_candidates[0].num_3d2d << ")";
             // Swap into resection_candidates and fall through to normal processing.
             resection_candidates = std::move(relaxed_candidates);
+            resection_candidate_min_3d2d = relaxed_min;
             // Do NOT reset no_candidate_consecutive here: relaxed unlock only lowers the 3D-2D
             // threshold — PnP can still fail every time. Resetting to 0 caused oscillation with
             // the [resection_fail] path (empty → BA → relaxed 1 candidate → fail → counter never
@@ -6443,11 +6484,20 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           (*cameras)[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
       ResectionTrial& tr = trial_results[static_cast<size_t>(ti)];
       tr.image_index = im;
-      tr.n_3d2d = cand.num_3d2d > 0 ? cand.num_3d2d : store_out->image_tri_count(im);
+      std::vector<int> supported_obs;
+      const std::vector<int>* allowed_obs = nullptr;
+      if (project_has_fisheye) {
+        collect_twoview_supported_observations(*store_out, im, *registered_out, twoview_neighbors,
+                                               &supported_obs);
+        tr.n_3d2d = static_cast<int>(supported_obs.size());
+        allowed_obs = &supported_obs;
+      } else {
+        tr.n_3d2d = cand.num_3d2d > 0 ? cand.num_3d2d : store_out->image_tri_count(im);
+      }
       tr.solved = resection_single_image(
           K, *store_out, im, &tr.R, &tr.t, resection_minliers, opts.resection.ransac_max_error_px,
           &tr.inliers, &tr.rmse_px, /*min_inlier_ratio=*/0.0, /*commit_outliers=*/false,
-          &tr.pnp_obs_ids, &tr.inlier_mask);
+          &tr.pnp_obs_ids, &tr.inlier_mask, allowed_obs);
     };
     const auto evaluate_worker = [&](int worker) {
       for (int ti = worker; ti < max_trials; ti += trial_threads)
