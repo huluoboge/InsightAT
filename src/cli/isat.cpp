@@ -15,10 +15,16 @@
 
 #include "cli_events.h"
 #include "cmdLine/cmdLine.h"
+#include "colmap_sparse_io.h"
 #include "colmap_sparse_stats.h"
+
+#include "algorithm/modules/camera/camera_utils.h"
+
+#include <Eigen/Core>
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -173,21 +179,29 @@ json catalog_tools() {
   tools.push_back(tool_desc(
       "isat_edit", "Headless tie-point and control-point editing using image pixel observations",
       json::array({arg_desc("subcommand", "string", true,
-                            "assist|observe|add-gcp|triangulate|refine|align|ba"),
+                            "assist|observe|add-gcp|update-gcp|delete-gcp|delete-obs|"
+                            "import-csv|import-project|triangulate|refine|align|ba"),
                    arg_desc("--sparse", "dir", true, "COLMAP sparse directory"),
                    arg_desc("--project/--session", "file", true, "Viewer project JSON"),
+                   arg_desc("--out-session/--out-project", "file", false, "Output Viewer project"),
+                   arg_desc("--out-sparse", "dir", false, "Output COLMAP text sparse directory"),
+                   arg_desc("--no-write-sparse", "flag", false, "Update project only"),
                    arg_desc("--image-id", "int", false, "COLMAP image id for an observation"),
                    arg_desc("--u", "float", false, "Observation u in image pixels"),
                    arg_desc("--v", "float", false, "Observation v in image pixels"),
                    arg_desc("--gcp-id", "int", false, "Control point id"),
                    arg_desc("--tie-id", "string", false, "Tie point id"),
-                   arg_desc("--name", "string", false, "Control point name for add-gcp"),
-                   arg_desc("--x/--y/--z", "float", false, "Survey coordinates for add-gcp"),
-                   arg_desc("--type", "string", false, "full|horizontal|vertical|check", "full")}),
-      json::array({"COLMAP sparse", "*.iat_view.json or *.isat_edit.json"}),
+                   arg_desc("--name", "string", false, "Control point name"),
+                   arg_desc("--x/--y/--z", "float", false, "Survey coordinates"),
+                   arg_desc("--sx/--sy/--sz", "float", false, "Survey sigma"),
+                   arg_desc("--type", "string", false, "full|horizontal|vertical|check", "full"),
+                   arg_desc("--csv", "file", false, "CSV file for import-csv"),
+                   arg_desc("--from-project", "file", false, "project.iat for import-project")}),
+      json::array({"COLMAP sparse", "*.iat_view.json or *.isat_edit.json", "CSV", "project.iat"}),
       json::array({"ISAT_EVENT", "Viewer project JSON"}),
-      json::array({"progress", "edit.assist", "edit.observe", "edit.add-gcp", "edit.triangulate",
-                   "edit.refine", "edit.align", "edit.ba"}),
+      json::array({"progress", "edit.assist", "edit.observe", "edit.add-gcp", "edit.update-gcp",
+                   "edit.delete-gcp", "edit.delete-obs", "edit.import-csv", "edit.import-project",
+                   "edit.triangulate", "edit.refine", "edit.align", "edit.ba"}),
       json::array({"*.iat_view.json", "colmap_edit/sparse/0/"})));
   return tools;
 }
@@ -435,14 +449,53 @@ json inspect_observation(const json& obs) {
   return out;
 }
 
+json gcp_sigma(const json& gcp) {
+  if (gcp.contains("sigma") && gcp["sigma"].is_array() && gcp["sigma"].size() >= 3)
+    return gcp["sigma"];
+  json sigma = json::array({0.0, 0.0, 0.0});
+  if (gcp.contains("cov") && gcp["cov"].is_array() && gcp["cov"].size() >= 3) {
+    sigma[0] = std::sqrt(std::max(0.0, gcp["cov"][0].get<double>()));
+    sigma[1] = std::sqrt(std::max(0.0, gcp["cov"][1].get<double>()));
+    sigma[2] = std::sqrt(std::max(0.0, gcp["cov"][2].get<double>()));
+  }
+  return sigma;
+}
+
+bool project_gcp_observation(const ColmapSparseModel& model, int image_id,
+                             const Eigen::Vector3d& xyz, double* u, double* v) {
+  const ColmapImage* image = nullptr;
+  for (const auto& item : model.images) {
+    if (item.id == image_id) {
+      image = &item;
+      break;
+    }
+  }
+  if (!image)
+    return false;
+  auto cam_it = model.cameras.find(image->camera_id);
+  if (cam_it == model.cameras.end())
+    return false;
+  const insight::camera::Intrinsics& K = cam_it->second.K;
+  const Eigen::Vector3d xc = image->R * (xyz - image->C);
+  if (!(xc.z() > 1e-9))
+    return false;
+  double xd = 0.0, yd = 0.0;
+  insight::camera::apply_distortion(xc.x() / xc.z(), xc.y() / xc.z(), K, &xd, &yd);
+  *u = K.fx * xd + K.cx;
+  *v = K.fy * yd + K.cy;
+  return std::isfinite(*u) && std::isfinite(*v);
+}
+
 int run_inspect_edit(int argc, char* argv[]) {
   CmdLine cmd("Inspect a Viewer project without opening the Viewer");
   std::string project_path;
   std::string session_path;
   std::string work_dir;
+  std::string sparse_override;
   cmd.add(make_option(0, project_path, "project").doc("Viewer project JSON"));
   cmd.add(make_option(0, session_path, "session").doc("Alias of --project"));
   cmd.add(make_option('w', work_dir, "work").doc("Work directory containing a Viewer project"));
+  cmd.add(make_option(0, sparse_override, "sparse").doc("COLMAP sparse directory override"));
   cmd.add(make_switch('h', "help").doc("Show help"));
   try {
     cmd.process(argc, argv);
@@ -507,28 +560,65 @@ int run_inspect_edit(int argc, char* argv[]) {
     return kExitRun;
   }
 
+  std::string sparse_dir = sparse_override;
+  if (sparse_dir.empty()) {
+    const std::string result_dir = raw.value("result_sparse_dir", "");
+    if (!result_dir.empty() && fs::exists(result_dir))
+      sparse_dir = result_dir;
+    else
+      sparse_dir = raw.value("sparse_dir", "");
+  }
+  ColmapSparseModel model;
+  std::string sparse_error;
+  const bool sparse_ok =
+      !sparse_dir.empty() && load_colmap_sparse(sparse_dir, &model, &sparse_error);
+  json images = json::array();
+  if (sparse_ok) {
+    for (const auto& image : model.images)
+      images.push_back({{"image_id", image.id}, {"name", image.name}});
+  }
+
   json control_points = json::array();
   int observation_count = 0;
   if (raw.contains("control_points") && raw["control_points"].is_array()) {
     for (const auto& gcp : raw["control_points"]) {
       if (!gcp.is_object())
         continue;
+      const bool has_recon =
+          gcp.contains("xyz_recon") && gcp["xyz_recon"].is_array() && gcp["xyz_recon"].size() == 3;
+      Eigen::Vector3d recon = Eigen::Vector3d::Zero();
+      if (has_recon)
+        recon = Eigen::Vector3d(gcp["xyz_recon"][0], gcp["xyz_recon"][1], gcp["xyz_recon"][2]);
       json obs = json::array();
       if (gcp.contains("observations") && gcp["observations"].is_array()) {
         for (const auto& item : gcp["observations"]) {
           if (!item.is_object())
             continue;
-          obs.push_back(inspect_observation(item));
+          json rec = inspect_observation(item);
+          if (sparse_ok && has_recon) {
+            double pred_u = 0.0, pred_v = 0.0;
+            if (project_gcp_observation(model, rec.value("image_id", 0), recon, &pred_u, &pred_v)) {
+              rec["pred_u"] = pred_u;
+              rec["pred_v"] = pred_v;
+              rec["residual_px"] =
+                  std::hypot(pred_u - rec.value("u", 0.0), pred_v - rec.value("v", 0.0));
+            }
+          }
+          obs.push_back(rec);
           ++observation_count;
         }
       }
       json xyz = gcp.value("xyz", json::array());
-      control_points.push_back({{"id", gcp.value("id", 0)},
-                                {"name", gcp.value("name", "")},
-                                {"type", gcp.value("type", "full")},
-                                {"xyz", xyz},
-                                {"observation_count", static_cast<int>(obs.size())},
-                                {"observations", obs}});
+      json point = {{"id", gcp.value("id", 0)},
+                    {"name", gcp.value("name", "")},
+                    {"type", gcp.value("type", "full")},
+                    {"xyz", xyz},
+                    {"sigma", gcp_sigma(gcp)},
+                    {"observation_count", static_cast<int>(obs.size())},
+                    {"observations", obs}};
+      if (has_recon)
+        point["xyz_recon"] = gcp["xyz_recon"];
+      control_points.push_back(std::move(point));
     }
   }
 
@@ -543,18 +633,22 @@ int run_inspect_edit(int argc, char* argv[]) {
   const int added =
       tie.contains("added") && tie["added"].is_array() ? static_cast<int>(tie["added"].size()) : 0;
 
-  print_event(make_event(
-      "inspect.edit", true,
-      {{"project", fs::absolute(project).string()},
-       {"format", raw.value("format", "")},
-       {"sparse_dir", raw.value("sparse_dir", "")},
-       {"images_dir", raw.value("images_dir", "")},
-       {"result_sparse_dir", raw.value("result_sparse_dir", "")},
-       {"aligned", raw.value("aligned", false)},
-       {"control_point_count", static_cast<int>(control_points.size())},
-       {"observation_count", observation_count},
-       {"control_points", control_points},
-       {"tie_edits", {{"deleted", deleted}, {"modified", modified}, {"added", added}}}}));
+  json data = {{"project", fs::absolute(project).string()},
+               {"format", raw.value("format", "")},
+               {"sparse_dir", raw.value("sparse_dir", "")},
+               {"images_dir", raw.value("images_dir", "")},
+               {"result_sparse_dir", raw.value("result_sparse_dir", "")},
+               {"aligned", raw.value("aligned", false)},
+               {"control_point_count", static_cast<int>(control_points.size())},
+               {"observation_count", observation_count},
+               {"control_points", control_points},
+               {"images", images},
+               {"tie_edits", {{"deleted", deleted}, {"modified", modified}, {"added", added}}}};
+  if (raw.contains("ba_rmse_px"))
+    data["ba_rmse_px"] = raw["ba_rmse_px"];
+  if (!sparse_ok && !sparse_dir.empty())
+    data["sparse_error"] = sparse_error.empty() ? "cannot load sparse model" : sparse_error;
+  print_event(make_event("inspect.edit", true, data));
   return kExitOk;
 }
 
@@ -685,7 +779,7 @@ void print_top_help() {
              "  isat inspect-dataset --input DIR\n"
              "  isat inspect-work --work DIR\n"
              "  isat inspect-result --work DIR\n"
-             "  isat inspect-edit --project FILE\n\n"
+             "  isat inspect-edit --project FILE [--sparse DIR]\n\n"
              "catalog, describe, and inspect-* write ISAT_EVENT lines on stdout.\n"
              "--help and --version print human text on stdout.\n");
 }

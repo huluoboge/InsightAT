@@ -55,12 +55,14 @@ isat_sfm -i /data/images -w /data/work
 人继续用 Viewer 窗口刺点。Agent 走同一份 Viewer 工程和 `isat_edit`：
 
 1. `isat inspect-work --work WORK` 列出已有的 `*.iat_view.json` / `*.isat_edit.json`。
-2. `isat inspect-edit --project FILE` 读取控制点、观测和连接点增删改。观测字段是 `image_id`、`u`、`v`。
-3. `isat_edit add-gcp --sparse DIR --project FILE --name NAME --x X --y Y --z Z` 新建控制点。
-4. `isat_edit observe --sparse DIR --project FILE --gcp-id ID --image-id ID --u U --v V` 写入影像像素观测。
-5. 需要时再调用 `isat_edit assist|triangulate|refine|align|ba`。这些命令的 stdout 仍是 `ISAT_EVENT`。
+2. `isat inspect-edit --project FILE` 读取控制点、σ、`xyz_recon`、逐观测残差、`ba_rmse_px`，以及影像文件名到 COLMAP `image_id` 的对照。观测字段是 `image_id`、`u`、`v`。
+3. `isat_edit add-gcp --sparse DIR --project FILE --name NAME --x X --y Y --z Z [--sx SX --sy SY --sz SZ]` 新建控制点。
+4. `isat_edit update-gcp` / `delete-gcp` 改名称、类型、测量坐标和 σ，或删除控制点。
+5. `isat_edit observe --sparse DIR --project FILE --gcp-id ID --image-id ID --u U --v V` 写入影像像素观测。`delete-obs` 删除一条观测。
+6. `isat_edit import-csv --csv FILE` 导入 CSV。`isat_edit import-project --from-project project.iat` 导入 `gcp_database`，包括已有像素观测和协方差。
+7. 需要时再调用 `isat_edit assist|triangulate|refine|align|ba`。这些命令的 stdout 仍是 `ISAT_EVENT`。
 
-`image_id` 是 COLMAP 稀疏模型里的影像编号。`u`、`v` 是该影像的像素坐标。不要提交窗口坐标、屏幕坐标或截图像素。
+`image_id` 是 COLMAP 稀疏模型里的影像编号。`u`、`v` 是该影像的像素坐标。不要提交窗口坐标、屏幕坐标或截图像素。检查点不参与对齐，也不给 BA 加控制约束。
 
 ## 工作目录里的权威文件
 

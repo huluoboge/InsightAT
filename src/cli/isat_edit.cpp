@@ -5,6 +5,14 @@
  *   isat_edit observe     --sparse DIR --session FILE --image-id ID --u U --v V
  *                         [--gcp-id ID] [--tie-id ID]
  *   isat_edit add-gcp     --sparse DIR --session FILE --name NAME --x X --y Y --z Z
+ *                         [--type TYPE] [--sx SX] [--sy SY] [--sz SZ]
+ *   isat_edit update-gcp  --sparse DIR --session FILE --gcp-id ID
+ *                         [--name NAME] [--type TYPE] [--x X] [--y Y] [--z Z]
+ *                         [--sx SX] [--sy SY] [--sz SZ]
+ *   isat_edit delete-gcp  --sparse DIR --session FILE --gcp-id ID
+ *   isat_edit delete-obs  --sparse DIR --session FILE --gcp-id ID --image-id ID
+ *   isat_edit import-csv  --sparse DIR --session FILE --csv FILE
+ *   isat_edit import-project --sparse DIR --session FILE --from-project FILE
  *   isat_edit triangulate --sparse DIR --session FILE [--gcp-id ID] [--tie-id ID]
  *   isat_edit refine      --sparse DIR --session FILE --gcp-id ID
  *   isat_edit align       --sparse DIR --session FILE [--out-session FILE]
@@ -31,10 +39,13 @@
 #include <glog/logging.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -69,13 +80,22 @@ void print_edit_help() {
       "  isat_edit observe     --sparse DIR --project FILE --image-id ID --u U --v V "
       "[--gcp-id ID] [--tie-id ID]\n"
       "  isat_edit add-gcp     --sparse DIR --project FILE --name NAME --x X --y Y --z Z "
-      "[--type full|horizontal|vertical|check]\n"
+      "[--type TYPE] [--sx SX] [--sy SY] [--sz SZ]\n"
+      "  isat_edit update-gcp  --sparse DIR --project FILE --gcp-id ID "
+      "[--name NAME] [--type TYPE] [--x X] [--y Y] [--z Z] [--sx SX] [--sy SY] [--sz SZ]\n"
+      "  isat_edit delete-gcp  --sparse DIR --project FILE --gcp-id ID\n"
+      "  isat_edit delete-obs  --sparse DIR --project FILE --gcp-id ID --image-id ID\n"
+      "  isat_edit import-csv  --sparse DIR --project FILE --csv FILE\n"
+      "  isat_edit import-project --sparse DIR --project FILE --from-project FILE\n"
       "  isat_edit triangulate --sparse DIR --project FILE [--gcp-id ID] [--tie-id ID]\n"
       "  isat_edit refine      --sparse DIR --project FILE --gcp-id ID\n"
       "  isat_edit align       --sparse DIR --project FILE\n"
       "  isat_edit ba          --sparse DIR --project FILE\n\n"
       "Observations are image pixel coordinates (image_id, u, v), not Viewer screen pixels.\n"
-      "--session is an alias of --project. Runtime stdout is ISAT_EVENT only.\n");
+      "Check points are left out of alignment and BA constraints.\n"
+      "--session is an alias of --project. --out-project aliases --out-session.\n"
+      "--out-sparse and --no-write-sparse control COLMAP writes. Runtime stdout is ISAT_EVENT "
+      "only.\n");
 }
 
 json* find_gcp(json* session, int gcp_id) {
@@ -589,29 +609,340 @@ int run_observe(const ColmapSparseModel& model, json* session, int gcp_id,
   return static_cast<int>((*target)["observations"].size());
 }
 
+bool valid_gcp_type(const std::string& type) {
+  return type == "full" || type == "horizontal" || type == "vertical" || type == "check";
+}
+
+json sigma_cov(double sx, double sy, double sz) {
+  return json::array({sx * sx, sy * sy, sz * sz, 0.0, 0.0, 0.0});
+}
+
+void apply_sigma(json* gcp, double sx, double sy, double sz) {
+  (*gcp)["sigma"] = {sx, sy, sz};
+  (*gcp)["cov"] = sigma_cov(sx, sy, sz);
+}
+
+json make_gcp(int id, const std::string& name, double x, double y, double z,
+              const std::string& type, double sx, double sy, double sz, json observations) {
+  json gcp = {{"id", id},
+              {"name", name},
+              {"xyz", {x, y, z}},
+              {"type", type},
+              {"observations", std::move(observations)}};
+  apply_sigma(&gcp, sx, sy, sz);
+  return gcp;
+}
+
 int run_add_gcp(json* session, const std::string& name, double x, double y, double z,
-                const std::string& type, std::string* error) {
+                const std::string& type, double sx, double sy, double sz, std::string* error) {
   if (name.empty()) {
     if (error)
       *error = "--name is required";
     return -1;
   }
   std::string gcp_type = type.empty() ? "full" : type;
-  if (gcp_type != "full" && gcp_type != "horizontal" && gcp_type != "vertical" &&
-      gcp_type != "check") {
+  if (!valid_gcp_type(gcp_type)) {
     if (error)
       *error = "--type must be full, horizontal, vertical, or check";
     return -1;
   }
   const int id = next_gcp_id(*session);
-  (*session)["control_points"].push_back({{"id", id},
-                                          {"name", name},
-                                          {"xyz", {x, y, z}},
-                                          {"type", gcp_type},
-                                          {"observations", json::array()}});
+  (*session)["control_points"].push_back(
+      make_gcp(id, name, x, y, z, gcp_type, sx, sy, sz, json::array()));
   (*session)["next_gcp_id"] = id + 1;
   (*session)["last_gcp_id"] = id;
   return id;
+}
+
+int run_update_gcp(json* session, int gcp_id, bool set_name, const std::string& name, bool set_type,
+                   const std::string& type, bool set_x, double x, bool set_y, double y, bool set_z,
+                   double z, bool set_sx, double sx, bool set_sy, double sy, bool set_sz, double sz,
+                   std::string* error) {
+  json* gcp = find_gcp(session, gcp_id);
+  if (!gcp) {
+    if (error)
+      *error = "control point not found";
+    return -1;
+  }
+  if (!set_name && !set_type && !set_x && !set_y && !set_z && !set_sx && !set_sy && !set_sz) {
+    if (error)
+      *error = "update-gcp needs at least one of --name --type --x --y --z --sx --sy --sz";
+    return -1;
+  }
+  if (set_name) {
+    if (name.empty()) {
+      if (error)
+        *error = "--name is required";
+      return -1;
+    }
+    (*gcp)["name"] = name;
+  }
+  if (set_type) {
+    if (!valid_gcp_type(type)) {
+      if (error)
+        *error = "--type must be full, horizontal, vertical, or check";
+      return -1;
+    }
+    (*gcp)["type"] = type;
+  }
+  json xyz = gcp->value("xyz", json::array({0.0, 0.0, 0.0}));
+  if (!xyz.is_array() || xyz.size() != 3)
+    xyz = json::array({0.0, 0.0, 0.0});
+  if (set_x)
+    xyz[0] = x;
+  if (set_y)
+    xyz[1] = y;
+  if (set_z)
+    xyz[2] = z;
+  (*gcp)["xyz"] = xyz;
+  json sigma = gcp->value("sigma", json::array({0.0, 0.0, 0.0}));
+  if (!sigma.is_array() || sigma.size() < 3)
+    sigma = json::array({0.0, 0.0, 0.0});
+  if (set_sx)
+    sigma[0] = sx;
+  if (set_sy)
+    sigma[1] = sy;
+  if (set_sz)
+    sigma[2] = sz;
+  apply_sigma(gcp, sigma[0].get<double>(), sigma[1].get<double>(), sigma[2].get<double>());
+  (*session)["last_gcp_id"] = gcp_id;
+  return gcp_id;
+}
+
+int run_delete_gcp(json* session, int gcp_id, std::string* error) {
+  if (gcp_id <= 0) {
+    if (error)
+      *error = "--gcp-id is required";
+    return -1;
+  }
+  json kept = json::array();
+  bool found = false;
+  for (const auto& gcp : (*session)["control_points"]) {
+    if (gcp.value("id", -1) == gcp_id) {
+      found = true;
+      continue;
+    }
+    kept.push_back(gcp);
+  }
+  if (!found) {
+    if (error)
+      *error = "control point not found";
+    return -1;
+  }
+  (*session)["control_points"] = std::move(kept);
+  (*session)["last_gcp_id"] = gcp_id;
+  return gcp_id;
+}
+
+int run_delete_obs(json* session, int gcp_id, int image_id, std::string* error) {
+  json* gcp = find_gcp(session, gcp_id);
+  if (!gcp) {
+    if (error)
+      *error = "control point not found";
+    return -1;
+  }
+  if (image_id <= 0) {
+    if (error)
+      *error = "--image-id is required";
+    return -1;
+  }
+  json kept = json::array();
+  bool found = false;
+  if (gcp->contains("observations") && (*gcp)["observations"].is_array()) {
+    for (const auto& obs : (*gcp)["observations"]) {
+      if (obs.value("image_id", obs.value("imageId", 0)) == image_id) {
+        found = true;
+        continue;
+      }
+      kept.push_back(obs);
+    }
+  }
+  if (!found) {
+    if (error)
+      *error = "observation not found";
+    return -1;
+  }
+  (*gcp)["observations"] = std::move(kept);
+  (*session)["last_observation"] = {{"gcp_id", gcp_id}, {"image_id", image_id}, {"deleted", true}};
+  return static_cast<int>((*gcp)["observations"].size());
+}
+
+std::vector<std::string> split_csv_line(const std::string& line) {
+  std::vector<std::string> cols;
+  std::string cur;
+  for (char c : line) {
+    if (c == ',' || c == ';' || std::isspace(static_cast<unsigned char>(c))) {
+      if (!cur.empty()) {
+        cols.push_back(cur);
+        cur.clear();
+      }
+    } else {
+      cur.push_back(c);
+    }
+  }
+  if (!cur.empty())
+    cols.push_back(cur);
+  return cols;
+}
+
+int run_import_csv(json* session, const std::string& csv_path, std::string* error) {
+  std::ifstream in(csv_path);
+  if (!in) {
+    if (error)
+      *error = "cannot open " + csv_path;
+    return -1;
+  }
+  std::vector<std::string> lines;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    const auto first = line.find_first_not_of(" \t");
+    if (first == std::string::npos || line[first] == '#')
+      continue;
+    lines.push_back(line);
+  }
+  if (lines.empty()) {
+    if (error)
+      *error = "CSV has no control points";
+    return -1;
+  }
+  auto lower = [](std::string s) {
+    for (char& c : s)
+      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+  };
+  std::vector<std::string> header = split_csv_line(lines[0]);
+  for (auto& h : header)
+    h = lower(h);
+  const bool has_header = std::find(header.begin(), header.end(), "x") != header.end() &&
+                          std::find(header.begin(), header.end(), "y") != header.end() &&
+                          std::find(header.begin(), header.end(), "z") != header.end();
+  auto idx = [&](const std::string& name, int fallback) {
+    for (size_t i = 0; i < header.size(); ++i) {
+      if (header[i] == name)
+        return static_cast<int>(i);
+    }
+    return fallback;
+  };
+  int imported = 0;
+  for (size_t li = has_header ? 1 : 0; li < lines.size(); ++li) {
+    const auto cols = split_csv_line(lines[li]);
+    if (cols.size() < 3)
+      continue;
+    const std::string name = has_header ? (idx("name", 0) < static_cast<int>(cols.size())
+                                               ? cols[static_cast<size_t>(idx("name", 0))]
+                                               : "")
+                                        : cols[0];
+    const int xi = has_header ? idx("x", 1) : (cols.size() >= 4 ? 1 : 0);
+    const int yi = has_header ? idx("y", 2) : (cols.size() >= 4 ? 2 : 1);
+    const int zi = has_header ? idx("z", 3) : (cols.size() >= 4 ? 3 : 2);
+    if (xi < 0 || yi < 0 || zi < 0 || xi >= static_cast<int>(cols.size()) ||
+        yi >= static_cast<int>(cols.size()) || zi >= static_cast<int>(cols.size()))
+      continue;
+    const double x = std::atof(cols[static_cast<size_t>(xi)].c_str());
+    const double y = std::atof(cols[static_cast<size_t>(yi)].c_str());
+    const double z = std::atof(cols[static_cast<size_t>(zi)].c_str());
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+      continue;
+    auto col_or = [&](const std::string& key) -> double {
+      if (!has_header)
+        return 0.0;
+      const int i = idx(key, -1);
+      if (i < 0 || i >= static_cast<int>(cols.size()))
+        return 0.0;
+      return std::atof(cols[static_cast<size_t>(i)].c_str());
+    };
+    std::string type = "full";
+    if (has_header && idx("type", -1) >= 0 && idx("type", -1) < static_cast<int>(cols.size()))
+      type = lower(cols[static_cast<size_t>(idx("type", -1))]);
+    if (!valid_gcp_type(type))
+      type = "full";
+    const int id = next_gcp_id(*session);
+    (*session)["control_points"].push_back(
+        make_gcp(id, name.empty() ? ("GCP_" + std::to_string(id)) : name, x, y, z, type,
+                 col_or("sx"), col_or("sy"), col_or("sz"), json::array()));
+    (*session)["next_gcp_id"] = id + 1;
+    ++imported;
+  }
+  if (imported == 0) {
+    if (error)
+      *error = "CSV has no usable control points";
+    return -1;
+  }
+  return imported;
+}
+
+json cereal_gcp_value(const json& entry) {
+  if (entry.is_object() && entry.contains("value") && entry["value"].is_object())
+    return entry["value"];
+  return entry;
+}
+
+int run_import_project(json* session, const std::string& project_iat, std::string* error) {
+  json raw = load_json_file(project_iat, error);
+  if (!error->empty() || !raw.is_object()) {
+    if (error && error->empty())
+      *error = "project.iat is not valid JSON";
+    return -1;
+  }
+  json project = raw.contains("project") && raw["project"].is_object() ? raw["project"] : raw;
+  if (!project.contains("gcp_database")) {
+    if (error)
+      *error = "project.iat has no gcp_database";
+    return -1;
+  }
+  const json& db = project["gcp_database"];
+  std::vector<json> items;
+  if (db.is_array()) {
+    for (const auto& entry : db)
+      items.push_back(cereal_gcp_value(entry));
+  } else if (db.is_object()) {
+    for (auto it = db.begin(); it != db.end(); ++it)
+      items.push_back(cereal_gcp_value(it.value()));
+  }
+  int imported = 0;
+  for (const auto& g : items) {
+    if (!g.is_object())
+      continue;
+    const int src_id = g.value("gcp_id", 0);
+    const std::string name =
+        g.value("gcp_name", src_id > 0 ? ("GCP_" + std::to_string(src_id)) : "GCP");
+    const double x = g.value("x", 0.0);
+    const double y = g.value("y", 0.0);
+    const double z = g.value("z", 0.0);
+    const double sx = std::sqrt(std::max(0.0, g.value("cov_xx", 0.0)));
+    const double sy = std::sqrt(std::max(0.0, g.value("cov_yy", 0.0)));
+    const double sz = std::sqrt(std::max(0.0, g.value("cov_zz", 0.0)));
+    json observations = json::array();
+    if (g.contains("observations") && g["observations"].is_array()) {
+      for (const auto& o : g["observations"]) {
+        if (!o.is_object())
+          continue;
+        json obs = {{"image_id", o.value("image_id", 0)},
+                    {"u", o.value("pixel_x", o.value("u", 0.0))},
+                    {"v", o.value("pixel_y", o.value("v", 0.0))}};
+        if (o.contains("image_name") || o.contains("image"))
+          obs["image"] = o.value("image_name", o.value("image", ""));
+        if (obs.value("image_id", 0) > 0)
+          observations.push_back(obs);
+      }
+    }
+    const int id = next_gcp_id(*session);
+    json gcp = make_gcp(id, name, x, y, z, "full", sx, sy, sz, observations);
+    gcp["cov"] = {g.value("cov_xx", sx * sx), g.value("cov_yy", sy * sy),
+                  g.value("cov_zz", sz * sz), g.value("cov_xy", 0.0),
+                  g.value("cov_xz", 0.0),     g.value("cov_yz", 0.0)};
+    (*session)["control_points"].push_back(std::move(gcp));
+    (*session)["next_gcp_id"] = id + 1;
+    ++imported;
+  }
+  if (imported == 0) {
+    if (error)
+      *error = "gcp_database is empty";
+    return -1;
+  }
+  return imported;
 }
 
 int run_refine(const ColmapSparseModel& model, json* session, int gcp_id, std::string* error) {
@@ -882,7 +1213,8 @@ int run_ba(ColmapSparseModel* model, json* session, std::string* error) {
       cc.covariance(2, 2) = std::pow(gcp["sigma"][2].get<double>(), 2);
     }
     cc.default_sigma = gcp.value("default_sigma", 1.0);
-    input.control_constraints.push_back(cc);
+    if (cc.type != BAControlType::kCheck)
+      input.control_constraints.push_back(cc);
   }
 
   if (input.observations.empty() || input.points3d.empty()) {
@@ -944,6 +1276,8 @@ int main(int argc, char** argv) {
   std::string tie_id;
   std::string gcp_name;
   std::string gcp_type = "full";
+  std::string csv_path;
+  std::string from_project;
   int gcp_id = -1;
   int image_id = -1;
   double u = 0.0;
@@ -951,6 +1285,9 @@ int main(int argc, char** argv) {
   double gcp_x = 0.0;
   double gcp_y = 0.0;
   double gcp_z = 0.0;
+  double gcp_sx = 0.0;
+  double gcp_sy = 0.0;
+  double gcp_sz = 0.0;
   CmdLine cmd("Editor triangulation, alignment and GCP BA");
   cmd.add(make_option(0, sparse, "sparse").doc("COLMAP sparse directory"));
   cmd.add(make_option(0, session_path, "session").doc("Viewer project JSON"));
@@ -964,12 +1301,17 @@ int main(int argc, char** argv) {
   cmd.add(make_option(0, image_id, "image-id").doc("Image id for an observation"));
   cmd.add(make_option(0, u, "u").doc("Observation u in image pixels"));
   cmd.add(make_option(0, v, "v").doc("Observation v in image pixels"));
-  cmd.add(make_option(0, gcp_name, "name").doc("Control point name for add-gcp"));
-  cmd.add(make_option(0, gcp_x, "x").doc("Survey X for add-gcp"));
-  cmd.add(make_option(0, gcp_y, "y").doc("Survey Y for add-gcp"));
-  cmd.add(make_option(0, gcp_z, "z").doc("Survey Z for add-gcp"));
+  cmd.add(make_option(0, gcp_name, "name").doc("Control point name"));
+  cmd.add(make_option(0, gcp_x, "x").doc("Survey X"));
+  cmd.add(make_option(0, gcp_y, "y").doc("Survey Y"));
+  cmd.add(make_option(0, gcp_z, "z").doc("Survey Z"));
+  cmd.add(make_option(0, gcp_sx, "sx").doc("Survey sigma X"));
+  cmd.add(make_option(0, gcp_sy, "sy").doc("Survey sigma Y"));
+  cmd.add(make_option(0, gcp_sz, "sz").doc("Survey sigma Z"));
   cmd.add(
       make_option(0, gcp_type, "type").doc("Control point type: full|horizontal|vertical|check"));
+  cmd.add(make_option(0, csv_path, "csv").doc("CSV control-point file for import-csv"));
+  cmd.add(make_option(0, from_project, "from-project").doc("project.iat for import-project"));
   cmd.add(make_switch(0, "no-write-sparse").doc("Update project only"));
   cmd.add(make_switch('h', "help").doc("Show help"));
   try {
@@ -1024,8 +1366,10 @@ int main(int argc, char** argv) {
 
   int metric = 0;
   const bool session_only = no_write_sparse || command == "assist" || command == "refine" ||
-                            command == "observe" || command == "add-gcp" || gcp_id > 0 ||
-                            !tie_id.empty();
+                            command == "observe" || command == "add-gcp" ||
+                            command == "update-gcp" || command == "delete-gcp" ||
+                            command == "delete-obs" || command == "import-csv" ||
+                            command == "import-project" || gcp_id > 0 || !tie_id.empty();
   if (command == "assist") {
     if (image_id <= 0) {
       emit_fail("edit.assist", "--image-id --u --v are required", "usage_error");
@@ -1043,7 +1387,41 @@ int main(int argc, char** argv) {
       emit_fail("edit.add-gcp", "--name --x --y --z are required", "usage_error");
       return 2;
     }
-    metric = run_add_gcp(&session, gcp_name, gcp_x, gcp_y, gcp_z, gcp_type, &error);
+    metric = run_add_gcp(&session, gcp_name, gcp_x, gcp_y, gcp_z, gcp_type, gcp_sx, gcp_sy, gcp_sz,
+                         &error);
+  } else if (command == "update-gcp") {
+    if (gcp_id <= 0) {
+      emit_fail("edit.update-gcp", "--gcp-id is required", "usage_error");
+      return 2;
+    }
+    metric = run_update_gcp(&session, gcp_id, cmd.used("name"), gcp_name, cmd.used("type"),
+                            gcp_type, cmd.used("x"), gcp_x, cmd.used("y"), gcp_y, cmd.used("z"),
+                            gcp_z, cmd.used("sx"), gcp_sx, cmd.used("sy"), gcp_sy, cmd.used("sz"),
+                            gcp_sz, &error);
+  } else if (command == "delete-gcp") {
+    if (gcp_id <= 0) {
+      emit_fail("edit.delete-gcp", "--gcp-id is required", "usage_error");
+      return 2;
+    }
+    metric = run_delete_gcp(&session, gcp_id, &error);
+  } else if (command == "delete-obs") {
+    if (gcp_id <= 0 || image_id <= 0) {
+      emit_fail("edit.delete-obs", "--gcp-id and --image-id are required", "usage_error");
+      return 2;
+    }
+    metric = run_delete_obs(&session, gcp_id, image_id, &error);
+  } else if (command == "import-csv") {
+    if (csv_path.empty()) {
+      emit_fail("edit.import-csv", "--csv is required", "usage_error");
+      return 2;
+    }
+    metric = run_import_csv(&session, csv_path, &error);
+  } else if (command == "import-project") {
+    if (from_project.empty()) {
+      emit_fail("edit.import-project", "--from-project is required", "usage_error");
+      return 2;
+    }
+    metric = run_import_project(&session, from_project, &error);
   } else if (command == "triangulate") {
     metric = run_triangulate(&model, &session, &error, gcp_id, tie_id);
   } else if (command == "refine") {
@@ -1091,6 +1469,8 @@ int main(int argc, char** argv) {
     data["gcp_id"] = session["last_gcp_id"];
     session.erase("last_gcp_id");
   }
+  if (command == "import-csv" || command == "import-project")
+    data["imported"] = metric;
   if (!save_json_file(out_session, session, &error)) {
     emit_fail("edit." + command, error, "write_failed");
     return 1;

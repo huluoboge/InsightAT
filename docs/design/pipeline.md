@@ -129,7 +129,7 @@ GUI 续跑走同一契约：`create-at-task` → `extract -t <id>` → `isat_sfm
 | `isat_incremental_sfm` | 增量 SfM 与 BA |
 | `isat_undistort` | 去畸变与 COLMAP 导出 |
 | `isat_ba_replay` | 重放 BA 快照 |
-| `isat_edit` | Viewer 旁路：深度辅助、写入影像观测、单点三角化 / BA、控制点 Sim3 对齐、全局 GCP BA |
+| `isat_edit` | Viewer 旁路：深度辅助、控制点增删改、CSV / `project.iat` 导入、写入或删除影像观测、单点三角化 / BA、控制点 Sim3 对齐、全局 GCP BA |
 | `isat_retrieve` | 独立检索工具；默认流水线不调用 |
 | `isat_train_vlad` | 为独立 VLAD 检索训练码本 |
 

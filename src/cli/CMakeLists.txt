@@ -40,11 +40,12 @@ target_include_directories(insightat_cli_events
 )
 set_property(TARGET insightat_cli_events PROPERTY FOLDER InsightAT/CLI)
 
-add_executable(isat isat.cpp)
+add_executable(isat isat.cpp colmap_sparse_io.cpp)
 target_link_libraries(isat
     PRIVATE
         insightat_cli_events
         insightat_tools_logging
+        InsightATAlgorithm
         glog::glog
 )
 target_include_directories(isat

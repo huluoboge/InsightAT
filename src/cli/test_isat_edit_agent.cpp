@@ -210,12 +210,78 @@ int main(int argc, char** argv) {
   expect(saved["control_points"][0]["observations"][0].value("image_id", 0) == 1,
          "saved observation uses image_id");
 
+  CmdResult update =
+      run_cmd({isat_edit, "update-gcp", "--sparse", sparse.string(), "--project", project.string(),
+               "--gcp-id", "1", "--name", "GCP_B", "--sx", "0.02", "--sy", "0.03", "--sz", "0.04"});
+  json update_event = last_event(update.out, &parse_error);
+  expect(update.code == 0 && update_event.value("ok", false), "update-gcp succeeds");
+
+  {
+    json saved_project;
+    std::ifstream in(project);
+    in >> saved_project;
+    saved_project["control_points"][0]["xyz_recon"] = {0.0, 0.0, 1.0};
+    saved_project["ba_rmse_px"] = 0.12;
+    std::ofstream out(project);
+    out << saved_project.dump(2);
+  }
+
   CmdResult inspect = run_cmd({isat, "inspect-edit", "--project", project.string()});
   json inspect_event = last_event(inspect.out, &parse_error);
   expect(inspect.code == 0 && inspect_event.value("type", "") == "inspect.edit", "inspect-edit");
   expect(inspect_event["data"].value("control_point_count", 0) == 1, "inspect control points");
   expect(inspect_event["data"]["control_points"][0]["observations"][0].value("v", 0.0) == 40.25,
          "inspect observation v");
+  expect(inspect_event["data"]["control_points"][0].value("name", "") == "GCP_B", "updated name");
+  expect(inspect_event["data"]["control_points"][0]["sigma"][0].get<double>() == 0.02,
+         "updated sigma");
+  expect(inspect_event["data"]["images"][0].value("image_id", 0) == 1, "image id mapping");
+  expect(inspect_event["data"]["images"][0].value("name", "") == "a.jpg", "image name mapping");
+  expect(inspect_event["data"].value("ba_rmse_px", 0.0) == 0.12, "ba rmse");
+  expect(inspect_event["data"]["control_points"][0]["observations"][0].contains("residual_px"),
+         "observation residual");
+
+  const fs::path csv = root / "gcps.csv";
+  write_text(csv, "name,x,y,z,sx,sy,sz,type\n"
+                  "CSV_1,4,5,6,0.1,0.1,0.2,check\n");
+  CmdResult imported_csv = run_cmd({isat_edit, "import-csv", "--sparse", sparse.string(),
+                                    "--project", project.string(), "--csv", csv.string()});
+  json csv_event = last_event(imported_csv.out, &parse_error);
+  expect(imported_csv.code == 0 && csv_event["data"].value("imported", 0) == 1, "import-csv");
+
+  const fs::path iat = root / "project.iat";
+  write_text(iat,
+             "{\n"
+             "  \"project\": {\n"
+             "    \"gcp_database\": [\n"
+             "      {\"key\": 7, \"value\": {\n"
+             "        \"gcp_id\": 7, \"gcp_name\": \"IAT_1\",\n"
+             "        \"x\": 7, \"y\": 8, \"z\": 9,\n"
+             "        \"cov_xx\": 0.04, \"cov_yy\": 0.04, \"cov_zz\": 0.09,\n"
+             "        \"observations\": [{\"image_id\": 1, \"pixel_x\": 51.0, \"pixel_y\": 41.0}]\n"
+             "      }}\n"
+             "    ]\n"
+             "  }\n"
+             "}\n");
+  CmdResult imported_iat = run_cmd({isat_edit, "import-project", "--sparse", sparse.string(),
+                                    "--project", project.string(), "--from-project", iat.string()});
+  json iat_event = last_event(imported_iat.out, &parse_error);
+  expect(imported_iat.code == 0 && iat_event["data"].value("imported", 0) == 1, "import-project");
+
+  CmdResult after_import = run_cmd({isat, "inspect-edit", "--project", project.string()});
+  json after_event = last_event(after_import.out, &parse_error);
+  expect(after_event["data"].value("control_point_count", 0) == 3, "imported points present");
+
+  CmdResult deleted_obs =
+      run_cmd({isat_edit, "delete-obs", "--sparse", sparse.string(), "--project", project.string(),
+               "--gcp-id", "1", "--image-id", "1"});
+  expect(deleted_obs.code == 0, "delete-obs succeeds");
+  CmdResult deleted_gcp = run_cmd({isat_edit, "delete-gcp", "--sparse", sparse.string(),
+                                   "--project", project.string(), "--gcp-id", "1"});
+  expect(deleted_gcp.code == 0, "delete-gcp succeeds");
+  CmdResult after_delete = run_cmd({isat, "inspect-edit", "--project", project.string()});
+  json deleted_event = last_event(after_delete.out, &parse_error);
+  expect(deleted_event["data"].value("control_point_count", 0) == 2, "deleted gcp removed");
 
   CmdResult missing =
       run_cmd({isat, "inspect-edit", "--project", (root / "missing.json").string()});
