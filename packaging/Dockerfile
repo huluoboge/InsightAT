@@ -65,6 +65,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     file \
     fuse \
     libfuse2 \
+    squashfs-tools \
     dpkg-dev \
     patchelf \
     && rm -rf /var/lib/apt/lists/* \
@@ -103,7 +104,7 @@ RUN git clone --branch hy --depth 1 --recurse-submodules https://github.com/hulu
 COPY . .
 
 ARG CMAKE_CUDA_ARCHITECTURES="60;61;70;75;80;86;89;90-virtual"
-ARG INSIGHTAT_VERSION=0.3.1-cuda12.8
+ARG INSIGHTAT_VERSION=0.3.3-cuda12.8
 ENV CMAKE_CUDA_ARCHITECTURES=${CMAKE_CUDA_ARCHITECTURES} \
     INSIGHTAT_NVCC=/usr/local/cuda/bin/nvcc \
     CUDAToolkit_ROOT=/usr/local/cuda \

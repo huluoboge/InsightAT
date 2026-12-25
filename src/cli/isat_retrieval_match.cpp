@@ -36,6 +36,7 @@
 #include <glog/logging.h>
 #include <nlohmann/json.hpp>
 
+#include "cli_events.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
 
@@ -234,13 +235,13 @@ int main(int argc, char* argv[]) {
   catch (const std::string& s) {
     std::cerr << "Error: " << s << "\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (cmd.checkHelp(argv[0])) return 0;
   if (image_list.empty() || feat_dir.empty() || work_dir.empty() || output_path.empty()) {
     std::cerr << "Error: -l, -f, -w, -o are all required\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
   if (match_impl != "gpu" && match_impl != "cascade" && match_impl != "cascade-gpu") {
     std::cerr << "Error: --match-impl must be gpu, cascade, or cascade-gpu\n\n";
@@ -439,5 +440,10 @@ int main(int argc, char* argv[]) {
             << ", supplemented: " << added_pairs
             << ", total: " << verified_pairs.size();
 
+  insight::tools::print_event(insight::tools::make_event(
+      "retrieval_match.complete", true,
+      {{"output", output_path},
+       {"pairs", static_cast<int>(verified_pairs.size())},
+       {"elapsed_s", total_secs}}));
   return 0;
 }

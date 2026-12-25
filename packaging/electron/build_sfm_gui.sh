@@ -33,7 +33,10 @@ fi
 if [[ -n "$BIN_SRC" && -d "$BIN_SRC" ]]; then
   echo "[build_sfm_gui] staging CLI from $BIN_SRC"
   shopt -s nullglob
-  for f in "$BIN_SRC"/isat_*; do
+  for f in "$BIN_SRC"/isat "$BIN_SRC"/isat_*; do
+    case "$(basename "$f")" in
+      isat_sfm_gui|isat_sfm_viewer) continue ;;
+    esac
     cp -a "$f" "$STAGING_BIN/"
   done
   for f in "$BIN_SRC"/*.so "$BIN_SRC"/*.so.*; do
@@ -75,6 +78,14 @@ case "$MODE" in
     # Build viewer first so the GUI AppImage can embed it.
     (cd "$SFM_VIEWER" && npm run pack)
     (cd "$SFM_GUI" && npm run pack:appimage)
+    shopt -s nullglob
+    appimages=("$ROOT"/build/sfm-gui/*.AppImage)
+    shopt -u nullglob
+    if [[ ${#appimages[@]} -ne 1 ]]; then
+      echo "Expected exactly one desktop AppImage under $ROOT/build/sfm-gui, found ${#appimages[@]}" >&2
+      exit 1
+    fi
+    bash "$ROOT/packaging/appimage/inject_desktop_apprun.sh" "${appimages[0]}"
     ;;
   win|windows)
     (cd "$SFM_GUI" && npm run pack:win)

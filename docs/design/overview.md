@@ -13,10 +13,10 @@ InsightAT 是一套 C++17 + CUDA 的摄影测量稀疏重建系统。用户给�
 ## 当前形态
 
 ```text
-用户 / Electron GUI / 命令行
+用户 / Electron GUI / Agent
         │
         ▼
-   isat_sfm 驱动器
+   isat 发现与查询，或 isat_sfm 驱动器
         │  按阶段启动同目录 isat_* 子进程
         ▼
  create → extract → match → tracks → seed_eval → incremental_sfm → undistort(可选)

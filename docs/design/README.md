@@ -11,6 +11,7 @@
 | [runtime.md](runtime.md) | 计算后端、构建、打包、界面与 Viewer 编辑协议 |
 | [release.md](release.md) | 版本对齐、预发布和 GitHub Release 步骤 |
 | [conventions.md](conventions.md) | 源码布局、依赖边界、命名与日志约定 |
+| [agent.md](agent.md) | Agent 发现、查询、事件和验收约定 |
 | [roadmap.md](roadmap.md) | 明确尚未实现的能力 |
 | [ba-snapshot.md](ba-snapshot.md) | BA 快照格式 |
 | [idea.md](idea.md) | 系统设计初衷与取舍，作为现行设计的背景材料 |

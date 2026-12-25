@@ -31,6 +31,46 @@ target_include_directories(insightat_tools_logging PUBLIC ${CMAKE_CURRENT_SOURCE
 target_link_libraries(insightat_tools_logging PUBLIC glog::glog)
 set_property(TARGET insightat_tools_logging PROPERTY FOLDER InsightAT/CLI)
 
+add_library(insightat_cli_events STATIC cli_events.cpp colmap_sparse_stats.cpp)
+target_include_directories(insightat_cli_events
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/third_party
+)
+set_property(TARGET insightat_cli_events PROPERTY FOLDER InsightAT/CLI)
+
+add_executable(isat isat.cpp)
+target_link_libraries(isat
+    PRIVATE
+        insightat_cli_events
+        insightat_tools_logging
+        glog::glog
+)
+target_include_directories(isat
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/third_party
+)
+target_compile_definitions(isat PRIVATE INSIGHTAT_VERSION="${INSIGHTAT_VERSION}")
+set_property(TARGET isat PROPERTY FOLDER InsightAT/CLI)
+
+add_executable(test_cli_agent test_cli_agent.cpp)
+target_link_libraries(test_cli_agent PRIVATE insightat_cli_events)
+target_include_directories(test_cli_agent
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/third_party
+)
+set_property(TARGET test_cli_agent PROPERTY FOLDER InsightAT/Tests)
+add_test(NAME cli_agent_contracts COMMAND test_cli_agent)
+add_test(NAME isat_catalog COMMAND isat catalog)
+add_test(NAME isat_help COMMAND isat --help)
+add_test(NAME isat_describe_sfm COMMAND isat describe isat_sfm)
+set_tests_properties(isat_catalog isat_help isat_describe_sfm PROPERTIES
+    ENVIRONMENT "PATH=$<TARGET_FILE_DIR:isat>:$ENV{PATH}")
+
 # ─────────────────────────────────────────────────────────────
 # CLI executables
 # ─────────────────────────────────────────────────────────────
@@ -229,6 +269,7 @@ add_executable(isat_project isat_project.cpp)
 
 target_link_libraries(isat_project
     PRIVATE
+        insightat_cli_events
         insightat_tools_logging
         InsightATDatabase
         glog::glog
@@ -274,6 +315,7 @@ set_property(TARGET isat_tracks PROPERTY FOLDER InsightAT/CLI)
 add_executable(isat_incremental_sfm isat_incremental_sfm.cpp)
 target_link_libraries(isat_incremental_sfm
     PRIVATE
+        insightat_cli_events
         insightat_tools_logging
         InsightATAlgorithm
         sfm_module
@@ -306,6 +348,7 @@ set_property(TARGET isat_edit PROPERTY FOLDER InsightAT/CLI)
 add_executable(isat_ba_replay isat_ba_replay.cpp)
 target_link_libraries(isat_ba_replay
     PRIVATE
+        insightat_cli_events
         insightat_tools_logging
         sfm_module
         InsightATAlgorithm
@@ -395,6 +438,7 @@ endif()
 
 target_link_libraries(isat_sfm
     PRIVATE
+        insightat_cli_events
         insightat_tools_logging
         glog::glog
 )
@@ -409,6 +453,7 @@ set_property(TARGET isat_sfm PROPERTY FOLDER InsightAT/CLI)
 add_executable(isat_retrieval_match isat_retrieval_match.cpp)
 target_link_libraries(isat_retrieval_match
     PRIVATE
+        insightat_cli_events
         insightat_tools_logging
         glog::glog
 )
@@ -423,6 +468,7 @@ set_property(TARGET isat_retrieval_match PROPERTY FOLDER InsightAT/CLI)
 add_executable(isat_undistort isat_undistort.cpp)
 target_link_libraries(isat_undistort
     PRIVATE
+        insightat_cli_events
         insightat_tools_logging
         InsightATAlgorithm
         glog::glog

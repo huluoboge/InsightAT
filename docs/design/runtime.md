@@ -46,7 +46,7 @@ Linux 发布基线是 Ubuntu 22.04 Docker 镜像。Windows 发布使用 `windows
 
 `sfm-gui/` 通过子进程调用 CLI，读取 `ISAT_EVENT` 进度。工作流是：建项目、加图像组、估内参、创建任务快照、导出输入、`isat_sfm --existing-task`。
 
-`sfm-viewer/` 读取 COLMAP 稀疏目录，显示点云、相机视锥、轨迹和控制点。主窗口负责查看、拾取和显示筛选；控制点导入与编辑在独立窗口中进行，并与主视图联动，交互接近 track gallery。三维控制点用固定屏幕大小的小三角加中心点表示，检查点为倒置三角。Viewer 工程写在 `*.iat_view.json`，不改源稀疏目录；旧版 `*.isat_edit.json` 仍可打开。编辑窗口自动调用深度估计、候选影像、单点三角化和单点 BA；主窗口的折叠 Project 区负责全局 Sim3 对齐和全局 BA。Viewer 解析 `isat_edit` 的 `ISAT_EVENT` 后回读结果。启动协议为 `isat_sfm_viewer [--images DIR] [--project FILE] [--cli-dir DIR] [--work DIR] <sparse-or-project>`，`--session` 仍可作为 `--project` 的别名。用户说明随 Viewer 打包，英文见 [`../help/viewer.html`](../help/viewer.html)，中文见 [`../help/viewer.zh.html`](../help/viewer.zh.html)。
+`sfm-viewer/` 读取 COLMAP 稀疏目录，显示点云、相机视锥、轨迹和控制点。主窗口负责查看、拾取和显示筛选；控制点导入与编辑在独立窗口中进行，并与主视图联动，交互接近 track gallery。三维控制点用固定屏幕大小的小三角加中心点表示，检查点为倒置三角。Viewer 工程写在 `*.iat_view.json`，不改源稀疏目录；旧版 `*.isat_edit.json` 仍可打开。编辑窗口自动调用深度估计、候选影像、单点三角化和单点 BA；主窗口的折叠 Project 区负责全局 Sim3 对齐和全局 BA。Viewer 解析 `isat_edit` 的 `ISAT_EVENT` 后回读结果。启动协议为 `isat_sfm_viewer [--images DIR] [--project FILE] [--cli-dir DIR] [--work DIR] <sparse-or-project>`，`--session` 仍可作为 `--project` 的别名。`isat_sfm_viewer --help` 打印给人看的用法。用户说明随 Viewer 打包，英文见 [`../help/viewer.html`](../help/viewer.html)，中文见 [`../help/viewer.zh.html`](../help/viewer.zh.html)。Agent 用 `isat inspect-result` 读取注册率和模型路径，用 `isat inspect-edit` 读取 Viewer 工程，并通过 `isat_edit` 提交影像坐标 `(image_id, u, v)`；不打开 Viewer，也不读取屏幕像素。
 
 ## 测试与 CI
 

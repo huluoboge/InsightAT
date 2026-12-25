@@ -24,7 +24,10 @@ cd sfm-viewer
 npm install
 npm start -- /path/to/sparse/0
 npm start -- --images /path/to/images --cli-dir ../../build /path/to/sparse/0
+npm start -- --help
 ```
+
+`--help` prints usage and exits. Agents should call `isat inspect-edit` and `isat_edit` with image coordinates instead of opening this window.
 
 ## Package
 

@@ -1,5 +1,6 @@
 #include "algorithm/modules/sfm/ba_snapshot.h"
 #include "algorithm/modules/sfm/bundle_adjustment_analytic.h"
+#include "cli_events.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
 
@@ -129,10 +130,13 @@ int main(int argc, char** argv) {
       continue;
     }
     const double reference_rmse = reference.success ? reference.rmse_px : 0.0;
-    std::cout << "snapshot=" << metadata.snapshot_id << " backend="
-              << (result.backend.empty() ? "unknown" : result.backend)
-              << " rmse_px=" << result.rmse_px << " reference_rmse_px=" << reference_rmse
-              << " residuals=" << result.num_residuals << "\n";
+    insight::tools::print_event(insight::tools::make_event(
+        "ba_replay.snapshot", true,
+        {{"snapshot", metadata.snapshot_id},
+         {"backend", result.backend.empty() ? "unknown" : result.backend},
+         {"rmse_px", result.rmse_px},
+         {"reference_rmse_px", reference_rmse},
+         {"residuals", result.num_residuals}}));
     if (refresh_reference) {
       metadata.reference_is_ceres = true;
       if (!write_ba_snapshot(snapshot, problem, &result, metadata)) {
@@ -141,5 +145,9 @@ int main(int argc, char** argv) {
       }
     }
   }
+  insight::tools::print_event(insight::tools::make_event(
+      "ba_replay.complete", failures == 0,
+      {{"snapshots", static_cast<int>(snapshots.size())}, {"failures", failures}},
+      failures == 0 ? "" : "one or more snapshots failed", failures == 0 ? "" : "replay_failed"));
   return failures == 0 ? 0 : 1;
 }

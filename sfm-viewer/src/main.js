@@ -695,7 +695,31 @@ ipcMain.handle('gcpEditor:publish', async (_event, payload) => {
 
 ipcMain.handle('gcpEditor:getState', async () => lastGcpEditorState);
 
+function printViewerHelp() {
+  const text = [
+    'InsightAT SfM Viewer',
+    '',
+    'Usage:',
+    '  isat_sfm_viewer [--help] [--images DIR] [--project FILE] [--cli-dir DIR] [sparse-or-project]',
+    '',
+    'Open a COLMAP sparse reconstruction for human viewing and measurement.',
+    'sparse-dir should contain cameras/images/points3D as .bin or .txt.',
+    '',
+    'This window is for people. Agents should query reconstruction results with',
+    'isat inspect-result --work DIR, inspect a Viewer project with',
+    'isat inspect-edit --project FILE, and submit observations with',
+    'isat_edit observe --image-id ID --u U --v V. Do not open the Viewer for Agent work.',
+    ''
+  ].join('\n');
+  process.stdout.write(text);
+}
+
 app.whenReady().then(() => {
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    printViewerHelp();
+    app.exit(0);
+    return;
+  }
   Menu.setApplicationMenu(null);
   launchOptions = parseLaunchArgs();
   if (launchOptions.images) imagesRoot = launchOptions.images;

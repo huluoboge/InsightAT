@@ -32,8 +32,8 @@ version. CMake reads it for the CLI project version. Packaging runs
 `packaging/electron/sync_electron_version.js` so `sfm-gui` and `sfm-viewer`
 `package.json` / lockfile versions match `VERSION`.
 
-Use `MAJOR.MINOR.PATCH` in `VERSION`, for example `0.3.1`. Prefix the Git
-tag with `v`, for example `v0.3.1`. Before tagging, run:
+Use `MAJOR.MINOR.PATCH` in `VERSION`, for example `0.3.3`. Prefix the Git
+tag with `v`, for example `v0.3.3`. Before tagging, run:
 
 ```bash
 python3 scripts/check_release_versions.py
@@ -90,7 +90,7 @@ GitHub Actions:
 
 CI runs the packaging steps for validation only and does not store AppImage or zip binaries as Actions artifacts. Release and pre-release assets are uploaded to the GitHub Release instead.
 
-**Draft releases do not trigger workflows.** Publish the release (the pre-release checkbox is valid), or run each workflow with `workflow_dispatch` and set `tag` (for example `v0.3.1`) to attach assets to an existing release.
+**Draft releases do not trigger workflows.** Publish the release (the pre-release checkbox is valid), or run each workflow with `workflow_dispatch` and set `tag` (for example `v0.3.3`) to attach assets to an existing release.
 
 Release compile steps:
 
@@ -116,7 +116,8 @@ Release compile steps:
 | `common/cuda_bundle.sh` | Shared CUDA 12 + cuDSS bundling / linkage checks |
 | `RELEASE_ASSETS.md` | GitHub Release filename scheme + download guide |
 | `appimage/build.sh` | CLI AppDir used to assemble the integrated desktop AppImage |
-| `appimage/smoke_test_desktop_appimage.sh` | Verify desktop entry, Electron runtime, and bundled CLI |
+| `appimage/inject_desktop_apprun.sh` | Make the desktop AppImage accept `-h`, `ls`, GUI, Viewer, and `isat_*` |
+| `appimage/smoke_test_desktop_appimage.sh` | Verify desktop entry, Electron runtime, and AppImage command entry |
 | `electron/` | Electron GUI/Viewer builders and shared npm/version helpers |
 | `windows/package.ps1` | Windows desktop zip staging |
 | `windows/prepare_release_assets.sh` | Hash the Windows zip and split it when it exceeds 2 GiB |

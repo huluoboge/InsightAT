@@ -198,10 +198,27 @@ function loadState(workDir) {
   return state;
 }
 
+function pipelineOptionsPath(workDir) {
+  return path.join(workDir, 'isat_pipeline_options.json');
+}
+
+function writePipelineOptions(state) {
+  const groups = Array.isArray(state.groups) ? state.groups : [];
+  const fixIntrinsics =
+    state.cameraMode === 'manual' && groups.some((g) => Boolean(g.fixIntrinsics));
+  const payload = {
+    fix_intrinsics: fixIntrinsics,
+    camera_mode: state.cameraMode === 'manual' ? 'manual' : 'auto',
+    updatedAt: new Date().toISOString()
+  };
+  fs.writeFileSync(pipelineOptionsPath(state.workDir), `${JSON.stringify(payload, null, 2)}\n`);
+}
+
 function saveState(state) {
   const next = { ...state, updatedAt: new Date().toISOString() };
   fs.mkdirSync(next.workDir, { recursive: true });
   fs.writeFileSync(statePath(next.workDir), `${JSON.stringify(next, null, 2)}\n`);
+  writePipelineOptions(next);
   return next;
 }
 
@@ -957,10 +974,59 @@ async function createProject(options, onLog) {
   return saved;
 }
 
-async function openProject(workDir) {
-  const state = loadState(workDir);
-  touchRecentProject(state);
+function reconstructStateFromInspect(workDir, inspect) {
+  const state = defaultState(workDir, { name: inspect.project?.name || path.basename(workDir) });
+  const options = (() => {
+    try {
+      return JSON.parse(fs.readFileSync(pipelineOptionsPath(workDir), 'utf8'));
+    } catch (_) {
+      return {};
+    }
+  })();
+  const groups = Array.isArray(inspect.groups) ? inspect.groups : [];
+  state.groups = groups.map((group) => {
+    const first = group.first_image || '';
+    return {
+      groupId: group.group_id,
+      name: group.group_name || `group_${group.group_id}`,
+      folder: first ? path.dirname(first) : '',
+      intrinsicsSource: options.camera_mode === 'manual' ? 'manual' : 'auto',
+      fixIntrinsics: Boolean(options.fix_intrinsics),
+      width: Number(group.width) || 0,
+      height: Number(group.height) || 0,
+      fx: group.fx
+    };
+  });
+  state.cameraMode = options.camera_mode === 'manual' ? 'manual' : 'auto';
+  const tasks = Array.isArray(inspect.tasks) ? inspect.tasks : [];
+  if (tasks.length) state.latestTaskId = tasks[tasks.length - 1].task_id;
   return state;
+}
+
+async function openProject(workDir) {
+  const resolved = path.resolve(workDir);
+  if (fs.existsSync(statePath(resolved))) {
+    const state = loadState(resolved);
+    touchRecentProject(state);
+    return state;
+  }
+  if (!fs.existsSync(projectPath(resolved))) {
+    throw new Error(`No GUI state or project.iat in ${resolved}`);
+  }
+  const probe = defaultState(resolved);
+  probe.binDir = resolveCliBinDir() || '';
+  if (!probe.binDir) {
+    throw new Error('CLI tools not found; cannot open a work directory that only has project.iat');
+  }
+  const result = await runCommand(probe, 'isat_project', ['inspect', '-p', probe.projectPath]);
+  const data = lastEventData(result, 'project.inspect');
+  if (!data || !data.project) {
+    throw new Error(`Could not inspect project.iat in ${resolved}`);
+  }
+  const state = reconstructStateFromInspect(resolved, data);
+  const saved = saveState(state);
+  touchRecentProject(saved);
+  return saved;
 }
 
 async function addFolder(state, folderPath, options = {}, onLog) {
