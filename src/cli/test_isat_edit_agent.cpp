@@ -1,12 +1,16 @@
 #include <nlohmann/json.hpp>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
-#include <sys/wait.h>
 #include <vector>
+
+#ifndef _WIN32
+#include <sys/wait.h>
+#endif
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -27,6 +31,17 @@ struct CmdResult {
 };
 
 static std::string shell_quote(const std::string& s) {
+#ifdef _WIN32
+  std::string out = "\"";
+  for (char c : s) {
+    if (c == '"')
+      out += "\\\"";
+    else
+      out += c;
+  }
+  out += "\"";
+  return out;
+#else
   std::string out = "'";
   for (char c : s) {
     if (c == '\'')
@@ -36,6 +51,29 @@ static std::string shell_quote(const std::string& s) {
   }
   out += "'";
   return out;
+#endif
+}
+
+static int decode_status(int status) {
+#ifdef _WIN32
+  return status;
+#else
+  if (WIFEXITED(status))
+    return WEXITSTATUS(status);
+  return 1;
+#endif
+}
+
+static std::string read_file(const fs::path& path) {
+  std::ifstream in(path, std::ios::binary);
+  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  std::string cleaned;
+  cleaned.reserve(text.size());
+  for (char c : text) {
+    if (c != '\r')
+      cleaned.push_back(c);
+  }
+  return cleaned;
 }
 
 static CmdResult run_cmd(const std::vector<std::string>& args) {
@@ -48,17 +86,16 @@ static CmdResult run_cmd(const std::vector<std::string>& args) {
   }
   const fs::path out_path = fs::temp_directory_path() / "isat_edit_agent_stdout.txt";
   const fs::path err_path = fs::temp_directory_path() / "isat_edit_agent_stderr.txt";
+#ifdef _WIN32
+  const std::string full = "cmd /c \"" + cmd.str() + " >" + shell_quote(out_path.string()) + " 2>" +
+                           shell_quote(err_path.string()) + "\"";
+#else
   const std::string full =
       cmd.str() + " >" + shell_quote(out_path.string()) + " 2>" + shell_quote(err_path.string());
-  const int status = std::system(full.c_str());
-  if (WIFEXITED(status))
-    r.code = WEXITSTATUS(status);
-  else
-    r.code = 1;
-  std::ifstream out(out_path);
-  std::ifstream err(err_path);
-  r.out.assign(std::istreambuf_iterator<char>(out), std::istreambuf_iterator<char>());
-  r.err.assign(std::istreambuf_iterator<char>(err), std::istreambuf_iterator<char>());
+#endif
+  r.code = decode_status(std::system(full.c_str()));
+  r.out = read_file(out_path);
+  r.err = read_file(err_path);
   return r;
 }
 
@@ -142,14 +179,11 @@ int main(int argc, char** argv) {
                                     "50 40 -1\n");
   write_text(sparse / "points3D.txt", "1 0 0 1 1 2 3 0.1 1 0\n");
   const fs::path project = root / "scene.iat_view.json";
-  write_text(project, "{\n"
-                      "  \"format\": \"isat_viewer_project_v1\",\n"
-                      "  \"sparse_dir\": \"" +
-                          sparse.string() +
-                          "\",\n"
-                          "  \"aligned\": false,\n"
-                          "  \"control_points\": []\n"
-                          "}\n");
+  json project_json = {{"format", "isat_viewer_project_v1"},
+                       {"sparse_dir", sparse.string()},
+                       {"aligned", false},
+                       {"control_points", json::array()}};
+  write_text(project, project_json.dump(2) + "\n");
 
   CmdResult add =
       run_cmd({isat_edit, "add-gcp", "--sparse", sparse.string(), "--project", project.string(),
