@@ -174,6 +174,9 @@ int main(int argc, char* argv[]) {
   std::string strategy_name;
   std::string log_level;
   std::string isat_incremental_sfm_bin = "isat_incremental_sfm";
+  std::string track_mode = "prebuilt";
+  std::string initial_pair, initial_poses, track_mode_config, weak_image_recovery;
+  int random_seed = -1;
   std::string ba_snapshot_dir;
   int ba_snapshot_max_cases = 0;
   int ba_snapshot_capture_failures = 0;
@@ -191,6 +194,15 @@ int main(int argc, char* argv[]) {
               .doc("Early-stop registration cap for each strategy (default: 6)"));
   cmd.add(make_option(0, isat_incremental_sfm_bin, "incremental-sfm-bin")
               .doc("Path to isat_incremental_sfm binary (default: isat_incremental_sfm in PATH)"));
+  cmd.add(make_option(0, track_mode, "track-mode")
+              .doc("Fisheye track mode: prebuilt (default) or incremental."));
+  cmd.add(make_option(0, initial_pair, "initial-pair").doc("Ordered initial image pair i,j."));
+  cmd.add(make_option(0, initial_poses, "initial-poses").doc("Shared initial pose JSON."));
+  cmd.add(make_option(0, track_mode_config, "track-mode-config")
+              .doc("JSON configuration for incremental track mode."));
+  cmd.add(make_option(0, weak_image_recovery, "weak-image-recovery")
+              .doc("Fisheye image deregistration: off, colmap or weak."));
+  cmd.add(make_option(0, random_seed, "random-seed").doc("Nonnegative random seed."));
   cmd.add(make_switch(0, "ba-snapshot")
               .doc("Write each strategy's BA problems/results under unique run directories."));
   cmd.add(make_option(0, ba_snapshot_dir, "ba-snapshot-dir")
@@ -218,6 +230,14 @@ int main(int argc, char* argv[]) {
       output_dir.empty()) {
     std::cerr << "Error: -t, -p, -m, -g, -o are required\n\n";
     cmd.printHelp(std::cerr, argv[0]);
+    return 2;
+  }
+  if (track_mode != "prebuilt" && track_mode != "incremental") {
+    std::cerr << "Error: --track-mode must be prebuilt or incremental\n";
+    return 2;
+  }
+  if (cmd.used("random-seed") && random_seed < 0) {
+    std::cerr << "Error: --random-seed must be >= 0\n";
     return 2;
   }
   if (max_eval_images < 2) {
@@ -293,6 +313,16 @@ int main(int argc, char* argv[]) {
         "--init-min-median-angle-deg", std::to_string(p.init_min_median_angle_deg),
         "--resection-min-inliers", std::to_string(p.resection_min_inliers),
         "--fix-intrinsics"};
+    const std::vector<std::pair<std::string, std::string>> forwarded = {
+        {"track-mode", track_mode},
+        {"initial-pair", initial_pair},
+        {"initial-poses", initial_poses},
+        {"track-mode-config", track_mode_config},
+        {"weak-image-recovery", weak_image_recovery},
+        {"random-seed", std::to_string(random_seed)}};
+    for (const auto& option : forwarded)
+      if (cmd.used(option.first))
+        eval_cmd.insert(eval_cmd.end(), {"--" + option.first, option.second});
     if (!ba_snapshot_dir.empty()) {
       const fs::path strategy_snapshot_dir =
           fs::path(ba_snapshot_dir) / ("strategy_" + p.id);

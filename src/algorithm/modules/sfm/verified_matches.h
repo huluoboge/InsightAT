@@ -75,6 +75,9 @@ public:
   /// Copy only the edges of one feature.
   bool feature_neighbors(uint32_t image, uint32_t feature,
                          std::vector<VerifiedMatchEdge>* out) const;
+  /// Visit the edges of one feature without copying them. The callback must not access this index.
+  bool for_each_feature_edge(uint32_t image, uint32_t feature,
+                             const std::function<void(const VerifiedMatchEdge&)>& callback) const;
   /// Visit all edges of an image without copying them. The callback must not access this index.
   bool for_each_image_edge(
       uint32_t image,

@@ -109,7 +109,8 @@ bool load_incremental_track_options(const std::string& path, IncrementalTrackOpt
     const std::vector<std::pair<std::string, int*>> ints = {
         {"complete_max_transitivity", &o.complete_max_transitivity},
         {"max_completion_edges", &o.max_completion_edges},
-        {"ransac_max_pair_samples", &o.ransac_max_pair_samples}};
+        {"ransac_max_pair_samples", &o.ransac_max_pair_samples},
+        {"cache_mb", &o.cache_mb}};
     for (auto it = j.begin(); it != j.end(); ++it) {
       bool found = false;
       for (const auto& kv : doubles) {

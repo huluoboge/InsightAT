@@ -88,6 +88,14 @@ bool resection_direct_match(const camera::Intrinsics& K, TrackStore& store, int 
                             double ransac_thresh_px, int* inliers_out, double* rmse_px_out,
                             std::vector<int>* pnp_obs_ids_out, std::vector<char>* inlier_mask_out);
 
+/// Fisheye PnP directly from pixel coordinates and 3D points.
+bool resection_fisheye_points(const camera::Intrinsics& K,
+                              const std::vector<Eigen::Vector3d>& points3d,
+                              const std::vector<Eigen::Vector2d>& pixels, int min_inliers,
+                              double ransac_thresh_px, Eigen::Matrix3d* R_out,
+                              Eigen::Vector3d* t_out, int* inliers_out, double* rmse_px_out,
+                              std::vector<char>* inlier_mask_out);
+
 /// Commit the exact PnP result from a dry-run without running randomized PnP again.
 bool commit_resection_result(TrackStore& store, const std::vector<int>& pnp_obs_ids,
                              const std::vector<char>& inlier_mask);

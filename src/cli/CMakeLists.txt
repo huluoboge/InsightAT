@@ -285,6 +285,15 @@ target_include_directories(isat_incremental_sfm
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/third_party
 )
+set(incremental_version_dir "${CMAKE_CURRENT_BINARY_DIR}/generated_incremental_version")
+add_custom_target(incremental_build_version
+  COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+          "-DOUTPUT_FILE=${incremental_version_dir}/incremental_build_version.h"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/generate_build_version.cmake"
+  BYPRODUCTS "${incremental_version_dir}/incremental_build_version.h"
+  VERBATIM)
+add_dependencies(isat_incremental_sfm incremental_build_version)
+target_include_directories(isat_incremental_sfm PRIVATE "${incremental_version_dir}")
 set_property(TARGET isat_incremental_sfm PROPERTY FOLDER InsightAT/CLI)
 
 # isat_ba_replay - Replay a serialized Ceres BA problem

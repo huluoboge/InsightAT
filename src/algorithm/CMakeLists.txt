@@ -123,6 +123,8 @@ set(ALGORITHM_SOURCES
     modules/sfm/prebuilt_track_strategy.cpp
     modules/sfm/feature_catalog.h
     modules/sfm/feature_catalog.cpp
+    modules/sfm/incremental_track_strategy.h
+    modules/sfm/incremental_track_strategy.cpp
     # Incremental SfM excluded from build (files kept); to be re-integrated after stepwise implementation
     # modules/sfm/incremental_sfm.h
     # modules/sfm/incremental_sfm.cpp
@@ -632,4 +634,12 @@ target_include_directories(test_feature_catalog PRIVATE ${CMAKE_CURRENT_SOURCE_D
 set_property(TARGET test_feature_catalog PROPERTY FOLDER InsightAT/Tests)
 if(BUILD_TESTING)
   add_test(NAME FeatureCatalogTests COMMAND test_feature_catalog)
+endif()
+
+add_executable(test_incremental_track_strategy modules/sfm/test_incremental_track_strategy.cpp)
+target_link_libraries(test_incremental_track_strategy PRIVATE InsightATAlgorithm glog::glog)
+target_include_directories(test_incremental_track_strategy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+set_property(TARGET test_incremental_track_strategy PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME IncrementalTrackStrategyTests COMMAND test_incremental_track_strategy)
 endif()

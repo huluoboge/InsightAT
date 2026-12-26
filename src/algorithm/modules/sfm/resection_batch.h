@@ -116,6 +116,13 @@ std::vector<ResectionCandidate> choose_fisheye_twoview_resection_candidates(
     const std::vector<std::vector<uint32_t>>& twoview_neighbors, int min_3d2d_count,
     int max_candidates, float min_coverage_good = 0.02f, size_t visibility_pyramid_levels = 6);
 
+/// Shared fisheye candidate scoring from pixel coordinates of visible features.
+ResectionCandidate score_fisheye_feature_candidate(
+    int image, const std::vector<Eigen::Vector2f>& pixels, const camera::Intrinsics& K,
+    size_t visibility_pyramid_levels);
+void rank_fisheye_candidates(std::vector<ResectionCandidate>* candidates, int num_registered,
+                             int max_candidates, float min_coverage_good);
+
 class DirectMatchSupport;
 
 /// Fisheye next-image selection from verified direct matches to registered 3D observations.

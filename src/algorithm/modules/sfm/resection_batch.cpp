@@ -602,6 +602,49 @@ std::vector<ResectionCandidate> choose_fisheye_direct_match_resection_candidates
   return out;
 }
 
+ResectionCandidate score_fisheye_feature_candidate(
+    int image, const std::vector<Eigen::Vector2f>& pixels, const camera::Intrinsics& K,
+    size_t visibility_pyramid_levels) {
+  ResectionCandidate c;
+  c.image_index = image;
+  c.num_3d2d = static_cast<int>(pixels.size());
+  const size_t n_levels = std::max<size_t>(1, visibility_pyramid_levels);
+  const int saturation = 4 * static_cast<int>(1u << (2u * n_levels));
+  if (c.num_3d2d >= saturation) {
+    c.coverage = 1.0f;
+    return c;
+  }
+  size_t W = 0, H = 0;
+  image_size_for_pyramid(K, &W, &H);
+  if (W == 0 || H == 0 || pixels.size() < 4)
+    return c;
+  VisibilityPyramid pyr(n_levels, W, H);
+  for (const auto& p : pixels)
+    pyr.SetPoint(p.x(), p.y());
+  if (pyr.MaxScore() > 0)
+    c.coverage = static_cast<float>(static_cast<double>(pyr.Score()) /
+                                    static_cast<double>(pyr.MaxScore()));
+  return c;
+}
+
+void rank_fisheye_candidates(std::vector<ResectionCandidate>* candidates, int num_registered,
+                             int max_candidates, float min_coverage_good) {
+  if (!candidates)
+    return;
+  max_candidates =
+      std::min(max_candidates, std::max<int>(8, static_cast<int>(std::ceil(num_registered * 0.3))));
+  std::sort(candidates->begin(), candidates->end(),
+            [min_coverage_good](const ResectionCandidate& a, const ResectionCandidate& b) {
+              ScoredUnreg x{a.num_3d2d, a.coverage,
+                            compute_resection_rank_score(a.num_3d2d, a.coverage), a.image_index};
+              ScoredUnreg y{b.num_3d2d, b.coverage,
+                            compute_resection_rank_score(b.num_3d2d, b.coverage), b.image_index};
+              return resection_candidate_better(x, y, min_coverage_good);
+            });
+  if (static_cast<int>(candidates->size()) > std::max(0, max_candidates))
+    candidates->resize(static_cast<size_t>(std::max(0, max_candidates)));
+}
+
 int run_batch_resection(TrackStore& store, const std::vector<int>& image_indices,
                         const std::vector<camera::Intrinsics>& cameras,
                         const std::vector<int>& image_to_camera_index,

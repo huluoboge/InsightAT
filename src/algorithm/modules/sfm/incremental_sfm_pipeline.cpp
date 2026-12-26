@@ -23,6 +23,7 @@
 #include "sfm_ba_input.h"
 #include "sfm_cpu_postprocess.h"
 #include "track_mode.h"
+#include "incremental_track_strategy.h"
 #include "prebuilt_track_strategy.h"
 #include "track_store.h"
 #include "track_strategy.h"
@@ -5186,6 +5187,7 @@ static bool run_alternating_ba(
 namespace {
 using PipelineBAHook = std::function<void(bool global, bool success)>;
 thread_local PipelineBAHook* g_pipeline_ba_hook = nullptr;
+thread_local std::function<void()>* g_pipeline_before_ba = nullptr;
 
 class PipelineHooks {
 public:
@@ -5207,9 +5209,12 @@ public:
         write("global_ba", -1, success);
     };
     g_pipeline_ba_hook = &callback_;
+    previous_before_ = g_pipeline_before_ba;
+    g_pipeline_before_ba = &before_ba;
   }
   ~PipelineHooks() {
     g_pipeline_ba_hook = previous_;
+    g_pipeline_before_ba = previous_before_;
     set_sfm_random_seed(previous_seed_);
   }
   void write(const char* event, int image = -1, bool success = true) {
@@ -5241,6 +5246,7 @@ public:
     out_.flush();
   }
   PipelineBAHook after_ba;
+  std::function<void()> before_ba;
 
 private:
   TrackStore* store_;
@@ -5248,6 +5254,7 @@ private:
   const std::vector<Eigen::Vector3d>* C_;
   const std::vector<bool>* registered_;
   PipelineBAHook* previous_;
+  std::function<void()>* previous_before_ = nullptr;
   int previous_seed_;
   PipelineBAHook callback_;
   std::ofstream out_;
@@ -6019,6 +6026,8 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
                                    double* rmse_px_out, int initial_pair_im1_global,
                                    BASnapshotSession* snapshot_session,
                                    cuda::BAOutlierFilter* gpu_filter, bool verify_gpu_filter) {
+  if (g_pipeline_before_ba && *g_pipeline_before_ba)
+    (*g_pipeline_before_ba)();
   const bool ok = run_ba_with_outlier_detection_impl(store, poses_R, poses_C, registered, image_to_camera_index, cameras, anchor_image, num_registered, opts, rmse_px_out, initial_pair_im1_global, snapshot_session, gpu_filter, verify_gpu_filter);
   if (g_pipeline_ba_hook)
     (*g_pipeline_ba_hook)(true, ok);
@@ -6079,9 +6088,24 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
 
   PipelineHooks pipeline_hooks(opts, store_out, poses_R_out, poses_C_out, registered_out);
   ViewGraph view_graph;
-  if (!load_track_store_from_idc(tracks_idc_path, store_out, nullptr, &view_graph)) {
+  std::vector<uint32_t> input_image_indices;
+  const bool check_image_order = opts.track_mode.mode == TrackMode::kIncremental;
+  if (!load_track_store_from_idc(tracks_idc_path, store_out,
+                                 check_image_order ? &input_image_indices : nullptr, &view_graph)) {
     LOG(ERROR) << "run_incremental_sfm_pipeline: failed to load tracks from " << tracks_idc_path;
     return false;
+  }
+  if (check_image_order) {
+    bool ordered = input_image_indices.empty() ||
+                   static_cast<int>(input_image_indices.size()) == store_out->num_images();
+    for (size_t i = 0; ordered && i < input_image_indices.size(); ++i)
+      ordered = input_image_indices[i] == i;
+    for (int c : image_to_camera_index)
+      ordered = ordered && c >= 0 && static_cast<size_t>(c) < cameras->size();
+    if (!ordered) {
+      LOG(ERROR) << "--track-mode incremental: image order or camera mapping is inconsistent";
+      return false;
+    }
   }
   cuda::BAOutlierFilter* gpu_filter = nullptr;
   bool verify_gpu_filter = false;
@@ -6127,9 +6151,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       LOG(ERROR) << "--track-mode incremental conflicts with --logical-tracks";
       return false;
     }
-    LOG(ERROR) << "--track-mode incremental is not available in this build";
-    return false;
   }
+  const bool incremental_mode = opts.track_mode.mode == TrackMode::kIncremental;
 
   BASnapshotSession snapshot_session;
   if (!opts.global_ba.ba_snapshot_dir.empty()) {
@@ -6176,6 +6199,42 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         opts.refine_logical_tracks && store_out->has_components(), opts.triangulation.min_angle_deg,
         opts.triangulation.commit_reproj_px);
   }
+  IncrementalTrackStrategy* incremental_strategy = nullptr;
+  if (incremental_mode) {
+    const std::string match_path = opts.verified_matches_path.empty()
+                                       ? verified_matches_path_from_tracks(tracks_idc_path)
+                                       : opts.verified_matches_path;
+    verified_matches.set_cache_bytes(static_cast<uint64_t>(opts.track_mode.incremental.cache_mb) *
+                                     1024ull * 1024ull);
+    if (!verified_matches.open(match_path) || verified_matches.num_images() != n_images) {
+      LOG(ERROR) << "--track-mode incremental requires a verified match graph with " << n_images
+                 << " images at " << match_path;
+      return false;
+    }
+    FeatureCatalog catalog;
+    if (!catalog.extract(*store_out)) {
+      LOG(ERROR) << "Failed to extract a consistent feature catalog from " << tracks_idc_path;
+      return false;
+    }
+    const uint64_t missing = catalog.count_missing_match_endpoints(verified_matches);
+    LOG(INFO) << "Feature catalog: features=" << catalog.size()
+              << " directed_match_edges_with_missing_endpoints=" << missing;
+    IncrementalInitializationOptions init;
+    init.min_tracks = opts.init.min_tracks_for_intital_pair;
+    init.min_num_inliers = opts.init.min_num_inliers;
+    init.max_forward_motion = opts.init.max_forward_motion;
+    init.min_angle_deg = opts.init.min_angle_deg;
+    init.min_median_angle_deg = opts.init.min_median_angle_deg;
+    init.median_angle_schedule = build_init_median_angle_schedule(opts.init.min_median_angle_deg);
+    auto strategy = std::make_unique<IncrementalTrackStrategy>(
+        std::move(catalog), &verified_matches, opts.track_mode, init, opts.outlier.threshold_px);
+    incremental_strategy = strategy.get();
+    track_strategy = std::move(strategy);
+    pipeline_hooks.before_ba = [&]() { incremental_strategy->before_ba(track_ctx); };
+    pipeline_hooks.after_ba = [&](bool global, bool success) {
+      incremental_strategy->after_ba(track_ctx, global, success);
+    };
+  }
   bool initialized = false;
   if (track_strategy) {
     InitialState initial_state;
@@ -6194,7 +6253,30 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       state->image1 = local_im1;
       return ok;
     };
+    if (incremental_mode) {
+      initial_state.direct_initialize =
+          [&](const TrackStore& pair_store, int image0, int image1, double median_angle,
+              Eigen::Matrix3d* R1, Eigen::Vector3d* C1,
+              std::vector<std::pair<int, Eigen::Vector3d>>* points) {
+            auto trial = try_initial_pair_candidate(
+                pair_store, image0, image1, *cameras, image_to_camera_index,
+                opts.init.min_tracks_for_intital_pair, opts.init.min_num_inliers,
+                opts.init.max_forward_motion, 10.0, 4.0, opts.init.min_angle_deg, 120.0,
+                median_angle, &snapshot_session,
+                opts.track_mode.has_initial_poses ? &opts.track_mode.initial_poses : nullptr);
+            if (!trial.success)
+              return false;
+            *R1 = trial.R1;
+            *C1 = trial.C1;
+            *points = std::move(trial.track_xyz);
+            return true;
+          };
+    }
     initialized = track_strategy->initialize(track_ctx, view_graph, &initial_state);
+    if (initialized && incremental_mode) {
+      local_im0 = initial_state.image0;
+      local_im1 = initial_state.image1;
+    }
   } else {
     initialized =       opts.track_mode.fixed_initial_pair()
           ? run_fixed_initial_pair(store_out, *cameras, image_to_camera_index, opts, im0_ptr,
@@ -6279,6 +6361,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                           {"complete_max_transitivity", io.complete_max_transitivity},
                           {"max_completion_edges", io.max_completion_edges},
                           {"ransac_max_pair_samples", io.ransac_max_pair_samples},
+                          {"cache_mb", io.cache_mb},
                           {"pnp", io.voted_pnp ? "voted" : "multiple"}};
       std::ofstream out(opts.track_mode.run_config_path);
       out << j.dump(2) << "\n";
@@ -6384,7 +6467,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   store_out->set_twoview_neighbors(std::move(edges));
   const auto& twoview_neighbors = store_out->twoview_neighbors();
   const bool use_direct_match = project_has_fisheye;
-  if (use_direct_match) {
+  if (use_direct_match && !incremental_mode) {
     std::string match_path = opts.verified_matches_path;
     if (match_path.empty())
       match_path = verified_matches_path_from_tracks(tracks_idc_path);
@@ -6507,7 +6590,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   int next_periodic_global_registered = -1; ///< Late-phase linear milestone for periodic global BA.
   int next_mid_global_registered = -1; ///< Mid-phase linear milestone for full global BA cadence.
   const auto retriangulate = [&](const IncrementalRetriangulationOptions& ro,
-                                 bool final_pass = false) -> int {
+                                 bool final_pass = false, bool rescue = false) -> int {
     if (!track_strategy)
       return run_retriangulation(store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras,
                                  image_to_camera_index, ro);
@@ -6527,8 +6610,76 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       request.scope = RefineScope::kFinal;
     request.images = ro.restrict_image_indices;
     request.min_tri_angle_deg = ro.robust.min_tri_angle_deg;
+    if (incremental_mode)
+      request.min_tri_angle_deg = rescue ? 0.5 : opts.track_mode.incremental.min_tri_angle_deg;
     request.prebuilt = ro;
     return track_strategy->refine(track_ctx, request).score;
+  };
+
+  WeakImageRecovery recovery = opts.track_mode.weak_image_recovery;
+  if (recovery == WeakImageRecovery::kDefault)
+    recovery = incremental_mode ? WeakImageRecovery::kColmap : WeakImageRecovery::kOff;
+  if (!track_strategy)
+    recovery = WeakImageRecovery::kOff;
+  std::vector<int> registration_observations(static_cast<size_t>(n_images), 0);
+  std::vector<int> deregistration_counts(static_cast<size_t>(n_images), 0);
+  int total_deregistrations = 0, total_relocalizations = 0;
+
+  const auto recover_images = [&]() {
+    if (recovery == WeakImageRecovery::kOff || num_registered < 20)
+      return;
+    for (int im = 0; im < n_images; ++im) {
+      const size_t i = static_cast<size_t>(im);
+      if (!(*registered_out)[i] || im == static_cast<int>(local_im0) ||
+          im == static_cast<int>(local_im1) || deregistration_counts[i] >= 2)
+        continue;
+      const int count = store_out->image_tri_count(im);
+      bool remove = count == 0;
+      if (recovery == WeakImageRecovery::kWeak) {
+        remove = remove || count < opts.resection.min_inliers ||
+                 2 * count < registration_observations[i];
+      }
+      if (!remove)
+        continue;
+      track_strategy->release_image(track_ctx, im);
+      --num_registered;
+      ++deregistration_counts[i];
+      ++total_deregistrations;
+      LOG(INFO) << "Deregistered image " << im << ": observations=" << count
+                << " at_registration=" << registration_observations[i]
+                << " attempt=" << deregistration_counts[i];
+      if (recovery == WeakImageRecovery::kWeak) {
+        PoseTrial trial;
+        trial.min_inliers = opts.resection.min_inliers;
+        trial.ransac_max_error_px = opts.resection.ransac_max_error_px;
+        trial.post_reproj_thresh_px = opts.resection.post_resection_reproj_thresh_px;
+        bool accepted = track_strategy->trial_pose(track_ctx, im, &trial);
+        if (accepted) {
+          const auto& K = (*cameras)[static_cast<size_t>(image_to_camera_index[i])];
+          const int width = K.width > 0 ? K.width : static_cast<int>(std::ceil(2.0 * K.cx));
+          const int height = K.height > 0 ? K.height : static_cast<int>(std::ceil(2.0 * K.cy));
+          const double ratio = trial.correspondences.empty()
+                                   ? 0.0
+                                   : static_cast<double>(trial.inliers) /
+                                         static_cast<double>(trial.correspondences.size());
+          accepted = trial.inliers >= opts.resection.min_inliers &&
+                     ratio >= opts.resection.min_inlier_ratio &&
+                     trial.rmse_px <= opts.resection.max_pose_rmse_px &&
+                     track_strategy->inlier_grid_coverage(track_ctx, trial, width, height) >=
+                         opts.resection.min_inlier_grid_cells;
+        }
+        TrackUpdate update;
+        if (accepted && track_strategy->commit_pose(track_ctx, im, trial, &update)) {
+          track_strategy->on_registered(track_ctx, im);
+          track_strategy->triangulate(track_ctx, {im});
+          ++num_registered;
+          ++total_relocalizations;
+          registration_observations[i] = store_out->image_tri_count(im);
+          LOG(INFO) << "Relocalized image " << im << ": inliers=" << trial.inliers;
+        }
+      }
+      pipeline_hooks.write("deregistration", im);
+    }
   };
 
   for (;;) {
@@ -6617,7 +6768,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         fs_retry.full_scan_commit_reproj_px = opts.triangulation.commit_reproj_px;
         fs_retry.restore_strict_reproj_px = opts.triangulation.restore_reproj_px;
         const int n_retry_fs =
-            retriangulate(fs_retry);
+            retriangulate(fs_retry, false, true);
         LOG(INFO) << "  [no_cand_retry] kFullScan: score=" << n_retry_fs
                   << "  total_tri=" << count_tri_tracks() << "  "
                   << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() -
@@ -7083,6 +7234,13 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           }
           LOG(INFO) << "  After resection+triangulation: registered=" << num_registered
                     << ", new_tri=" << n_new_tri << ", total_tri=" << count_tri_tracks();
+          if (recovery != WeakImageRecovery::kOff) {
+            for (int idx : new_registered_image_indices) {
+              registration_observations[static_cast<size_t>(idx)] = store_out->image_tri_count(idx);
+              if (deregistration_counts[static_cast<size_t>(idx)] > 0)
+                ++total_relocalizations;
+            }
+          }
           pipeline_hooks.write("registration", new_registered_image_indices.back());
         }
       }
@@ -7132,7 +7290,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         fs_rescue.full_scan_commit_reproj_px = opts.triangulation.commit_reproj_px;
         fs_rescue.restore_strict_reproj_px = opts.triangulation.restore_reproj_px;
         const int n_rescue_fs =
-            retriangulate(fs_rescue);
+            retriangulate(fs_rescue, false, true);
         LOG(INFO) << "  [resection_fail_retry] kFullScan: score=" << n_rescue_fs
                   << "  total_tri=" << count_tri_tracks() << "  "
                   << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() -
@@ -7256,10 +7414,14 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       local_ov.function_tolerance = 1e-6;
       local_ov.gradient_tolerance = 1e-10;
       local_ov.parameter_tolerance = 1e-8;
+      if (incremental_strategy)
+        incremental_strategy->before_ba(track_ctx);
       const bool local_ba_ok =
           run_local_ba_dispatch(opts.local_ba, anchor_image, num_registered, store_out, poses_R_out,
                                 poses_C_out, *registered_out, image_to_camera_index, *cameras,
                                 new_registered_image_indices, all_new_track_ids, local_ov, &rmse);
+      if (incremental_strategy)
+        incremental_strategy->after_ba(track_ctx, false, local_ba_ok);
       add_ms(&ms_local_ba, t_lba0, Clock::now());
       if (!local_ba_ok) {
         LOG(WARNING) << "Local BA failed; falling back to global BA";
@@ -7567,6 +7729,10 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
 
     if (track_strategy && global_ba_ok_this_iter)
       track_strategy->refine_after_global_ba(track_ctx);
+    else if (incremental_strategy && !ran_global_ba_this_iter)
+      incremental_strategy->refine_after_global_ba(track_ctx);
+    if (ran_global_ba_this_iter)
+      recover_images();
     // Use the post-cleanup point count so points restored by this BA do not trigger the next one.
     if (global_ba_ok_this_iter)
       record_growth_baseline();
@@ -7728,6 +7894,39 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
               << "  total_tri=" << count_tri_tracks();
   }
 
+  if (incremental_strategy) {
+    incremental_strategy->final_cleanup(track_ctx);
+    if (recovery == WeakImageRecovery::kColmap && num_registered >= 20) {
+      for (int im = 0; im < n_images; ++im) {
+        if ((*registered_out)[static_cast<size_t>(im)] && im != static_cast<int>(local_im0) &&
+            im != static_cast<int>(local_im1) && store_out->image_tri_count(im) == 0 &&
+            deregistration_counts[static_cast<size_t>(im)] < 2) {
+          incremental_strategy->release_image(track_ctx, im);
+          --num_registered;
+          ++total_deregistrations;
+        }
+      }
+    }
+    if (!incremental_strategy->validate(track_ctx))
+      return false;
+  }
+  if (track_strategy && (incremental_strategy || recovery != WeakImageRecovery::kOff)) {
+    LOG(INFO) << "[image_recovery] deregistrations=" << total_deregistrations
+              << " relocalizations=" << total_relocalizations;
+  }
+  if (incremental_strategy) {
+    const auto& st = incremental_strategy->stats();
+    const auto ms = verified_matches.stats();
+    LOG(INFO) << "[incremental_tracks] created=" << st.created_tracks
+              << " continued=" << st.continued_observations
+              << " completed=" << st.completed_observations << " merged=" << st.merged_tracks
+              << " released=" << st.released_observations
+              << " completion_budget_hits=" << st.completion_budget_hits
+              << " triangulation_s=" << st.triangulation_s
+              << " completion_s=" << st.completion_s << " merge_s=" << st.merge_s
+              << " match_reads=" << ms.reads << " match_cache_hits=" << ms.hits
+              << " match_bytes_read=" << ms.bytes_read;
+  }
   pipeline_hooks.write("final");
 
   // ── Diagnostic: report unregistered images ───────────────────────────────

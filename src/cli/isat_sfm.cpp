@@ -836,6 +836,9 @@ int main(int argc, char* argv[]) {
   /// isat_incremental_sfm Ceres BA threads (0 = 子进程默认，按硬件并发).
   int ba_threads = 0;
   std::string global_ba_schedule = "growth";
+  std::string track_mode = "prebuilt";
+  std::string initial_pair, initial_poses, track_mode_config, weak_image_recovery;
+  int random_seed = -1;
   std::string ba_snapshot_dir;
   int ba_snapshot_max_cases = 0;
   int ba_snapshot_capture_failures = 0;
@@ -973,6 +976,15 @@ int main(int argc, char* argv[]) {
                    "isat_incremental_sfm hardware default). Set >0 to cap or fix parallelism."));
   cmd.add(make_option(0, global_ba_schedule, "global-ba-schedule")
               .doc("Global BA schedule: growth (default), legacy, or adaptive (experimental)."));
+  cmd.add(make_option(0, track_mode, "track-mode")
+              .doc("Fisheye track mode: prebuilt (default) or incremental."));
+  cmd.add(make_option(0, initial_pair, "initial-pair").doc("Ordered initial image pair i,j."));
+  cmd.add(make_option(0, initial_poses, "initial-poses").doc("Shared initial pose JSON."));
+  cmd.add(make_option(0, track_mode_config, "track-mode-config")
+              .doc("JSON configuration for incremental track mode."));
+  cmd.add(make_option(0, weak_image_recovery, "weak-image-recovery")
+              .doc("Fisheye image deregistration: off, colmap or weak."));
+  cmd.add(make_option(0, random_seed, "random-seed").doc("Nonnegative random seed."));
   cmd.add(make_switch(0, "ba-snapshot")
               .doc("Write BA problems/results under a unique run below <work-dir>/ba_snapshot/"));
   cmd.add(make_option(0, ba_snapshot_dir, "ba-snapshot-dir")
@@ -1011,6 +1023,19 @@ int main(int argc, char* argv[]) {
   if (global_ba_schedule != "legacy" && global_ba_schedule != "growth" &&
       global_ba_schedule != "adaptive") {
     std::cerr << "Error: --global-ba-schedule must be legacy, growth, or adaptive\n";
+    return 1;
+  }
+
+  if (track_mode != "prebuilt" && track_mode != "incremental") {
+    std::cerr << "Error: --track-mode must be prebuilt or incremental\n";
+    return 1;
+  }
+  if (cmd.used("random-seed") && random_seed < 0) {
+    std::cerr << "Error: --random-seed must be >= 0\n";
+    return 1;
+  }
+  if (cmd.used("track-mode-config") && track_mode != "incremental") {
+    std::cerr << "Error: --track-mode-config requires --track-mode incremental\n";
     return 1;
   }
 
@@ -1297,6 +1322,25 @@ int main(int argc, char* argv[]) {
   fs::path tracks_path = tracks_dir / "tracks.isat_tracks";
   fs::path seed_eval_out = work_path / "seed_eval_all";
   fs::path sfm_out = work_path / "incremental_sfm";
+  if (track_mode == "incremental") {
+    const fs::path mode_dir = work_path / "incremental_tracks";
+    tracks_dir = mode_dir / "tracks";
+    tracks_path = tracks_dir / "tracks.isat_tracks";
+    seed_eval_out = mode_dir / "seed_eval_all";
+    sfm_out = mode_dir / "incremental_sfm";
+  }
+  const std::vector<std::pair<std::string, std::string>> track_mode_options = {
+      {"track-mode", track_mode},
+      {"initial-pair", initial_pair},
+      {"initial-poses", initial_poses},
+      {"track-mode-config", track_mode_config},
+      {"weak-image-recovery", weak_image_recovery},
+      {"random-seed", std::to_string(random_seed)}};
+  const auto append_track_mode_options = [&](std::vector<std::string>* command) {
+    for (const auto& option : track_mode_options)
+      if (cmd.used(option.first))
+        command->insert(command->end(), {"--" + option.first, option.second});
+  };
 
   // ── Run log directory (console / detail / events) ───────────────────────
   if (!cmd.used("no-log-file")) {
@@ -1922,6 +1966,7 @@ int main(int argc, char* argv[]) {
                             std::to_string(ba_snapshot_capture_failures)});
     }
 
+    append_track_mode_options(&seed_eval_cmd);
     run_or_die("seed-eval", seed_eval_cmd);
     end_pipeline_step("seed_eval", true);
   }
@@ -2009,6 +2054,7 @@ int main(int argc, char* argv[]) {
       LOG(INFO) << "Per-iteration Bundler snapshots: " << abs_interval
                 << "/iter_NNNN/  (interval=1)";
     }
+    append_track_mode_options(&sfm_cmd);
     run_or_die("incremental-sfm", sfm_cmd);
     end_pipeline_step("incremental_sfm", true);
   }

@@ -1298,6 +1298,18 @@ bool resection_direct_match(const camera::Intrinsics& K, TrackStore& store, int 
   return true;
 }
 
+bool resection_fisheye_points(const camera::Intrinsics& K,
+                              const std::vector<Eigen::Vector3d>& points3d,
+                              const std::vector<Eigen::Vector2d>& pixels, int min_inliers,
+                              double ransac_thresh_px, Eigen::Matrix3d* R_out,
+                              Eigen::Vector3d* t_out, int* inliers_out, double* rmse_px_out,
+                              std::vector<char>* inlier_mask_out) {
+  if (static_cast<int>(points3d.size()) < min_inliers)
+    return false;
+  return resection_poselib_camera(points3d, pixels, K, min_inliers, ransac_thresh_px, R_out, t_out,
+                                  inliers_out, rmse_px_out, inlier_mask_out, 0.0);
+}
+
 bool attach_direct_match_inliers(TrackStore* store, const std::vector<int>& pnp_obs_ids,
                                  const std::vector<int>& pnp_track_ids,
                                  const std::vector<char>& inlier_mask) {

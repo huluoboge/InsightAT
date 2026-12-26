@@ -444,6 +444,24 @@ bool VerifiedMatchIndex::feature_neighbors(uint32_t image, uint32_t feature,
   return true;
 }
 
+bool VerifiedMatchIndex::for_each_feature_edge(
+    uint32_t image, uint32_t feature,
+    const std::function<void(const VerifiedMatchEdge&)>& callback) const {
+  std::lock_guard<std::mutex> lock(mu_);
+  const ImageBlock* b = cached_image_block_locked(image);
+  if (!b)
+    return false;
+  if (b->offsets.empty() || static_cast<size_t>(feature) + 1 >= b->offsets.size())
+    return true;
+  const uint32_t begin = b->offsets[feature];
+  const uint32_t end = b->offsets[static_cast<size_t>(feature) + 1];
+  if (begin > end || end > b->edges.size())
+    return false;
+  for (uint32_t e = begin; e < end; ++e)
+    callback(b->edges[e]);
+  return true;
+}
+
 bool VerifiedMatchIndex::for_each_image_edge(
     uint32_t image, const std::function<void(uint32_t, const VerifiedMatchEdge&)>& callback) const {
   std::lock_guard<std::mutex> lock(mu_);

@@ -25,6 +25,10 @@ bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
     return false;
   }
   const nlohmann::json& meta = reader.get_metadata();
+  if (meta.contains("task_type") && meta["task_type"] == "feature_catalog") {
+    LOG(ERROR) << "load_track_store_from_idc: " << path << " is a feature catalog, not tracks";
+    return false;
+  }
   const int num_images = meta["num_images"].get<int>();
   const int num_tracks = meta["num_tracks"].get<int>();
   const int num_observations = meta["num_observations"].get<int>();
@@ -163,6 +167,29 @@ bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
 bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t>& image_indices,
                              const std::string& path, const ViewGraph* view_graph,
                              const TrackSaveOptions* opts) {
+  if (opts && opts->only_valid_triangulated) {
+    TrackStore compact;
+    compact.set_num_images(store.num_images());
+    std::vector<Observation> observations;
+    for (size_t t = 0; t < store.num_tracks(); ++t) {
+      const int tid = static_cast<int>(t);
+      if (!store.is_track_valid(tid) || !store.track_has_triangulated_xyz(tid))
+        continue;
+      store.get_track_observations(tid, &observations);
+      if (observations.size() < 2)
+        continue;
+      float x, y, z;
+      store.get_track_xyz(tid, &x, &y, &z);
+      const int out = compact.add_track(x, y, z);
+      compact.set_track_xyz(out, x, y, z);
+      compact.set_track_skip_ba(out, store.is_track_skip_ba(tid));
+      for (const auto& o : observations)
+        compact.add_observation(out, o.image_index, o.feature_id, o.u, o.v, o.scale);
+    }
+    TrackSaveOptions compact_opts = *opts;
+    compact_opts.only_valid_triangulated = false;
+    return save_track_store_to_idc(compact, image_indices, path, view_graph, &compact_opts);
+  }
   const size_t n_tracks = store.num_tracks();
   const bool embed_vg = view_graph != nullptr && view_graph->num_pairs() > 0;
   const bool is_sfm = opts != nullptr && opts->is_sfm_result;
@@ -330,6 +357,18 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
             << sp->num_cameras << " cameras";
   }
 
+  if (opts && !opts->track_mode.empty()) {
+    meta["track_mode"] = opts->track_mode;
+    if (!opts->track_mode_metadata.empty()) {
+      const auto extra = nlohmann::json::parse(opts->track_mode_metadata, nullptr, false);
+      if (!extra.is_object()) {
+        LOG(ERROR) << "save_track_store_to_idc: invalid track mode metadata";
+        return false;
+      }
+      meta["track_mode_metadata"] = extra;
+    }
+  }
+
   // Set metadata after adding the optional SfM fields above.  IDCWriter copies
   // the JSON object, so setting it earlier would silently drop schema 1.4
   // flags such as has_pose_data/camera_model.
@@ -341,6 +380,21 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
   VLOG(1) << "save_track_store_to_idc: wrote " << path << " (" << n_tracks << " tracks, " << n_obs
           << " observations" << (embed_vg ? ", view_graph embedded" : "")
           << (is_sfm ? ", sfm_result meta" : "") << ")";
+  return true;
+}
+
+bool load_track_mode_metadata(const std::string& path, std::string* metadata_json) {
+  if (!metadata_json)
+    return false;
+  io::IDCReader reader(path);
+  if (!reader.is_valid())
+    return false;
+  const auto& meta = reader.get_metadata();
+  nlohmann::json out = nlohmann::json::object();
+  if (meta.contains("track_mode_metadata") && meta["track_mode_metadata"].is_object())
+    out = meta["track_mode_metadata"];
+  out["track_mode"] = meta.value("track_mode", std::string("prebuilt"));
+  *metadata_json = out.dump();
   return true;
 }
 

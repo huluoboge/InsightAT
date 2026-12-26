@@ -35,6 +35,8 @@
 #include <nlohmann/json.hpp>
 
 #include "cli_logging.h"
+#include "incremental_build_version.h"
+#include "sha256.h"
 #include "cmdLine/cmdLine.h"
 #include "project_loader.h"
 
@@ -45,6 +47,8 @@
 #include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
 #include "algorithm/modules/sfm/incremental_sfm_pipeline.h"
 #include "algorithm/modules/sfm/track_store.h"
+#include "algorithm/modules/sfm/incremental_track_strategy.h"
+#include <thread>
 
 using json = nlohmann::json;
 using namespace insight;
@@ -700,7 +704,7 @@ int main(int argc, char* argv[]) {
               .doc("Fisheye verified-match graph (.isat_cg). Default: sibling of the tracks file."));
   std::string track_mode = "prebuilt";
   std::string initial_pair, initial_poses, save_initial_poses_path, pose_snapshots;
-  std::string track_mode_config, weak_image_recovery;
+  std::string track_mode_config, weak_image_recovery, estimate_direct_initial;
   int random_seed = -1;
   cmd.add(make_option(0, track_mode, "track-mode")
               .doc("Fisheye track mode: prebuilt (default) or incremental."));
@@ -710,6 +714,8 @@ int main(int argc, char* argv[]) {
               .doc("JSON file with a shared initial pair and relative pose."));
   cmd.add(make_option(0, save_initial_poses_path, "save-initial-poses")
               .doc("Save the initial relative pose to a JSON file."));
+  cmd.add(make_option(0, estimate_direct_initial, "estimate-direct-initial-poses")
+              .doc("Estimate the --initial-pair pose from direct matches, save JSON and exit."));
   cmd.add(make_option(0, random_seed, "random-seed")
               .doc("Nonnegative seed for relative pose, PnP and triangulation sampling."));
   cmd.add(make_option(0, pose_snapshots, "pose-snapshots")
@@ -984,6 +990,18 @@ int main(int argc, char* argv[]) {
       else
         error = "--weak-image-recovery must be off, colmap or weak";
     }
+    if (error.empty() && cmd.used("estimate-direct-initial-poses")) {
+      if (estimate_direct_initial.empty() || !cmd.used("initial-pair") ||
+          cmd.used("initial-poses"))
+        error = "--estimate-direct-initial-poses requires --initial-pair and an output file, "
+                "and cannot be combined with --initial-poses";
+      else if (project.cameras.empty() ||
+               !std::all_of(project.cameras.begin(), project.cameras.end(),
+                            [](const camera::Intrinsics& K) {
+                              return K.is_fisheye() && !K.is_equirectangular();
+                            }))
+        error = "--estimate-direct-initial-poses requires a project with only fisheye cameras";
+    }
     if (!error.empty()) {
       std::cerr << "Error: " << error << "\n";
       return 1;
@@ -1061,6 +1079,115 @@ int main(int argc, char* argv[]) {
               << (bundler_max_cameras > 0 ? std::to_string(bundler_max_cameras) : "all");
   }
 
+  const std::string match_input =
+      opts.verified_matches_path.empty() ? verified_matches_path_from_tracks(tracks_path)
+                                         : opts.verified_matches_path;
+  if (!estimate_direct_initial.empty()) {
+    TrackStore input;
+    std::vector<uint32_t> indices;
+    FeatureCatalog catalog;
+    VerifiedMatchIndex matches;
+    if (!load_track_store_from_idc(tracks_path, &input, &indices) ||
+        input.num_images() != project.num_images() || !catalog.extract(input)) {
+      LOG(ERROR) << "Failed to load features for direct initial pose estimation";
+      return 1;
+    }
+    for (size_t i = 0; i < indices.size(); ++i) {
+      if (indices[i] != i) {
+        LOG(ERROR) << "Track file image order differs from the project image order";
+        return 1;
+      }
+    }
+    input = TrackStore();
+    if (!matches.open(match_input) || matches.num_images() != project.num_images()) {
+      LOG(ERROR) << "Failed to open verified matches at " << match_input;
+      return 1;
+    }
+    InitialPoses pose;
+    int inliers = 0;
+    set_sfm_random_seed(opts.track_mode.random_seed);
+    const bool ok =
+        estimate_direct_initial_pose(catalog, matches, project.cameras,
+                                     project.image_to_camera_index, opts.track_mode.initial_image0,
+                                     opts.track_mode.initial_image1, &pose, &inliers);
+    set_sfm_random_seed(-1);
+    if (!ok || !save_initial_poses(estimate_direct_initial, pose)) {
+      LOG(ERROR) << "Failed to estimate or save direct initial poses";
+      return 1;
+    }
+    LOG(INFO) << "Saved direct initial poses to " << estimate_direct_initial
+              << " (inliers=" << inliers << ")";
+    return 0;
+  }
+
+  json input_record;
+  if (!opts.track_mode.run_config_path.empty()) {
+    ScopedTimer timer("input_checksums");
+    const auto start = std::chrono::steady_clock::now();
+    json inputs = json::object();
+    const std::vector<std::pair<std::string, std::string>> files = {
+        {"tracks", tracks_path},
+        {"project", project_path},
+        {"pairs", pairs_path},
+        {"verified_matches", match_input}};
+    for (const auto& f : files) {
+      std::error_code ec;
+      if (!std::filesystem::exists(f.first == "verified_matches" ? match_input : f.second, ec) &&
+          f.first == "verified_matches" &&
+          opts.track_mode.mode == TrackMode::kPrebuilt) {
+        inputs[f.first] = {{"path", f.second}, {"sha256", nullptr}};
+        continue;
+      }
+      std::string hash;
+      if (!sha256_file(f.second, &hash)) {
+        LOG(ERROR) << "Failed to compute checksum of " << f.second;
+        return 1;
+      }
+      inputs[f.first] = {{"path", f.second},
+                         {"bytes", std::filesystem::file_size(f.second)},
+                         {"sha256", hash}};
+    }
+    json cameras_json = json::array();
+    for (const auto& K : project.cameras) {
+      cameras_json.push_back({{"model", static_cast<int>(K.model)},
+                              {"fx", K.fx}, {"fy", K.fy}, {"cx", K.cx}, {"cy", K.cy},
+                              {"width", K.width}, {"height", K.height},
+                              {"k1", K.k1}, {"k2", K.k2}, {"k3", K.k3}, {"k4", K.k4},
+                              {"p1", K.p1}, {"p2", K.p2}, {"theta_max", K.theta_max},
+                              {"fov_deg", K.fov_deg},
+                              {"image_circle_cx", K.image_circle_cx},
+                              {"image_circle_cy", K.image_circle_cy},
+                              {"image_circle_radius", K.image_circle_radius}});
+    }
+    const json order = {{"image_paths", project.image_paths},
+                        {"image_to_camera", project.image_to_camera_index}};
+    input_record["inputs"] = inputs;
+    input_record["image_order"] = order;
+    input_record["image_order_sha256"] = sha256_string(order.dump());
+    input_record["cameras"] = cameras_json;
+    input_record["cameras_sha256"] = sha256_string(cameras_json.dump());
+    input_record["feature_source"] = "initial_tracks";
+    input_record["code"] = {{"version", INSIGHTAT_BUILD_VERSION},
+                            {"commit", INSIGHTAT_BUILD_COMMIT},
+                            {"dirty", INSIGHTAT_BUILD_DIRTY}};
+    input_record["command"] = std::vector<std::string>(argv, argv + argc);
+    input_record["ba_threads"] = ba_threads;
+    input_record["hardware_threads"] = std::thread::hardware_concurrency();
+    input_record["global_ba_schedule"] = global_ba_schedule;
+    input_record["ba_options"] = {{"skip_2degree_tracks", flag_skip_2deg},
+                                  {"grid_subset", flag_grid_subset},
+                                  {"grid_target", ba_grid_target},
+                                  {"fixed_pose_skip", flag_fixed_pose}};
+    const bool incremental = opts.track_mode.mode == TrackMode::kIncremental;
+    std::string recovery = weak_image_recovery;
+    if (recovery.empty())
+      recovery = incremental ? "colmap" : "off";
+    input_record["weak_image_recovery"] = recovery;
+    input_record["checksum_seconds"] =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  }
+
+  const auto pipeline_start = std::chrono::steady_clock::now();
   {
     ScopedTimer timer("run_incremental_sfm_pipeline");
     bool ok = false;
@@ -1069,6 +1196,28 @@ int main(int argc, char* argv[]) {
                                       &poses_C, &registered);
     if (!ok) {
       LOG(ERROR) << "Incremental SfM pipeline failed";
+      return 1;
+    }
+  }
+  json run_record;
+  if (!opts.track_mode.run_config_path.empty()) {
+    try {
+      std::ifstream in(opts.track_mode.run_config_path);
+      in >> run_record;
+      in.close();
+      run_record.update(input_record);
+      run_record["pipeline_seconds"] =
+          std::chrono::duration<double>(std::chrono::steady_clock::now() - pipeline_start).count();
+      run_record["registered_images"] =
+          std::count(registered.begin(), registered.end(), true);
+      run_record["triangulated_tracks"] = store.num_triangulated_tracks();
+      run_record["valid_observations"] = store.num_valid_observations();
+      std::ofstream out(opts.track_mode.run_config_path);
+      out << run_record.dump(2) << "\n";
+      if (!out)
+        throw std::runtime_error("write failed");
+    } catch (const std::exception& e) {
+      LOG(ERROR) << "Failed to update " << opts.track_mode.run_config_path << ": " << e.what();
       return 1;
     }
   }
@@ -1174,6 +1323,17 @@ int main(int argc, char* argv[]) {
     sfm_opts.is_sfm_result = true;
     sfm_opts.num_registered_images = n_reg;
     sfm_opts.sfm_pose = &sfm_pose;
+    if (!opts.track_mode.run_config_path.empty()) {
+      sfm_opts.track_mode =
+          opts.track_mode.mode == TrackMode::kIncremental ? "incremental" : "prebuilt";
+      json metadata = json::object();
+      for (const char* key : {"incremental", "triangulation", "inputs", "image_order_sha256",
+                              "cameras_sha256", "code", "random_seed", "initial_pair"})
+        if (run_record.contains(key))
+          metadata[key] = run_record[key];
+      sfm_opts.track_mode_metadata = metadata.dump();
+      sfm_opts.only_valid_triangulated = opts.track_mode.mode == TrackMode::kIncremental;
+    }
     // num_triangulated / num_inlier auto-counted in save_track_store_to_idc
 
     const std::string tracks_out = output_dir + "/tracks.isat_tracks";

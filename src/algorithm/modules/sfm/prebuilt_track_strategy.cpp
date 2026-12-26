@@ -151,6 +151,42 @@ TrackUpdate PrebuiltTrackStrategy::finish(TrackContext& ctx) {
   return {};
 }
 
+TrackUpdate PrebuiltTrackStrategy::release_image(TrackContext& ctx, int image) {
+  TrackUpdate u;
+  TrackStore& s = *ctx.store;
+  if (image < 0 || image >= s.num_images())
+    return u;
+  (*ctx.registered)[static_cast<size_t>(image)] = false;
+  const std::vector<int> ids = s.image_all_obs_ids_view(image);
+  for (int oid : ids) {
+    if (!s.is_obs_valid(oid))
+      continue;
+    const int tid = s.obs_track_id(oid);
+    if (!s.is_track_valid(tid) || !s.track_has_triangulated_xyz(tid))
+      continue;
+    // Keep the 2D feature available for relocalization in a separate, untriangulated track.
+    const int detached = s.add_track(0, 0, 0);
+    if (!s.reassign_observation(oid, detached)) {
+      s.mark_track_deleted(detached);
+      continue;
+    }
+    ++u.released_observations;
+    int remaining = 0;
+    for (int other : s.track_all_obs_ids_view(tid)) {
+      if (s.is_obs_valid(other)) {
+        const uint32_t im = s.obs_image_index(other);
+        if (im < ctx.registered->size() && (*ctx.registered)[im])
+          ++remaining;
+      }
+    }
+    if (remaining < 2)
+      s.clear_track_xyz(tid);
+  }
+  if (support_ && support_->ready())
+    support_->sync(s, *ctx.registered);
+  return u;
+}
+
 bool PrebuiltTrackStrategy::validate(const TrackContext& ctx) const {
   return ctx.store && ctx.R && ctx.C && ctx.registered && ctx.cameras && ctx.image_to_camera;
 }

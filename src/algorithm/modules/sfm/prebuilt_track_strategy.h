@@ -28,6 +28,7 @@ public:
                                               double threshold_px) override;
   TrackUpdate finish(TrackContext& ctx) override;
   bool validate(const TrackContext& ctx) const override;
+  TrackUpdate release_image(TrackContext& ctx, int image) override;
   int inlier_grid_coverage(const TrackContext& ctx, const PoseTrial& trial, int width,
                            int height) const override;
 

@@ -53,6 +53,11 @@ struct TrackSaveOptions {
 
   // ── Optional embedded pose/intrinsics (schema 1.3) ──────────────────────
   const SfMResultData* sfm_pose = nullptr;
+
+  /// Optional reconstruction mode and JSON metadata written alongside the tracks.
+  std::string track_mode;
+  std::string track_mode_metadata;
+  bool only_valid_triangulated = false;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -63,6 +68,9 @@ bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
                                std::vector<uint32_t>* image_indices_out = nullptr,
                                ViewGraph* view_graph_out = nullptr,
                                SfMResultData* sfm_pose_out = nullptr);
+
+/// Read optional track mode metadata. Legacy files without a mode are reported as prebuilt.
+bool load_track_mode_metadata(const std::string& path, std::string* metadata_json);
 
 bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t>& image_indices,
                              const std::string& path, const ViewGraph* view_graph = nullptr,

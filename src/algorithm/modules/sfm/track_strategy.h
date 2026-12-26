@@ -65,6 +65,11 @@ struct InitialState {
   uint32_t image1 = 0;
   /// Existing prebuilt initialization, including its snapshot and bootstrap settings.
   std::function<bool(InitialState*)> prebuilt_initialize;
+  /// Solve an initial pair from a temporary store built from direct matches.
+  std::function<bool(const TrackStore& pair_store, int image0, int image1, double median_angle_deg,
+                     Eigen::Matrix3d* R1, Eigen::Vector3d* C1,
+                     std::vector<std::pair<int, Eigen::Vector3d>>* points)>
+      direct_initialize;
 };
 
 struct CandidateOptions {
@@ -104,6 +109,7 @@ public:
                                                       double threshold_px) = 0;
   virtual TrackUpdate finish(TrackContext&) = 0;
   virtual bool validate(const TrackContext&) const = 0;
+  virtual TrackUpdate release_image(TrackContext&, int /*image*/) { return {}; }
   virtual int inlier_grid_coverage(const TrackContext&, const PoseTrial&, int width,
                                    int height) const = 0;
 };

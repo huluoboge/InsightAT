@@ -31,6 +31,7 @@ struct IncrementalTrackOptions {
   int max_completion_edges = 20000;
   int ransac_max_pair_samples = 64;
   bool voted_pnp = false;
+  int cache_mb = 512;
 };
 
 struct TrackModeOptions {

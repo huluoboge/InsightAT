@@ -1,0 +1,27 @@
+set(commit "unknown")
+set(dirty "false")
+find_program(GIT_EXECUTABLE git)
+if(GIT_EXECUTABLE AND EXISTS "${SOURCE_DIR}/.git")
+  execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${SOURCE_DIR}" rev-parse HEAD
+                  OUTPUT_VARIABLE git_commit OUTPUT_STRIP_TRAILING_WHITESPACE
+                  RESULT_VARIABLE result ERROR_QUIET)
+  if(result EQUAL 0)
+    set(commit "${git_commit}")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${SOURCE_DIR}" status --porcelain
+                            --untracked-files=normal -- src CMakeLists.txt
+                    OUTPUT_VARIABLE changes OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(NOT changes STREQUAL "")
+      set(dirty "true")
+    endif()
+  endif()
+endif()
+file(READ "${SOURCE_DIR}/VERSION" version)
+string(STRIP "${version}" version)
+set(content "#pragma once\n#define INSIGHTAT_BUILD_VERSION \"${version}\"\n#define INSIGHTAT_BUILD_COMMIT \"${commit}\"\n#define INSIGHTAT_BUILD_DIRTY ${dirty}\n")
+set(previous "")
+if(EXISTS "${OUTPUT_FILE}")
+  file(READ "${OUTPUT_FILE}" previous)
+endif()
+if(NOT previous STREQUAL content)
+  file(WRITE "${OUTPUT_FILE}" "${content}")
+endif()
