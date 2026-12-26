@@ -30,6 +30,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace insight {
@@ -253,6 +255,27 @@ public:
   /// O(1): number of alive tracks that have been triangulated.
   int num_triangulated_tracks() const { return num_triangulated_; }
 
+  // ── On-demand tracks ──────────────────────────────────────────────────────
+  /// Enable unique (image, feature) observations and record external deletions.
+  /// Requires an empty store.
+  bool enable_unique_features();
+  bool unique_features() const { return unique_features_; }
+  int create_triangulated_track(float x, float y, float z);
+  bool can_attach_feature(int track_id, const Observation& obs) const;
+  /// Create or reactivate the observation of this feature on the target track.
+  int attach_feature(int track_id, const Observation& obs);
+  bool detach_observation(int obs_id);
+  bool merge_triangulated_tracks(int keep, int release, float x, float y, float z);
+  bool delete_triangulated_track(int track_id);
+  int feature_observation(uint32_t image, uint32_t feature) const;
+
+  struct FeatureChanges {
+    std::vector<int> deleted_observations;
+    std::vector<int> cleared_tracks;
+  };
+  FeatureChanges take_feature_changes();
+  bool validate_unique_features(std::string* error = nullptr) const;
+
 private:
   void mark_dirty_image(int image_index);
   void mark_dirty_track(int track_id);
@@ -291,6 +314,10 @@ private:
   std::vector<uint8_t> dirty_track_mark_; ///< 0/1 marker to avoid duplicate dirty_tracks_ entries.
 
   std::vector<int> image_n_tri_; ///< Per-image count of alive obs whose track has kHasTriangulated. Maintained incrementally.
+
+  bool unique_features_ = false;
+  std::unordered_map<uint64_t, int> unique_obs_;
+  FeatureChanges feature_changes_;
 
   uint64_t global_pose_epoch_ = 1; ///< Starts at 1; track_last_tri_epoch_ starts at 0 so all tracks are stale initially.
   std::vector<uint64_t> track_last_tri_epoch_; ///< Per-track epoch at which XYZ was last written. 0 = never triangulated.

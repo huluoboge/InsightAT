@@ -121,6 +121,8 @@ set(ALGORITHM_SOURCES
     modules/sfm/track_strategy.h
     modules/sfm/prebuilt_track_strategy.h
     modules/sfm/prebuilt_track_strategy.cpp
+    modules/sfm/feature_catalog.h
+    modules/sfm/feature_catalog.cpp
     # Incremental SfM excluded from build (files kept); to be re-integrated after stepwise implementation
     # modules/sfm/incremental_sfm.h
     # modules/sfm/incremental_sfm.cpp
@@ -623,3 +625,11 @@ target_link_libraries(InsightATAlgorithm
     PUBLIC
         sfm_module
 )
+
+add_executable(test_feature_catalog modules/sfm/test_feature_catalog.cpp)
+target_link_libraries(test_feature_catalog PRIVATE InsightATAlgorithm glog::glog)
+target_include_directories(test_feature_catalog PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+set_property(TARGET test_feature_catalog PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME FeatureCatalogTests COMMAND test_feature_catalog)
+endif()

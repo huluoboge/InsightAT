@@ -9,8 +9,10 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace insight {
@@ -49,6 +51,12 @@ private:
 };
 
 /// Random-access reader. Keeps only a small LRU of per-image blocks in memory.
+struct VerifiedMatchStats {
+  uint64_t reads = 0;
+  uint64_t hits = 0;
+  uint64_t bytes_read = 0;
+};
+
 class VerifiedMatchIndex {
 public:
   VerifiedMatchIndex() = default;
@@ -64,6 +72,16 @@ public:
   const std::string& path() const { return path_; }
 
   void neighbors(uint32_t image, uint32_t feature, std::vector<VerifiedMatchEdge>* out) const;
+  /// Copy only the edges of one feature.
+  bool feature_neighbors(uint32_t image, uint32_t feature,
+                         std::vector<VerifiedMatchEdge>* out) const;
+  /// Visit all edges of an image without copying them. The callback must not access this index.
+  bool for_each_image_edge(
+      uint32_t image,
+      const std::function<void(uint32_t, const VerifiedMatchEdge&)>& callback) const;
+  /// Use a least-recently-used cache bounded by bytes. Zero restores the default cache.
+  void set_cache_bytes(uint64_t bytes);
+  VerifiedMatchStats stats() const;
   bool load_image(uint32_t image, std::vector<std::vector<VerifiedMatchEdge>>* features_out) const;
 
 private:
@@ -78,10 +96,12 @@ private:
     std::vector<uint32_t> offsets;
     std::vector<VerifiedMatchEdge> edges;
     bool loaded = false;
+    uint64_t last_use = 0;
   };
 
   bool read_exact(uint64_t offset, void* dst, size_t n) const;
   const ImageBlock* image_block(uint32_t image) const;
+  const ImageBlock* cached_image_block_locked(uint32_t image) const;
 
   std::string path_;
   int fd_ = -1;
@@ -90,6 +110,11 @@ private:
   std::vector<ImageMeta> images_;
   mutable std::mutex mu_;
   mutable std::vector<ImageBlock> cache_;
+  uint64_t cache_bytes_limit_ = 0;
+  mutable uint64_t cache_bytes_ = 0;
+  mutable uint64_t clock_ = 0;
+  mutable std::unordered_map<uint32_t, size_t> cache_index_;
+  mutable VerifiedMatchStats stats_;
 };
 
 std::string verified_matches_path_from_tracks(const std::string& tracks_path);

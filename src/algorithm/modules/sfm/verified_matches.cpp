@@ -284,31 +284,94 @@ bool VerifiedMatchIndex::open(const std::string& path) {
     images_[i].max_feature = table[i].max_feature;
     images_[i].n_edges = table[i].n_edges;
   }
-  cache_.assign(kCacheImages, ImageBlock{});
+  cache_.assign(cache_bytes_limit_ == 0 ? kCacheImages : 0, ImageBlock{});
+  cache_index_.clear();
+  cache_bytes_ = 0;
   LOG(INFO) << "Verified matches opened: " << path << " images=" << n_images_
             << " directed_edges=" << directed_edges_;
   return true;
 }
 
-const VerifiedMatchIndex::ImageBlock* VerifiedMatchIndex::image_block(uint32_t image) const {
+namespace {
+uint64_t block_bytes(const std::vector<uint32_t>& offsets,
+                     const std::vector<VerifiedMatchEdge>& edges) {
+  return offsets.size() * sizeof(uint32_t) + edges.size() * sizeof(VerifiedMatchEdge);
+}
+} // namespace
+
+void VerifiedMatchIndex::set_cache_bytes(uint64_t bytes) {
+  std::lock_guard<std::mutex> lock(mu_);
+  cache_bytes_limit_ = bytes;
+  cache_index_.clear();
+  cache_bytes_ = 0;
+  cache_.assign(bytes == 0 ? kCacheImages : 0, ImageBlock{});
+}
+
+VerifiedMatchStats VerifiedMatchIndex::stats() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  return stats_;
+}
+
+const VerifiedMatchIndex::ImageBlock*
+VerifiedMatchIndex::cached_image_block_locked(uint32_t image) const {
   if (fd_ < 0 || image >= static_cast<uint32_t>(n_images_))
     return nullptr;
-  std::lock_guard<std::mutex> lock(mu_);
   ImageBlock* slot = nullptr;
   ImageBlock* empty = nullptr;
-  for (auto& block : cache_) {
-    if (block.loaded && block.image == image)
-      return &block;
-    if (!block.loaded && !empty)
-      empty = &block;
-  }
-  slot = empty ? empty : &cache_.front();
-  if (!empty) {
-    // Evict the first loaded block. Callers copy neighbor lists before the next lookup.
+  if (cache_bytes_limit_ > 0) {
+    const auto found = cache_index_.find(image);
+    if (found != cache_index_.end()) {
+      ImageBlock& b = cache_[found->second];
+      b.last_use = ++clock_;
+      ++stats_.hits;
+      return &b;
+    }
+    const ImageMeta& meta = images_[image];
+    // Evict least recently used blocks. A single oversized block is still retained.
+    while (!cache_.empty() && cache_bytes_ + meta.nbytes > cache_bytes_limit_) {
+      size_t victim = cache_.size();
+      for (size_t i = 0; i < cache_.size(); ++i) {
+        if (!cache_[i].loaded)
+          continue;
+        if (victim == cache_.size() || cache_[i].last_use < cache_[victim].last_use)
+          victim = i;
+      }
+      if (victim == cache_.size())
+        break;
+      ImageBlock& b = cache_[victim];
+      cache_bytes_ -= block_bytes(b.offsets, b.edges);
+      cache_index_.erase(b.image);
+      b.loaded = false;
+      b.offsets.clear();
+      b.edges.clear();
+    }
     for (auto& block : cache_) {
-      if (block.loaded) {
+      if (!block.loaded) {
         slot = &block;
         break;
+      }
+    }
+    if (!slot) {
+      cache_.emplace_back();
+      slot = &cache_.back();
+    }
+  } else {
+    for (auto& block : cache_) {
+      if (block.loaded && block.image == image) {
+        ++stats_.hits;
+        return &block;
+      }
+      if (!block.loaded && !empty)
+        empty = &block;
+    }
+    slot = empty ? empty : &cache_.front();
+    if (!empty) {
+      // Evict the first loaded block. Callers copy neighbor lists before the next lookup.
+      for (auto& block : cache_) {
+        if (block.loaded) {
+          slot = &block;
+          break;
+        }
       }
     }
   }
@@ -318,8 +381,12 @@ const VerifiedMatchIndex::ImageBlock* VerifiedMatchIndex::image_block(uint32_t i
   slot->image = image;
   slot->offsets.clear();
   slot->edges.clear();
+  const size_t slot_index = static_cast<size_t>(slot - cache_.data());
   if (meta.n_edges == 0 || meta.nbytes == 0) {
     slot->loaded = true;
+    slot->last_use = ++clock_;
+    if (cache_bytes_limit_ > 0)
+      cache_index_[image] = slot_index;
     return slot;
   }
   const uint32_t n_off = meta.max_feature + 2;
@@ -343,7 +410,55 @@ const VerifiedMatchIndex::ImageBlock* VerifiedMatchIndex::image_block(uint32_t i
     slot->edges[i].other_feature = disk[i].other_feature;
   }
   slot->loaded = true;
+  slot->last_use = ++clock_;
+  ++stats_.reads;
+  stats_.bytes_read += meta.nbytes;
+  if (cache_bytes_limit_ > 0) {
+    cache_index_[image] = slot_index;
+    cache_bytes_ += block_bytes(slot->offsets, slot->edges);
+  }
   return slot;
+}
+
+const VerifiedMatchIndex::ImageBlock* VerifiedMatchIndex::image_block(uint32_t image) const {
+  std::lock_guard<std::mutex> lock(mu_);
+  return cached_image_block_locked(image);
+}
+
+bool VerifiedMatchIndex::feature_neighbors(uint32_t image, uint32_t feature,
+                                           std::vector<VerifiedMatchEdge>* out) const {
+  if (!out)
+    return false;
+  out->clear();
+  std::lock_guard<std::mutex> lock(mu_);
+  const ImageBlock* b = cached_image_block_locked(image);
+  if (!b)
+    return false;
+  if (b->offsets.empty() || static_cast<size_t>(feature) + 1 >= b->offsets.size())
+    return true;
+  const uint32_t begin = b->offsets[feature];
+  const uint32_t end = b->offsets[static_cast<size_t>(feature) + 1];
+  if (begin > end || end > b->edges.size())
+    return false;
+  out->assign(b->edges.begin() + begin, b->edges.begin() + end);
+  return true;
+}
+
+bool VerifiedMatchIndex::for_each_image_edge(
+    uint32_t image, const std::function<void(uint32_t, const VerifiedMatchEdge&)>& callback) const {
+  std::lock_guard<std::mutex> lock(mu_);
+  const ImageBlock* b = cached_image_block_locked(image);
+  if (!b)
+    return false;
+  for (size_t f = 0; f + 1 < b->offsets.size(); ++f) {
+    const uint32_t begin = b->offsets[f];
+    const uint32_t end = b->offsets[f + 1];
+    if (begin > end || end > b->edges.size())
+      return false;
+    for (uint32_t e = begin; e < end; ++e)
+      callback(static_cast<uint32_t>(f), b->edges[e]);
+  }
+  return true;
 }
 
 void VerifiedMatchIndex::neighbors(uint32_t image, uint32_t feature,
