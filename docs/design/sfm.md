@@ -32,6 +32,8 @@ Ceres 内参块是 10 参数，末项为 OpenCV fisheye 的 `k4`。Brown 路径�
 - `image_index → 观测下标` 的反向索引，使按图像剔除观测是局部操作。
 - 因重投影误差删除的观测可带 `kRestorable`；焦距明显变化后可以重新评估。几何原因删除的观测不会自动恢复。
 
+鱼眼项目支持预建轨迹（`prebuilt`，默认）和按需三角化（`incremental`），见 [fisheye-track-modes.md](fisheye-track-modes.md)。
+
 ## 初始化
 
 `run_initial_pair_loop` 按得分枚举初始对。当前门限包括足够的轨迹支持、E-RANSAC 内点、前向运动比例、最小夹角和 BA RMSE。第一个初始对图像作为世界原点，后续 global BA 固定它。

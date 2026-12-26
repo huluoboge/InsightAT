@@ -10,6 +10,7 @@
 | [pipeline.md](pipeline.md) | 端到端流水线、CLI、工作目录 |
 | [data.md](data.md) | 项目、任务快照、IDC、身份契约 |
 | [sfm.md](sfm.md) | 增量 SfM、Track、内参、BA |
+| [fisheye-track-modes.md](fisheye-track-modes.md) | 鱼眼预建轨迹与按需三角化模式 |
 | [fisheye.md](fisheye.md) | 鱼眼完整支持的架构评估与落地计划。用户初值鱼眼已由 T13 验收；自标定和 CUDA 鱼眼 geo 仍后移或未做 |
 | [fisheye-tasks/README.md](fisheye-tasks/README.md) | 鱼眼计划拆成的可执行任务。T01–T07、T09–T13 已完成；T08 自标定后移 |
 | [runtime.md](runtime.md) | 计算后端、构建、打包、界面 |
