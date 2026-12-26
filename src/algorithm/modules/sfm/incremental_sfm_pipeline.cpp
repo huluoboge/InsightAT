@@ -6211,6 +6211,11 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                  << " images at " << match_path;
       return false;
     }
+    if (verified_matches.enable_mapped_reads()) {
+      LOG(INFO) << "Incremental verified matches: using bounded memory-mapped reads";
+    } else {
+      LOG(WARNING) << "Incremental verified matches: memory mapping unavailable, using block cache";
+    }
     FeatureCatalog catalog;
     if (!catalog.extract(*store_out)) {
       LOG(ERROR) << "Failed to extract a consistent feature catalog from " << tracks_idc_path;

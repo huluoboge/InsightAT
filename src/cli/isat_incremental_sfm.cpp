@@ -656,6 +656,8 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
 }
 
 int main(int argc, char* argv[]) {
+  // The command-line parser removes consumed arguments from argv.
+  const std::vector<std::string> original_command(argv, argv + argc);
   // google::InitGoogleLogging(argv[0]);
   std::string tracks_path;
   std::string project_path;
@@ -1170,7 +1172,7 @@ int main(int argc, char* argv[]) {
     input_record["code"] = {{"version", INSIGHTAT_BUILD_VERSION},
                             {"commit", INSIGHTAT_BUILD_COMMIT},
                             {"dirty", INSIGHTAT_BUILD_DIRTY}};
-    input_record["command"] = std::vector<std::string>(argv, argv + argc);
+    input_record["command"] = original_command;
     input_record["ba_threads"] = ba_threads;
     input_record["hardware_threads"] = std::thread::hardware_concurrency();
     input_record["global_ba_schedule"] = global_ba_schedule;

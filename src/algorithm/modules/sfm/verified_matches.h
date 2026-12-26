@@ -84,6 +84,9 @@ public:
       const std::function<void(uint32_t, const VerifiedMatchEdge&)>& callback) const;
   /// Use a least-recently-used cache bounded by bytes. Zero restores the default cache.
   void set_cache_bytes(uint64_t bytes);
+  /// Read individual features directly from a read-only mapping of the open file.
+  /// Resident mapped pages are limited by the configured cache size.
+  bool enable_mapped_reads();
   VerifiedMatchStats stats() const;
   bool load_image(uint32_t image, std::vector<std::vector<VerifiedMatchEdge>>* features_out) const;
 
@@ -105,8 +108,16 @@ private:
   bool read_exact(uint64_t offset, void* dst, size_t n) const;
   const ImageBlock* image_block(uint32_t image) const;
   const ImageBlock* cached_image_block_locked(uint32_t image) const;
+  void unmap_locked() const;
+  void touch_mapped_locked(uint64_t begin, uint64_t end) const;
+  bool mapped_image_valid(uint32_t image) const;
 
   std::string path_;
+  mutable const char* mapped_ = nullptr;
+  mutable size_t mapped_size_ = 0;
+  mutable std::vector<uint8_t> mapped_state_;
+  mutable size_t mapped_resident_ = 0;
+  mutable size_t mapped_hand_ = 0;
   int fd_ = -1;
   int n_images_ = 0;
   uint64_t directed_edges_ = 0;

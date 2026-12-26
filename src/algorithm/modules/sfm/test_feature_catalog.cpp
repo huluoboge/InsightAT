@@ -86,6 +86,45 @@ int main() {
       CHECK(catalog.count_missing_match_endpoints(index) == 2);
     }
   }
+  {
+    // More than 2 MiB of edges exercises eviction from a small mapped cache.
+    const auto large =
+        (std::filesystem::temp_directory_path() / "isat-mapped-matches-test.isat_cg").string();
+    constexpr uint32_t count = 150000;
+    {
+      VerifiedMatchWriter writer(2);
+      for (uint32_t i = 0; i < count; ++i)
+        writer.add_match(0, i, 1, i);
+      CHECK(writer.finish(large));
+    }
+    {
+      VerifiedMatchIndex index;
+      index.set_cache_bytes(1u << 20);
+      CHECK(index.open(large));
+      CHECK(index.enable_mapped_reads());
+      for (int pass = 0; pass < 2; ++pass) {
+        for (uint32_t i = 0; i < count; i += 997) {
+          std::vector<VerifiedMatchEdge> edges;
+          CHECK(index.feature_neighbors(0, i, &edges));
+          CHECK(edges.size() == 1 && edges[0].other_image == 1 && edges[0].other_feature == i);
+        }
+      }
+      std::vector<VerifiedMatchEdge> edges;
+      CHECK(index.feature_neighbors(0, count, &edges) && edges.empty());
+      CHECK(!index.feature_neighbors(2, 0, &edges));
+      uint32_t visited = 0;
+      bool consistent = true;
+      CHECK(index.for_each_image_edge(1, [&](uint32_t f, const VerifiedMatchEdge& e) {
+        consistent = consistent && f == visited && e.other_image == 0 && e.other_feature == f;
+        ++visited;
+      }));
+      CHECK(consistent && visited == count);
+      CHECK(index.open(path));
+      CHECK(index.feature_neighbors(0, 3, &edges));
+      CHECK(edges.size() == 1 && edges[0].other_image == 1 && edges[0].other_feature == 0);
+    }
+    std::filesystem::remove(large);
+  }
   std::filesystem::remove(path);
 
   TrackStore s;

@@ -6,6 +6,8 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <glog/logging.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace insight {
@@ -16,6 +18,13 @@ constexpr char kMagic[8] = {'I', 'S', 'A', 'T', 'C', 'G', '0', '1'};
 constexpr uint32_t kVersion = 1;
 constexpr size_t kCacheImages = 32;
 constexpr uint64_t kFlushEdges = 1u << 20;
+constexpr size_t kMappedChunk = 1u << 20;
+
+uint32_t mapped_u32(const char* p) {
+  uint32_t v;
+  std::memcpy(&v, p, sizeof(v));
+  return v;
+}
 
 #pragma pack(push, 1)
 struct FileHeader {
@@ -54,10 +63,10 @@ std::string verified_matches_path_from_tracks(const std::string& tracks_path) {
 VerifiedMatchWriter::VerifiedMatchWriter(int n_images) : n_images_(n_images) {
   if (n_images_ <= 0)
     return;
-  spill_dir_ = (std::filesystem::temp_directory_path() /
-                ("isat-cg-" + std::to_string(::getpid()) + "-" +
-                 std::to_string(reinterpret_cast<uintptr_t>(this))))
-                   .string();
+  spill_dir_ =
+      (std::filesystem::temp_directory_path() / ("isat-cg-" + std::to_string(::getpid()) + "-" +
+                                                 std::to_string(reinterpret_cast<uintptr_t>(this))))
+          .string();
   std::error_code ec;
   std::filesystem::create_directories(spill_dir_, ec);
   if (ec) {
@@ -201,8 +210,8 @@ bool VerifiedMatchWriter::finish(const std::string& path) {
     rec.offset = static_cast<uint64_t>(std::ftell(out));
     rec.max_feature = n_slots == 0 ? 0 : max_feature;
     rec.n_edges = static_cast<uint32_t>(edges.size());
-    rec.nbytes = static_cast<uint32_t>(offsets.size() * sizeof(uint32_t) +
-                                       edges.size() * sizeof(DiskEdge));
+    rec.nbytes =
+        static_cast<uint32_t>(offsets.size() * sizeof(uint32_t) + edges.size() * sizeof(DiskEdge));
     if (!offsets.empty() &&
         std::fwrite(offsets.data(), sizeof(uint32_t), offsets.size(), out) != offsets.size()) {
       std::fclose(out);
@@ -231,9 +240,93 @@ bool VerifiedMatchWriter::finish(const std::string& path) {
   return true;
 }
 
+void VerifiedMatchIndex::unmap_locked() const {
+  if (mapped_)
+    ::munmap(const_cast<char*>(mapped_), mapped_size_);
+  mapped_ = nullptr;
+  mapped_size_ = 0;
+  mapped_state_.clear();
+  mapped_resident_ = 0;
+  mapped_hand_ = 0;
+}
+
 VerifiedMatchIndex::~VerifiedMatchIndex() {
+  unmap_locked();
   if (fd_ >= 0)
     ::close(fd_);
+}
+
+bool VerifiedMatchIndex::enable_mapped_reads() {
+  std::lock_guard<std::mutex> lock(mu_);
+  if (mapped_)
+    return true;
+  if (fd_ < 0)
+    return false;
+  struct stat st {};
+  if (::fstat(fd_, &st) != 0 || st.st_size <= 0)
+    return false;
+  const uint64_t size = static_cast<uint64_t>(st.st_size);
+  for (const auto& m : images_) {
+    if (m.offset > size || m.nbytes > size - m.offset)
+      return false;
+  }
+  void* p = ::mmap(nullptr, static_cast<size_t>(size), PROT_READ, MAP_PRIVATE, fd_, 0);
+  if (p == MAP_FAILED)
+    return false;
+  mapped_ = static_cast<const char*>(p);
+  mapped_size_ = static_cast<size_t>(size);
+  mapped_state_.assign((mapped_size_ + kMappedChunk - 1) / kMappedChunk, 0);
+  ::madvise(p, mapped_size_, MADV_RANDOM);
+  return true;
+}
+
+bool VerifiedMatchIndex::mapped_image_valid(uint32_t image) const {
+  const ImageMeta& m = images_[image];
+  if (m.n_edges == 0 || m.nbytes == 0)
+    return true;
+  const uint64_t expect = (static_cast<uint64_t>(m.max_feature) + 2) * sizeof(uint32_t) +
+                          static_cast<uint64_t>(m.n_edges) * sizeof(DiskEdge);
+  return expect == m.nbytes;
+}
+
+void VerifiedMatchIndex::touch_mapped_locked(uint64_t begin, uint64_t end) const {
+  if (end <= begin)
+    return;
+  const size_t first = static_cast<size_t>(begin / kMappedChunk);
+  const size_t last = static_cast<size_t>((end - 1) / kMappedChunk);
+  const size_t limit =
+      cache_bytes_limit_ > 0
+          ? std::max<size_t>(1, static_cast<size_t>(cache_bytes_limit_ / kMappedChunk))
+          : kCacheImages;
+  bool all_resident = true;
+  for (size_t c = first; c <= last; ++c) {
+    if (mapped_state_[c] == 0) {
+      all_resident = false;
+      mapped_state_[c] = 3;
+      ++mapped_resident_;
+      ++stats_.reads;
+      stats_.bytes_read += std::min<uint64_t>(kMappedChunk, mapped_size_ - c * kMappedChunk);
+    } else {
+      mapped_state_[c] |= 2;
+    }
+  }
+  if (all_resident)
+    ++stats_.hits;
+  while (mapped_resident_ > std::max(limit, last - first + 1)) {
+    const size_t c = mapped_hand_;
+    mapped_hand_ = (mapped_hand_ + 1) % mapped_state_.size();
+    if (mapped_state_[c] == 0)
+      continue;
+    if ((mapped_state_[c] & 2) || (c >= first && c <= last)) {
+      mapped_state_[c] &= static_cast<uint8_t>(~2u);
+      continue;
+    }
+    const size_t off = c * kMappedChunk;
+    ::madvise(const_cast<char*>(mapped_ + off), std::min(kMappedChunk, mapped_size_ - off),
+              MADV_DONTNEED);
+    mapped_state_[c] = 0;
+    --mapped_resident_;
+  }
 }
 
 bool VerifiedMatchIndex::read_exact(uint64_t offset, void* dst, size_t n) const {
@@ -249,6 +342,7 @@ bool VerifiedMatchIndex::read_exact(uint64_t offset, void* dst, size_t n) const 
 }
 
 bool VerifiedMatchIndex::open(const std::string& path) {
+  unmap_locked();
   if (fd_ >= 0) {
     ::close(fd_);
     fd_ = -1;
@@ -400,9 +494,8 @@ VerifiedMatchIndex::cached_image_block_locked(uint32_t image) const {
   if (!read_exact(meta.offset, slot->offsets.data(), n_off * sizeof(uint32_t)))
     return nullptr;
   std::vector<DiskEdge> disk(meta.n_edges);
-  if (meta.n_edges > 0 &&
-      !read_exact(meta.offset + n_off * sizeof(uint32_t), disk.data(),
-                  meta.n_edges * sizeof(DiskEdge)))
+  if (meta.n_edges > 0 && !read_exact(meta.offset + n_off * sizeof(uint32_t), disk.data(),
+                                      meta.n_edges * sizeof(DiskEdge)))
     return nullptr;
   slot->edges.resize(meta.n_edges);
   for (uint32_t i = 0; i < meta.n_edges; ++i) {
@@ -430,24 +523,56 @@ bool VerifiedMatchIndex::feature_neighbors(uint32_t image, uint32_t feature,
   if (!out)
     return false;
   out->clear();
-  std::lock_guard<std::mutex> lock(mu_);
-  const ImageBlock* b = cached_image_block_locked(image);
-  if (!b)
-    return false;
-  if (b->offsets.empty() || static_cast<size_t>(feature) + 1 >= b->offsets.size())
-    return true;
-  const uint32_t begin = b->offsets[feature];
-  const uint32_t end = b->offsets[static_cast<size_t>(feature) + 1];
-  if (begin > end || end > b->edges.size())
-    return false;
-  out->assign(b->edges.begin() + begin, b->edges.begin() + end);
-  return true;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!mapped_) {
+      const ImageBlock* b = cached_image_block_locked(image);
+      if (!b)
+        return false;
+      if (b->offsets.empty() || static_cast<size_t>(feature) + 1 >= b->offsets.size())
+        return true;
+      const uint32_t begin = b->offsets[static_cast<size_t>(feature)];
+      const uint32_t end = b->offsets[static_cast<size_t>(feature) + 1];
+      if (begin > end || end > b->edges.size())
+        return false;
+      out->assign(b->edges.begin() + begin, b->edges.begin() + end);
+      return true;
+    }
+  }
+  return for_each_feature_edge(image, feature,
+                               [&](const VerifiedMatchEdge& e) { out->push_back(e); });
 }
 
 bool VerifiedMatchIndex::for_each_feature_edge(
     uint32_t image, uint32_t feature,
     const std::function<void(const VerifiedMatchEdge&)>& callback) const {
   std::lock_guard<std::mutex> lock(mu_);
+  if (mapped_) {
+    if (image >= images_.size() || !mapped_image_valid(image))
+      return false;
+    const ImageMeta& m = images_[image];
+    if (m.n_edges == 0 || m.nbytes == 0 || feature > m.max_feature)
+      return true;
+    const uint64_t off = m.offset + static_cast<uint64_t>(feature) * sizeof(uint32_t);
+    touch_mapped_locked(off, off + 2 * sizeof(uint32_t));
+    const uint32_t begin = mapped_u32(mapped_ + off);
+    const uint32_t end = mapped_u32(mapped_ + off + sizeof(uint32_t));
+    if (begin > end || end > m.n_edges)
+      return false;
+    if (begin == end)
+      return true;
+    const uint64_t edges = m.offset + (static_cast<uint64_t>(m.max_feature) + 2) * sizeof(uint32_t);
+    const uint64_t first = edges + static_cast<uint64_t>(begin) * sizeof(DiskEdge);
+    const uint64_t last = edges + static_cast<uint64_t>(end) * sizeof(DiskEdge);
+    touch_mapped_locked(first, last);
+    for (uint64_t p = first; p < last; p += sizeof(DiskEdge)) {
+      VerifiedMatchEdge e;
+      e.other_image = mapped_u32(mapped_ + p);
+      e.other_feature = mapped_u32(mapped_ + p + sizeof(uint32_t));
+      callback(e);
+    }
+    return true;
+  }
   const ImageBlock* b = cached_image_block_locked(image);
   if (!b)
     return false;
@@ -465,6 +590,29 @@ bool VerifiedMatchIndex::for_each_feature_edge(
 bool VerifiedMatchIndex::for_each_image_edge(
     uint32_t image, const std::function<void(uint32_t, const VerifiedMatchEdge&)>& callback) const {
   std::lock_guard<std::mutex> lock(mu_);
+  if (mapped_) {
+    if (image >= images_.size() || !mapped_image_valid(image))
+      return false;
+    const ImageMeta& m = images_[image];
+    if (m.n_edges == 0 || m.nbytes == 0)
+      return true;
+    touch_mapped_locked(m.offset, m.offset + m.nbytes);
+    const uint64_t edges = m.offset + (static_cast<uint64_t>(m.max_feature) + 2) * sizeof(uint32_t);
+    for (uint64_t f = 0; f <= m.max_feature; ++f) {
+      const uint32_t begin = mapped_u32(mapped_ + m.offset + f * sizeof(uint32_t));
+      const uint32_t end = mapped_u32(mapped_ + m.offset + (f + 1) * sizeof(uint32_t));
+      if (begin > end || end > m.n_edges)
+        return false;
+      for (uint32_t e = begin; e < end; ++e) {
+        const char* p = mapped_ + edges + static_cast<uint64_t>(e) * sizeof(DiskEdge);
+        VerifiedMatchEdge edge;
+        edge.other_image = mapped_u32(p);
+        edge.other_feature = mapped_u32(p + sizeof(uint32_t));
+        callback(static_cast<uint32_t>(f), edge);
+      }
+    }
+    return true;
+  }
   const ImageBlock* b = cached_image_block_locked(image);
   if (!b)
     return false;
