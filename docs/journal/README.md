@@ -40,6 +40,7 @@
 | 2026-12-26 | [room1 直接匹配 baseline](2026-12-26-room1-direct-match-baseline.md) |
 | 2026-12-26 | [room1 直接匹配策略评估](2026-12-26-room1-direct-match-eval.md) |
 | 2026-12-26 | [room2 直接匹配复测](2026-12-26-room2-direct-match-retest.md) |
+| 2026-12-26 | [最终 BA 重投影误差更正](2026-12-26-final-ba-rmse-correction.md) |
 
 ## 历史记录
 
