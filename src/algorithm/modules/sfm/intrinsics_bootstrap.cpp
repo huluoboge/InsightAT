@@ -1,3 +1,4 @@
+#include "track_mode.h"
 #include "intrinsics_bootstrap.h"
 
 #include "../camera/camera_utils.h"
@@ -130,7 +131,8 @@ poselib::RelativePoseOptions make_relative_options(
       static_cast<size_t>(std::max(100, options.ransac_iterations));
   pose_options.ransac.max_iterations = max_iterations;
   pose_options.ransac.min_iterations = std::min<size_t>(100, max_iterations);
-  pose_options.ransac.seed = 0;
+  pose_options.ransac.seed =
+      sfm_random_seed() >= 0 ? static_cast<unsigned long>(sfm_random_seed()) : 0;
   pose_options.max_error = std::max(1.5, 0.004 * std::max(1.0, pixel_scale));
   pose_options.bundle.max_iterations = 50;
   pose_options.bundle.loss_scale = pose_options.max_error;

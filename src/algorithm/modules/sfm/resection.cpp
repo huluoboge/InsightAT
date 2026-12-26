@@ -3,6 +3,7 @@
  * @brief Resection via GPU PnP RANSAC + lightweight Gauss-Newton pose refinement (6-DOF).
  */
 
+#include "track_mode.h"
 #include "resection.h"
 #include "../camera/equirectangular_camera.h"
 
@@ -490,6 +491,8 @@ static bool resection_poselib_pinhole(const std::vector<Eigen::Vector3d>& pts3d,
   }
 
   poselib::AbsolutePoseOptions opt;
+  if (sfm_random_seed() >= 0)
+    opt.ransac.seed = static_cast<unsigned long>(sfm_random_seed());
   opt.max_error = ransac_thresh_px;
   opt.ransac.max_iterations = 10000;
   opt.ransac.min_iterations = 1000;
@@ -590,7 +593,7 @@ static bool resection_spherical_camera(
     if (!camera::pixel_to_bearing(K, pts2d[i], &bearings[i]))
       return false;
   }
-  std::mt19937 rng(0x53f3u);
+  std::mt19937 rng(sfm_random_seed() >= 0 ? static_cast<unsigned>(sfm_random_seed()) : 0x53f3u);
   std::uniform_int_distribution<size_t> sample(0, pts3d.size() - 1);
   int best_count = 0;
   double best_error = std::numeric_limits<double>::infinity();
@@ -689,6 +692,8 @@ static bool resection_poselib_camera(
   }
 
   poselib::AbsolutePoseOptions opt;
+  if (sfm_random_seed() >= 0)
+    opt.ransac.seed = static_cast<unsigned long>(sfm_random_seed());
   opt.max_error = ransac_thresh_px;
   opt.ransac.max_iterations = 10000;
   opt.ransac.min_iterations = 1000;

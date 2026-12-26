@@ -1,3 +1,4 @@
+#include "track_mode.h"
 #include "calibrated_fisheye_geometry.h"
 
 #include "../camera/camera_utils.h"
@@ -201,6 +202,8 @@ bool estimate_calibrated_model_relative_pose(const std::vector<float>& coords, i
     return false;
 
   poselib::RelativePoseOptions opt;
+  if (sfm_random_seed() >= 0)
+    opt.ransac.seed = static_cast<unsigned long>(sfm_random_seed());
   opt.max_error = std::max(0.25f, thresh_px);
   opt.ransac.max_iterations = static_cast<size_t>(std::max(100, ransac_iter));
   opt.ransac.min_iterations =

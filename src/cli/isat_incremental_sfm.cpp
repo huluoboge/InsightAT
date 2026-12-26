@@ -698,6 +698,26 @@ int main(int argc, char* argv[]) {
   std::string verified_matches_path;
   cmd.add(make_option(0, verified_matches_path, "verified-matches")
               .doc("Fisheye verified-match graph (.isat_cg). Default: sibling of the tracks file."));
+  std::string track_mode = "prebuilt";
+  std::string initial_pair, initial_poses, save_initial_poses_path, pose_snapshots;
+  std::string track_mode_config, weak_image_recovery;
+  int random_seed = -1;
+  cmd.add(make_option(0, track_mode, "track-mode")
+              .doc("Fisheye track mode: prebuilt (default) or incremental."));
+  cmd.add(make_option(0, initial_pair, "initial-pair")
+              .doc("Use only the ordered initial image pair i,j (image indices)."));
+  cmd.add(make_option(0, initial_poses, "initial-poses")
+              .doc("JSON file with a shared initial pair and relative pose."));
+  cmd.add(make_option(0, save_initial_poses_path, "save-initial-poses")
+              .doc("Save the initial relative pose to a JSON file."));
+  cmd.add(make_option(0, random_seed, "random-seed")
+              .doc("Nonnegative seed for relative pose, PnP and triangulation sampling."));
+  cmd.add(make_option(0, pose_snapshots, "pose-snapshots")
+              .doc("Write JSON-lines pose snapshots after registrations and global BA."));
+  cmd.add(make_option(0, track_mode_config, "track-mode-config")
+              .doc("JSON configuration for incremental track mode."));
+  cmd.add(make_option(0, weak_image_recovery, "weak-image-recovery")
+              .doc("Fisheye image deregistration: off, colmap or weak."));
   cmd.add(make_switch(0, "fix-intrinsics")
               .doc("Keep camera intrinsics fixed (do not optimize in BA). "));
   int flag_skip_2deg = 1;
@@ -913,6 +933,73 @@ int main(int argc, char* argv[]) {
   }
   opts.refine_logical_tracks = cmd.used("logical-tracks");
   opts.verified_matches_path = verified_matches_path;
+  {
+    auto& mode = opts.track_mode;
+    std::string error;
+    if (track_mode == "prebuilt") {
+      mode.mode = insight::sfm::TrackMode::kPrebuilt;
+    } else if (track_mode == "incremental") {
+      mode.mode = insight::sfm::TrackMode::kIncremental;
+      if (opts.refine_logical_tracks)
+        error = "--track-mode incremental conflicts with --logical-tracks";
+    } else {
+      error = "--track-mode must be prebuilt or incremental";
+    }
+    if (error.empty() && cmd.used("initial-pair") &&
+        !insight::sfm::parse_initial_pair(initial_pair, &mode.initial_image0,
+                                          &mode.initial_image1))
+      error = "--initial-pair must be two distinct nonnegative image indices i,j";
+    if (error.empty() && cmd.used("initial-poses")) {
+      if (!insight::sfm::load_initial_poses(initial_poses, &mode.initial_poses, &error)) {
+        error = "--initial-poses: " + error;
+      } else if (mode.fixed_initial_pair() &&
+                 (mode.initial_image0 != mode.initial_poses.image0 ||
+                  mode.initial_image1 != mode.initial_poses.image1)) {
+        error = "--initial-pair and --initial-poses specify different image pairs";
+      } else {
+        mode.has_initial_poses = true;
+        mode.initial_image0 = mode.initial_poses.image0;
+        mode.initial_image1 = mode.initial_poses.image1;
+      }
+    }
+    if (error.empty() && cmd.used("random-seed")) {
+      if (random_seed < 0)
+        error = "--random-seed must be >= 0";
+      mode.random_seed = random_seed;
+    }
+    if (error.empty() && cmd.used("track-mode-config")) {
+      if (mode.mode != insight::sfm::TrackMode::kIncremental)
+        error = "--track-mode-config requires --track-mode incremental";
+      else if (!insight::sfm::load_incremental_track_options(track_mode_config, &mode.incremental,
+                                                             &error))
+        error = "--track-mode-config: " + error;
+    }
+    if (error.empty() && cmd.used("weak-image-recovery")) {
+      if (weak_image_recovery == "off")
+        mode.weak_image_recovery = insight::sfm::WeakImageRecovery::kOff;
+      else if (weak_image_recovery == "colmap")
+        mode.weak_image_recovery = insight::sfm::WeakImageRecovery::kColmap;
+      else if (weak_image_recovery == "weak")
+        mode.weak_image_recovery = insight::sfm::WeakImageRecovery::kWeak;
+      else
+        error = "--weak-image-recovery must be off, colmap or weak";
+    }
+    if (!error.empty()) {
+      std::cerr << "Error: " << error << "\n";
+      return 1;
+    }
+    mode.save_initial_poses_path = save_initial_poses_path;
+    mode.pose_snapshot_path = pose_snapshots;
+    bool record = false;
+    for (const char* name : {"track-mode", "initial-pair", "initial-poses", "save-initial-poses",
+                             "random-seed", "pose-snapshots", "track-mode-config",
+                             "weak-image-recovery"})
+      record = record || cmd.used(name);
+    if (record) {
+      std::filesystem::create_directories(output_dir);
+      mode.run_config_path = (std::filesystem::path(output_dir) / "run_config.json").string();
+    }
+  }
   if (cmd.used("fix-intrinsics")) {
     opts.global_ba.optimize_intrinsics = false;
     LOG(INFO) << "--fix-intrinsics: camera intrinsics will be held constant in all BA runs.";

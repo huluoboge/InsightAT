@@ -3,6 +3,7 @@
  * @brief Multiview triangulation for incremental SfM (see incremental_triangulation.h).
  */
 
+#include "track_mode.h"
 #include "incremental_triangulation.h"
 
 #include "../camera/camera_utils.h"
@@ -458,7 +459,7 @@ bool robust_triangulate_point_multiview(const std::vector<Eigen::Matrix3d>& R_li
     for (int b = a + 1; b < N; ++b)
       pairs.push_back({a, b});
 
-  std::mt19937 rng(42u);
+  std::mt19937 rng(sfm_random_seed() >= 0 ? static_cast<unsigned>(sfm_random_seed()) : 42u);
   if (static_cast<int>(pairs.size()) > opt.ransac_max_pair_samples) {
     std::shuffle(pairs.begin(), pairs.end(), rng);
     pairs.resize(static_cast<size_t>(opt.ransac_max_pair_samples));

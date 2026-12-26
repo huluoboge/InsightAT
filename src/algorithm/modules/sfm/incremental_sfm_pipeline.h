@@ -12,6 +12,7 @@
 #include "incremental_triangulation.h"
 #include "resection.h"
 #include "resection_batch.h"
+#include "track_mode.h"
 #include "track_store.h"
 #include "view_graph.h"
 #include <Eigen/Core>
@@ -542,6 +543,7 @@ struct DebugOptions {
 };
 
 struct IncrementalSfMOptions {
+  TrackModeOptions track_mode;
   bool refine_logical_tracks = false;
   /// Fisheye verified-match graph. Empty uses the sibling .isat_cg of the tracks file.
   std::string verified_matches_path;
