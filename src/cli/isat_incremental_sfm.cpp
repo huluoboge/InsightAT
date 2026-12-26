@@ -692,6 +692,12 @@ int main(int argc, char* argv[]) {
               .doc("Write snapshot every N SfM iterations (default: 1, requires --debug-dir)"));
   cmd.add(make_option(0, bundler_max_cameras, "bundler-max-cameras")
               .doc("Subsample to at most N cameras in Bundler output (default: all)"));
+  cmd.add(
+      make_switch(0, "logical-tracks")
+          .doc("Experimental fisheye split/merge after global BA (requires hierarchical tracks)"));
+  std::string verified_matches_path;
+  cmd.add(make_option(0, verified_matches_path, "verified-matches")
+              .doc("Fisheye verified-match graph (.isat_cg). Default: sibling of the tracks file."));
   cmd.add(make_switch(0, "fix-intrinsics")
               .doc("Keep camera intrinsics fixed (do not optimize in BA). "));
   int flag_skip_2deg = 1;
@@ -905,6 +911,8 @@ int main(int argc, char* argv[]) {
     opts.global_ba.solver_overrides.num_threads = ba_threads;
     LOG(INFO) << "Ceres BA num_threads=" << ba_threads;
   }
+  opts.refine_logical_tracks = cmd.used("logical-tracks");
+  opts.verified_matches_path = verified_matches_path;
   if (cmd.used("fix-intrinsics")) {
     opts.global_ba.optimize_intrinsics = false;
     LOG(INFO) << "--fix-intrinsics: camera intrinsics will be held constant in all BA runs.";

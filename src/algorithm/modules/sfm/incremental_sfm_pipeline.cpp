@@ -16,8 +16,10 @@
 #include "cuda/ba_outlier_filter.h"
 #include "intrinsics_bootstrap.h"
 #include "observation_depth.h"
+#include "direct_match_support.h"
 #include "resection.h"
 #include "scene_normalization.h"
+#include "verified_matches.h"
 #include "sfm_ba_input.h"
 #include "sfm_cpu_postprocess.h"
 #include "track_store.h"
@@ -6049,11 +6051,11 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       break;
     }
   }
-  std::vector<std::vector<uint32_t>> twoview_neighbors;
+  TrackStore::ImageNeighbors edges;
   if (project_has_fisheye) {
-    LOG(INFO) << "run_incremental_sfm_pipeline: fisheye resection uses observations "
-                 "supported by twoview_ok edges to registered images";
-    twoview_neighbors.resize(static_cast<size_t>(n_images));
+    LOG(INFO) << "run_incremental_sfm_pipeline: fisheye twoview_ok neighbors stay available "
+                 "for guided triangulation";
+    edges.resize(static_cast<size_t>(n_images));
     for (size_t pi = 0; pi < view_graph.num_pairs(); ++pi) {
       const PairGeoInfo& edge = view_graph.pair_at(pi);
       if (!edge.twoview_ok)
@@ -6061,11 +6063,37 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       if (edge.image1_index >= static_cast<uint32_t>(n_images) ||
           edge.image2_index >= static_cast<uint32_t>(n_images))
         continue;
-      twoview_neighbors[edge.image1_index].push_back(edge.image2_index);
-      twoview_neighbors[edge.image2_index].push_back(edge.image1_index);
+      edges[edge.image1_index].push_back(edge.image2_index);
+      edges[edge.image2_index].push_back(edge.image1_index);
     }
   }
 
+  store_out->set_twoview_neighbors(std::move(edges));
+  const auto& twoview_neighbors = store_out->twoview_neighbors();
+  VerifiedMatchIndex verified_matches;
+  DirectMatchSupport direct_support;
+  const bool use_direct_match = project_has_fisheye;
+  if (use_direct_match) {
+    std::string match_path = opts.verified_matches_path;
+    if (match_path.empty())
+      match_path = verified_matches_path_from_tracks(tracks_idc_path);
+    if (!verified_matches.open(match_path) || !direct_support.init(*store_out, &verified_matches)) {
+      LOG(ERROR) << "Fisheye resection requires verified matches at " << match_path;
+      return false;
+    }
+    LOG(INFO) << "run_incremental_sfm_pipeline: fisheye resection uses verified direct matches";
+  }
+  LogicalTrackRefiner refiner;
+  const bool logical =
+      project_has_fisheye && opts.refine_logical_tracks && store_out->has_components();
+  if (logical) {
+    store_out->reserve_tracks(store_out->num_tracks() + store_out->num_observations() / 4);
+    for (int im = 0; im < n_images; ++im)
+      if ((*registered_out)[im])
+        refiner.observe(*store_out, im);
+  } else if (opts.refine_logical_tracks) {
+    LOG(WARNING) << "Ignoring --logical-tracks without a fisheye project and component labels";
+  }
   std::vector<ResectionCandidate> resection_candidates;
 
   // Per-image VisibilityPyramid score cache: avoids rebuilding the pyramid when n_tri has not
@@ -6190,8 +6218,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     std::vector<int> new_registered_image_indices;
     int resection_candidate_min_3d2d = opts.resection.min_3d2d_count;
     if (project_has_fisheye) {
-      resection_candidates = choose_fisheye_twoview_resection_candidates(
-          *store_out, *registered_out, *cameras, image_to_camera_index, twoview_neighbors,
+      resection_candidates = choose_fisheye_direct_match_resection_candidates(
+          *store_out, direct_support, *registered_out, *cameras, image_to_camera_index,
           resection_candidate_min_3d2d, resection_max_candidates,
           opts.resection.min_visibility_coverage,
           static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)));
@@ -6279,9 +6307,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         if (relaxed_min < opts.resection.min_3d2d_count) {
           auto relaxed_candidates =
               project_has_fisheye
-                  ? choose_fisheye_twoview_resection_candidates(
-                        *store_out, *registered_out, *cameras, image_to_camera_index,
-                        twoview_neighbors, relaxed_min, resection_max_candidates,
+                  ? choose_fisheye_direct_match_resection_candidates(
+                        *store_out, direct_support, *registered_out, *cameras,
+                        image_to_camera_index, relaxed_min, resection_max_candidates,
                         opts.resection.min_visibility_coverage,
                         static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)))
                   : choose_resection_candidates(
@@ -6447,6 +6475,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
       Eigen::Vector3d t = Eigen::Vector3d::Zero();
       std::vector<int> pnp_obs_ids;
+      std::vector<int> pnp_track_ids;
       std::vector<char> inlier_mask;
       bool preferred = false;
       bool adaptive = false;
@@ -6484,20 +6513,30 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           (*cameras)[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
       ResectionTrial& tr = trial_results[static_cast<size_t>(ti)];
       tr.image_index = im;
-      std::vector<int> supported_obs;
-      const std::vector<int>* allowed_obs = nullptr;
       if (project_has_fisheye) {
-        collect_twoview_supported_observations(*store_out, im, *registered_out, twoview_neighbors,
-                                               &supported_obs);
-        tr.n_3d2d = static_cast<int>(supported_obs.size());
-        allowed_obs = &supported_obs;
+        std::vector<DirectMatchCorrespondence> corrs;
+        direct_support.collect_correspondences(*store_out, im, *registered_out, &corrs);
+        tr.n_3d2d = static_cast<int>(corrs.size());
+        tr.solved = resection_direct_match(
+            K, *store_out, im, corrs, &tr.R, &tr.t, resection_minliers,
+            opts.resection.ransac_max_error_px, &tr.inliers, &tr.rmse_px, &tr.pnp_obs_ids,
+            &tr.inlier_mask);
+        tr.pnp_track_ids.assign(tr.pnp_obs_ids.size(), -1);
+        for (size_t i = 0; i < tr.pnp_obs_ids.size(); ++i) {
+          for (const auto& c : corrs) {
+            if (c.obs_id == tr.pnp_obs_ids[i]) {
+              tr.pnp_track_ids[i] = c.track_id;
+              break;
+            }
+          }
+        }
       } else {
         tr.n_3d2d = cand.num_3d2d > 0 ? cand.num_3d2d : store_out->image_tri_count(im);
+        tr.solved = resection_single_image(
+            K, *store_out, im, &tr.R, &tr.t, resection_minliers, opts.resection.ransac_max_error_px,
+            &tr.inliers, &tr.rmse_px, /*min_inlier_ratio=*/0.0, /*commit_outliers=*/false,
+            &tr.pnp_obs_ids, &tr.inlier_mask, nullptr);
       }
-      tr.solved = resection_single_image(
-          K, *store_out, im, &tr.R, &tr.t, resection_minliers, opts.resection.ransac_max_error_px,
-          &tr.inliers, &tr.rmse_px, /*min_inlier_ratio=*/0.0, /*commit_outliers=*/false,
-          &tr.pnp_obs_ids, &tr.inlier_mask, allowed_obs);
     };
     const auto evaluate_worker = [&](int worker) {
       for (int ti = worker; ti < max_trials; ti += trial_threads)
@@ -6608,11 +6647,25 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           commit_resection_result(*store_out, best.pnp_obs_ids, best.inlier_mask);
       int n = 0;
       if (committed) {
+        std::vector<int> attached_inliers;
+        if (project_has_fisheye) {
+          attach_direct_match_inliers(store_out, best.pnp_obs_ids, best.pnp_track_ids,
+                                      best.inlier_mask);
+          for (size_t i = 0; i < best.pnp_obs_ids.size(); ++i) {
+            if (!best.inlier_mask[i])
+              continue;
+            const int oid = best.pnp_obs_ids[i];
+            if (store_out->is_obs_valid(oid) &&
+                store_out->obs_track_id(oid) == best.pnp_track_ids[i])
+              attached_inliers.push_back(oid);
+          }
+        }
         const Eigen::Vector3d C = -best.R.transpose() * best.t;
         if (opts.resection.post_resection_reproj_thresh_px > 0.0) {
           const int n_pr = prune_resection_observations_reprojection(
               store_out, best_im, best.R, C, best_K,
-              opts.resection.post_resection_reproj_thresh_px);
+              opts.resection.post_resection_reproj_thresh_px,
+              project_has_fisheye ? &attached_inliers : nullptr);
           if (n_pr > 0)
             VLOG(1) << "  post_resection_reproj: image " << best_im << " pruned " << n_pr
                     << " obs (thr=" << opts.resection.post_resection_reproj_thresh_px << " px)";
@@ -6631,6 +6684,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                                                   *registered_out, image_to_camera_index,
                                                   best.pnp_obs_ids, best.inlier_mask);
         }
+        if (logical)
+          refiner.observe(*store_out, best_im);
         registered_images_buf.push_back(best_im);
         n = 1;
       }
@@ -7160,6 +7215,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           << "ms";
     }
 
+    if (logical && global_ba_ok_this_iter)
+      refiner.refine(*store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras,
+                     image_to_camera_index);
     // Use the post-cleanup point count so points restored by this BA do not trigger the next one.
     if (global_ba_ok_this_iter)
       record_growth_baseline();
@@ -7223,6 +7281,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                       image_to_camera_index, retri_opts_pre);
   LOG(INFO) << "Pre-final-BA retriangulation done. total_tri=" << count_tri_tracks();
 
+  if (logical && !refiner.pending.empty())
+    refiner.refine(*store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras,
+                   image_to_camera_index);
   LOG(INFO) << "Running final global BA...";
   double rmse = 0.0;
   run_ba_with_outlier_detection(store_out, poses_R_out, poses_C_out, *registered_out,

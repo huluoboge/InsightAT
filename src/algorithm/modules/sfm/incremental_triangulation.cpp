@@ -652,12 +652,10 @@ static bool rebuild_registered_arrays_from_track(
 }
 
 static bool robust_triangulate_with_spherical_view(
-    const std::vector<Eigen::Matrix3d>& R_list,
-    const std::vector<Eigen::Vector3d>& C_list,
-    const std::vector<camera::Intrinsics>& cameras,
-    const std::vector<double>& u_px, const std::vector<double>& v_px,
-    const RobustTriangulationOptions& opt,
-    RobustTriangulationResult* out) {
+    const std::vector<Eigen::Matrix3d>& R_list, const std::vector<Eigen::Vector3d>& C_list,
+    const std::vector<camera::Intrinsics>& cameras, const std::vector<double>& u_px,
+    const std::vector<double>& v_px, const RobustTriangulationOptions& opt,
+    RobustTriangulationResult* out, const TrackStore& store, const std::vector<int>& obs_ids) {
   const size_t n = R_list.size();
   if (!out || n < 2)
     return false;
@@ -675,52 +673,72 @@ static bool robust_triangulate_with_spherical_view(
   double best_error = std::numeric_limits<double>::infinity();
   Eigen::Vector3d best_X = Eigen::Vector3d::Zero();
   std::vector<bool> best_mask(n, false);
-  int samples = 0;
-  for (size_t a = 0; a < n; ++a) {
-    for (size_t b = a + 1; b < n; ++b) {
-      if (++samples > opt.ransac_max_pair_samples)
+  // Bound pair enumeration even on long tracks. Prefer supported pairs,
+  // but allow weak pairs to propose a model with a third confirming view.
+  const bool guided = store.has_components() && !store.twoview_neighbors().empty();
+  const size_t budget = std::max(0, opt.ransac_max_pair_samples);
+  std::vector<std::pair<size_t, size_t>> seeds, fallback;
+  for (size_t a = 0; a < n && seeds.size() < budget; ++a) {
+    for (size_t b = a + 1; b < n && seeds.size() < budget; ++b) {
+      if (fallback.size() >= 3 * budget)
         break;
-      const double cosine = directions[a].dot(directions[b]);
-      const double denom = 1.0 - cosine * cosine;
-      if (denom <= 1e-8)
+      const int u = obs_ids[a], v = obs_ids[b];
+      if (!guided || store.component(u) == store.component(v) ||
+          store.twoview_supported(store.obs_image_index(u), store.obs_image_index(v)))
+        seeds.emplace_back(a, b);
+      else
+        fallback.emplace_back(a, b);
+    }
+    if (fallback.size() >= 3 * budget)
+      break;
+  }
+  bool best_weak = false;
+  const size_t supported = seeds.size();
+  for (const auto& pair : fallback) {
+    if (seeds.size() >= budget)
+      break;
+    seeds.push_back(pair);
+  }
+  for (size_t sample = 0; sample < seeds.size(); ++sample) {
+    const auto [a, b] = seeds[sample];
+    const double cosine = directions[a].dot(directions[b]);
+    const double denom = 1.0 - cosine * cosine;
+    if (denom <= 1e-8)
+      continue;
+    const double angle = std::acos(std::clamp(cosine, -1.0, 1.0)) * (180.0 / M_PI);
+    if (angle < opt.min_tri_angle_deg || angle > opt.max_tri_angle_deg)
+      continue;
+    const Eigen::Vector3d baseline = C_list[b] - C_list[a];
+    const double c1 = directions[a].dot(baseline);
+    const double c2 = directions[b].dot(baseline);
+    const double l1 = (c1 - cosine * c2) / denom;
+    const double l2 = (cosine * c1 - c2) / denom;
+    if (l1 <= 1e-9 || l2 <= 1e-9)
+      continue;
+    const Eigen::Vector3d X =
+        0.5 * (C_list[a] + l1 * directions[a] + C_list[b] + l2 * directions[b]);
+    std::vector<bool> mask(n, false);
+    int count = 0;
+    double error = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+      if ((X - C_list[i]).dot(directions[i]) <= 0.0)
         continue;
-      const double angle = std::acos(std::clamp(cosine, -1.0, 1.0)) *
-                           (180.0 / M_PI);
-      if (angle < opt.min_tri_angle_deg || angle > opt.max_tri_angle_deg)
-        continue;
-      const Eigen::Vector3d baseline = C_list[b] - C_list[a];
-      const double c1 = directions[a].dot(baseline);
-      const double c2 = directions[b].dot(baseline);
-      const double l1 = (c1 - cosine * c2) / denom;
-      const double l2 = (cosine * c1 - c2) / denom;
-      if (l1 <= 1e-9 || l2 <= 1e-9)
-        continue;
-      const Eigen::Vector3d X = 0.5 * (
-          C_list[a] + l1 * directions[a] +
-          C_list[b] + l2 * directions[b]);
-      std::vector<bool> mask(n, false);
-      int count = 0;
-      double error = 0.0;
-      for (size_t i = 0; i < n; ++i) {
-        if ((X - C_list[i]).dot(directions[i]) <= 0.0)
-          continue;
-        const double e = reproj_error_px(X, R_list[i], C_list[i],
-                                         cameras[i], u_px[i], v_px[i]);
-        if (e <= opt.ransac_inlier_px) {
-          mask[i] = true;
-          ++count;
-          error += e;
-        }
-      }
-      if (count > best_count || (count == best_count && error < best_error)) {
-        best_count = count;
-        best_error = error;
-        best_X = X;
-        best_mask = std::move(mask);
+      const double e = reproj_error_px(X, R_list[i], C_list[i], cameras[i], u_px[i], v_px[i]);
+      if (e <= opt.ransac_inlier_px) {
+        mask[i] = true;
+        ++count;
+        error += e;
       }
     }
-    if (samples > opt.ransac_max_pair_samples)
-      break;
+    if (sample >= supported && count < 3)
+      continue;
+    if (count > best_count || (count == best_count && error < best_error)) {
+      best_weak = sample >= supported;
+      best_count = count;
+      best_error = error;
+      best_X = X;
+      best_mask = std::move(mask);
+    }
   }
   if (best_count < std::max(2, opt.min_inlier_views))
     return false;
@@ -749,12 +767,214 @@ static bool robust_triangulate_with_spherical_view(
         opt.ransac_inlier_px;
     best_count += best_mask[i];
   }
-  if (best_count < std::max(2, opt.min_inlier_views))
+  if (best_count < std::max(best_weak ? 3 : 2, opt.min_inlier_views))
     return false;
   out->success = true;
   out->X = best_X;
   out->inlier_mask = std::move(best_mask);
   return true;
+}
+
+void LogicalTrackRefiner::observe(const TrackStore& store, int image) {
+  for (int oid : store.image_all_obs_ids_view(image)) {
+    int tid = store.obs_track_id(oid);
+    if (store.track_all_obs_ids_view(tid).size() >= 8)
+      pending.insert(tid);
+  }
+}
+
+void LogicalTrackRefiner::refine(TrackStore& store, const std::vector<Eigen::Matrix3d>& rotations,
+                                 const std::vector<Eigen::Vector3d>& centers,
+                                 const std::vector<bool>& registered,
+                                 const std::vector<camera::Intrinsics>& cameras,
+                                 const std::vector<int>& camera_ids) {
+  if (!store.has_components())
+    return;
+  auto point = [&](int tid) {
+    float x, y, z;
+    store.get_track_xyz(tid, &x, &y, &z);
+    return Eigen::Vector3d(x, y, z);
+  };
+  auto error = [&](int id, const Eigen::Vector3d& X) {
+    auto i = store.obs_image_index(id);
+    const auto& K = cameras[camera_ids[i]];
+    if (!observation_in_front(K, rotations[i], centers[i], X, store.obs_u(id), store.obs_v(id)))
+      return std::numeric_limits<double>::infinity();
+    return reproj_error_px(X, rotations[i], centers[i], K, store.obs_u(id), store.obs_v(id));
+  };
+  auto median = [](std::vector<double> v) {
+    if (v.empty())
+      return std::numeric_limits<double>::infinity();
+    auto m = v.begin() + v.size() / 2;
+    std::nth_element(v.begin(), m, v.end());
+    if (v.size() % 2)
+      return *m;
+    return 0.5 * (*m + *std::max_element(v.begin(), m));
+  };
+  auto cross = [&](const std::vector<int>& ids, const Eigen::Vector3d& X) {
+    std::vector<double> errors;
+    for (int id : ids)
+      errors.push_back(error(id, X));
+    return median(std::move(errors));
+  };
+  auto fit = [&](std::vector<int> ids, double px, Eigen::Vector3d& X, std::vector<int>& inliers) {
+    if (ids.size() < 4)
+      return false;
+    // Prefer the largest component for bounded seed enumeration. Score against
+    // all residual observations, including those in other components.
+    std::map<uint16_t, size_t> counts;
+    for (int id : ids)
+      ++counts[store.component(id)];
+    const auto best =
+        std::max_element(counts.begin(), counts.end(), [](const auto& a, const auto& b) {
+          return a.second < b.second;
+        })->first;
+    std::stable_partition(ids.begin(), ids.end(),
+                          [&](int id) { return store.component(id) == best; });
+    std::vector<Eigen::Matrix3d> R;
+    std::vector<Eigen::Vector3d> C;
+    std::vector<camera::Intrinsics> K;
+    std::vector<double> u, v;
+    for (int id : ids) {
+      auto im = store.obs_image_index(id);
+      R.push_back(rotations[im]);
+      C.push_back(centers[im]);
+      K.push_back(cameras[camera_ids[im]]);
+      u.push_back(store.obs_u(id));
+      v.push_back(store.obs_v(id));
+    }
+    RobustTriangulationOptions opt;
+    opt.min_inlier_views = 4;
+    opt.min_tri_angle_deg = 2;
+    opt.ransac_max_pair_samples = 64;
+    opt.ransac_inlier_px = px;
+    RobustTriangulationResult result;
+    if (!robust_triangulate_with_spherical_view(R, C, K, u, v, opt, &result, store, ids))
+      return false;
+    X = result.X;
+    for (size_t i = 0; i < ids.size(); ++i)
+      if (result.inlier_mask[i])
+        inliers.push_back(ids[i]);
+    // Recheck parallax after refitting, on the final inliers.
+    for (size_t i = 0; i < inliers.size(); ++i) {
+      auto a = (X - centers[store.obs_image_index(inliers[i])]).normalized();
+      for (size_t j = i + 1; j < inliers.size(); ++j) {
+        auto b = (X - centers[store.obs_image_index(inliers[j])]).normalized();
+        if (std::abs(a.dot(b)) <= std::cos(2 * M_PI / 180.0))
+          return true;
+      }
+    }
+    return false;
+  };
+  int splits = 0, merges = 0;
+  auto work = std::move(pending);
+  pending.clear();
+  // A joint fit must explain every live registered observation, not just one side.
+  for (auto it = siblings.begin(); it != siblings.end();) {
+    const int root = it->first;
+    auto& children = it->second;
+    auto live = [&](int tid) {
+      std::vector<int> ids;
+      for (int id : store.track_all_obs_ids_view(tid))
+        if (registered[store.obs_image_index(id)] && store.is_obs_valid(id))
+          ids.push_back(id);
+      return ids;
+    };
+    for (auto c = children.begin(); c != children.end();) {
+      const int child = *c;
+      if (!store.is_track_valid(root) || !store.is_track_valid(child) ||
+          !store.track_has_triangulated_xyz(root) || !store.track_has_triangulated_xyz(child)) {
+        ++c;
+        continue;
+      }
+      auto a = live(root), b = live(child);
+      if (a.size() < 2 || b.size() < 2 ||
+          !(cross(a, point(child)) <= 2 && cross(b, point(root)) <= 2)) {
+        ++c;
+        continue;
+      }
+      a.insert(a.end(), b.begin(), b.end());
+      std::vector<int> joint;
+      Eigen::Vector3d X;
+      if (fit(a, 4, X, joint) && joint.size() == a.size() && store.merge_members(root, child)) {
+        store.set_track_xyz(root, X.x(), X.y(), X.z());
+        work.erase(child);
+        work.erase(root);
+        c = children.erase(c);
+        ++merges;
+      } else
+        ++c;
+    }
+    if (children.empty())
+      it = siblings.erase(it);
+    else
+      ++it;
+  }
+  for (int tid : work) {
+    if (!store.is_track_valid(tid))
+      continue;
+    std::vector<int> ids, primary, remaining, second;
+    for (int id : store.track_all_obs_ids_view(tid))
+      if (registered[store.obs_image_index(id)] &&
+          (store.is_obs_valid(id) || store.is_obs_restorable(id)))
+        ids.push_back(id);
+    if (ids.size() < 8)
+      continue;
+    Eigen::Vector3d X, Y;
+    if (store.track_has_triangulated_xyz(tid)) {
+      X = point(tid);
+      for (int id : ids)
+        if (store.is_obs_valid(id) && error(id, X) <= 4)
+          primary.push_back(id);
+    } else if (!fit(ids, 4, X, primary))
+      continue;
+    if (primary.size() < 4)
+      continue;
+    for (int id : ids)
+      if (error(id, X) > 4)
+        remaining.push_back(id);
+    if (remaining.size() < 4 || !fit(remaining, 4, Y, second))
+      continue;
+    if (!(cross(primary, Y) >= 16 && cross(second, X) >= 16))
+      continue;
+    std::vector<double> ranges;
+    for (int id : primary)
+      ranges.push_back((X - centers[store.obs_image_index(id)]).norm());
+    // SfM scale is arbitrary. Require separation of at least 2% of median range.
+    if ((X - Y).norm() < 0.02 * median(std::move(ranges)))
+      continue;
+    std::set<uint16_t> exclusive, shared;
+    for (int id : primary)
+      shared.insert(store.component(id));
+    for (int id : second)
+      if (!shared.count(store.component(id)))
+        exclusive.insert(store.component(id));
+    auto moved = second;
+    for (int id : store.track_all_obs_ids_view(tid))
+      if (!registered[store.obs_image_index(id)] && exclusive.count(store.component(id)))
+        moved.push_back(id);
+    std::sort(moved.begin(), moved.end());
+    const int child = store.split_members(tid, moved);
+    if (child < 0)
+      continue;
+    siblings[store.group_of(tid)].push_back(child);
+    for (int id : remaining)
+      if (store.obs_track_id(id) == tid && store.is_obs_valid(id))
+        store.mark_observation_deleted_restorable(id);
+    for (int id : primary)
+      if (!store.is_obs_valid(id))
+        store.mark_observation_restored(id);
+    for (int id : second)
+      if (!store.is_obs_valid(id))
+        store.mark_observation_restored(id);
+    store.set_track_xyz(tid, X.x(), X.y(), X.z());
+    store.set_track_xyz(child, Y.x(), Y.y(), Y.z());
+    ++splits;
+    if (remaining.size() >= second.size() + 4)
+      pending.insert(tid);
+  }
+  LOG(INFO) << "logical tracks: checked=" << work.size() << " split=" << splits
+            << " merged=" << merges << " split_groups=" << siblings.size();
 }
 
 /**
@@ -784,6 +1004,9 @@ static bool triangulate_track_common(
 
   RobustTriangulationOptions opt = robust_opt;
   opt.min_tri_angle_deg = min_tri_angle_deg;
+  // A loose full-scan recovery threshold would admit weak bridges directly to BA.
+  if (store->has_components() && !store->twoview_neighbors().empty())
+    opt.ransac_inlier_px = std::min(4.0, opt.ransac_inlier_px);
   const double accept_px = opt.ransac_inlier_px;
 
   // --- Step 1: build registered arrays ---
@@ -814,14 +1037,13 @@ static bool triangulate_track_common(
       K_per_view.begin(), K_per_view.end(), [](const camera::Intrinsics& K) {
         return K.is_equirectangular() || K.is_fisheye();
       });
-  const bool robust_ok = (has_bearing_model
-                              ? robust_triangulate_with_spherical_view(
-                                    R_list, C_list, K_per_view, u_px, v_px,
-                                    opt, &rr)
-                              : robust_triangulate_point_multiview(
-                                    R_list, C_list, rays_n, K_per_view,
-                                    u_px, v_px, opt, &rr)) &&
-                         rr.success;
+  const bool robust_ok =
+      (has_bearing_model
+           ? robust_triangulate_with_spherical_view(R_list, C_list, K_per_view, u_px, v_px, opt,
+                                                    &rr, *store, reg_obs_ids)
+           : robust_triangulate_point_multiview(R_list, C_list, rays_n, K_per_view, u_px, v_px, opt,
+                                                &rr)) &&
+      rr.success;
 
   if (!robust_ok) {
     return set_fail(TriFailCode::kRobustMultiviewFailed);
@@ -922,7 +1144,11 @@ static int retri_restore_deleted_obs_branch_a(
   int n_restored_obs = 0;
   const auto& obs_ids = store->track_all_obs_ids_view(track_id);
   for (int oid : obs_ids) {
-    if (store->is_obs_valid(oid))
+    const bool alive = store->is_obs_valid(oid);
+    const bool guided = store->has_components() && !store->twoview_neighbors().empty();
+    if (alive && !(guided && only_image_mask))
+      continue;
+    if (!alive && guided && !store->is_obs_restorable(oid))
       continue;
     const int im = static_cast<int>(store->obs_image_index(oid));
     if (im < 0 || im >= n_images || !registered[static_cast<size_t>(im)])
@@ -934,6 +1160,29 @@ static int retri_restore_deleted_obs_branch_a(
         reproj_error_px(X, poses_R[static_cast<size_t>(im)], poses_C[static_cast<size_t>(im)], K,
                         static_cast<double>(store->obs_u(oid)),
                         static_cast<double>(store->obs_v(oid)));
+    // Newly registered observations outside the PnP subset also reach BA.
+    // Validate them in the original pixel domain before they can become residuals.
+    if (guided) {
+      bool supported = false;
+      for (int other : obs_ids) {
+        const auto j = store->obs_image_index(other);
+        if (j == static_cast<uint32_t>(im) || !registered[j] || !store->is_obs_valid(other))
+          continue;
+        if (store->component(oid) == store->component(other) || store->twoview_supported(im, j)) {
+          supported = true;
+          break;
+        }
+      }
+      const double gate = std::min(restore_strict_reproj_px, supported ? 4.0 : 2.0);
+      if (!(e <= gate) || !observation_in_front(K, poses_R[im], poses_C[im], X, store->obs_u(oid),
+                                                store->obs_v(oid))) {
+        if (alive)
+          store->mark_observation_deleted_restorable(oid);
+        continue;
+      }
+      if (alive)
+        continue;
+    }
     if (e <= restore_strict_reproj_px) {
       store->mark_observation_restored(oid);
       ++n_restored_obs;

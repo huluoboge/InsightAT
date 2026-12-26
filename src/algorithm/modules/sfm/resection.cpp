@@ -458,8 +458,12 @@ static void mark_pnp_outliers_deleted(TrackStore& store, const std::vector<int>&
   if (pnp_obs_ids.size() != inlier_mask.size())
     return;
   for (size_t i = 0; i < pnp_obs_ids.size(); ++i) {
-    if (!inlier_mask[i])
-      store.mark_observation_deleted(pnp_obs_ids[static_cast<size_t>(i)]);
+    if (!inlier_mask[i]) {
+      if (store.has_components() && !store.twoview_neighbors().empty())
+        store.mark_observation_deleted_restorable(pnp_obs_ids[i]);
+      else
+        store.mark_observation_deleted(pnp_obs_ids[i]);
+    }
   }
 }
 
@@ -738,7 +742,8 @@ static bool resection_poselib_camera(
 
 int prune_resection_observations_reprojection(TrackStore* store, int image_index,
                                               const Eigen::Matrix3d& R, const Eigen::Vector3d& C,
-                                              const camera::Intrinsics& K, double threshold_px) {
+                                              const camera::Intrinsics& K, double threshold_px,
+                                              const std::vector<int>* only_obs_ids) {
   if (!store || threshold_px <= 0.0)
     return 0;
   const int n_images = store->num_images();
@@ -747,11 +752,24 @@ int prune_resection_observations_reprojection(TrackStore* store, int image_index
 
   const double thresh_sq = threshold_px * threshold_px;
   int marked = 0;
+  // For a candidate group, failing projection against the first XYZ does not
+  // rule out a second model. Keep the observation available to the refiner.
+  const auto reject = [&](int oid) {
+    if (store->has_components() && !store->twoview_neighbors().empty())
+      store->mark_observation_deleted_restorable(oid);
+    else
+      store->mark_observation_deleted(oid);
+  };
   std::unordered_set<int> dirty_tracks;
   std::vector<int> obs_ids;
   store->get_image_observation_indices(image_index, &obs_ids);
+  std::unordered_set<int> only;
+  if (only_obs_ids)
+    only.insert(only_obs_ids->begin(), only_obs_ids->end());
 
   for (int obs_id : obs_ids) {
+    if (only_obs_ids && only.find(obs_id) == only.end())
+      continue;
     if (!store->is_obs_valid(obs_id))
       continue;
     const int tid = store->obs_track_id(obs_id);
@@ -767,7 +785,7 @@ int prune_resection_observations_reprojection(TrackStore* store, int image_index
     store->get_obs(obs_id, &depth_obs);
     if (!observation_in_front(K, R, C, X, static_cast<double>(depth_obs.u),
                               static_cast<double>(depth_obs.v))) {
-      store->mark_observation_deleted(obs_id);
+      reject(obs_id);
       dirty_tracks.insert(tid);
       ++marked;
       continue;
@@ -775,7 +793,7 @@ int prune_resection_observations_reprojection(TrackStore* store, int image_index
 
     Eigen::Vector2d predicted;
     if (!camera::project_camera_point(K, p, &predicted)) {
-      store->mark_observation_deleted(obs_id);
+      reject(obs_id);
       dirty_tracks.insert(tid);
       ++marked;
       continue;
@@ -791,7 +809,7 @@ int prune_resection_observations_reprojection(TrackStore* store, int image_index
         : static_cast<double>(obs.u) - u_pred;
     const double dv = static_cast<double>(obs.v) - v_pred;
     if (du * du + dv * dv > thresh_sq) {
-      store->mark_observation_deleted(obs_id);
+      reject(obs_id);
       dirty_tracks.insert(tid);
       ++marked;
     }
@@ -1225,6 +1243,67 @@ bool commit_resection_result(TrackStore& store, const std::vector<int>& pnp_obs_
   if (pnp_obs_ids.empty() || pnp_obs_ids.size() != inlier_mask.size())
     return false;
   mark_pnp_outliers_deleted(store, pnp_obs_ids, inlier_mask);
+  return true;
+}
+
+bool resection_direct_match(const camera::Intrinsics& K, TrackStore& store, int image_index,
+                            const std::vector<DirectMatchCorrespondence>& correspondences,
+                            Eigen::Matrix3d* R_out, Eigen::Vector3d* t_out, int min_inliers,
+                            double ransac_thresh_px, int* inliers_out, double* rmse_px_out,
+                            std::vector<int>* pnp_obs_ids_out, std::vector<char>* inlier_mask_out) {
+  if (!R_out || !t_out)
+    return false;
+  if (pnp_obs_ids_out)
+    pnp_obs_ids_out->clear();
+  if (inlier_mask_out)
+    inlier_mask_out->clear();
+  if (static_cast<int>(correspondences.size()) < min_inliers)
+    return false;
+
+  std::vector<int> pnp_obs_ids;
+  std::vector<Eigen::Vector3d> pts3d;
+  std::vector<Eigen::Vector2d> pts2d;
+  pnp_obs_ids.reserve(correspondences.size());
+  pts3d.reserve(correspondences.size());
+  pts2d.reserve(correspondences.size());
+  for (const auto& c : correspondences) {
+    if (c.obs_id < 0 || c.track_id < 0 || !store.is_obs_valid(c.obs_id))
+      continue;
+    if (static_cast<int>(store.obs_image_index(c.obs_id)) != image_index)
+      continue;
+    if (!store.is_track_valid(c.track_id) || !store.track_has_triangulated_xyz(c.track_id))
+      continue;
+    float x, y, z;
+    store.get_track_xyz(c.track_id, &x, &y, &z);
+    pnp_obs_ids.push_back(c.obs_id);
+    pts3d.emplace_back(static_cast<double>(x), static_cast<double>(y), static_cast<double>(z));
+    pts2d.emplace_back(static_cast<double>(store.obs_u(c.obs_id)),
+                       static_cast<double>(store.obs_v(c.obs_id)));
+  }
+  if (static_cast<int>(pts3d.size()) < min_inliers)
+    return false;
+  if (pnp_obs_ids_out)
+    *pnp_obs_ids_out = pnp_obs_ids;
+  std::vector<char> inlier_full;
+  if (!resection_poselib_camera(pts3d, pts2d, K, min_inliers, ransac_thresh_px, R_out, t_out,
+                                inliers_out, rmse_px_out, &inlier_full, /*min_inlier_ratio=*/0.0))
+    return false;
+  if (inlier_mask_out)
+    *inlier_mask_out = inlier_full;
+  return true;
+}
+
+bool attach_direct_match_inliers(TrackStore* store, const std::vector<int>& pnp_obs_ids,
+                                 const std::vector<int>& pnp_track_ids,
+                                 const std::vector<char>& inlier_mask) {
+  if (!store || pnp_obs_ids.size() != inlier_mask.size() ||
+      pnp_obs_ids.size() != pnp_track_ids.size())
+    return false;
+  for (size_t i = 0; i < pnp_obs_ids.size(); ++i) {
+    if (!inlier_mask[i])
+      continue;
+    attach_observation_to_track(store, pnp_obs_ids[i], pnp_track_ids[i]);
+  }
   return true;
 }
 

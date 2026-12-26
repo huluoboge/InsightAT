@@ -542,6 +542,9 @@ struct DebugOptions {
 };
 
 struct IncrementalSfMOptions {
+  bool refine_logical_tracks = false;
+  /// Fisheye verified-match graph. Empty uses the sibling .isat_cg of the tracks file.
+  std::string verified_matches_path;
   InitPairOptions init;
   ResectionOptions resection;
   IntrinsicsSchedule intrinsics;

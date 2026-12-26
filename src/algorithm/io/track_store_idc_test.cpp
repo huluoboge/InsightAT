@@ -105,3 +105,22 @@ TEST(TrackStoreIdc, TracksWithoutPoseDataRemainReadable) {
   EXPECT_TRUE(restored.track_has_triangulated_xyz(0));
   std::remove(path.c_str());
 }
+
+TEST(TrackStoreIdc, StrongLabelsFollowLiveObservationsAcrossExport) {
+  auto store = MakeOneTrackStore();
+  store.set_num_images(3);
+  store.add_observation(0, 1, 42, 1, 2);
+  store.add_observation(0, 2, 43, 3, 4);
+  store.set_components({0, 195, 451});
+  store.mark_observation_deleted_restorable(1);
+  const std::string path = "/tmp/insightat_strong_labels.isat_tracks";
+  ASSERT_TRUE(insight::sfm::save_track_store_to_idc(store, {0, 1, 2}, path, nullptr, nullptr));
+  insight::sfm::TrackStore restored;
+  ASSERT_TRUE(insight::sfm::load_track_store_from_idc(path, &restored, nullptr, nullptr));
+  ASSERT_TRUE(restored.has_components());
+  ASSERT_EQ(restored.num_observations(), 2u);
+  EXPECT_EQ(restored.component(0), 0);
+  EXPECT_EQ(restored.component(1), 451);
+  EXPECT_EQ(restored.obs_image_index(1), 2u);
+  std::remove(path.c_str());
+}

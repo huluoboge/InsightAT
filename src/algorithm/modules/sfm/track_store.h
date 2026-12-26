@@ -232,6 +232,21 @@ public:
   bool is_obs_restorable(int obs_id) const;
 
   size_t num_tracks() const { return track_xyz_.size() / 3u; }
+  // Shared image graph, sorted once at the start of the fisheye pipeline.
+  using ImageNeighbors = std::vector<std::vector<uint32_t>>;
+  void set_twoview_neighbors(ImageNeighbors edges);
+  const ImageNeighbors& twoview_neighbors() const { return twoview_; }
+  bool twoview_supported(uint32_t a, uint32_t b) const;
+  // Topology changes are committed only between solver calls. Observation IDs never move.
+  // Member IDs supplied to split must be sorted, distinct and owned by the source.
+  int split_members(int source, const std::vector<int>& moved);
+  bool merge_members(int keep, int release);
+  /// Move one observation onto another live track. Observation ids stay stable.
+  bool reassign_observation(int obs_id, int new_track);
+  int group_of(int tid) const;
+  bool has_components() const { return !components_.empty(); }
+  uint16_t component(int oid) const { return components_.at(oid); }
+  void set_components(std::vector<uint16_t> labels);
   size_t num_observations() const { return obs_track_id_.size(); }
   /// O(1): number of alive (valid) observations.
   int num_valid_observations() const { return n_valid_obs_; }
@@ -249,6 +264,9 @@ private:
   std::vector<std::vector<int>>
       track_obs_ids_; // per-track list of global obs indices (for iteration)
 
+  std::vector<int> group_ids_, free_tracks_;
+  ImageNeighbors twoview_;
+  std::vector<uint16_t> components_; // local to one candidate group
   std::vector<int> obs_track_id_;
   std::vector<uint32_t> obs_image_id_;
   std::vector<uint32_t> obs_feature_id_;

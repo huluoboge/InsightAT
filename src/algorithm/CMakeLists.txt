@@ -112,6 +112,10 @@ set(ALGORITHM_SOURCES
     modules/sfm/incremental_triangulation.cpp
     modules/sfm/calibrated_fisheye_geometry.h
     modules/sfm/calibrated_fisheye_geometry.cpp
+    modules/sfm/verified_matches.h
+    modules/sfm/verified_matches.cpp
+    modules/sfm/direct_match_support.h
+    modules/sfm/direct_match_support.cpp
     # Incremental SfM excluded from build (files kept); to be re-integrated after stepwise implementation
     # modules/sfm/incremental_sfm.h
     # modules/sfm/incremental_sfm.cpp
@@ -508,6 +512,22 @@ target_include_directories(test_resection_candidate_cache
 set_property(TARGET test_resection_candidate_cache PROPERTY FOLDER InsightAT/Tests)
 if(BUILD_TESTING)
   add_test(NAME ResectionCandidateCacheTests COMMAND test_resection_candidate_cache)
+endif()
+
+add_executable(test_direct_match_support modules/sfm/test_direct_match_support.cpp)
+target_link_libraries(test_direct_match_support
+    PRIVATE
+        InsightATAlgorithm
+        glog::glog
+)
+target_include_directories(test_direct_match_support
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/..
+        ${CMAKE_SOURCE_DIR}/third_party
+)
+set_property(TARGET test_direct_match_support PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME DirectMatchSupportTests COMMAND test_direct_match_support)
 endif()
 
 if(BUILD_TESTING)

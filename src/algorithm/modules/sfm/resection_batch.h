@@ -96,9 +96,9 @@ std::vector<ResectionCandidate> choose_resection_candidates(
 
 /**
  * Collect alive triangulated observations on \p image_index whose track also has an
- * alive observation on a registered image joined to \p image_index by a twoview_ok edge.
+ * alive registered observation in the same strong component or on a twoview_ok neighbor.
  * \p twoview_neighbors[i] lists images with a twoview_ok edge to image i.
- * Observations that only entered the track through a non-twoview_ok edge are omitted.
+ * Image-level support does not imply a direct match between these features.
  */
 int collect_twoview_supported_observations(
     const TrackStore& store, int image_index, const std::vector<bool>& registered,
@@ -106,7 +106,7 @@ int collect_twoview_supported_observations(
 
 /**
  * Fisheye next-image selection.  Eligibility, coverage, and ranking use only
- * twoview_ok-supported observations from collect_twoview_supported_observations().
+ * supported observations from collect_twoview_supported_observations().
  * Thresholds and the candidate cap match choose_resection_candidates().
  * Perspective callers must keep using choose_resection_candidates().
  */
@@ -115,6 +115,15 @@ std::vector<ResectionCandidate> choose_fisheye_twoview_resection_candidates(
     const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
     const std::vector<std::vector<uint32_t>>& twoview_neighbors, int min_3d2d_count,
     int max_candidates, float min_coverage_good = 0.02f, size_t visibility_pyramid_levels = 6);
+
+class DirectMatchSupport;
+
+/// Fisheye next-image selection from verified direct matches to registered 3D observations.
+std::vector<ResectionCandidate> choose_fisheye_direct_match_resection_candidates(
+    TrackStore& store, DirectMatchSupport& support, const std::vector<bool>& registered,
+    const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
+    int min_3d2d_count, int max_candidates, float min_coverage_good = 0.02f,
+    size_t visibility_pyramid_levels = 6);
 
 /**
  * Run resection for each image in the batch; intrinsics = cameras[image_to_camera_index[im]].

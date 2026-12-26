@@ -6,6 +6,7 @@
 #include "track_store.h"
 #include <algorithm>
 #include <cassert>
+#include <stdexcept>
 
 namespace insight {
 namespace sfm {
@@ -86,6 +87,8 @@ int TrackStore::add_track(float x, float y, float z) {
   track_xyz_.push_back(z);
   track_flags_.push_back(track_flags::kAlive);
   track_obs_ids_.emplace_back();
+  if (!group_ids_.empty())
+    group_ids_.push_back(track_id);
   dirty_track_mark_.push_back(0u);
   retri_pending_mark_.push_back(0u);
   track_last_tri_epoch_.push_back(0u); // 0 < global_pose_epoch_(=1) → stale by default
@@ -107,6 +110,8 @@ int TrackStore::add_observation(int track_id, uint32_t image_index, uint32_t fea
   obs_v_.push_back(v);
   obs_scale_.push_back(scale);
   obs_flags_.push_back(obs_flags::kAlive);
+  if (has_components())
+    components_.clear(); // invalidate labels on structural append
   ++n_valid_obs_;
 
   track_obs_ids_[static_cast<size_t>(track_id)].push_back(obs_id);
@@ -447,6 +452,136 @@ bool TrackStore::is_obs_valid(int obs_id) const {
 int TrackStore::obs_track_id(int obs_id) const {
   assert(obs_id >= 0 && static_cast<size_t>(obs_id) < obs_track_id_.size());
   return obs_track_id_[static_cast<size_t>(obs_id)];
+}
+
+int TrackStore::group_of(int tid) const { return group_ids_.empty() ? tid : group_ids_.at(tid); }
+
+int TrackStore::split_members(int source, const std::vector<int>& moved) {
+  if (!has_components() || !is_track_valid(source) || moved.empty() ||
+      moved.size() >= track_obs_ids_[source].size())
+    return -1;
+  int prev = -1;
+  for (int oid : moved) {
+    if (oid <= prev || size_t(oid) >= num_observations() || obs_track_id_[oid] != source)
+      return -1;
+    prev = oid;
+  }
+  if (group_ids_.empty()) {
+    group_ids_.resize(num_tracks());
+    for (size_t i = 0; i < num_tracks(); ++i)
+      group_ids_[i] = static_cast<int>(i);
+  }
+  int child;
+  if (free_tracks_.empty()) {
+    child = add_track(0, 0, 0);
+  } else {
+    child = free_tracks_.back();
+    free_tracks_.pop_back();
+    track_flags_[child] = track_flags::kAlive;
+    track_last_tri_epoch_[child] = 0;
+    mark_dirty_track(child);
+  }
+  group_ids_[child] = group_ids_[source];
+  track_obs_ids_[child] = moved;
+  auto& ids = track_obs_ids_[source];
+  size_t write = 0, next = 0;
+  for (int oid : ids) {
+    if (next < moved.size() && moved[next] == oid)
+      ++next;
+    else
+      ids[write++] = oid;
+  }
+  ids.resize(write);
+  for (int oid : moved) {
+    int im = obs_image_id_[oid];
+    if (is_obs_valid(oid) && track_has_triangulated_xyz(source))
+      --image_n_tri_[im];
+    obs_track_id_[oid] = child;
+    mark_dirty_image(im);
+  }
+  ++obs_epoch_;
+  ++registration_epoch_;
+  mark_dirty_track(source);
+  return child;
+}
+
+bool TrackStore::merge_members(int keep, int release) {
+  if (keep == release || !is_track_valid(keep) || !is_track_valid(release) ||
+      group_of(keep) != group_of(release) || group_of(release) == release)
+    return false;
+  auto& dst = track_obs_ids_[keep];
+  auto& src = track_obs_ids_[release];
+  const size_t old = dst.size();
+  dst.insert(dst.end(), src.begin(), src.end());
+  std::inplace_merge(dst.begin(), dst.begin() + old, dst.end());
+  mark_track_deleted(release);
+  set_track_retriangulation_flag(release, false);
+  track_flags_[release] = 0;
+  for (int oid : src) {
+    const int im = obs_image_id_[oid];
+    obs_track_id_[oid] = keep;
+    if (is_obs_valid(oid) && track_has_triangulated_xyz(keep))
+      ++image_n_tri_[im];
+    mark_dirty_image(im);
+  }
+  src.clear();
+  free_tracks_.push_back(release);
+  ++obs_epoch_;
+  mark_dirty_track(keep);
+  return true;
+}
+
+bool TrackStore::reassign_observation(int obs_id, int new_track) {
+  if (obs_id < 0 || static_cast<size_t>(obs_id) >= num_observations())
+    return false;
+  if (!is_track_valid(new_track))
+    return false;
+  const int old_track = obs_track_id_[static_cast<size_t>(obs_id)];
+  if (old_track == new_track)
+    return true;
+  if (old_track < 0 || static_cast<size_t>(old_track) >= track_obs_ids_.size())
+    return false;
+  auto& src = track_obs_ids_[static_cast<size_t>(old_track)];
+  auto it = std::find(src.begin(), src.end(), obs_id);
+  if (it == src.end())
+    return false;
+  src.erase(it);
+  track_obs_ids_[static_cast<size_t>(new_track)].push_back(obs_id);
+  obs_track_id_[static_cast<size_t>(obs_id)] = new_track;
+  const int im = static_cast<int>(obs_image_id_[static_cast<size_t>(obs_id)]);
+  if (is_obs_valid(obs_id) && im >= 0 && static_cast<size_t>(im) < image_n_tri_.size()) {
+    if (track_has_triangulated_xyz(old_track) && image_n_tri_[static_cast<size_t>(im)] > 0)
+      --image_n_tri_[static_cast<size_t>(im)];
+    if (track_has_triangulated_xyz(new_track))
+      ++image_n_tri_[static_cast<size_t>(im)];
+  }
+  mark_dirty_image(im);
+  mark_dirty_track(old_track);
+  mark_dirty_track(new_track);
+  ++obs_epoch_;
+  ++registration_epoch_;
+  return true;
+}
+
+void TrackStore::set_twoview_neighbors(ImageNeighbors edges) {
+  for (auto& row : edges) {
+    std::sort(row.begin(), row.end());
+    row.erase(std::unique(row.begin(), row.end()), row.end());
+  }
+  twoview_ = std::move(edges);
+}
+
+bool TrackStore::twoview_supported(uint32_t a, uint32_t b) const {
+  if (a >= twoview_.size())
+    return false;
+  const auto& row = twoview_[a];
+  return std::binary_search(row.begin(), row.end(), b);
+}
+
+void TrackStore::set_components(std::vector<uint16_t> labels) {
+  if (labels.size() != num_observations())
+    throw std::invalid_argument("component count mismatch");
+  components_ = std::move(labels);
 }
 
 void TrackStore::get_obs(int obs_id, Observation* out) const {

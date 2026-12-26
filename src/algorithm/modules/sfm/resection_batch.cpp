@@ -5,6 +5,7 @@
 
 #include "resection_batch.h"
 
+#include "direct_match_support.h"
 #include "resection.h"
 #include "visibility_pyramid.h"
 
@@ -61,6 +62,29 @@ static float build_visibility_score_from_obs_ids(const TrackStore& store,
     ++(*n_tri_out);
   }
   if (*n_tri_out < 4)
+    return 0.0f;
+  const size_t max_s = pyr.MaxScore();
+  if (max_s == 0)
+    return 0.0f;
+  return static_cast<float>(static_cast<double>(pyr.Score()) / static_cast<double>(max_s));
+}
+
+static float build_visibility_score_from_obs_uv(const TrackStore& store,
+                                                const std::vector<int>& obs_ids,
+                                                const camera::Intrinsics& K, size_t num_levels) {
+  size_t W = 0, H = 0;
+  image_size_for_pyramid(K, &W, &H);
+  if (W == 0 || H == 0 || num_levels == 0)
+    return 0.0f;
+  VisibilityPyramid pyr(num_levels, W, H);
+  int n = 0;
+  for (int obs_id : obs_ids) {
+    if (!store.is_obs_valid(obs_id))
+      continue;
+    pyr.SetPoint(static_cast<double>(store.obs_u(obs_id)), static_cast<double>(store.obs_v(obs_id)));
+    ++n;
+  }
+  if (n < 4)
     return 0.0f;
   const size_t max_s = pyr.MaxScore();
   if (max_s == 0)
@@ -360,96 +384,50 @@ std::vector<ResectionCandidate> choose_resection_candidates(
 }
 
 namespace {
-
-bool image_has_registered_twoview_neighbor(
-    int image_index, const std::vector<bool>& registered,
-    const std::vector<std::vector<uint32_t>>& twoview_neighbors) {
-  if (image_index < 0 || static_cast<size_t>(image_index) >= twoview_neighbors.size())
-    return false;
-  for (uint32_t other : twoview_neighbors[static_cast<size_t>(image_index)]) {
-    if (other < registered.size() && registered[other])
-      return true;
-  }
-  return false;
-}
-
-bool track_supported_by_registered_twoview(
-    int track_id, int image_index,
-    const std::vector<std::vector<uint32_t>>& track_registered_images,
-    const std::vector<std::vector<uint32_t>>& twoview_neighbors) {
-  if (track_id < 0 || static_cast<size_t>(track_id) >= track_registered_images.size())
-    return false;
-  if (image_index < 0 || static_cast<size_t>(image_index) >= twoview_neighbors.size())
-    return false;
-  const auto& neighbors = twoview_neighbors[static_cast<size_t>(image_index)];
-  for (uint32_t other : track_registered_images[static_cast<size_t>(track_id)]) {
-    if (std::binary_search(neighbors.begin(), neighbors.end(), other))
-      return true;
-  }
-  return false;
-}
-
-void build_track_registered_images(const TrackStore& store, const std::vector<bool>& registered,
-                                   std::vector<std::vector<uint32_t>>* track_registered_images) {
-  track_registered_images->assign(store.num_tracks(), {});
-  const int n_images = store.num_images();
-  for (int im = 0; im < n_images; ++im) {
-    if (im >= static_cast<int>(registered.size()) || !registered[static_cast<size_t>(im)])
-      continue;
-    const std::vector<int>& obs_ids = store.image_all_obs_ids_view(im);
-    for (int obs_id : obs_ids) {
-      if (!store.is_obs_valid(obs_id))
-        continue;
-      const int tid = store.obs_track_id(obs_id);
-      if (tid < 0 || static_cast<size_t>(tid) >= track_registered_images->size())
-        continue;
-      if (!store.is_track_valid(tid) || !store.track_has_triangulated_xyz(tid))
-        continue;
-      (*track_registered_images)[static_cast<size_t>(tid)].push_back(static_cast<uint32_t>(im));
-    }
-  }
-}
-
-int collect_twoview_supported_observations_precomputed(
-    const TrackStore& store, int image_index, const std::vector<bool>& registered,
-    const std::vector<std::vector<uint32_t>>& twoview_neighbors,
-    const std::vector<std::vector<uint32_t>>& track_registered_images,
-    std::vector<int>* obs_ids_out) {
-  if (obs_ids_out)
-    obs_ids_out->clear();
-  if (!obs_ids_out || image_index < 0 || image_index >= store.num_images())
+// Batch scoring indexes only registered observations. Individual PnP trials
+// visit only tracks visible in that image, without rebuilding the global index.
+using Supports = std::vector<std::vector<int>>;
+int collect_supported(const TrackStore& store, int image, const std::vector<bool>& registered,
+                      const TrackStore::ImageNeighbors& neighbors, const Supports* batch,
+                      std::vector<int>& stamp, std::vector<int>* out) {
+  if (!out)
     return 0;
-  if (!image_has_registered_twoview_neighbor(image_index, registered, twoview_neighbors))
+  out->clear();
+  if (image < 0 || image >= store.num_images() || size_t(image) >= neighbors.size())
     return 0;
-  const std::vector<int>& obs_ids = store.image_all_obs_ids_view(image_index);
-  for (int obs_id : obs_ids) {
-    if (!store.is_obs_valid(obs_id))
+  for (auto im : neighbors[image])
+    if (im < registered.size() && registered[im])
+      stamp[im] = image;
+  for (int oid : store.image_all_obs_ids_view(image)) {
+    if (!store.is_obs_valid(oid))
       continue;
-    const int tid = store.obs_track_id(obs_id);
+    int tid = store.obs_track_id(oid);
     if (!store.is_track_valid(tid) || !store.track_has_triangulated_xyz(tid))
       continue;
-    if (!track_supported_by_registered_twoview(tid, image_index, track_registered_images,
-                                               twoview_neighbors))
-      continue;
-    obs_ids_out->push_back(obs_id);
+    const auto& support = batch ? (*batch)[tid] : store.track_all_obs_ids_view(tid);
+    for (int other : support) {
+      const auto im = store.obs_image_index(other);
+      if (im == static_cast<uint32_t>(image) || im >= registered.size())
+        continue;
+      if (!batch && (!registered[im] || !store.is_obs_valid(other)))
+        continue;
+      if (stamp[im] == image ||
+          (store.has_components() && store.component(oid) == store.component(other))) {
+        out->push_back(oid);
+        break;
+      }
+    }
   }
-  return static_cast<int>(obs_ids_out->size());
+  return static_cast<int>(out->size());
 }
-
 } // namespace
 
 int collect_twoview_supported_observations(
     const TrackStore& store, int image_index, const std::vector<bool>& registered,
     const std::vector<std::vector<uint32_t>>& twoview_neighbors, std::vector<int>* obs_ids_out) {
-  std::vector<std::vector<uint32_t>> track_registered_images;
-  build_track_registered_images(store, registered, &track_registered_images);
-  std::vector<std::vector<uint32_t>> neighbors = twoview_neighbors;
-  for (auto& list : neighbors) {
-    std::sort(list.begin(), list.end());
-    list.erase(std::unique(list.begin(), list.end()), list.end());
-  }
-  return collect_twoview_supported_observations_precomputed(
-      store, image_index, registered, neighbors, track_registered_images, obs_ids_out);
+  std::vector<int> stamp(registered.size(), -1);
+  return collect_supported(store, image_index, registered, twoview_neighbors, nullptr, stamp,
+                           obs_ids_out);
 }
 
 std::vector<ResectionCandidate> choose_fisheye_twoview_resection_candidates(
@@ -481,21 +459,26 @@ std::vector<ResectionCandidate> choose_fisheye_twoview_resection_candidates(
   const size_t n_levels = std::max<size_t>(1, visibility_pyramid_levels);
   const int kSaturationThreshold = 4 * static_cast<int>(1u << (2u * n_levels));
 
-  std::vector<std::vector<uint32_t>> neighbors = twoview_neighbors;
-  for (auto& list : neighbors) {
-    std::sort(list.begin(), list.end());
-    list.erase(std::unique(list.begin(), list.end()), list.end());
+  Supports batch(store.num_tracks());
+  std::vector<int> stamp(registered.size(), -1);
+  for (int im = 0; im < n_images; ++im) {
+    if (!registered[im])
+      continue;
+    for (int oid : store.image_all_obs_ids_view(im)) {
+      if (!store.is_obs_valid(oid))
+        continue;
+      const int tid = store.obs_track_id(oid);
+      if (store.is_track_valid(tid) && store.track_has_triangulated_xyz(tid))
+        batch[tid].push_back(oid);
+    }
   }
-  std::vector<std::vector<uint32_t>> track_registered_images;
-  build_track_registered_images(store, registered, &track_registered_images);
-
   std::vector<ScoredUnreg> scored;
   std::vector<int> supported_obs;
   for (int im = 0; im < n_images; ++im) {
     if (registered[static_cast<size_t>(im)])
       continue;
-    const int n_tri = collect_twoview_supported_observations_precomputed(
-        store, im, registered, neighbors, track_registered_images, &supported_obs);
+    const int n_tri =
+        collect_supported(store, im, registered, twoview_neighbors, &batch, stamp, &supported_obs);
     if (n_tri < min_3d2d_count)
       continue;
     float coverage = 0.0f;
@@ -539,6 +522,82 @@ std::vector<ResectionCandidate> choose_fisheye_twoview_resection_candidates(
     out.push_back(c);
   }
   VLOG(1) << "choose_fisheye_twoview_resection_candidates: " << scored.size() << " eligible → "
+          << n_list;
+  return out;
+}
+
+std::vector<ResectionCandidate> choose_fisheye_direct_match_resection_candidates(
+    TrackStore& store, DirectMatchSupport& support, const std::vector<bool>& registered,
+    const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
+    int min_3d2d_count, int max_candidates, float min_coverage_good,
+    size_t visibility_pyramid_levels) {
+  const int n_images = store.num_images();
+  if (n_images == 0 || static_cast<int>(registered.size()) != n_images || max_candidates <= 0)
+    return {};
+  if (static_cast<int>(image_to_camera_index.size()) != n_images || cameras.empty())
+    return {};
+
+  support.sync(store, registered);
+
+  int n_registered = 0;
+  for (int im = 0; im < n_images; ++im) {
+    if (registered[static_cast<size_t>(im)])
+      ++n_registered;
+  }
+  int max_count = std::max<int>(8, static_cast<int>(std::ceil(n_registered * 0.3)));
+  max_candidates = std::min(max_candidates, max_count);
+  const size_t n_levels = std::max<size_t>(1, visibility_pyramid_levels);
+  const int kSaturationThreshold = 4 * static_cast<int>(1u << (2u * n_levels));
+
+  std::vector<ScoredUnreg> scored;
+  std::vector<int> visible_obs;
+  for (int im = 0; im < n_images; ++im) {
+    if (registered[static_cast<size_t>(im)])
+      continue;
+    const int n_tri = support.visible_count(store, im);
+    if (n_tri < min_3d2d_count)
+      continue;
+    support.visible_observations(store, im, &visible_obs);
+    float coverage = 0.0f;
+    const int cam_idx = image_to_camera_index[static_cast<size_t>(im)];
+    if (cam_idx >= 0 && cam_idx < static_cast<int>(cameras.size())) {
+      if (n_tri >= kSaturationThreshold)
+        coverage = 1.0f;
+      else
+        coverage = build_visibility_score_from_obs_uv(store, visible_obs,
+                                                      cameras[static_cast<size_t>(cam_idx)],
+                                                      n_levels);
+    }
+    ScoredUnreg row;
+    row.count = n_tri;
+    row.coverage = coverage;
+    row.rank_score = compute_resection_rank_score(row.count, row.coverage);
+    row.image_index = im;
+    scored.push_back(row);
+  }
+  if (scored.empty())
+    return {};
+
+  const int n_list = std::min(static_cast<int>(scored.size()), max_candidates);
+  auto better = [min_coverage_good](const ScoredUnreg& a, const ScoredUnreg& b) {
+    return resection_candidate_better(a, b, min_coverage_good);
+  };
+  if (static_cast<int>(scored.size()) > n_list)
+    std::partial_sort(scored.begin(), scored.begin() + n_list, scored.end(), better);
+  else
+    std::sort(scored.begin(), scored.end(), better);
+
+  std::vector<ResectionCandidate> out;
+  out.reserve(static_cast<size_t>(n_list));
+  for (int i = 0; i < n_list; ++i) {
+    const auto& p = scored[static_cast<size_t>(i)];
+    ResectionCandidate c;
+    c.image_index = p.image_index;
+    c.num_3d2d = p.count;
+    c.coverage = p.coverage;
+    out.push_back(c);
+  }
+  VLOG(1) << "choose_fisheye_direct_match_resection_candidates: " << scored.size() << " eligible → "
           << n_list;
   return out;
 }

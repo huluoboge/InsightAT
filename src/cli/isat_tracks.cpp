@@ -20,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -43,6 +44,7 @@
 #include "algorithm/io/track_store_idc.h"
 #include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
 #include "algorithm/modules/sfm/track_store.h"
+#include "algorithm/modules/sfm/verified_matches.h"
 #include "algorithm/modules/sfm/view_graph.h"
 #include "algorithm/modules/sfm/view_graph_loader.h"
 #include "cli_logging.h"
@@ -188,6 +190,11 @@ static uint32_t image_index_from_node_key(uint64_t key) { return static_cast<uin
 // ─────────────────────────────────────────────────────────────────────────────
 
 struct UnionFind {
+  bool hierarchical = false;
+  int redundant_weak = 0;
+  std::deque<std::pair<int, int>> deferred;
+  std::vector<int> strong_root;
+
   std::unordered_map<uint64_t, int> node_id_;
   std::vector<int> parent_;
   std::vector<int> component_size_;
@@ -247,6 +254,10 @@ struct UnionFind {
                   float s2) {
     int id1 = get_or_create(k1, u1, v1, s1);
     int id2 = get_or_create(k2, u2, v2, s2);
+    return merge_ids(id1, id2);
+  }
+
+  bool merge_ids(int id1, int id2) {
     int a = find_by_id(id1);
     int b = find_by_id(id2);
     if (a == b)
@@ -293,6 +304,7 @@ struct InlierMatch {
 };
 
 struct PairRawData {
+  bool strong = false;
   std::vector<InlierMatch> matches;
 };
 
@@ -345,6 +357,15 @@ static void uf_block(UnionFind* uf, const std::vector<PairDesc>& pairs,
     const uint32_t img1 = pairs[static_cast<size_t>(idx_list[bi])].image1_index;
     const uint32_t img2 = pairs[static_cast<size_t>(idx_list[bi])].image2_index;
     for (const InlierMatch& im : rd.matches) {
+      if (uf->hierarchical && !rd.strong) {
+        int a = uf->get_or_create(node_key(img1, im.idx1), im.x1, im.y1, im.s1);
+        int b = uf->get_or_create(node_key(img2, im.idx2), im.x2, im.y2, im.s2);
+        if (uf->find_by_id(a) != uf->find_by_id(b))
+          uf->deferred.emplace_back(a, b);
+        else
+          ++uf->redundant_weak;
+        continue;
+      }
       if (uf->merge_keys(node_key(img1, im.idx1), node_key(img2, im.idx2), im.x1, im.y1, im.s1,
                          im.x2, im.y2, im.s2))
         ++merged;
@@ -362,9 +383,21 @@ static bool pair_requires_model_geometry(const PairDesc& pd,
          (i2 < image_is_fisheye.size() && image_is_fisheye[i2] != 0);
 }
 
+static void record_verified_matches(VerifiedMatchWriter* writer, const std::vector<PairDesc>& pairs,
+                                    const std::vector<int>& idx_list,
+                                    const std::vector<PairRawData>& blk_raw) {
+  if (!writer)
+    return;
+  for (size_t bi = 0; bi < idx_list.size(); ++bi) {
+    const PairDesc& pd = pairs[static_cast<size_t>(idx_list[bi])];
+    for (const InlierMatch& im : blk_raw[bi].matches)
+      writer->add_match(pd.image1_index, im.idx1, pd.image2_index, im.idx2);
+  }
+}
+
 static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
                               const std::vector<uint8_t>& image_is_fisheye, int& total_loaded,
-                              int& total_skipped) {
+                              int& total_skipped, VerifiedMatchWriter* writer) {
   const int n = static_cast<int>(pairs.size());
   const int log_interval = std::max(1, n / 20);
   std::atomic<int> total_done{0};
@@ -442,6 +475,11 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
       fill_pair_raw(blk_raw[static_cast<size_t>(bi)], mask_ptr, mask_size, idx_ptr,
                     idx_sz / sizeof(uint16_t), coord_ptr, coord_sz / sizeof(float), scale_ptr,
                     scale_sz / sizeof(float));
+      if (uf->hierarchical && pair_requires_model_geometry(pd, image_is_fisheye)) {
+        auto& data = blk_raw[static_cast<size_t>(bi)];
+        // Only actual calibrated E inliers participate. No parallax requirement.
+        data.strong = data.matches.size() >= 50 && 4 * data.matches.size() >= 3 * mask_size;
+      }
       if (!blk_raw[static_cast<size_t>(bi)].matches.empty())
         ++blk_loaded;
       else
@@ -457,6 +495,7 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
     // Phase 1 for this block (serial, coord-capturing UF).
     int blk_merged = 0, blk_rejected = 0;
     uf_block(uf, pairs, idx_list, blk_raw, blk_merged, blk_rejected);
+    record_verified_matches(writer, pairs, idx_list, blk_raw);
     merged_total += blk_merged;
     rejected_total += blk_rejected;
     total_loaded += blk_loaded;
@@ -513,6 +552,11 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
       fill_pair_raw(leg_raw[static_cast<size_t>(li)], mask_ptr, mask_size, idx_ptr,
                     idx_sz / sizeof(uint16_t), coord_ptr, coord_sz / sizeof(float), scale_ptr,
                     scale_sz / sizeof(float));
+      if (uf->hierarchical && pair_requires_model_geometry(pd, image_is_fisheye)) {
+        auto& data = leg_raw[static_cast<size_t>(li)];
+        // Only actual calibrated E inliers participate. No parallax requirement.
+        data.strong = data.matches.size() >= 50 && 4 * data.matches.size() >= 3 * mask_size;
+      }
       if (!leg_raw[static_cast<size_t>(li)].matches.empty())
         ++leg_loaded;
       else
@@ -526,6 +570,7 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
     }
     int leg_merged = 0, leg_rejected = 0;
     uf_block(uf, pairs, legacy_idx, leg_raw, leg_merged, leg_rejected);
+    record_verified_matches(writer, pairs, legacy_idx, leg_raw);
     merged_total += leg_merged;
     rejected_total += leg_rejected;
     total_loaded += leg_loaded;
@@ -533,6 +578,22 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
     // leg_raw freed here.
   }
 
+  if (uf->hierarchical) {
+    LOG(INFO) << "Strong pass accepted=" << merged_total << " deferred=" << uf->deferred.size();
+    // The original merged_edges counter also includes already-connected matches.
+    merged_total += uf->redundant_weak;
+    uf->strong_root.resize(uf->parent_.size());
+    for (size_t i = 0; i < uf->parent_.size(); ++i)
+      uf->strong_root[i] = uf->find_by_id(i);
+    while (!uf->deferred.empty()) {
+      auto [a, b] = uf->deferred.front();
+      uf->deferred.pop_front();
+      if (uf->merge_ids(a, b))
+        ++merged_total;
+      else
+        ++rejected_total;
+    }
+  }
   LOG(INFO) << "Phase 0+1 done: loaded=" << total_loaded << " skipped=" << total_skipped
             << " merged_edges=" << merged_total << " rejected_same_image=" << rejected_total
             << " unique_nodes=" << uf->node_id_.size() << " (threads=" << omp_get_max_threads()
@@ -551,6 +612,7 @@ static void phase2_from_nodes(TrackStore* store, UnionFind& uf,
                               const std::unordered_map<int, int>& root_to_track_id) {
   struct ObsEntry {
     int track_id;
+    int strong;
     uint32_t image_index;
     uint32_t feature_id;
     float u, v, scale;
@@ -564,9 +626,10 @@ static void phase2_from_nodes(TrackStore* store, UnionFind& uf,
     auto it = root_to_track_id.find(root);
     if (it == root_to_track_id.end())
       continue;
-    obs.push_back({it->second, image_index_from_node_key(key),
-                   static_cast<uint32_t>(key & 0xFFFFFFFFu), uf.node_u_[static_cast<size_t>(id)],
-                   uf.node_v_[static_cast<size_t>(id)], uf.node_s_[static_cast<size_t>(id)]});
+    obs.push_back({it->second, uf.hierarchical ? uf.strong_root[id] : -1,
+                   image_index_from_node_key(key), static_cast<uint32_t>(key & 0xFFFFFFFFu),
+                   uf.node_u_[static_cast<size_t>(id)], uf.node_v_[static_cast<size_t>(id)],
+                   uf.node_s_[static_cast<size_t>(id)]});
   }
 
   // Sort by (track_id, image_index, feature_id) — required by TrackStore.
@@ -578,8 +641,23 @@ static void phase2_from_nodes(TrackStore* store, UnionFind& uf,
     return a.feature_id < b.feature_id;
   });
 
-  for (const ObsEntry& e : obs)
+  std::vector<uint16_t> labels;
+  std::unordered_map<int, uint32_t> local;
+  int last = -1;
+  for (const ObsEntry& e : obs) {
     store->add_observation(e.track_id, e.image_index, e.feature_id, e.u, e.v, e.scale);
+    if (!uf.hierarchical)
+      continue;
+    if (last != e.track_id) {
+      local.clear();
+      last = e.track_id;
+    }
+    const auto id = local.emplace(e.strong, local.size()).first->second;
+    CHECK_LE(id, UINT16_MAX) << "too many strong components in group " << last;
+    labels.push_back(static_cast<uint16_t>(id));
+  }
+  if (uf.hierarchical)
+    store->set_components(std::move(labels));
 
   LOG(INFO) << "Phase 2: " << obs.size() << " observations from " << uf.node_id_.size()
             << " unique features";
@@ -610,6 +688,7 @@ static FilterStats compact_tracks_min_degree(const TrackStore& src, int n_images
   dst->reserve_tracks(static_cast<size_t>(stats.in_tracks));
   dst->reserve_observations(static_cast<size_t>(stats.in_obs));
 
+  std::vector<uint16_t> labels;
   std::vector<Observation> obs_buf;
   for (int t = 0; t < stats.in_tracks; ++t) {
     if (!src.is_track_valid(t)) {
@@ -623,6 +702,10 @@ static FilterStats compact_tracks_min_degree(const TrackStore& src, int n_images
       stats.removed_obs += deg;
       continue;
     }
+    if (src.has_components())
+      for (int oid : src.track_all_obs_ids_view(t))
+        if (src.is_obs_valid(oid))
+          labels.push_back(src.component(oid));
     // Keep this track
     float x = 0.f, y = 0.f, z = 0.f;
     src.get_track_xyz(t, &x, &y, &z);
@@ -631,6 +714,8 @@ static FilterStats compact_tracks_min_degree(const TrackStore& src, int n_images
       dst->add_observation(new_tid, o.image_index, o.feature_id, o.u, o.v, o.scale);
   }
 
+  if (src.has_components())
+    dst->set_components(std::move(labels));
   stats.out_tracks = static_cast<int>(dst->num_tracks());
   stats.out_obs = static_cast<int>(dst->num_observations());
   return stats;
@@ -665,6 +750,8 @@ int main(int argc, char* argv[]) {
   int num_threads = 0; // 0 = auto (use all available cores)
   cmd.add(make_option(0, num_threads, "num-threads")
               .doc("Number of threads for parallel I/O pre-load. Default=0 (all cores)."));
+  cmd.add(make_switch(0, "hierarchical-uf")
+              .doc("Fisheye: merge high-consensus E inliers first and persist component IDs"));
   cmd.add(make_switch(0, "stats").doc("Only load existing IDC and print stats to stderr"));
   std::string log_level;
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
@@ -772,6 +859,9 @@ int main(int argc, char* argv[]) {
   // ── Phase 0+1 combined: block-interleaved I/O + Union-Find ────────────────
   // Pre-reserve node_id_ to avoid repeated rehash. Estimate: n_images * 512 matched features.
   UnionFind uf;
+  uf.hierarchical =
+      cmd.used("hierarchical-uf") &&
+      std::find(image_is_fisheye.begin(), image_is_fisheye.end(), 1) != image_is_fisheye.end();
   uf.node_id_.reserve(static_cast<size_t>(n_images) * 512u);
   uf.parent_.reserve(static_cast<size_t>(n_images) * 512u);
   uf.component_size_.reserve(static_cast<size_t>(n_images) * 512u);
@@ -783,7 +873,8 @@ int main(int argc, char* argv[]) {
   LOG(INFO) << "Phase 0+1: loading+UF " << pairs.size() << " pairs (block-interleaved)...";
   auto t0 = std::chrono::steady_clock::now();
   int loaded_count = 0, skipped_count = 0;
-  phase0_1_pipeline(pairs, &uf, image_is_fisheye, loaded_count, skipped_count);
+  VerifiedMatchWriter match_writer(n_images);
+  phase0_1_pipeline(pairs, &uf, image_is_fisheye, loaded_count, skipped_count, &match_writer);
   auto t1 = std::chrono::steady_clock::now();
   LOG(INFO) << "Phase 0+1 wall time: "
             << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << " ms";
@@ -838,6 +929,22 @@ int main(int argc, char* argv[]) {
     store = TrackStore{};
   }
 
+  if (store_to_save->has_components()) {
+    size_t counts[5] = {}, observations[5] = {}, largest = 0;
+    for (size_t t = 0; t < store_to_save->num_tracks(); ++t) {
+      const auto& ids = store_to_save->track_all_obs_ids_view(t);
+      size_t n = 0;
+      for (int id : ids)
+        n = std::max(n, size_t(store_to_save->component(id)) + 1);
+      largest = std::max(largest, n);
+      int bin = n <= 3 ? int(n) - 1 : (n <= 8 ? 3 : 4);
+      ++counts[bin];
+      observations[bin] += ids.size();
+    }
+    LOG(INFO) << "Strong components max=" << largest << " bins=1,2,3,4-8,9+";
+    for (int i = 0; i < 5; ++i)
+      LOG(INFO) << "bin " << i << " groups=" << counts[i] << " obs=" << observations[i];
+  }
   std::vector<std::pair<uint32_t, uint32_t>> direct_pairs;
   direct_pairs.reserve(pairs.size());
   for (const auto& p : pairs)
@@ -851,6 +958,11 @@ int main(int argc, char* argv[]) {
   }
   if (!save_track_store_to_idc(*store_to_save, image_indices, output_path, &view_graph))
     return 1;
+  const std::string match_path = verified_matches_path_from_tracks(output_path);
+  if (!match_writer.finish(match_path)) {
+    LOG(ERROR) << "Failed to write verified matches to " << match_path;
+    return 1;
+  }
   print_event({{"type", "tracks.build"},
                {"ok", true},
                {"data",

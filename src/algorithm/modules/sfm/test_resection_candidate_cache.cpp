@@ -208,6 +208,12 @@ int test_twoview_support_ignores_non_ok_track_extension() {
     return fail(
         "an observation whose only registered co-observer is not twoview_ok must not count");
 
+  store.set_components({0, 0, 451, 451});
+  if (collect_twoview_supported_observations(store, 2, registered, neighbors, &supported_obs) != 1)
+    return fail("same component must support pure rotation without a two-view edge");
+  store.set_components({0, 0, 451, 195});
+  if (collect_twoview_supported_observations(store, 2, registered, neighbors, &supported_obs) != 0)
+    return fail("component IDs must not truncate to eight bits");
   std::cout << "  PASS\n";
   return 0;
 }

@@ -1,0 +1,98 @@
+/**
+ * @file  verified_matches.h
+ * @brief Compact on-disk graph of two-view verified feature matches.
+ *
+ * Edges are stored per image so incremental SfM can read one image at a time
+ * without keeping the full match table in memory.
+ */
+
+#pragma once
+
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace insight {
+namespace sfm {
+
+struct VerifiedMatchEdge {
+  uint32_t other_image = 0;
+  uint32_t other_feature = 0;
+};
+
+/// Streaming writer. Buffers verified inlier pairs, then builds a per-image CSR file.
+class VerifiedMatchWriter {
+public:
+  explicit VerifiedMatchWriter(int n_images);
+  ~VerifiedMatchWriter();
+
+  VerifiedMatchWriter(const VerifiedMatchWriter&) = delete;
+  VerifiedMatchWriter& operator=(const VerifiedMatchWriter&) = delete;
+
+  bool ok() const { return ok_; }
+  uint64_t num_undirected_edges() const { return undirected_edges_; }
+
+  void add_match(uint32_t image1, uint32_t feature1, uint32_t image2, uint32_t feature2);
+  bool finish(const std::string& path);
+
+private:
+  bool flush_buffers();
+
+  int n_images_ = 0;
+  bool ok_ = false;
+  uint64_t undirected_edges_ = 0;
+  uint64_t buffered_edges_ = 0;
+  std::string spill_dir_;
+  std::vector<std::string> spill_paths_;
+  std::vector<std::vector<uint32_t>> buffers_; // packed feature, other_image, other_feature
+};
+
+/// Random-access reader. Keeps only a small LRU of per-image blocks in memory.
+class VerifiedMatchIndex {
+public:
+  VerifiedMatchIndex() = default;
+  ~VerifiedMatchIndex();
+
+  VerifiedMatchIndex(const VerifiedMatchIndex&) = delete;
+  VerifiedMatchIndex& operator=(const VerifiedMatchIndex&) = delete;
+
+  bool open(const std::string& path);
+  bool is_open() const { return fd_ >= 0; }
+  int num_images() const { return n_images_; }
+  uint64_t num_directed_edges() const { return directed_edges_; }
+  const std::string& path() const { return path_; }
+
+  void neighbors(uint32_t image, uint32_t feature, std::vector<VerifiedMatchEdge>* out) const;
+  bool load_image(uint32_t image, std::vector<std::vector<VerifiedMatchEdge>>* features_out) const;
+
+private:
+  struct ImageMeta {
+    uint64_t offset = 0;
+    uint32_t nbytes = 0;
+    uint32_t max_feature = 0;
+    uint32_t n_edges = 0;
+  };
+  struct ImageBlock {
+    uint32_t image = 0;
+    std::vector<uint32_t> offsets;
+    std::vector<VerifiedMatchEdge> edges;
+    bool loaded = false;
+  };
+
+  bool read_exact(uint64_t offset, void* dst, size_t n) const;
+  const ImageBlock* image_block(uint32_t image) const;
+
+  std::string path_;
+  int fd_ = -1;
+  int n_images_ = 0;
+  uint64_t directed_edges_ = 0;
+  std::vector<ImageMeta> images_;
+  mutable std::mutex mu_;
+  mutable std::vector<ImageBlock> cache_;
+};
+
+std::string verified_matches_path_from_tracks(const std::string& tracks_path);
+
+} // namespace sfm
+} // namespace insight

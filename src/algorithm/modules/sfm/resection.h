@@ -13,6 +13,7 @@
 #pragma once
 
 #include "../camera/camera_types.h"
+#include "direct_match_support.h"
 #include "track_store.h"
 #include <Eigen/Core>
 #include <vector>
@@ -50,7 +51,8 @@ bool is_resection_stable(int inlier_count, int total_correspondences, double rms
 /// Optional: after resection, prune 3D–2D obs on this image by reprojection (threshold <= 0 skips).
 int prune_resection_observations_reprojection(TrackStore* store, int image_index,
                                               const Eigen::Matrix3d& R, const Eigen::Vector3d& C,
-                                              const camera::Intrinsics& K, double threshold_px);
+                                              const camera::Intrinsics& K, double threshold_px,
+                                              const std::vector<int>* only_obs_ids = nullptr);
 
 /**
  * Run resection for a single unregistered image: PnP RANSAC + pose refinement.
@@ -78,9 +80,22 @@ bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int 
                             std::vector<char>* inlier_mask_out = nullptr,
                             const std::vector<int>* allowed_obs_ids = nullptr);
 
+/// Fisheye trial PnP from explicit 2D observations and logical-track 3D points.
+/// The unregistered observation's current Union-Find track is not used as the 3D source.
+bool resection_direct_match(const camera::Intrinsics& K, TrackStore& store, int image_index,
+                            const std::vector<DirectMatchCorrespondence>& correspondences,
+                            Eigen::Matrix3d* R_out, Eigen::Vector3d* t_out, int min_inliers,
+                            double ransac_thresh_px, int* inliers_out, double* rmse_px_out,
+                            std::vector<int>* pnp_obs_ids_out, std::vector<char>* inlier_mask_out);
+
 /// Commit the exact PnP result from a dry-run without running randomized PnP again.
 bool commit_resection_result(TrackStore& store, const std::vector<int>& pnp_obs_ids,
                              const std::vector<char>& inlier_mask);
+
+/// After fisheye registration, attach PnP inliers to the logical tracks used as 3D points.
+bool attach_direct_match_inliers(TrackStore* store, const std::vector<int>& pnp_obs_ids,
+                                 const std::vector<int>& pnp_track_ids,
+                                 const std::vector<char>& inlier_mask);
 
 /**
  * Count grid cells that contain at least one 3D–2D observation (COLMAP-style

@@ -55,6 +55,12 @@ bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
   auto obs_u = reader.read_blob<float>("obs_u");
   auto obs_v = reader.read_blob<float>("obs_v");
   auto obs_scale = reader.read_blob<float>("obs_scale");
+  std::vector<uint16_t> labels;
+  if (reader.has_blob("obs_strong_component")) {
+    labels = reader.read_blob<uint16_t>("obs_strong_component");
+    if (labels.size() != static_cast<size_t>(num_observations))
+      return false;
+  }
   auto obs_flags = reader.read_blob<uint8_t>("obs_flags");
 
   if (track_xyz.size() != static_cast<size_t>(num_tracks) * 3u ||
@@ -88,6 +94,8 @@ bool load_track_store_from_idc(const std::string& path, TrackStore* store_out,
       store_out->add_observation(t, obs_image_slot[g], obs_feature_id[g], obs_u[g], obs_v[g], s);
     }
   }
+  if (!labels.empty())
+    store_out->set_components(std::move(labels));
   for (int g = 0; g < num_observations; ++g) {
     if (static_cast<size_t>(g) < obs_flags.size() &&
         (obs_flags[static_cast<size_t>(g)] & obs_flags::kAlive) == 0)
@@ -229,6 +237,7 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
   std::vector<uint32_t> track_obs_offset(static_cast<size_t>(n_tracks) + 1);
   std::vector<uint32_t> obs_image_slot, obs_feature_id;
   std::vector<float> obs_u, obs_v, obs_scale;
+  std::vector<uint16_t> labels;
   std::vector<uint8_t> obs_flag_bytes;
   obs_image_slot.reserve(store.num_observations());
   obs_feature_id.reserve(store.num_observations());
@@ -243,6 +252,10 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
     track_obs_offset[t] = static_cast<uint32_t>(offset);
     obs_buf.clear();
     store.get_track_observations(static_cast<int>(t), &obs_buf);
+    if (store.has_components() && store.is_track_valid(t))
+      for (int oid : store.track_all_obs_ids_view(t))
+        if (store.is_obs_valid(oid))
+          labels.push_back(store.component(oid));
     for (const auto& o : obs_buf) {
       obs_image_slot.push_back(o.image_index);
       obs_feature_id.push_back(o.feature_id);
@@ -276,6 +289,12 @@ bool save_track_store_to_idc(const TrackStore& store, const std::vector<uint32_t
                   {static_cast<int>(obs_v.size())});
   writer.add_blob("obs_scale", obs_scale.data(), obs_scale.size() * sizeof(float), "float32",
                   {static_cast<int>(obs_scale.size())});
+  if (!labels.empty()) {
+    if (labels.size() != n_obs)
+      return false;
+    writer.add_blob("obs_strong_component", labels.data(), labels.size() * sizeof(uint16_t),
+                    "uint16", {static_cast<int>(labels.size())});
+  }
   writer.add_blob("obs_flags", obs_flag_bytes.data(), obs_flag_bytes.size() * sizeof(uint8_t),
                   "uint8", {static_cast<int>(obs_flag_bytes.size())});
 

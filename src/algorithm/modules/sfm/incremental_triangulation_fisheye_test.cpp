@@ -207,3 +207,56 @@ TEST(IncrementalTriangulation, BrownDepthStillUsesCameraZ) {
       insight::sfm::reject_outliers_depth(&store, {R, R}, {C0, C1}, {true, true}, 0.0);
   EXPECT_EQ(rejected, 2);
 }
+
+TEST(IncrementalTriangulation, SplitAndMergePreserveOwnersAndReuseSlot) {
+  using namespace insight::sfm;
+  TrackStore store;
+  store.set_num_images(9);
+  const int tid = store.add_track(0, 0, 0);
+  const auto K = hyper_fisheye();
+  std::vector<Eigen::Matrix3d> R(9, Eigen::Matrix3d::Identity());
+  std::vector<Eigen::Vector3d> C(9);
+  std::vector<bool> registered(9, true);
+  registered[8] = false;
+  std::vector<int> cams(9, 0);
+  const Eigen::Vector3d X(0, 0, 5), Y(1.2, 0.3, 5);
+  for (int i = 0; i < 9; ++i) {
+    C[i] = Eigen::Vector3d(0.25 * (i % 4), 0, 0);
+    Eigen::Vector2d pixel;
+    ASSERT_TRUE(insight::camera::project_camera_point(K, (i < 4 ? X : Y) - C[i], &pixel));
+    store.add_observation(tid, i, i, pixel.x(), pixel.y());
+  }
+  store.set_components({0, 0, 0, 0, 1, 1, 451, 451, 451});
+  store.set_twoview_neighbors(TrackStore::ImageNeighbors(9));
+  store.set_track_xyz(tid, 0, 0, 5);
+  for (int i = 4; i < 8; ++i)
+    store.mark_observation_deleted_restorable(i);
+  LogicalTrackRefiner refiner;
+  refiner.observe(store, 4);
+  refiner.refine(store, R, C, registered, {K}, cams);
+  ASSERT_EQ(store.num_tracks(), 2u);
+  const int child = store.obs_track_id(4);
+  ASSERT_NE(child, tid);
+  ASSERT_EQ(store.group_of(child), tid);
+  for (int i = 0; i < 9; ++i) {
+    EXPECT_EQ(store.obs_track_id(i), i < 4 ? tid : child);
+    EXPECT_EQ(store.image_tri_count(i), 1);
+    EXPECT_EQ(store.image_all_obs_ids_view(i).front(), i);
+  }
+  // Pose correction makes both sets consistent with X.
+  for (int i = 4; i < 8; ++i)
+    C[i] += X - Y;
+  store.set_track_xyz(child, 0, 0, 5);
+  refiner.refine(store, R, C, registered, {K}, cams);
+  ASSERT_FALSE(store.is_track_valid(child));
+  for (int i = 0; i < 9; ++i) {
+    EXPECT_EQ(store.obs_track_id(i), tid);
+    EXPECT_EQ(store.image_tri_count(i), 1);
+  }
+  EXPECT_EQ(store.split_members(tid, {4, 4}), -1);
+  EXPECT_EQ(store.split_members(tid, {4, 5, 6, 7}), child);
+  EXPECT_EQ(store.num_tracks(), 2u);
+  EXPECT_EQ(store.image_tri_count(4), 0);
+  EXPECT_TRUE(store.merge_members(tid, child));
+  EXPECT_EQ(store.image_tri_count(4), 1);
+}

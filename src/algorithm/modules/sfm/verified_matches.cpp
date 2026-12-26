@@ -1,0 +1,396 @@
+#include "verified_matches.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <fcntl.h>
+#include <filesystem>
+#include <glog/logging.h>
+#include <unistd.h>
+
+namespace insight {
+namespace sfm {
+namespace {
+
+constexpr char kMagic[8] = {'I', 'S', 'A', 'T', 'C', 'G', '0', '1'};
+constexpr uint32_t kVersion = 1;
+constexpr size_t kCacheImages = 32;
+constexpr uint64_t kFlushEdges = 1u << 20;
+
+#pragma pack(push, 1)
+struct FileHeader {
+  char magic[8];
+  uint32_t version;
+  uint32_t n_images;
+  uint64_t directed_edges;
+};
+
+struct ImageRecord {
+  uint64_t offset;
+  uint32_t nbytes;
+  uint32_t max_feature;
+  uint32_t n_edges;
+};
+
+struct SpillEdge {
+  uint32_t feature;
+  uint32_t other_image;
+  uint32_t other_feature;
+};
+
+struct DiskEdge {
+  uint32_t other_image;
+  uint32_t other_feature;
+};
+#pragma pack(pop)
+
+} // namespace
+
+std::string verified_matches_path_from_tracks(const std::string& tracks_path) {
+  const std::filesystem::path p(tracks_path);
+  return (p.parent_path() / (p.stem().string() + ".isat_cg")).string();
+}
+
+VerifiedMatchWriter::VerifiedMatchWriter(int n_images) : n_images_(n_images) {
+  if (n_images_ <= 0)
+    return;
+  spill_dir_ = (std::filesystem::temp_directory_path() /
+                ("isat-cg-" + std::to_string(::getpid()) + "-" +
+                 std::to_string(reinterpret_cast<uintptr_t>(this))))
+                   .string();
+  std::error_code ec;
+  std::filesystem::create_directories(spill_dir_, ec);
+  if (ec) {
+    LOG(ERROR) << "VerifiedMatchWriter: cannot create spill dir " << spill_dir_;
+    return;
+  }
+  spill_paths_.resize(static_cast<size_t>(n_images_));
+  buffers_.resize(static_cast<size_t>(n_images_));
+  for (int i = 0; i < n_images_; ++i)
+    spill_paths_[static_cast<size_t>(i)] =
+        (std::filesystem::path(spill_dir_) / (std::to_string(i) + ".edges")).string();
+  ok_ = true;
+}
+
+VerifiedMatchWriter::~VerifiedMatchWriter() {
+  if (spill_dir_.empty())
+    return;
+  std::error_code ec;
+  std::filesystem::remove_all(spill_dir_, ec);
+}
+
+bool VerifiedMatchWriter::flush_buffers() {
+  if (!ok_)
+    return false;
+  for (int im = 0; im < n_images_; ++im) {
+    auto& buf = buffers_[static_cast<size_t>(im)];
+    if (buf.empty())
+      continue;
+    FILE* f = std::fopen(spill_paths_[static_cast<size_t>(im)].c_str(), "ab");
+    if (!f) {
+      ok_ = false;
+      LOG(ERROR) << "VerifiedMatchWriter: spill append failed";
+      return false;
+    }
+    const size_t n = buf.size() / 3;
+    std::vector<SpillEdge> edges(n);
+    for (size_t i = 0; i < n; ++i)
+      edges[i] = SpillEdge{buf[i * 3], buf[i * 3 + 1], buf[i * 3 + 2]};
+    const bool wrote = std::fwrite(edges.data(), sizeof(SpillEdge), n, f) == n;
+    std::fclose(f);
+    buf.clear();
+    if (!wrote) {
+      ok_ = false;
+      LOG(ERROR) << "VerifiedMatchWriter: spill write failed";
+      return false;
+    }
+  }
+  buffered_edges_ = 0;
+  return true;
+}
+
+void VerifiedMatchWriter::add_match(uint32_t image1, uint32_t feature1, uint32_t image2,
+                                    uint32_t feature2) {
+  if (!ok_ || image1 == image2)
+    return;
+  if (image1 >= static_cast<uint32_t>(n_images_) || image2 >= static_cast<uint32_t>(n_images_))
+    return;
+  auto& a = buffers_[image1];
+  auto& b = buffers_[image2];
+  a.push_back(feature1);
+  a.push_back(image2);
+  a.push_back(feature2);
+  b.push_back(feature2);
+  b.push_back(image1);
+  b.push_back(feature1);
+  ++undirected_edges_;
+  buffered_edges_ += 2;
+  if (buffered_edges_ >= kFlushEdges)
+    flush_buffers();
+}
+
+bool VerifiedMatchWriter::finish(const std::string& path) {
+  if (!ok_ || !flush_buffers())
+    return false;
+  std::filesystem::path out_path(path);
+  if (out_path.has_parent_path()) {
+    std::error_code ec;
+    std::filesystem::create_directories(out_path.parent_path(), ec);
+  }
+  FILE* out = std::fopen(path.c_str(), "wb");
+  if (!out) {
+    LOG(ERROR) << "VerifiedMatchWriter: cannot write " << path;
+    return false;
+  }
+
+  FileHeader header{};
+  std::memcpy(header.magic, kMagic, 8);
+  header.version = kVersion;
+  header.n_images = static_cast<uint32_t>(n_images_);
+  header.directed_edges = 0;
+  if (std::fwrite(&header, sizeof(header), 1, out) != 1) {
+    std::fclose(out);
+    return false;
+  }
+  std::vector<ImageRecord> table(static_cast<size_t>(n_images_));
+  if (std::fwrite(table.data(), sizeof(ImageRecord), table.size(), out) != table.size()) {
+    std::fclose(out);
+    return false;
+  }
+
+  uint64_t directed = 0;
+  for (int im = 0; im < n_images_; ++im) {
+    std::vector<SpillEdge> edges;
+    FILE* in = std::fopen(spill_paths_[static_cast<size_t>(im)].c_str(), "rb");
+    if (in) {
+      std::fseek(in, 0, SEEK_END);
+      const long bytes = std::ftell(in);
+      std::fseek(in, 0, SEEK_SET);
+      if (bytes > 0 && (bytes % static_cast<long>(sizeof(SpillEdge))) == 0) {
+        edges.resize(static_cast<size_t>(bytes) / sizeof(SpillEdge));
+        if (std::fread(edges.data(), sizeof(SpillEdge), edges.size(), in) != edges.size())
+          edges.clear();
+      }
+      std::fclose(in);
+    }
+    std::sort(edges.begin(), edges.end(), [](const SpillEdge& a, const SpillEdge& b) {
+      if (a.feature != b.feature)
+        return a.feature < b.feature;
+      if (a.other_image != b.other_image)
+        return a.other_image < b.other_image;
+      return a.other_feature < b.other_feature;
+    });
+    edges.erase(std::unique(edges.begin(), edges.end(),
+                            [](const SpillEdge& a, const SpillEdge& b) {
+                              return a.feature == b.feature && a.other_image == b.other_image &&
+                                     a.other_feature == b.other_feature;
+                            }),
+                edges.end());
+
+    uint32_t max_feature = 0;
+    for (const auto& e : edges)
+      max_feature = std::max(max_feature, e.feature);
+    const uint32_t n_slots = edges.empty() ? 0 : (max_feature + 1);
+    std::vector<uint32_t> offsets(n_slots == 0 ? 0 : n_slots + 1, 0);
+    for (const auto& e : edges)
+      ++offsets[e.feature + 1];
+    for (uint32_t f = 0; f < n_slots; ++f)
+      offsets[f + 1] += offsets[f];
+
+    ImageRecord rec;
+    rec.offset = static_cast<uint64_t>(std::ftell(out));
+    rec.max_feature = n_slots == 0 ? 0 : max_feature;
+    rec.n_edges = static_cast<uint32_t>(edges.size());
+    rec.nbytes = static_cast<uint32_t>(offsets.size() * sizeof(uint32_t) +
+                                       edges.size() * sizeof(DiskEdge));
+    if (!offsets.empty() &&
+        std::fwrite(offsets.data(), sizeof(uint32_t), offsets.size(), out) != offsets.size()) {
+      std::fclose(out);
+      return false;
+    }
+    for (const auto& e : edges) {
+      DiskEdge d{e.other_image, e.other_feature};
+      if (std::fwrite(&d, sizeof(d), 1, out) != 1) {
+        std::fclose(out);
+        return false;
+      }
+    }
+    table[static_cast<size_t>(im)] = rec;
+    directed += edges.size();
+  }
+
+  header.directed_edges = directed;
+  if (std::fseek(out, 0, SEEK_SET) != 0 || std::fwrite(&header, sizeof(header), 1, out) != 1 ||
+      std::fwrite(table.data(), sizeof(ImageRecord), table.size(), out) != table.size()) {
+    std::fclose(out);
+    return false;
+  }
+  std::fclose(out);
+  LOG(INFO) << "Verified matches written: " << path << " images=" << n_images_
+            << " directed_edges=" << directed << " undirected=" << undirected_edges_;
+  return true;
+}
+
+VerifiedMatchIndex::~VerifiedMatchIndex() {
+  if (fd_ >= 0)
+    ::close(fd_);
+}
+
+bool VerifiedMatchIndex::read_exact(uint64_t offset, void* dst, size_t n) const {
+  auto* p = static_cast<char*>(dst);
+  size_t got = 0;
+  while (got < n) {
+    const ssize_t r = ::pread(fd_, p + got, n - got, static_cast<off_t>(offset + got));
+    if (r <= 0)
+      return false;
+    got += static_cast<size_t>(r);
+  }
+  return true;
+}
+
+bool VerifiedMatchIndex::open(const std::string& path) {
+  if (fd_ >= 0) {
+    ::close(fd_);
+    fd_ = -1;
+  }
+  path_ = path;
+  fd_ = ::open(path.c_str(), O_RDONLY);
+  if (fd_ < 0) {
+    LOG(ERROR) << "VerifiedMatchIndex: cannot open " << path;
+    return false;
+  }
+  FileHeader header{};
+  if (!read_exact(0, &header, sizeof(header)) || std::memcmp(header.magic, kMagic, 8) != 0 ||
+      header.version != kVersion) {
+    LOG(ERROR) << "VerifiedMatchIndex: bad header in " << path;
+    ::close(fd_);
+    fd_ = -1;
+    return false;
+  }
+  n_images_ = static_cast<int>(header.n_images);
+  directed_edges_ = header.directed_edges;
+  std::vector<ImageRecord> table(static_cast<size_t>(n_images_));
+  if (n_images_ > 0 &&
+      !read_exact(sizeof(header), table.data(), table.size() * sizeof(ImageRecord))) {
+    LOG(ERROR) << "VerifiedMatchIndex: truncated image table in " << path;
+    ::close(fd_);
+    fd_ = -1;
+    return false;
+  }
+  images_.resize(table.size());
+  for (size_t i = 0; i < table.size(); ++i) {
+    images_[i].offset = table[i].offset;
+    images_[i].nbytes = table[i].nbytes;
+    images_[i].max_feature = table[i].max_feature;
+    images_[i].n_edges = table[i].n_edges;
+  }
+  cache_.assign(kCacheImages, ImageBlock{});
+  LOG(INFO) << "Verified matches opened: " << path << " images=" << n_images_
+            << " directed_edges=" << directed_edges_;
+  return true;
+}
+
+const VerifiedMatchIndex::ImageBlock* VerifiedMatchIndex::image_block(uint32_t image) const {
+  if (fd_ < 0 || image >= static_cast<uint32_t>(n_images_))
+    return nullptr;
+  std::lock_guard<std::mutex> lock(mu_);
+  ImageBlock* slot = nullptr;
+  ImageBlock* empty = nullptr;
+  for (auto& block : cache_) {
+    if (block.loaded && block.image == image)
+      return &block;
+    if (!block.loaded && !empty)
+      empty = &block;
+  }
+  slot = empty ? empty : &cache_.front();
+  if (!empty) {
+    // Evict the first loaded block. Callers copy neighbor lists before the next lookup.
+    for (auto& block : cache_) {
+      if (block.loaded) {
+        slot = &block;
+        break;
+      }
+    }
+  }
+
+  const ImageMeta& meta = images_[image];
+  slot->loaded = false;
+  slot->image = image;
+  slot->offsets.clear();
+  slot->edges.clear();
+  if (meta.n_edges == 0 || meta.nbytes == 0) {
+    slot->loaded = true;
+    return slot;
+  }
+  const uint32_t n_off = meta.max_feature + 2;
+  const size_t expect =
+      static_cast<size_t>(n_off) * sizeof(uint32_t) + meta.n_edges * sizeof(DiskEdge);
+  if (expect != meta.nbytes) {
+    LOG(ERROR) << "VerifiedMatchIndex: size mismatch for image " << image;
+    return nullptr;
+  }
+  slot->offsets.resize(n_off);
+  if (!read_exact(meta.offset, slot->offsets.data(), n_off * sizeof(uint32_t)))
+    return nullptr;
+  std::vector<DiskEdge> disk(meta.n_edges);
+  if (meta.n_edges > 0 &&
+      !read_exact(meta.offset + n_off * sizeof(uint32_t), disk.data(),
+                  meta.n_edges * sizeof(DiskEdge)))
+    return nullptr;
+  slot->edges.resize(meta.n_edges);
+  for (uint32_t i = 0; i < meta.n_edges; ++i) {
+    slot->edges[i].other_image = disk[i].other_image;
+    slot->edges[i].other_feature = disk[i].other_feature;
+  }
+  slot->loaded = true;
+  return slot;
+}
+
+void VerifiedMatchIndex::neighbors(uint32_t image, uint32_t feature,
+                                   std::vector<VerifiedMatchEdge>* out) const {
+  if (!out)
+    return;
+  out->clear();
+  std::vector<std::vector<VerifiedMatchEdge>> features;
+  if (!load_image(image, &features) || feature >= features.size())
+    return;
+  *out = std::move(features[feature]);
+}
+
+bool VerifiedMatchIndex::load_image(
+    uint32_t image, std::vector<std::vector<VerifiedMatchEdge>>* features_out) const {
+  if (!features_out)
+    return false;
+  features_out->clear();
+  for (int attempt = 0; attempt < 4; ++attempt) {
+    if (!image_block(image))
+      return false;
+    std::lock_guard<std::mutex> lock(mu_);
+    const ImageBlock* live = nullptr;
+    for (const auto& b : cache_) {
+      if (b.loaded && b.image == image) {
+        live = &b;
+        break;
+      }
+    }
+    if (!live)
+      continue;
+    if (live->offsets.size() < 2)
+      return true;
+    features_out->resize(live->offsets.size() - 1);
+    for (size_t f = 0; f + 1 < live->offsets.size(); ++f) {
+      const uint32_t begin = live->offsets[f];
+      const uint32_t end = live->offsets[f + 1];
+      if (end > live->edges.size() || begin > end) {
+        features_out->clear();
+        return false;
+      }
+      (*features_out)[f].assign(live->edges.begin() + begin, live->edges.begin() + end);
+    }
+    return true;
+  }
+  return false;
+}
+
+} // namespace sfm
+} // namespace insight
