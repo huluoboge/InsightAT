@@ -192,6 +192,8 @@ bool IncrementalTrackStrategy::prepare(TrackContext& ctx) {
   support_.assign(n, 0);
   image_visible_.assign(static_cast<size_t>(catalog_.num_images()), 0);
   failed_version_.assign(n, 0);
+  completion_seen_.assign(n, -1);
+  merge_seen_.assign(n, -1);
   bearing_cameras_ = *ctx.cameras;
   prepared_ = true;
   return true;
@@ -373,6 +375,8 @@ void IncrementalTrackStrategy::release_observation(TrackContext& ctx, int obs,
     return;
   ctx.store->detach_observation(obs);
   visibility_delta(f, -1);
+  completion_seen_[static_cast<size_t>(f)] = -1;
+  merge_seen_[static_cast<size_t>(f)] = -1;
   released_.insert(f);
   failed_version_[static_cast<size_t>(f)] = 0;
   ++stats_.released_observations;
@@ -1102,9 +1106,14 @@ void IncrementalTrackStrategy::complete(TrackContext& ctx, const std::vector<int
     std::unordered_set<int> visited;
     for (int oid : ctx.store->track_all_obs_ids_view(tid)) {
       const int f = obs_to_catalog_[static_cast<size_t>(oid)];
-      if (f >= 0 && visited.insert(f).second)
-        queue.push_back(f);
+      if (f >= 0 && visited.insert(f).second) {
+        if (full_refinement_ || completion_seen_[static_cast<size_t>(f)] != tid)
+          queue.push_back(f);
+        completion_seen_[static_cast<size_t>(f)] = tid;
+      }
     }
+    if (queue.empty())
+      continue;
     int edges = 0;
     bool exhausted = false;
     for (int level = 1; level <= o.complete_max_transitivity && !queue.empty() && !exhausted;
@@ -1129,6 +1138,9 @@ void IncrementalTrackStrategy::complete(TrackContext& ctx, const std::vector<int
           if (attach(ctx, tid, n, update)) {
             ++stats_.completed_observations;
             next.push_back(n);
+            // The last level does not expand further; leave that feature for the next pass.
+            if (level < o.complete_max_transitivity)
+              completion_seen_[static_cast<size_t>(n)] = tid;
           }
         }
         if (exhausted)
@@ -1169,6 +1181,15 @@ bool IncrementalTrackStrategy::try_merge(TrackContext& ctx, int a, int b, TrackU
                                    static_cast<float>(X.y()), static_cast<float>(X.z())))
     return false;
   s.take_feature_changes();
+  for (int oid : s.track_all_obs_ids_view(keep)) {
+    const int f = obs_to_catalog_[static_cast<size_t>(oid)];
+    if (f < 0)
+      continue;
+    if (completion_seen_[static_cast<size_t>(f)] == release)
+      completion_seen_[static_cast<size_t>(f)] = keep;
+    if (merge_seen_[static_cast<size_t>(f)] == release)
+      merge_seen_[static_cast<size_t>(f)] = keep;
+  }
   modified_.erase(release);
   mark_modified(keep);
   ++stats_.merged_tracks;
@@ -1192,6 +1213,10 @@ void IncrementalTrackStrategy::merge(TrackContext& ctx, const std::vector<int>& 
       const int f = obs_to_catalog_[static_cast<size_t>(obs[k])];
       if (f < 0)
         continue;
+      // A newly attached neighboring feature searches the same connection from its own side.
+      if (!full_refinement_ && merge_seen_[static_cast<size_t>(f)] == tid)
+        continue;
+      merge_seen_[static_cast<size_t>(f)] = tid;
       neighbors(f, &nbrs);
       for (int n : nbrs) {
         if (!is_registered(ctx, catalog_.image(n)))
@@ -1215,14 +1240,23 @@ void IncrementalTrackStrategy::merge(TrackContext& ctx, const std::vector<int>& 
   }
 }
 
-void IncrementalTrackStrategy::complete_and_merge(TrackContext& ctx, TrackUpdate* update) {
+void IncrementalTrackStrategy::complete_and_merge(TrackContext& ctx, TrackUpdate* update,
+                                                  bool full) {
   if (!completion_enabled_)
     return;
-  const std::vector<int> tracks = take_modified();
+  std::vector<int> tracks = take_modified();
+  retry_refinement_.insert(tracks.begin(), tracks.end());
+  if (full) {
+    tracks.assign(retry_refinement_.begin(), retry_refinement_.end());
+    retry_refinement_.clear();
+  }
   if (tracks.empty())
     return;
+  full_refinement_ = full;
   complete(ctx, tracks, update);
   merge(ctx, tracks, update);
+  full_refinement_ = false;
+  retry_refinement_.insert(modified_.begin(), modified_.end());
   // Merging and completion mark their own changes. Those changes have been processed in this
   // pass; retain only tracks that were merged so the next pass can complete them.
   std::set<int> remaining;
@@ -1434,8 +1468,17 @@ TrackUpdate IncrementalTrackStrategy::refine_after_global_ba(TrackContext& ctx) 
     return u;
   append_update(&u, synchronize(ctx));
   update_bearings(ctx);
-  if (!last_global_failed_)
-    complete_and_merge(ctx, &u);
+  if (!last_global_failed_) {
+    // This function is also called after ordinary iterations. Retry full searches only when
+    // the reconstruction has grown substantially.
+    const int registered_count =
+        static_cast<int>(std::count(ctx.registered->begin(), ctx.registered->end(), true));
+    const bool full = registered_count - last_full_refinement_registered_ >=
+                      std::max(100, last_full_refinement_registered_ / 2);
+    if (full)
+      last_full_refinement_registered_ = registered_count;
+    complete_and_merge(ctx, &u, full);
+  }
   finish_score(*ctx.store, &u);
   return u;
 }
@@ -1470,7 +1513,7 @@ TrackUpdate IncrementalTrackStrategy::finish(TrackContext& ctx) {
     return u;
   append_update(&u, synchronize(ctx));
   update_bearings(ctx);
-  complete_and_merge(ctx, &u);
+  complete_and_merge(ctx, &u, true);
   final_stage_ = true;
   finish_score(*ctx.store, &u);
   return u;

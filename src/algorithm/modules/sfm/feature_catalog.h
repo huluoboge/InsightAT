@@ -19,7 +19,14 @@ public:
   int size() const { return static_cast<int>(features_.size()); }
   int begin(uint32_t image) const;
   int end(uint32_t image) const;
-  int find(uint32_t image, uint32_t feature) const;
+  int find(uint32_t image, uint32_t feature) const {
+    if (image >= dense_.size())
+      return -1;
+    const auto& d = dense_[image];
+    if (!d.empty())
+      return feature < d.size() ? d[feature] : -1;
+    return find_sparse(image, feature);
+  }
   Observation observation(int catalog_id) const;
   uint32_t image(int catalog_id) const { return images_[static_cast<size_t>(catalog_id)]; }
 
@@ -34,6 +41,7 @@ public:
   uint64_t count_missing_match_endpoints(const VerifiedMatchIndex& matches) const;
 
 private:
+  int find_sparse(uint32_t image, uint32_t feature) const;
   std::vector<int> offsets_;
   std::vector<uint32_t> images_;
   std::vector<uint32_t> features_;

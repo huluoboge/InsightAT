@@ -310,8 +310,10 @@ void VerifiedMatchIndex::touch_mapped_locked(uint64_t begin, uint64_t end) const
       mapped_state_[c] |= 2;
     }
   }
-  if (all_resident)
+  if (all_resident) {
     ++stats_.hits;
+    return;
+  }
   while (mapped_resident_ > std::max(limit, last - first + 1)) {
     const size_t c = mapped_hand_;
     mapped_hand_ = (mapped_hand_ + 1) % mapped_state_.size();

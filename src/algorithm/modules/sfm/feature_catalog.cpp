@@ -83,12 +83,7 @@ int FeatureCatalog::end(uint32_t image) const {
   return image + 1 < offsets_.size() ? offsets_[image + 1] : 0;
 }
 
-int FeatureCatalog::find(uint32_t image, uint32_t feature) const {
-  if (image >= dense_.size())
-    return -1;
-  const auto& d = dense_[image];
-  if (!d.empty())
-    return feature < d.size() ? d[feature] : -1;
+int FeatureCatalog::find_sparse(uint32_t image, uint32_t feature) const {
   const auto first = features_.begin() + begin(image);
   const auto last = features_.begin() + end(image);
   const auto it = std::lower_bound(first, last, feature);

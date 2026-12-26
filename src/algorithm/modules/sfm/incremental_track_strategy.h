@@ -114,7 +114,7 @@ private:
   void release_track(TrackContext& ctx, int track, TrackUpdate* update);
   void release_observation(TrackContext& ctx, int obs, TrackUpdate* update);
   void strict_filter(TrackContext& ctx, TrackUpdate* update);
-  void complete_and_merge(TrackContext& ctx, TrackUpdate* update);
+  void complete_and_merge(TrackContext& ctx, TrackUpdate* update, bool full = false);
   void ensure_bearings(const TrackContext& ctx);
 
   FeatureCatalog catalog_;
@@ -134,6 +134,12 @@ private:
   std::vector<int> image_visible_;
   std::set<int> modified_;
   std::set<int> released_;
+  std::set<int> retry_refinement_;
+  // Track for which each feature's neighborhood was last searched.
+  std::vector<int> completion_seen_;
+  std::vector<int> merge_seen_;
+  bool full_refinement_ = false;
+  int last_full_refinement_registered_ = 0;
   std::vector<uint64_t> failed_version_;
   uint64_t pose_version_ = 1;
   uint64_t last_full_scan_state_ = 0;
