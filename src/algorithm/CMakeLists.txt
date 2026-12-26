@@ -118,6 +118,9 @@ set(ALGORITHM_SOURCES
     modules/sfm/direct_match_support.cpp
     modules/sfm/track_mode.h
     modules/sfm/track_mode.cpp
+    modules/sfm/track_strategy.h
+    modules/sfm/prebuilt_track_strategy.h
+    modules/sfm/prebuilt_track_strategy.cpp
     # Incremental SfM excluded from build (files kept); to be re-integrated after stepwise implementation
     # modules/sfm/incremental_sfm.h
     # modules/sfm/incremental_sfm.cpp
