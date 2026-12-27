@@ -1563,6 +1563,22 @@ public:
     in.num_threads = ctx.ba_threads;
     in.solver_function_tolerance = 1e-6;
 
+    // Trial steps near the fisheye boundary otherwise produce a discontinuous 1e6 px residual,
+    // which stops the solver. Extend only the solver's copy of the camera domain; the stored
+    // intrinsics and subsequent filtering keep the user's original domain.
+    for (auto& k : in.cameras) {
+      if (!k.is_fisheye() || k.is_equirectangular())
+        continue;
+      const double original = camera::fisheye_effective_theta_max(k);
+      for (double degrees : {30.0, 10.0, 5.0, 1.0}) {
+        const double extended = std::min(kPi, original + degrees * kPi / 180.0);
+        if (extended > original && camera::is_valid_fisheye_domain(k, extended)) {
+          k.theta_max = extended;
+          break;
+        }
+      }
+    }
+
     BAResult result;
     bool ok = false;
     for (int retry = 0; retry < 3; ++retry) {
@@ -1591,16 +1607,23 @@ public:
                   {"seconds", seconds(start)}};
     if (ok) {
       entry["rmse_px"] = result.rmse_px;
+      int changed_cameras = 0;
       for (size_t i = 0; i < image_map.size(); ++i) {
         if (in.fix_pose[i])
           continue;
         const int im = image_map[i];
+        if ((m.C[static_cast<size_t>(im)] - result.poses_C[i]).norm() > 0 ||
+            (m.R[static_cast<size_t>(im)] - result.poses_R[i]).norm() > 0)
+          ++changed_cameras;
         m.R[static_cast<size_t>(im)] = result.poses_R[i];
         m.C[static_cast<size_t>(im)] = result.poses_C[i];
       }
       for (size_t p = 0; p < point_map.size(); ++p)
         m.points[static_cast<size_t>(point_map[p])].x = result.points3d[p];
+      entry["changed_cameras"] = changed_cameras;
       if (in.optimize_intrinsics) {
+        for (size_t c = 0; c < result.cameras.size() && c < m.cameras.size(); ++c)
+          result.cameras[c].theta_max = m.cameras[c].theta_max;
         m.cameras = result.cameras;
         update_bearings();
       }
