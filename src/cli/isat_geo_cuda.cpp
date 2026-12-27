@@ -307,7 +307,7 @@ static json build_geo_metadata(const GeoTask& task, int ransac_iter) {
     if (!task.bearing_geometry_type.empty())
       gm["E"]["geometry_type"] = task.bearing_geometry_type;
   }
-  if (task.calibrated_pinhole) {
+  if (task.calibrated_pinhole && !task.bearing_cuda) {
     gm["E"]["calibrated_pinhole"] = true;
     gm["E"]["residual_domain"] = "original_pixel";
   }

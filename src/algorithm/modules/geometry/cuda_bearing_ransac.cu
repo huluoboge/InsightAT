@@ -616,7 +616,8 @@ __global__ void pose_kernel(const CudaBearingMatch* matches, const DevicePair* p
     }
   }
   __syncthreads();
-  const Pose& pose = candidates[selected];
+  // Failed pairs retain an initialized pose; their output points remain invalid.
+  const Pose& pose = candidates[selected >= 0 ? selected : 0];
   if (tid == 0)
     poses[p] = pose;
   for (int k = tid; k < pair.n; k += kBlock) {
