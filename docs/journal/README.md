@@ -57,6 +57,7 @@
 | 2026-12-27 | [CUDA 基于三维视线的本质矩阵估计](2026-12-27-cuda-bearing-ransac.md) |
 | 2026-12-27 | [统一已知内参重建流程](2026-12-27-calibrated-sfm-pipeline.md) |
 | 2026-12-28 | [已知内参重建流程评审修复](2026-12-28-calibrated-sfm-review-fixes.md) |
+| 2026-12-28 | [已知内参重建流程独立复审](2026-12-28-calibrated-sfm-rereview.md) |
 
 ## 历史记录
 

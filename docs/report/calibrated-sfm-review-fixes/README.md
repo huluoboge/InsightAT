@@ -1,6 +1,6 @@
 # 已知内参重建流程评审修复与实验
 
-日期：2026-12-28。本地分支：`cursor/calibrated-sfm-integration-b235`。状态：修复完成，等待独立复审。
+日期：2026-12-28。本地分支：`cursor/calibrated-sfm-integration-b235`。状态：[独立复审](rereview.md)确认 `d8f07f2` 已解决 B1–B20，未发现修复引入新的阻塞问题，可以进入合并评审。
 
 ## 1. 评审结论
 
@@ -363,6 +363,7 @@ npm --prefix sfm-viewer run check
 | 文件 | 内容 |
 |---|---|
 | [review.md](review.md) | 修复前的完整独立评审 |
+| [rereview.md](rereview.md) | 修复后的完整独立复审及非阻塞遗留问题 |
 | [data/summary.csv](data/summary.csv)、[data/summary.json.gz](data/summary.json.gz) | 46 次完整运行的汇总、逐影像误差和后处理记录 |
 | [data/comparisons.json.gz](data/comparisons.json.gz) | 版本间中间数据和最终重建对比 |
 | [data/seed-evaluation.json.gz](data/seed-evaluation.json.gz) | 初始像对评估的全部候选 |

@@ -11,6 +11,6 @@
 | [已知内参针孔相机的标定几何验证](pinhole-calibrated-geometry/README.md) | 已知内参和畸变时，针孔相机去畸变并估计本质矩阵 |
 | [CUDA 基于三维视线的本质矩阵估计](cuda-bearing-ransac/README.md) | 针孔和鱼眼相机共用的 CUDA 三维视线本质矩阵估计及对比实验 |
 | [统一已知内参重建流程](calibrated-sfm-pipeline/README.md) | 默认针孔、已知内参针孔、鱼眼和混合相机的统一流程及后处理实验 |
-| [已知内参重建流程评审修复](calibrated-sfm-review-fixes/README.md) | 独立评审结论、20 项阻塞问题的修复、与 origin/main 的对比及复用特征的实验 |
+| [已知内参重建流程评审修复](calibrated-sfm-review-fixes/README.md) | 独立评审结论、20 项阻塞问题的修复、与 origin/main 的对比、复用特征的实验及[独立复审](calibrated-sfm-review-fixes/rereview.md) |
 
 [返回文档索引](../README.md)。

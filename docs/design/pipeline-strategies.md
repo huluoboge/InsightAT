@@ -136,4 +136,4 @@ isat inspect-work --work /data/work
 isat inspect-result --work /data/work --images flagged --limit 100 --offset 0
 ```
 
-实验数据见 [统一已知内参重建流程报告](../report/calibrated-sfm-pipeline/README.md)。评审结论和修复后的实验见 [已知内参重建流程评审修复](../report/calibrated-sfm-review-fixes/README.md)。
+实验数据见 [统一已知内参重建流程报告](../report/calibrated-sfm-pipeline/README.md)。评审结论和修复后的实验见 [已知内参重建流程评审修复](../report/calibrated-sfm-review-fixes/README.md)，修复后的确认结果见[独立复审](../report/calibrated-sfm-review-fixes/rereview.md)。

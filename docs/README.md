@@ -22,6 +22,7 @@
 | CUDA 基于三维视线的本质矩阵估计 | [`report/cuda-bearing-ransac/`](report/cuda-bearing-ransac/README.md) |
 | 统一已知内参重建流程 | [`report/calibrated-sfm-pipeline/`](report/calibrated-sfm-pipeline/README.md) |
 | 已知内参重建流程评审修复 | [`report/calibrated-sfm-review-fixes/`](report/calibrated-sfm-review-fixes/README.md) |
+| 已知内参重建流程独立复审 | [`report/calibrated-sfm-review-fixes/rereview.md`](report/calibrated-sfm-review-fixes/rereview.md) |
 | 重建策略与已知内参输入 | [`design/pipeline-strategies.md`](design/pipeline-strategies.md) |
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
