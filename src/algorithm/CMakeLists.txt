@@ -112,6 +112,8 @@ set(ALGORITHM_SOURCES
     modules/sfm/incremental_triangulation.cpp
     modules/sfm/calibrated_fisheye_geometry.h
     modules/sfm/calibrated_fisheye_geometry.cpp
+    modules/sfm/calibrated_pinhole_geometry.h
+    modules/sfm/calibrated_pinhole_geometry.cpp
     modules/sfm/verified_matches.h
     modules/sfm/verified_matches.cpp
     modules/sfm/fisheye_final_refinement.h
@@ -462,6 +464,15 @@ if(GTest_FOUND)
       PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
   add_test(NAME CalibratedFisheyeGeometryTests COMMAND test_calibrated_fisheye_geometry)
   set_property(TARGET test_calibrated_fisheye_geometry PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_calibrated_pinhole_geometry
+      modules/sfm/calibrated_pinhole_geometry_test.cpp)
+  target_link_libraries(test_calibrated_pinhole_geometry
+      PRIVATE InsightATAlgorithm PoseLib GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_calibrated_pinhole_geometry
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME CalibratedPinholeGeometryTests COMMAND test_calibrated_pinhole_geometry)
+  set_property(TARGET test_calibrated_pinhole_geometry PROPERTY FOLDER InsightAT/Tests)
 
   add_executable(test_track_store_idc
       io/track_store_idc_test.cpp)

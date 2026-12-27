@@ -78,11 +78,13 @@
 #include "algorithm/modules/geometry/cuda_geo_ransac.h"
 #endif
 #include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
+#include "algorithm/modules/sfm/calibrated_pinhole_geometry.h"
 #include "algorithm/modules/sfm/gpu_twoview_sfm.h"
 #include "algorithm/modules/sfm/two_view_reconstruction.h"
 #include "algorithm/modules/sfm/view_graph.h"
 #include "pair_json_utils.h"
 #include "project_loader.h"
+#include <atomic>
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -161,6 +163,7 @@ struct GeoTask {
   // Flat [x1,y1,x2,y2] per match (coords_pixel blob)
   std::vector<float> coords; // size = num_matches * 4
   int num_matches = 0;
+  std::vector<uint16_t> feature_indices;
 
   // Stage 2 output ─────────────────────────────────────────────────────────
   float F[9] = {};
@@ -269,7 +272,7 @@ static std::vector<GeoTask> load_pairs(const std::string& json_path, const std::
 // Stage 1 helper – read coords_pixel from .isat_match
 // ─────────────────────────────────────────────────────────────────────────────
 
-static void read_match_coords(GeoTask& task) {
+static void read_match_coords(GeoTask& task, bool calibrated_pinhole = false) {
   IDCReader reader(task.match_file);
   if (!reader.is_valid()) {
     LOG(WARNING) << "Invalid .isat_match file: " << task.match_file;
@@ -283,6 +286,8 @@ static void read_match_coords(GeoTask& task) {
     return;
   }
   task.num_matches = static_cast<int>(task.coords.size() / 4);
+  if (calibrated_pinhole && reader.has_blob("indices"))
+    task.feature_indices = reader.read_blob<uint16_t>("indices");
   VLOG(1) << "Read " << task.num_matches << " matches from " << task.match_file;
 }
 
@@ -1277,6 +1282,9 @@ int main(int argc, char* argv[]) {
               "Pairs per .isat_geopack block when output-format is geopack/both. Default: 100000"));
   cmd.add(make_option(0, cuda_device, "cuda-device")
               .doc("CUDA device id for --backend gpu (CUDA build only). Default: 0"));
+  cmd.add(make_switch(0, "calibrated-pinhole")
+              .doc("Use trusted pinhole/Brown intrinsics and distortion from --image-list; "
+                   "admit pairs by calibrated E"));
   cmd.add(make_switch(0, "estimate-h")
               .doc("Also estimate Homography H (disabled by default).\n"
                    "  Useful for planar scenes or pure-rotation image pairs."));
@@ -1401,6 +1409,22 @@ int main(int argc, char* argv[]) {
       }
     }
   }
+  const bool calibrated_pinhole = cmd.used("calibrated-pinhole");
+  if (calibrated_pinhole) {
+    std::string reason;
+    if (!insight::sfm::calibrated_pinhole_cameras_ready(image_index_intrinsics, &reason)) {
+      LOG(ERROR) << reason;
+      return 1;
+    }
+  }
+  insight::sfm::CalibratedFeatureCache calibrated_cache;
+  std::atomic<int> calibrated_recovered{0};
+  auto cached_pair = [&](const GeoTask& task) {
+    return calibrated_cache.pair(
+        task.image1_index, task.image2_index, task.coords, task.num_matches, task.feature_indices,
+        image_index_intrinsics[task.image1_index], image_index_intrinsics[task.image2_index]);
+  };
+
   bool any_fisheye = false;
   bool any_brown = false;
   bool any_equirect = false;
@@ -1512,7 +1536,7 @@ int main(int argc, char* argv[]) {
            !pair_has_spherical(task);
   };
   const auto pair_uses_model_geometry = [&](const GeoTask& task) {
-    return pair_has_spherical(task) || pair_involves_fisheye(task);
+    return calibrated_pinhole || pair_has_spherical(task) || pair_involves_fisheye(task);
   };
 
   LOG(INFO) << "=== isat_geo configuration ===";
@@ -1602,9 +1626,9 @@ int main(int argc, char* argv[]) {
   const int IO_Q = 12;
   const int GPU_Q = 4;
 
-  Stage loadStage("LoadMatches", num_threads, IO_Q, [&tasks](int i) {
+  Stage loadStage("LoadMatches", num_threads, IO_Q, [&tasks, calibrated_pinhole](int i) {
     auto t0 = std::chrono::high_resolution_clock::now();
-    read_match_coords(tasks[i]);
+    read_match_coords(tasks[i], calibrated_pinhole);
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                   std::chrono::high_resolution_clock::now() - t0)
                   .count();
@@ -1654,7 +1678,9 @@ int main(int argc, char* argv[]) {
     GeoTask& task = tasks[static_cast<size_t>(ti)];
 
     if (pair_uses_model_geometry(task)) {
-      if (pair_has_spherical(task))
+      if (calibrated_pinhole)
+        task.geometry_type = GeometryType::kCalibratedVirtualPinholeFundamental;
+      else if (pair_has_spherical(task))
         task.geometry_type = GeometryType::kSphericalEssential;
       else if (pair_is_mixed_brown_fisheye(task))
         task.geometry_type = GeometryType::kCalibratedMixedEssential;
@@ -1771,7 +1797,27 @@ int main(int argc, char* argv[]) {
         const float thresh_e_norm = static_cast<float>(thresh_f / std::sqrt(f_avg));
         const float thresh_e_sq = thresh_e_norm * thresh_e_norm;
 
-        if (pair_involves_fisheye(task)) {
+        if (calibrated_pinhole) {
+          const auto rays = cached_pair(task);
+          insight::sfm::CalibratedFisheyeRelativePose pose;
+          insight::sfm::estimate_cached_calibrated_pose(rays, thresh_f, ransac_iter, &pose);
+          if (!pose.ok || pose.num_inliers < min_inliers) {
+            insight::sfm::CalibratedFisheyeRelativePose recovered;
+            if (insight::sfm::recover_calibrated_pose_from_fundamental(rays, K1, K2, thresh_f,
+                                                                       ransac_iter, &recovered) &&
+                recovered.num_inliers >= min_inliers) {
+              pose = std::move(recovered);
+              ++calibrated_recovered;
+            }
+          }
+          task.E_ok = pose.ok && pose.num_inliers >= min_inliers;
+          task.E_inliers = task.E_ok ? pose.num_inliers : 0;
+          task.E_mask.clear();
+          if (task.E_ok) {
+            insight::sfm::calibrated_matrix_to_array(pose.E, task.E);
+            task.E_mask = std::move(pose.inlier_mask);
+          }
+        } else if (pair_involves_fisheye(task)) {
           insight::sfm::CalibratedFisheyeRelativePose pose;
           if (insight::sfm::estimate_calibrated_model_relative_pose(
                   task.coords, task.num_matches, K1, K2, thresh_f, ransac_iter, &pose)) {
@@ -1820,7 +1866,7 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    if (estimate_H && !pair_uses_model_geometry(task)) {
+    if (estimate_H && (!pair_uses_model_geometry(task) || calibrated_pinhole)) {
       if (h_backend == HomographyBackend::kGpu) {
 #ifdef INSIGHTAT_HAS_CUDA_GEO
         if (use_cuda_geo_ransac) {
@@ -1889,7 +1935,7 @@ int main(int argc, char* argv[]) {
           pK1 = &image_index_intrinsics[static_cast<size_t>(i1)];
           pK2 = &image_index_intrinsics[static_cast<size_t>(i2)];
         }
-        if (!pK1 || !pK2)
+        if (!pK1 || !pK2 || calibrated_pinhole)
           continue;
 
         const insight::camera::Intrinsics& K1 = *pK1;
@@ -2244,10 +2290,20 @@ int main(int argc, char* argv[]) {
         std::vector<Eigen::Vector3d> bearings1, bearings2;
         bearings1.reserve(static_cast<size_t>(task.E_inliers));
         bearings2.reserve(static_cast<size_t>(task.E_inliers));
+        const insight::sfm::CalibratedPairRays cached =
+            calibrated_pinhole ? cached_pair(task) : insight::sfm::CalibratedPairRays{};
         for (int k = 0; k < task.num_matches; ++k) {
           if (static_cast<size_t>(k) >= task.E_mask.size() ||
               task.E_mask[static_cast<size_t>(k)] == 0)
             continue;
+          if (calibrated_pinhole) {
+            const size_t m = static_cast<size_t>(k);
+            if (m < cached.first.size() && cached.first[m].valid && cached.second[m].valid) {
+              bearings1.push_back(cached.first[m].bearing);
+              bearings2.push_back(cached.second[m].bearing);
+            }
+            continue;
+          }
           Eigen::Vector3d b1, b2;
           if (!insight::camera::pixel_to_bearing(
                   K1, Eigen::Vector2d(task.coords[4 * k], task.coords[4 * k + 1]), &b1) ||
@@ -2521,6 +2577,14 @@ int main(int argc, char* argv[]) {
     data["pairs_with_H"] = pairs_H;
   if (run_twoview)
     data["pairs_twoview_ok"] = pairs_tv;
+  if (calibrated_pinhole) {
+    const auto cache_stats = calibrated_cache.stats();
+    data["calibrated_pinhole"] = true;
+    data["pairs_recovered_from_F"] = calibrated_recovered.load();
+    data["ray_cache_hits"] = cache_stats.hits;
+    data["ray_cache_misses"] = cache_stats.misses;
+    data["ray_cache_invalidations"] = cache_stats.invalidations;
+  }
   data["adjacency_json"] = adjacency_path;
   data["pairs_json"] = pairs_path;
   if (!geopack_index_path.empty())

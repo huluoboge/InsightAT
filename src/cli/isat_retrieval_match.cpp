@@ -226,6 +226,8 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, cascade_gpu_device, "cascade-gpu-device")
               .doc("For --match-impl=cascade-gpu: CUDA device id (default: 0)"));
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
+  cmd.add(make_switch(0, "calibrated-pinhole")
+              .doc("Use trusted pinhole intrinsics and distortion; verify pairs by calibrated E"));
   cmd.add(make_switch('v', "verbose").doc("Verbose (INFO)"));
   cmd.add(make_switch('q', "quiet").doc("Quiet (ERROR only)"));
   cmd.add(make_switch('h', "help").doc("Show help"));
@@ -363,8 +365,8 @@ int main(int argc, char* argv[]) {
   const std::string geo_cuda_bin = tool_path("isat_geo_cuda");
   if (geo_cuda_bin != "isat_geo_cuda" && fs::exists(geo_cuda_bin)) {
     LOG(INFO) << "Geometry backend resolved: cuda (isat_geo_cuda)";
-    run_or_die("geo",
-               {tool_path("isat_geo_cuda"),
+    {
+      std::vector<std::string> calibrated_cmd = {tool_path("isat_geo_cuda"),
                 "-i",
                 matched_pairs.string(),
                 "-m",
@@ -377,13 +379,17 @@ int main(int argc, char* argv[]) {
                 kRetrievalGeoThreshFPx,
                 "--min-inliers",
                 std::to_string(kRetrievalGeoMinInliers),
-                "--vis"});
+                "--vis"};
+      if (cmd.used("calibrated-pinhole"))
+        calibrated_cmd.push_back("--calibrated-pinhole");
+      run_or_die("geo", calibrated_cmd);
+    }
   } else {
     LOG(WARNING) << "Geometry backend downgrade: requested cuda, but isat_geo_cuda not found at "
                  << geo_cuda_bin << "; falling back to isat_geo --backend gpu-gl";
     LOG(INFO) << "Geometry backend resolved: gpu-gl (isat_geo)";
-    run_or_die("geo",
-               {tool_path("isat_geo"),
+    {
+      std::vector<std::string> calibrated_cmd = {tool_path("isat_geo"),
                 "-i",
                 matched_pairs.string(),
                 "-m",
@@ -398,7 +404,11 @@ int main(int argc, char* argv[]) {
                 std::to_string(kRetrievalGeoMinInliers),
                 "--backend",
                 "gpu-gl",
-                "--vis"});
+                "--vis"};
+      if (cmd.used("calibrated-pinhole"))
+        calibrated_cmd.push_back("--calibrated-pinhole");
+      run_or_die("geo", calibrated_cmd);
+    }
   }
 
   // ── Analyse results ──────────────────────────────────────────────────────

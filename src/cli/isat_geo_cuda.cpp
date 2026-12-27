@@ -59,6 +59,7 @@
 
 #include "algorithm/modules/camera/camera_types.h"
 #include "algorithm/modules/geometry/cuda_geo_ransac.h"
+#include "algorithm/modules/sfm/calibrated_pinhole_geometry.h"
 #include "algorithm/modules/sfm/two_view_reconstruction.h"
 #include "pair_json_utils.h"
 #include "project_loader.h"
@@ -106,6 +107,8 @@ struct GeoTask {
   // Stage 1 output
   std::vector<float> coords; // num_matches * 4 : [x1,y1,x2,y2] per match
   int num_matches = 0;
+  std::vector<uint16_t> feature_indices;
+  bool calibrated_pinhole = false;
 
   // Stage 2 output
   float F[9] = {};
@@ -183,7 +186,7 @@ static std::vector<GeoTask> load_pairs(const std::string& json_path,
 // Stage 1: read .isat_match
 // ─────────────────────────────────────────────────────────────────────────────
 
-static void read_match_coords(GeoTask& task) {
+static void read_match_coords(GeoTask& task, bool calibrated_pinhole = false) {
   IDCReader reader(task.match_file);
   if (!reader.is_valid()) {
     LOG(WARNING) << "Invalid .isat_match: " << task.match_file;
@@ -195,6 +198,9 @@ static void read_match_coords(GeoTask& task) {
     return;
   }
   task.num_matches = static_cast<int>(task.coords.size() / 4);
+  task.calibrated_pinhole = calibrated_pinhole;
+  if (calibrated_pinhole && reader.has_blob("indices"))
+    task.feature_indices = reader.read_blob<uint16_t>("indices");
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -286,6 +292,10 @@ static json build_geo_metadata(const GeoTask& task, int ransac_iter) {
   gm["E"]["num_inliers"] = task.E_inliers;
   gm["E"]["inlier_ratio"] =
       (task.num_matches > 0) ? static_cast<float>(task.E_inliers) / task.num_matches : 0.0f;
+  if (task.calibrated_pinhole) {
+    gm["E"]["calibrated_pinhole"] = true;
+    gm["E"]["residual_domain"] = "original_pixel";
+  }
   gm["H"]["estimated"] = task.H_ok;
   gm["H"]["num_inliers"] = task.H_inliers;
   gm["H"]["inlier_ratio"] =
@@ -601,10 +611,36 @@ static int ransac_batch_chunked(RansacBatchFn fn, const CudaGeoBatchItem* items,
   return 0;
 }
 
+struct CalibratedCudaContext {
+  CalibratedFeatureCache cache;
+  int iterations = 2000;
+  int threads = 4;
+  int recovered = 0;
+};
+
+static void parallel_calibrated(int count, int threads, const std::function<void(int)>& fn) {
+  const int n = std::max(1, std::min(count, threads));
+  if (n == 1) {
+    for (int i = 0; i < count; ++i)
+      fn(i);
+    return;
+  }
+  std::atomic<int> next{0};
+  std::vector<std::thread> workers;
+  for (int w = 0; w < n; ++w) {
+    workers.emplace_back([&]() {
+      for (int i = next.fetch_add(1); i < count; i = next.fetch_add(1))
+        fn(i);
+    });
+  }
+  for (auto& worker : workers)
+    worker.join();
+}
+
 static void process_gpu_batch(std::vector<GeoTask>& tasks, int batch_start, int batch_end,
-                              const std::vector<insight::camera::Intrinsics>& img_K,
-                              float thresh_f, float thresh_h, int min_inliers,
-                              int min_points_twoview) {
+                              const std::vector<insight::camera::Intrinsics>& img_K, float thresh_f,
+                              float thresh_h, int min_inliers, int min_points_twoview,
+                              CalibratedCudaContext* calibrated = nullptr) {
   const int B = batch_end - batch_start;
   if (B <= 0) return;
 
@@ -685,6 +721,10 @@ static void process_gpu_batch(std::vector<GeoTask>& tasks, int batch_start, int 
       e_K1[static_cast<size_t>(j)] = &K1;
       e_K2[static_cast<size_t>(j)] = &K2;
 
+      if (calibrated) {
+        e_batch_j.push_back(j);
+        continue;
+      }
       e_norm[static_cast<size_t>(j)].resize(static_cast<size_t>(task.num_matches));
       for (int k = 0; k < task.num_matches; k++) {
         e_norm[static_cast<size_t>(j)][static_cast<size_t>(k)].x1 =
@@ -709,6 +749,51 @@ static void process_gpu_batch(std::vector<GeoTask>& tasks, int batch_start, int 
       e_items.push_back(it);
     }
 
+    std::vector<std::vector<Match2D>> compacted;
+    if (calibrated) {
+      compacted.resize(static_cast<size_t>(B));
+      std::vector<char> usable(static_cast<size_t>(B), 0);
+      parallel_calibrated(static_cast<int>(e_batch_j.size()), calibrated->threads, [&](int p) {
+        const int j = e_batch_j[static_cast<size_t>(p)];
+        GeoTask& task = tasks[static_cast<size_t>(batch_start + j)];
+        const auto& K1 = *e_K1[static_cast<size_t>(j)];
+        const auto& K2 = *e_K2[static_cast<size_t>(j)];
+        const auto rays = calibrated->cache.pair(task.image1_index, task.image2_index, task.coords,
+                                                 task.num_matches, task.feature_indices, K1, K2);
+        auto& normalized = e_norm[static_cast<size_t>(j)];
+        normalized.assign(static_cast<size_t>(task.num_matches), Match2D{});
+        auto& valid = compacted[static_cast<size_t>(j)];
+        valid.reserve(static_cast<size_t>(task.num_matches));
+        for (size_t k = 0; k < rays.first.size(); ++k) {
+          if (!rays.first[k].valid || !rays.second[k].valid)
+            continue;
+          normalized[k].x1 = static_cast<float>(rays.first[k].normalized.x());
+          normalized[k].y1 = static_cast<float>(rays.first[k].normalized.y());
+          normalized[k].x2 = static_cast<float>(rays.second[k].normalized.x());
+          normalized[k].y2 = static_cast<float>(rays.second[k].normalized.y());
+          valid.push_back(normalized[k]);
+        }
+        usable[static_cast<size_t>(j)] = valid.size() >= 5;
+      });
+      std::vector<int> retained;
+      for (int j : e_batch_j) {
+        if (!usable[static_cast<size_t>(j)])
+          continue;
+        const auto& K1 = *e_K1[static_cast<size_t>(j)];
+        const auto& K2 = *e_K2[static_cast<size_t>(j)];
+        const double f_avg = std::sqrt(K1.fx * K1.fy * K2.fx * K2.fy);
+        const float te_norm = static_cast<float>(thresh_f / std::sqrt(f_avg));
+        e_thresh_sq[static_cast<size_t>(j)] = te_norm * te_norm;
+        CudaGeoBatchItem it{};
+        it.matches = compacted[static_cast<size_t>(j)].data();
+        it.n = static_cast<int>(compacted[static_cast<size_t>(j)].size());
+        it.thresh_sq = e_thresh_sq[static_cast<size_t>(j)];
+        e_items.push_back(it);
+        retained.push_back(j);
+      }
+      e_batch_j.swap(retained);
+    }
+
     const int Pe = static_cast<int>(e_batch_j.size());
     if (Pe > 0) {
       std::vector<float> e_mats(static_cast<size_t>(Pe) * 9u);
@@ -721,11 +806,44 @@ static void process_gpu_batch(std::vector<GeoTask>& tasks, int batch_start, int 
         for (int c = 0; c < 9; c++) task.E[c] = e_mats[static_cast<size_t>(p)*9u + c];
         task.E_inliers = e_inls[static_cast<size_t>(p)];
         task.E_ok = (task.E_inliers >= min_inliers);
+        if (calibrated)
+          continue;
         if ((task.E_ok || task.E_inliers >= kMinInliersForTrack) && e_K1[static_cast<size_t>(j)])
           task.E_mask = compute_e_mask(task.E, task.coords, task.num_matches,
                                        *e_K1[static_cast<size_t>(j)],
                                        *e_K2[static_cast<size_t>(j)],
                                        e_thresh_sq[static_cast<size_t>(j)]);
+      }
+      if (calibrated) {
+        std::atomic<int> recovered_count{0};
+        parallel_calibrated(Pe, calibrated->threads, [&](int p) {
+          const int j = e_batch_j[static_cast<size_t>(p)];
+          GeoTask& task = tasks[static_cast<size_t>(batch_start + j)];
+          const auto& K1 = *e_K1[static_cast<size_t>(j)];
+          const auto& K2 = *e_K2[static_cast<size_t>(j)];
+          const auto rays =
+              calibrated->cache.pair(task.image1_index, task.image2_index, task.coords,
+                                     task.num_matches, task.feature_indices, K1, K2);
+          task.E_mask = calibrated_pair_mask(calibrated_matrix_from_array(task.E), rays, thresh_f);
+          task.E_inliers = count_inliers(task.E_mask);
+          task.E_ok = task.E_inliers >= min_inliers;
+          if (!task.E_ok) {
+            CalibratedFisheyeRelativePose recovered;
+            if (recover_calibrated_pose_from_fundamental(rays, K1, K2, thresh_f,
+                                                         calibrated->iterations, &recovered) &&
+                recovered.num_inliers >= min_inliers) {
+              calibrated_matrix_to_array(recovered.E, task.E);
+              task.E_mask = std::move(recovered.inlier_mask);
+              task.E_inliers = recovered.num_inliers;
+              task.E_ok = true;
+              ++recovered_count;
+            } else {
+              task.E_mask.clear();
+              task.E_inliers = 0;
+            }
+          }
+        });
+        calibrated->recovered += recovered_count.load();
       }
     }
   }
@@ -792,7 +910,8 @@ static void process_gpu_batch(std::vector<GeoTask>& tasks, int batch_start, int 
 
   for (int j = 0; j < B; j++) {
     GeoTask& task = tasks[static_cast<size_t>(batch_start + j)];
-    if (!task.E_ok || task.degeneracy.is_degenerate) continue;
+    if (!task.E_ok || (!calibrated && task.degeneracy.is_degenerate))
+      continue;
     if (!e_K1[static_cast<size_t>(j)]) continue;
     if (static_cast<int>(task.E_mask.size()) != task.num_matches) continue;
 
@@ -914,6 +1033,8 @@ static void process_gpu_batch(std::vector<GeoTask>& tasks, int batch_start, int 
     // Free match coords (no longer needed after GPU processing)
     task.coords.clear();
     task.coords.shrink_to_fit();
+    task.feature_indices.clear();
+    task.feature_indices.shrink_to_fit();
   }
 }
 
@@ -968,6 +1089,9 @@ int main(int argc, char* argv[]) {
                    "  both    -> write both formats."));
   cmd.add(make_option(0, geopack_block_size, "geopack-block-size")
           .doc("Pairs per .isat_geopack block when output-format is geopack/both. Default: 100000"));
+  cmd.add(make_switch(0, "calibrated-pinhole")
+              .doc("Use trusted pinhole/Brown intrinsics and distortion from --image-list; "
+                   "admit pairs by calibrated E"));
   cmd.add(make_switch(0, "vis").doc(
       "Generate adjacency matrix heatmap images (PNG) per model.\n"
       "  Outputs: match_graph_F.png match_graph_E.png match_graph_H.png"));
@@ -1028,6 +1152,17 @@ int main(int argc, char* argv[]) {
     }
   }
   const bool estimate_E = !image_index_K.empty();
+  const bool calibrated_pinhole = cmd.used("calibrated-pinhole");
+  CalibratedCudaContext calibrated_context;
+  calibrated_context.iterations = ransac_iter;
+  calibrated_context.threads = std::max(1, num_threads);
+  if (calibrated_pinhole) {
+    std::string reason;
+    if (!calibrated_pinhole_cameras_ready(image_index_K, &reason)) {
+      LOG(ERROR) << reason;
+      return 1;
+    }
+  }
 
   LOG(INFO) << "=== isat_geo_cuda configuration ===";
   LOG(INFO) << "  Pairs JSON   : " << pairs_json;
@@ -1086,35 +1221,35 @@ int main(int argc, char* argv[]) {
   // I/O across all tasks within the batch.  The outer worker blocks on
   // inner_load.wait() → acts as a barrier before LoadStage marks the job done
   // and chain() pushes it to GpuStage.
-  Stage load_stage(
-      "GeoLoadBatch", 1, /*capacity=*/2,
-      [&tasks, &batch_size, &total, &num_threads](int batch_idx) {
-        const int bs = batch_idx * batch_size;
-        const int be = std::min(bs + batch_size, total);
-        const int n  = be - bs;
-        Stage inner_load(
-            "GeoInnerLoad", num_threads, /*capacity=*/n + 4,
-            [&tasks, bs](int j) {
-              read_match_coords(tasks[static_cast<size_t>(bs + j)]);
-            });
-        inner_load.setTaskCount(n);
-        for (int j = 0; j < n; ++j) inner_load.push(j);
-        inner_load.wait(); // barrier: entire batch loaded before returning
-      });
+  Stage load_stage("GeoLoadBatch", 1, /*capacity=*/2,
+                   [&tasks, &batch_size, &total, &num_threads, calibrated_pinhole](int batch_idx) {
+                     const int bs = batch_idx * batch_size;
+                     const int be = std::min(bs + batch_size, total);
+                     const int n = be - bs;
+                     Stage inner_load("GeoInnerLoad", num_threads, /*capacity=*/n + 4,
+                                      [&tasks, bs, calibrated_pinhole](int j) {
+                                        read_match_coords(tasks[static_cast<size_t>(bs + j)],
+                                                          calibrated_pinhole);
+                                      });
+                     inner_load.setTaskCount(n);
+                     for (int j = 0; j < n; ++j)
+                       inner_load.push(j);
+                     inner_load.wait(); // barrier: entire batch loaded before returning
+                   });
 
   // ── Stage 2: GpuStage (main thread) ──────────────────────────────────────
   StageCurrent gpu_stage(
       "GeoGPU", 1, /*capacity=*/2,
-      [&tasks, &batch_size, &total, &num_batches, &batch_done, &image_index_K,
-       thresh_f, thresh_h, min_inliers, min_points](int batch_idx) {
+      [&tasks, &batch_size, &total, &num_batches, &batch_done, &image_index_K, thresh_f, thresh_h,
+       min_inliers, min_points, calibrated_pinhole, &calibrated_context](int batch_idx) {
         const int bs = batch_idx * batch_size;
         const int be = std::min(bs + batch_size, total);
         const int cur = batch_done.fetch_add(1, std::memory_order_relaxed) + 1;
         LOG(INFO) << "[batch " << cur << "/" << num_batches << "] GPU processing "
                   << "pairs [" << bs << ".." << (be - 1) << "]  count=" << (be - bs);
         const auto t0 = std::chrono::high_resolution_clock::now();
-        process_gpu_batch(tasks, bs, be, image_index_K, thresh_f, thresh_h,
-                          min_inliers, min_points);
+        process_gpu_batch(tasks, bs, be, image_index_K, thresh_f, thresh_h, min_inliers, min_points,
+                          calibrated_pinhole ? &calibrated_context : nullptr);
         const long ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                             std::chrono::high_resolution_clock::now() - t0).count();
         LOG(INFO) << "[batch " << cur << "/" << num_batches << "] done  " << ms << " ms";
@@ -1194,7 +1329,7 @@ int main(int argc, char* argv[]) {
                              {"median_pixel_disp", t.median_pixel_disp},
                              {"inlier_ratio", t.inlier_ratio},
                              {"score_prelim", t.score_prelim}});
-    if (t.F_ok) {
+    if (calibrated_pinhole ? t.E_ok : t.F_ok) {
       filtered_pairs.push_back(
           {{"image1_index", t.image1_index}, {"image2_index", t.image2_index}});
     }
@@ -1246,6 +1381,14 @@ int main(int argc, char* argv[]) {
   ev_done["data"]["avg_F_inliers"] = (pairs_F > 0) ? sum_F / pairs_F : 0;
   ev_done["data"]["avg_E_inliers"] = (pairs_E > 0) ? sum_E / pairs_E : 0;
   ev_done["data"]["elapsed_ms"] = total_ms;
+  if (calibrated_pinhole) {
+    const auto cache_stats = calibrated_context.cache.stats();
+    ev_done["data"]["calibrated_pinhole"] = true;
+    ev_done["data"]["pairs_recovered_from_F"] = calibrated_context.recovered;
+    ev_done["data"]["ray_cache_hits"] = cache_stats.hits;
+    ev_done["data"]["ray_cache_misses"] = cache_stats.misses;
+    ev_done["data"]["ray_cache_invalidations"] = cache_stats.invalidations;
+  }
   ev_done["data"]["output_format"] = output_format_str;
   ev_done["data"]["adjacency_json"] = adjacency_path;
   ev_done["data"]["pairs_json"] = pairs_path;

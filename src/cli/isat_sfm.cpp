@@ -69,6 +69,7 @@
 
 #include "algorithm/modules/sfm/fisheye_final_refinement_options.h"
 #include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
+#include "algorithm/modules/sfm/calibrated_pinhole_geometry.h"
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -925,6 +926,9 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, geo_min_inliers, "geo-min-inliers")
               .doc("Geometry min inliers: forwarded to isat_geo_cuda/isat_geo --min-inliers "
                    "(default: 10). Stricter scenes: try 12–15."));
+  cmd.add(make_switch(0, "calibrated-pinhole")
+              .doc("Use trusted user/imported pinhole intrinsics and distortion for E-based "
+                   "geometry verification and tracks"));
   cmd.add(make_option(0, geo_backend, "geo-backend")
               .doc("Geometry backend: cuda (default, runs isat_geo_cuda), gpu (runs legacy "
                    "isat_geo --backend gpu-gl), or poselib (runs legacy isat_geo --backend "
@@ -1409,6 +1413,26 @@ int main(int argc, char* argv[]) {
       LOG(ERROR) << "Default SfM camera contract failed: " << reason;
       return 1;
     }
+    if (cmd.used("calibrated-pinhole")) {
+      std::vector<insight::camera::Intrinsics> cameras;
+      for (int i = 0; i < project.num_images(); ++i) {
+        const int c = project.image_to_camera_index[static_cast<size_t>(i)];
+        cameras.push_back(c >= 0 && c < project.num_cameras()
+                              ? project.cameras[static_cast<size_t>(c)]
+                              : insight::camera::Intrinsics{});
+      }
+      if (!insight::sfm::calibrated_pinhole_cameras_ready(cameras, &reason)) {
+        LOG(ERROR) << reason;
+        return 1;
+      }
+      for (const auto& camera : cameras) {
+        if (camera.source != insight::camera::IntrinsicsSource::kUser &&
+            camera.source != insight::camera::IntrinsicsSource::kImported) {
+          LOG(ERROR) << "--calibrated-pinhole requires user or imported camera intrinsics";
+          return 1;
+        }
+      }
+    }
     has_fisheye_camera = found_fisheye;
     has_brown_camera = found_brown;
     has_spherical_camera = found_equirect;
@@ -1715,7 +1739,8 @@ int main(int argc, char* argv[]) {
       fs::path retrieval_work = work_path / "retrieval_match_work";
       fs::create_directories(retrieval_work);
 
-      run_or_die("retrieval-match", {tool_path("isat_retrieval_match"),
+      {
+        std::vector<std::string> calibrated_cmd = {tool_path("isat_retrieval_match"),
                                      "-l",
                                      images_all.string(),
                                      "-f",
@@ -1741,7 +1766,11 @@ int main(int argc, char* argv[]) {
                                      "--cascade-min-output-matches",
                                      std::to_string(retrieval_min_output_matches),
                                      "--cascade-cpu-preset",
-                                     cascade_cpu_preset});
+                                     cascade_cpu_preset};
+        if (cmd.used("calibrated-pinhole"))
+          calibrated_cmd.push_back("--calibrated-pinhole");
+        run_or_die("retrieval-match", calibrated_cmd);
+      }
 
       const fs::path meta_path = feat_dir / "matching_extract_meta.json";
       const std::vector<int> boost_idx = read_low_peak_matching_indices(meta_path);
@@ -1812,11 +1841,15 @@ int main(int argc, char* argv[]) {
     if (!abandon_cuda_geo && !mixed_brown_fisheye && geo_backend == "cuda" &&
         sibling_tool_exists("isat_geo_cuda")) {
       LOG(INFO) << "Geometry backend resolved: cuda (isat_geo_cuda)";
-      run_or_die("geo",
-                 {tool_path("isat_geo_cuda"), "-i", pairs_matched.string(), "-m",
+      {
+        std::vector<std::string> calibrated_cmd = {tool_path("isat_geo_cuda"), "-i", pairs_matched.string(), "-m",
                   match_dir_path.string(), "-o", geo_dir.string(), "-l", images_all.string(), "-t",
                   std::string(geo_tf_buf), "--min-inliers", std::to_string(geo_min_inliers), "-j",
-                  std::to_string(io_threads), "--vis"});
+                  std::to_string(io_threads), "--vis"};
+        if (cmd.used("calibrated-pinhole"))
+          calibrated_cmd.push_back("--calibrated-pinhole");
+        run_or_die("geo", calibrated_cmd);
+      }
     } else {
       if (has_fisheye_camera && !has_brown_camera) {
         LOG(INFO) << "Fisheye project uses CPU calibrated geometry; isat_geo_cuda is disabled";
@@ -1859,6 +1892,8 @@ int main(int argc, char* argv[]) {
         geo_cmd.push_back("--camera-model");
         geo_cmd.push_back("auto");
       }
+      if (cmd.used("calibrated-pinhole"))
+        geo_cmd.push_back("--calibrated-pinhole");
       run_or_die("geo", geo_cmd);
     }
 
@@ -1869,7 +1904,8 @@ int main(int argc, char* argv[]) {
       if (all_fisheye_camera) {
         LOG(INFO) << "Skipping focal_from_geo for fisheye project; keeping user initials";
       }
-      const bool do_focal = !has_spherical_camera && !all_fisheye_camera &&
+      const bool do_focal = !cmd.used("calibrated-pinhole") && !has_spherical_camera &&
+                            !all_fisheye_camera &&
                             should_run_focal_from_geo(focal_from_geo, cam_meta, images_all);
       if (do_focal) {
         LOG(INFO) << "Focal prior unreliable (--focal-from-geo=" << focal_from_geo
@@ -1940,10 +1976,14 @@ int main(int argc, char* argv[]) {
     LOG(INFO) << "=== Step " << step_num << "/" << total_steps << ": Track building ===";
     fs::create_directories(tracks_dir);
 
-    run_or_die("tracks",
-               {tool_path("isat_tracks"), "-i", pairs_json.string(), "-m", match_dir_path.string(),
+    {
+      std::vector<std::string> calibrated_cmd = {tool_path("isat_tracks"), "-i", pairs_json.string(), "-m", match_dir_path.string(),
                 "-g", geo_dir.string(), "-l", images_all.string(), "-o", tracks_path.string(),
-                "--min-track-length", "2"});
+                "--min-track-length", "2"};
+      if (cmd.used("calibrated-pinhole"))
+        calibrated_cmd.push_back("--calibrated-pinhole");
+      run_or_die("tracks", calibrated_cmd);
+    }
     end_pipeline_step("tracks", true);
   }
 

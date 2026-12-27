@@ -43,6 +43,7 @@
 #include "algorithm/io/idc_reader.h"
 #include "algorithm/io/track_store_idc.h"
 #include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
+#include "algorithm/modules/sfm/calibrated_pinhole_geometry.h"
 #include "algorithm/modules/sfm/track_store.h"
 #include "algorithm/modules/sfm/verified_matches.h"
 #include "algorithm/modules/sfm/view_graph.h"
@@ -755,6 +756,9 @@ int main(int argc, char* argv[]) {
   cmd.add(make_switch(0, "pinhole-direct-match")
               .doc("Experimental: build hierarchical tracks for pinhole/Brown cameras "
                    "(use with --hierarchical-uf)"));
+  cmd.add(
+      make_switch(0, "calibrated-pinhole")
+          .doc("Build pinhole/Brown tracks only from calibrated E inliers; never fall back to F"));
   cmd.add(make_switch(0, "stats").doc("Only load existing IDC and print stats to stderr"));
   std::string log_level;
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
@@ -873,6 +877,23 @@ int main(int argc, char* argv[]) {
       return 1;
     }
     // Use the same calibrated-E masks and hierarchical construction as fisheye tracks.
+    std::fill(image_is_fisheye.begin(), image_is_fisheye.end(), 1);
+  }
+
+  if (cmd.used("calibrated-pinhole")) {
+    std::vector<insight::camera::Intrinsics> cameras;
+    if (insight::tools::load_project_data(image_list, &proj) && proj.num_images() == n_images) {
+      for (int i = 0; i < n_images; ++i) {
+        const int c = proj.image_to_camera_index[static_cast<size_t>(i)];
+        cameras.push_back(c >= 0 && c < proj.num_cameras() ? proj.cameras[static_cast<size_t>(c)]
+                                                           : insight::camera::Intrinsics{});
+      }
+    }
+    std::string reason;
+    if (!calibrated_pinhole_cameras_ready(cameras, &reason)) {
+      LOG(ERROR) << reason;
+      return 1;
+    }
     std::fill(image_is_fisheye.begin(), image_is_fisheye.end(), 1);
   }
 
