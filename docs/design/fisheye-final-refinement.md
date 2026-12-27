@@ -349,3 +349,53 @@ room2 初始并查集轨迹中，只有 47.5% 的观测属于主要三维点；�
 4. 保存完整 room2 和 room1 的增量检查点，从同一检查点运行：额外一次全局 BA、只重新注册（PnP、中心重合、数量三种条件）、只做高精度优化、重新注册加高精度优化，以及关闭重新验证、关闭轨迹重建、关闭补充 BA 观测和不同阈值的对照。
 5. 主要方案重复运行，报告中位数和范围。统一使用 6 个 BA 线程。若完整运行耗时过长，报告中如实说明实际重复次数。
 6. 动捕只用于事后评估。完整报告写入 `docs/report/fisheye-room2/`，更新索引和设计文档。
+
+## 12. 已实现的使用方法和实现说明
+
+日期：2026-12-27。新增阶段位于最终 BA 和最终清理之后。增量阶段继续使用直接匹配选图和预建轨迹。新增功能默认关闭，只支持带有已验证直接匹配图的全鱼眼预建轨迹项目。原有策略、预建轨迹和按需三角化模式均保留。
+
+```bash
+isat_incremental_sfm -t room.isat_tracks -p images_all.json -m geo/pairs.json -g geo -f feat \
+  -o out --track-mode prebuilt --logical-tracks --fix-intrinsics \
+  --final-reregistration on --high-precision-refinement on
+
+# 从保存的增量结果重新运行最终阶段
+isat_incremental_sfm -t room.isat_tracks -p images_all.json -m geo/pairs.json -g geo -f feat \
+  -o out_replay --track-mode prebuilt --logical-tracks --fix-intrinsics \
+  --final-refinement-resume out/final_refinement/checkpoint \
+  --final-reregistration on --high-precision-refinement on
+```
+
+`isat_sfm` 会把下列参数传给 `isat_incremental_sfm`。启用后，参数写入 `run_config.json`。
+
+| 参数 | 默认值 | 作用 |
+|---|---|---|
+| `--final-reregistration off\|record\|on` | `off` | 最终重新注册；`record` 写出全部已注册影像的检测统计 |
+| `--high-precision-refinement off\|on` | `off` | 重新验证匹配、重建轨迹并进行三轮优化 |
+| `--reregistration-criterion pnp\|coincident\|count` | `pnp` | 默认使用第 10 节的 PnP 一致性；另外两项用于对照 |
+| `--reregistration-gain` | `0.15` | PnP 一致性判断的最小净增比例 |
+| `--refinement-reverify on\|off` | `on` | 高精度阶段是否重新验证匹配 |
+| `--refinement-rebuild-tracks on\|off` | `on` | 是否重建轨迹；关闭时只过滤现有轨迹 |
+| `--refinement-supplement-ba on\|off` | `on` | 是否为 BA 观测较少的影像补充观测 |
+| `--refinement-schedule default\|4px\|2px` | `default` | 默认匹配阈值为 8、4、4 px；`4px` 三轮均为 4 px；`2px` 最后一轮匹配 2 px、轨迹 3 px、Huber 1 px |
+| `--refinement-max-observations` | `0` | 新增阶段每条轨迹进入 BA 的观测上限；0 使用原全局 BA 设置 |
+| `--final-refinement-ba-only on\|off` | `off` | 只增加一次全局 BA 的对照，不能与重新注册或高精度优化同时开启 |
+| `--final-refinement-save DIR` | 空 | 指定增量结果检查点目录 |
+| `--final-refinement-resume DIR` | 空 | 从检查点或以前的输出目录开始最终阶段 |
+| `--final-refinement-stop-after-save on\|off` | `off` | 保存增量检查点后停止 |
+
+输出目录中的 `final_refinement/report.json` 保存注册历史、检测结果、重新注册、轨迹重建、各次 BA、验收和耗时。增量运行启用新功能时，默认把增量结果保存到 `final_refinement/checkpoint/`。以前的输出目录没有注册历史，因此从旧结果重放时，无法使用“最终观测少于注册 PnP 内点一半”这一辅助条件；PnP 一致性和最终观测少于 30 个的条件仍然有效。
+
+实际实现与第 11 节的对应关系和补充：
+
+- 新增阶段直接调用双精度 `global_bundle_ceres`。鱼眼边缘的试探步可能使观测越过 90° 投影边界，原求解器此时返回 1e6 px 残差，导致全局 BA 停止。新增阶段只在 BA 使用的相机副本上，把投影范围最多扩展 30°，并检查径向映射仍单调。保存和输出的相机保留用户的原始范围，过滤和验收也按原始范围计算。原有增量流程不变。
+- 高精度阶段汇总初始并查集轨迹、当前逻辑轨迹和已删除观测。每轮先保留一致的当前轨迹，再从初始轨迹提取三维点，沿直接匹配补全、创建新点并合并。每个 `(image, feature)` 最多对应一个有效观测。
+- sub BA 保留网格采样和每条轨迹的观测上限。重新注册影像、观测数低于中位数 60% 的影像，以及其他 BA 观测不足 80 个的影像，都会补充到最多 80 个 BA 观测。
+- 第二次重新注册同样先固定可靠相机优化，再运行全局 BA。高精度轮次中的再次重新注册只更新位姿和观测。
+- 默认三轮都会执行，因为最后一轮会把 Huber 阈值收紧到 2 px。
+- 相机中心重合只写入统计，不参与默认标记或回滚判断。
+- 最后注册未注册影像时遵守 `--max-registered-images`。
+
+完整实验结果见 [鱼眼最终重新注册与高精度优化实验](../report/fisheye-room2/fisheye-final-refinement-experiments.md)。
+
+实现结果：完整 room2 的位置 RMSE 从 15.91 mm 降到 4.52 mm，大于 50 mm 的影像从 35 张降到 0 张；完整 room1 的 RMSE 从 5.41 mm 降到 4.85 mm。新增阶段分别耗时 418.77 秒和 293.88 秒（6 个 BA 线程）。

@@ -69,6 +69,8 @@ BA 问题可以导出为 [BA 快照](ba-snapshot.md)，供回放和对照。
 
 ## 输出
 
+全鱼眼预建轨迹项目可在最终 BA 和清理之后、写出最终结果之前，启用可选的最终重新注册和高精度优化，见 [鱼眼最终重新注册与高精度优化](fisheye-final-refinement.md)。
+
 成功重建后写出位姿、Bundler 模型和 COLMAP `sparse/0`。`poses.json` 的格式标识是 `isat_incremental_sfm_pose_bundle_v2`。`--output-interval-sfm` 或调试间隔可以把中间迭代写入 `sfm_interval/`。轨迹文件的 schema 与标志位见 [data.md](data.md)。
 
 默认 COLMAP 文本和二进制都按相机模型写出：Brown 为 `OPENCV` / `FULL_OPENCV` 并交换切向系数，鱼眼为 `OPENCV_FISHEYE` 与 `fx fy cx cy k1 k2 k3 k4`，全景为 `EQUIRECTANGULAR`。任一相机是鱼眼或全景时，Bundler 跳过导出并打明确日志，不再把鱼眼写成 Brown。

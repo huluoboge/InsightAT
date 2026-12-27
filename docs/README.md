@@ -12,6 +12,8 @@
 | 技术报告（中文） | [`report/report.md`](report/report.md) |
 | room2 鱼眼重建分析报告 | [`report/fisheye-room2/`](report/fisheye-room2/README.md) |
 | 鱼眼低置信度影像判断条件 | [`report/fisheye-room2/fisheye-low-confidence-criteria.md`](report/fisheye-room2/fisheye-low-confidence-criteria.md) |
+| 鱼眼最终重新注册与高精度优化设计 | [`design/fisheye-final-refinement.md`](design/fisheye-final-refinement.md) |
+| 鱼眼最终重新注册与高精度优化实验 | [`report/fisheye-room2/fisheye-final-refinement-experiments.md`](report/fisheye-room2/fisheye-final-refinement-experiments.md) |
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
 | Technical status (English) | [`TECHNICAL_STATUS_EN.md`](TECHNICAL_STATUS_EN.md) |

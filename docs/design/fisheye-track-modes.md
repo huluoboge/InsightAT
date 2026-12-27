@@ -68,3 +68,7 @@ isat_incremental_sfm -t room.isat_tracks -p images_all.json -m geo/pairs.json -g
 | `cache_mb` | 512 | 匹配图缓存上限。按需模式以只读方式映射匹配图，直接读取单个特征的匹配边，并限制常驻映射页；映射不可用时使用分块缓存 |
 
 两种模式在 TUM-VI room1 和 room2 上的对比见 [开发日记](../journal/2026-12-27-fisheye-dual-track-modes.md)。
+
+## 最终重新注册与高精度优化
+
+全鱼眼预建轨迹项目可以在增量重建结束后启用 `--final-reregistration on` 和 `--high-precision-refinement on`。两个开关默认关闭。低置信度影像按当前位姿与重新求解 PnP 的一致性判断，观测数量变化作为辅助条件。详见 [鱼眼最终重新注册与高精度优化](fisheye-final-refinement.md) 和 [完整实验报告](../report/fisheye-room2/fisheye-final-refinement-experiments.md)。

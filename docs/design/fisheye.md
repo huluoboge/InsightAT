@@ -389,3 +389,7 @@ Bundler 不能表达鱼眼或全景。含这类相机时跳过导出并打明确
 - 两视图径向畸变聚合：Sinitsyn 等, PRaDA, CVPR 2025。用于理解候选策略，不直接作为本项目最终模型。
 - OpenCV fisheye / COLMAP `OPENCV_FISHEYE`：本项目最终单中心鱼眼表示。
 - 历史方案：[`../FISHEYE_SHARED_INTRINSICS_DESIGN.md`](../FISHEYE_SHARED_INTRINSICS_DESIGN.md)。
+
+## 14. 最终重新注册与高精度优化
+
+可选的鱼眼最终阶段在完整增量重建后，根据 PnP 一致性重新注册低置信度影像，再重建轨迹并进行高精度全局 BA。该阶段使用用户提供的内参，默认关闭。见 [设计文档](fisheye-final-refinement.md) 和 [实验报告](../report/fisheye-room2/fisheye-final-refinement-experiments.md)。
