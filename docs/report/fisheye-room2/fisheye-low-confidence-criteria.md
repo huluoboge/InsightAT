@@ -1,5 +1,7 @@
 # 鱼眼重建中各类较差位姿与低置信度影像判断条件
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../fisheye-2026-12-27/README.md) · [fisheye-confidence-20261227.tar.xz](../fisheye-2026-12-27/data/fisheye-confidence-20261227.tar.xz) · [精度评估口径与动捕一致性](../fisheye-2026-12-27/evaluation.md)。
+
 日期：2026-12-27。依据分支 `cursor/dual-track-modes-ef3f` 的 `b48f50c`。主要分析 `8c6f77c` 生成的完整预建轨迹重建 `dual-track-out-20261226/room2-full-A` 和 `room1-full-A`，并用历史重建、按需三角化重建和 250 张影像的重建做交叉检查。本次只做离线分析，没有修改重建程序。动捕和陀螺仪只用于事后评估。
 
 [返回报告索引](README.md)。相关开发日记：[低置信度影像判断条件离线分析](../../journal/2026-12-27-fisheye-low-confidence-criteria.md)。

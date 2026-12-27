@@ -1,5 +1,7 @@
 # TUM-VI room2 精度分析与改进方案
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../fisheye-2026-12-27/README.md) · [previous-day.tar.xz](../fisheye-2026-12-27/data/previous-day.tar.xz) · [精度评估口径与动捕一致性](../fisheye-2026-12-27/evaluation.md)。
+
 > 2026-12-27 补录完整报告。正文保留原报告内容，较早报告中的推测和建议以之后的实验结论为准。相关开发日记：[room2 直接匹配复测](../../journal/2026-12-26-room2-direct-match-retest.md)、[最终 BA 重投影误差更正](../../journal/2026-12-26-final-ba-rmse-correction.md)。[返回报告索引](README.md)。
 
 日期：2026-12-26。基于 `feature/fisheye` 的 `7d1c1d50` 和已有的 room1、room2 直接匹配重建结果。本次只做分析和可视化，没有修改策略代码，没有删除旧路径，没有推送。

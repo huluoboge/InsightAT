@@ -9,6 +9,8 @@
 | 鱼眼完整支持计划 | [`design/fisheye.md`](design/fisheye.md) |
 | 鱼眼可执行任务 | [`design/fisheye-tasks/`](design/fisheye-tasks/README.md) |
 | 发布流程 | [`design/release.md`](design/release.md) |
+| 技术报告索引 | [`report/`](report/README.md) |
+| 2026-12-27 鱼眼重建技术报告 | [`report/fisheye-2026-12-27/`](report/fisheye-2026-12-27/README.md) |
 | 技术报告（中文） | [`report/report.md`](report/report.md) |
 | room2 鱼眼重建分析报告 | [`report/fisheye-room2/`](report/fisheye-room2/README.md) |
 | 鱼眼低置信度影像判断条件 | [`report/fisheye-room2/fisheye-low-confidence-criteria.md`](report/fisheye-room2/fisheye-low-confidence-criteria.md) |

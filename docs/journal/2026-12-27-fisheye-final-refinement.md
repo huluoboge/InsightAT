@@ -1,5 +1,7 @@
 # 鱼眼最终重新注册与高精度优化实现
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../report/fisheye-2026-12-27/README.md) · [fisheye-final-refinement-20261227.tar.xz](../report/fisheye-2026-12-27/data/fisheye-final-refinement-20261227.tar.xz) · [精度评估口径与动捕一致性](../report/fisheye-2026-12-27/evaluation.md)。
+
 日期：2026-12-27。
 
 用户认可了最终重新注册和高精度优化的总体计划。本次先写详细实现计划，再在 `cursor/fisheye-final-refinement-ef3f` 分支实现。该分支从 `cursor/dual-track-modes-ef3f` 创建。

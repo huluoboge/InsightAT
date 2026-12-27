@@ -1,5 +1,7 @@
 # 鱼眼预建轨迹与按需三角化对比
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../report/fisheye-2026-12-27/README.md) · [dual-track-out-20261226.tar.xz](../report/fisheye-2026-12-27/data/dual-track-out-20261226.tar.xz) · [精度评估口径与动捕一致性](../report/fisheye-2026-12-27/evaluation.md) · [轨迹模式对比技术报告](../report/fisheye-2026-12-27/dual-track-modes.md)。
+
 日期：2026-12-27。实验于 2026-12-26 开始，2026-12-27 完成（UTC+8）。基线为 `feature/fisheye` 上的 `514eb99`，实现位于 `cursor/dual-track-modes-ef3f`。使用方法和参数见 [鱼眼轨迹模式](../design/fisheye-track-modes.md)。
 
 ## 实现

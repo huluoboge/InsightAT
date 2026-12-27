@@ -1,5 +1,7 @@
 # 鱼眼低置信度影像判断条件离线分析
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../report/fisheye-2026-12-27/README.md) · [fisheye-confidence-20261227.tar.xz](../report/fisheye-2026-12-27/data/fisheye-confidence-20261227.tar.xz) · [精度评估口径与动捕一致性](../report/fisheye-2026-12-27/evaluation.md)。
+
 日期：2026-12-27。基于 `cursor/dual-track-modes-ef3f` 的 `b48f50c`。用户希望在相机中心重合之外寻找更通用的低置信度判断条件，并考虑未来多相机 rig 中相机中心接近或重合的正常情况。
 
 完整分析见[鱼眼重建中各类较差位姿与低置信度影像判断条件](../report/fisheye-room2/fisheye-low-confidence-criteria.md)。本次只读取已有重建结果，没有修改重建程序，没有重新运行增量重建。动捕和陀螺仪只用于评估。

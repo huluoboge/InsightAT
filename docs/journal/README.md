@@ -10,7 +10,7 @@
 4. 面向用户的版本变化写在根目录 [`CHANGELOG.md`](../../CHANGELOG.md)。
 5. 2026-09-28 及以前的开发记录和设计稿保存在本目录。这些记录可能与当前代码不一致。
 
-鱼眼实验的完整分析报告和结论同时记录到仓库 `docs/`。已补录的完整报告见 [room2 鱼眼重建分析报告](../report/fisheye-room2/README.md)。
+鱼眼实验的完整分析报告和结论同时记录到仓库 `docs/`。已补录的完整报告见 [room2 鱼眼重建分析报告](../report/fisheye-room2/README.md)。 2026-12-27 的全部鱼眼实验和原始数据见 [2026-12-27 鱼眼重建技术报告](../report/fisheye-2026-12-27/README.md)。
 
 ## 近期记录
 
@@ -50,6 +50,7 @@
 | 2026-12-27 | [鱼眼低置信度影像判断条件离线分析](2026-12-27-fisheye-low-confidence-criteria.md) |
 | 2026-12-27 | [鱼眼最终重新注册与高精度优化实现](2026-12-27-fisheye-final-refinement.md) |
 | 2026-12-27 | [TUM-VI room4 和 room6 鱼眼对比测试](2026-12-27-fisheye-room4-room6-tests.md) |
+| 2026-12-27 | [归档鱼眼实验第一手资料](2026-12-27-fisheye-technical-report-archive.md) |
 
 ## 历史记录
 

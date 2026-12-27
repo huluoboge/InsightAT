@@ -1,5 +1,7 @@
 # 2026-12-27 room2 第 5 张注册影像的全局 BA 重放与单因素对照
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../report/fisheye-2026-12-27/README.md) · [room2-ba-replay-20261227.tar.xz](../report/fisheye-2026-12-27/data/room2-ba-replay-20261227.tar.xz) · [精度评估口径与动捕一致性](../report/fisheye-2026-12-27/evaluation.md)。
+
 相关记录：[room2 大误差原因、几何验证阈值与重新注册实验](2026-12-27-room2-error-cause-experiments.md)。
 
 日期：2026-12-27。本节继续使用 `8c6f77c` 的鱼眼直接匹配、预建轨迹模式。所有诊断修改都在仓库外，正式实现未改动。sub BA 指减少进入 BA 的三维点和观测的采样策略。

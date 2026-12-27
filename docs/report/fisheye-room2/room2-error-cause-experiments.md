@@ -1,5 +1,7 @@
 # room2 预建轨迹重建：大误差原因对照实验
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../fisheye-2026-12-27/README.md) · [room2-error-cause-20261227.tar.xz](../fisheye-2026-12-27/data/room2-error-cause-20261227.tar.xz) · [room2-ba-replay-20261227.tar.xz](../fisheye-2026-12-27/data/room2-ba-replay-20261227.tar.xz) · [精度评估口径与动捕一致性](../fisheye-2026-12-27/evaluation.md)。
+
 > 2026-12-27 补录完整报告。正文保留原报告内容，较早报告中的推测和建议以之后的实验结论为准。相关开发日记：[大误差原因实验](../../journal/2026-12-27-room2-error-cause-experiments.md)、[全局 BA 重放实验](../../journal/2026-12-27-room2-global-ba-replay.md)。[返回报告索引](README.md)。
 
 日期：2026-12-27。本报告在[上一份 room2 分析](room2-prebuilt-error-analysis.md)基础上，继续分析原有的鱼眼直接匹配、预建轨迹模式（`--track-mode prebuilt --logical-tracks`）。代码版本为 `8c6f77c`，当前分支 `cursor/dual-track-modes-ef3f` 与该版本只有文档差异。诊断修改和实验数据都在仓库外，正式实现未改动。

@@ -1,5 +1,7 @@
 # 鱼眼最终重新注册与高精度优化
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../report/fisheye-2026-12-27/README.md) · [精度评估口径与动捕一致性](../report/fisheye-2026-12-27/evaluation.md)。
+
 日期：2026-12-27。依据 InsightAT 分支 `cursor/dual-track-modes-ef3f` 的 `b48f50c`，算法代码与 `8c6f77c` 相同。本文只做评估和规划。下文新增的文件、函数和命令参数都是建议名称，新增阈值是首轮实验值。
 
 依据报告位于 InsightAT 的 `docs/report/fisheye-room2/`，包括 `room2-accuracy-analysis.md`、`room2-track-analysis.md`、`room2-prebuilt-error-analysis.md` 和 `room2-error-cause-experiments.md`。

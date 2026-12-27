@@ -1,5 +1,7 @@
 # TUM-VI room4 和 room6 鱼眼对比测试
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../report/fisheye-2026-12-27/README.md) · [fisheye-generalization-20261227.tar.xz](../report/fisheye-2026-12-27/data/fisheye-generalization-20261227.tar.xz) · [精度评估口径与动捕一致性](../report/fisheye-2026-12-27/evaluation.md)。
+
 日期：2026-12-27。
 
 为验证最终重新注册和高精度优化在其他序列上的效果，使用 recon 上已有且尚未测试的 TUM-VI room4 和 room6，没有下载数据。两段序列都按时间每隔一张取一张，覆盖整段轨迹：room4 使用 1114/2228 张，room6 使用 1318/2636 张。原直接匹配和开启两项功能的方案各自从增量重建开始运行，使用相同输入和初始位姿，6 个 BA 线程，顺序运行。
