@@ -47,6 +47,7 @@
 | 2026-12-27 | [room2 预建轨迹 BA 采样对照实验](2026-12-27-room2-sub-ba-ablation.md) |
 | 2026-12-27 | [room2 大误差原因、几何验证阈值与重新注册实验](2026-12-27-room2-error-cause-experiments.md) |
 | 2026-12-27 | [room2 第 5 张注册影像的全局 BA 重放与单因素对照](2026-12-27-room2-global-ba-replay.md) |
+| 2026-12-27 | [鱼眼低置信度影像判断条件离线分析](2026-12-27-fisheye-low-confidence-criteria.md) |
 
 ## 历史记录
 
