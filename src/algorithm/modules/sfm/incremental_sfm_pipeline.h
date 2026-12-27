@@ -548,6 +548,8 @@ struct IncrementalSfMOptions {
   bool refine_logical_tracks = false;
   /// Experimental: use direct-match prebuilt tracks and allow final refinement for Brown cameras.
   bool pinhole_direct_match = false;
+  /// Use prebuilt direct-match selection for Brown, fisheye and mixed projects.
+  bool calibrated_tracks = false;
   FisheyeFinalRefinementOptions final_refinement;
   /// Fisheye verified-match graph. Empty uses the sibling .isat_cg of the tracks file.
   std::string verified_matches_path;

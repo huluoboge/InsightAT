@@ -40,9 +40,26 @@ target_include_directories(insightat_cli_events
 )
 set_property(TARGET insightat_cli_events PROPERTY FOLDER InsightAT/CLI)
 
+add_library(insightat_pipeline_strategy STATIC pipeline_strategy.cpp)
+target_include_directories(insightat_pipeline_strategy
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/third_party
+        ${OpenCV_INCLUDE_DIRS}
+)
+target_link_libraries(insightat_pipeline_strategy
+    PUBLIC
+        algorithm_camera
+        ${OpenCV_LIBS}
+        ${CMAKE_DL_LIBS}
+)
+set_property(TARGET insightat_pipeline_strategy PROPERTY FOLDER InsightAT/CLI)
+
 add_executable(isat isat.cpp)
 target_link_libraries(isat
     PRIVATE
+        insightat_pipeline_strategy
         insightat_cli_events
         insightat_tools_logging
         glog::glog
@@ -269,6 +286,7 @@ add_executable(isat_project isat_project.cpp)
 
 target_link_libraries(isat_project
     PRIVATE
+        insightat_pipeline_strategy
         insightat_cli_events
         insightat_tools_logging
         InsightATDatabase
@@ -432,6 +450,7 @@ endif()
 
 target_link_libraries(isat_sfm
     PRIVATE
+        insightat_pipeline_strategy
         insightat_cli_events
         insightat_tools_logging
         InsightATAlgorithm
@@ -517,4 +536,12 @@ if(TARGET cuda_geo_ransac)
   target_compile_definitions(isat_geo_cuda PRIVATE INSIGHTAT_HAS_CUDA_GEO=1)
   set_property(TARGET isat_geo_cuda PROPERTY FOLDER InsightAT/CLI)
   message(STATUS "CLI: isat_geo_cuda enabled (CUDA E decompose + triangulate)")
+endif()
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND AND UNIX)
+  add_test(NAME pipeline_strategy_contracts
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_pipeline_strategy.py
+                   --build $<TARGET_FILE_DIR:isat_sfm>)
+  set_tests_properties(pipeline_strategy_contracts PROPERTIES TIMEOUT 120)
 endif()

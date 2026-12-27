@@ -192,6 +192,7 @@ static uint32_t image_index_from_node_key(uint64_t key) { return static_cast<uin
 
 struct UnionFind {
   bool hierarchical = false;
+  bool graph_only = false;
   int redundant_weak = 0;
   std::deque<std::pair<int, int>> deferred;
   std::vector<int> strong_root;
@@ -350,6 +351,8 @@ static void fill_pair_raw(PairRawData& out, const uint8_t* mask_ptr, size_t num_
 static void uf_block(UnionFind* uf, const std::vector<PairDesc>& pairs,
                      const std::vector<int>& idx_list, const std::vector<PairRawData>& blk_raw,
                      int& merged, int& rejected) {
+  if (uf->graph_only)
+    return;
   const int blk_n = static_cast<int>(idx_list.size());
   for (int bi = 0; bi < blk_n; ++bi) {
     const PairRawData& rd = blk_raw[static_cast<size_t>(bi)];
@@ -761,6 +764,12 @@ int main(int argc, char* argv[]) {
           .doc("Build pinhole/Brown tracks only from calibrated E inliers; never fall back to F"));
   cmd.add(make_switch(0, "bearing-cuda")
               .doc("Build calibrated pinhole/fisheye tracks only from E inliers"));
+  cmd.add(make_switch(0, "calibrated-tracks")
+              .doc("Build hierarchical tracks only from calibrated E inliers for pinhole/Brown, "
+                   "fisheye or mixed projects (implies --hierarchical-uf)"));
+  cmd.add(make_switch(0, "verified-matches-only")
+              .doc("Write only the verified match graph (.isat_cg beside -o); leave the tracks "
+                   "file unchanged"));
   cmd.add(make_switch(0, "stats").doc("Only load existing IDC and print stats to stderr"));
   std::string log_level;
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
@@ -786,6 +795,10 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
+  if (stats_only && cmd.used("verified-matches-only")) {
+    LOG(ERROR) << "--stats and --verified-matches-only are mutually exclusive";
+    return 1;
+  }
   if (stats_only) {
     TrackStore store;
     std::vector<uint32_t> image_indices;
@@ -882,6 +895,34 @@ int main(int argc, char* argv[]) {
     std::fill(image_is_fisheye.begin(), image_is_fisheye.end(), 1);
   }
 
+  const bool calibrated_tracks = cmd.used("calibrated-tracks");
+  if (calibrated_tracks) {
+    if (!insight::tools::load_project_data(image_list, &proj) || proj.num_images() != n_images) {
+      LOG(ERROR) << "--calibrated-tracks requires a valid project image list";
+      return 1;
+    }
+    for (int i = 0; i < n_images; ++i) {
+      const int c = proj.image_to_camera_index[static_cast<size_t>(i)];
+      if (c < 0 || c >= proj.num_cameras()) {
+        LOG(ERROR) << "--calibrated-tracks: missing camera for image " << i;
+        return 1;
+      }
+      const auto& K = proj.cameras[static_cast<size_t>(c)];
+      if (K.is_equirectangular()) {
+        LOG(ERROR) << "--calibrated-tracks does not support equirectangular panoramas";
+        return 1;
+      }
+      if (!K.is_valid() ||
+          (K.model != insight::camera::CameraModelType::kBrownConrady && !K.is_fisheye())) {
+        LOG(ERROR) << "--calibrated-tracks requires valid pinhole/Brown or fisheye intrinsics; "
+                      "image "
+                   << i << " is invalid";
+        return 1;
+      }
+    }
+    std::fill(image_is_fisheye.begin(), image_is_fisheye.end(), 1);
+  }
+
   if (cmd.used("calibrated-pinhole") && cmd.used("bearing-cuda")) {
     LOG(ERROR) << "--bearing-cuda and --calibrated-pinhole are mutually exclusive";
     return 1;
@@ -908,17 +949,19 @@ int main(int argc, char* argv[]) {
   // ── Phase 0+1 combined: block-interleaved I/O + Union-Find ────────────────
   // Pre-reserve node_id_ to avoid repeated rehash. Estimate: n_images * 512 matched features.
   UnionFind uf;
+  uf.graph_only = cmd.used("verified-matches-only");
   uf.hierarchical =
-      cmd.used("hierarchical-uf") &&
+      !uf.graph_only && (cmd.used("hierarchical-uf") || calibrated_tracks) &&
       std::find(image_is_fisheye.begin(), image_is_fisheye.end(), 1) != image_is_fisheye.end();
-  uf.node_id_.reserve(static_cast<size_t>(n_images) * 512u);
-  uf.parent_.reserve(static_cast<size_t>(n_images) * 512u);
-  uf.component_size_.reserve(static_cast<size_t>(n_images) * 512u);
-  uf.component_images_.reserve(static_cast<size_t>(n_images) * 512u);
-  uf.node_u_.reserve(static_cast<size_t>(n_images) * 512u);
-  uf.node_v_.reserve(static_cast<size_t>(n_images) * 512u);
-  uf.node_s_.reserve(static_cast<size_t>(n_images) * 512u);
-
+  if (!uf.graph_only) {
+    uf.node_id_.reserve(static_cast<size_t>(n_images) * 512u);
+    uf.parent_.reserve(static_cast<size_t>(n_images) * 512u);
+    uf.component_size_.reserve(static_cast<size_t>(n_images) * 512u);
+    uf.component_images_.reserve(static_cast<size_t>(n_images) * 512u);
+    uf.node_u_.reserve(static_cast<size_t>(n_images) * 512u);
+    uf.node_v_.reserve(static_cast<size_t>(n_images) * 512u);
+    uf.node_s_.reserve(static_cast<size_t>(n_images) * 512u);
+  }
   LOG(INFO) << "Phase 0+1: loading+UF " << pairs.size() << " pairs (block-interleaved)...";
   auto t0 = std::chrono::steady_clock::now();
   int loaded_count = 0, skipped_count = 0;
@@ -927,6 +970,36 @@ int main(int argc, char* argv[]) {
   auto t1 = std::chrono::steady_clock::now();
   LOG(INFO) << "Phase 0+1 wall time: "
             << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << " ms";
+
+  if (uf.graph_only) {
+    const std::string match_path = verified_matches_path_from_tracks(output_path);
+    if (fs::path(output_path).extension() == ".isat_cg") {
+      LOG(ERROR) << "--verified-matches-only expects -o to name the tracks file; the graph is "
+                    "written beside it with the .isat_cg extension";
+      return 1;
+    }
+    if (loaded_count == 0) {
+      LOG(ERROR) << "No verified matches found in saved match and geometry data";
+      return 1;
+    }
+    const std::string temp_path = match_path + ".tmp";
+    std::error_code ec;
+    if (!match_writer.finish(temp_path)) {
+      fs::remove(temp_path, ec);
+      LOG(ERROR) << "Failed to write verified matches to " << match_path;
+      return 1;
+    }
+    fs::rename(temp_path, match_path, ec);
+    if (ec) {
+      LOG(ERROR) << "Failed to replace verified matches at " << match_path << ": " << ec.message();
+      fs::remove(temp_path, ec);
+      return 1;
+    }
+    print_event({{"type", "tracks.verified_matches"},
+                 {"ok", true},
+                 {"data", {{"verified_matches", match_path}, {"loaded_pairs", loaded_count}}}});
+    return 0;
+  }
 
   std::unordered_map<int, int> root_to_track_id;
   root_to_track_id.reserve(uf.node_id_.size());

@@ -124,6 +124,9 @@ struct BAInput {
   double focal_prior_weight = 0.0; ///< If > 0, adds a prior on fx: residual = sqrt(w)·(fx−fx₀) px
                                    ///< per camera (not normalized by fx₀).
 
+  /// Optional final-refinement priors anchored to these cameras. Empty disables them.
+  std::vector<camera::Intrinsics> intrinsics_prior;
+
   /// Optional: soft priors ‖C_a−C_b‖ = distance_m (see BACameraDistancePrior). Empty = none.
   std::vector<BACameraDistancePrior> camera_distance_priors;
 

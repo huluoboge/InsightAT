@@ -39,6 +39,7 @@
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
 #include "database/database_types.h"
+#include "pipeline_strategy.h"
 
 #include <opencv2/imgcodecs.hpp>
 
@@ -1077,6 +1078,59 @@ static int runSetCS(int argc, char* argv[]) {
   return 0;
 }
 
+static json inspectCamera(const CameraModel& cam) {
+  json internal = {
+      {"camera_model",
+       cam.type == CameraModel::Type::kEquirectangular
+           ? "equirectangular"
+           : (cam.type == CameraModel::Type::kOpenCVFisheye ? "opencv_fisheye" : "brown")},
+      {"width", cam.width},
+      {"height", cam.height},
+      {"fx", cam.focal_length},
+      {"fy", cam.focal_length * cam.aspect_ratio},
+      {"cx", cam.principal_point_x},
+      {"cy", cam.principal_point_y},
+      {"k1", cam.k1},
+      {"k2", cam.k2},
+      {"k3", cam.k3},
+      {"k4", cam.k4},
+      {"p1", cam.p1},
+      {"p2", cam.p2},
+      {"allow_refinement", cam.allow_refinement},
+      {"fov_deg", cam.fov_deg},
+      {"theta_max", cam.theta_max},
+      {"image_circle_cx", cam.image_circle_cx},
+      {"image_circle_cy", cam.image_circle_cy},
+      {"image_circle_radius", cam.image_circle_radius}};
+  json out =
+      insight::tools::camera_to_public_json(insight::tools::camera_from_project_json(internal));
+  std::string source = "default";
+  switch (cam.parameter_source) {
+  case CameraParameterSource::kUser:
+    source = "user";
+    break;
+  case CameraParameterSource::kExif:
+    source = "exif";
+    break;
+  case CameraParameterSource::kEstimated:
+    source = "estimated";
+    break;
+  case CameraParameterSource::kImported:
+    source = "imported";
+    break;
+  case CameraParameterSource::kDefault:
+  default:
+    break;
+  }
+  out["parameter_source"] = source;
+  out["distortion_convention"] = "opencv";
+  out["allow_refinement"] = cam.allow_refinement;
+  return out;
+}
+
+static const CameraModel* pickCameraFromTask(const ATTask& task, int group_id, int image_id,
+                                             const ImageGroup** picked_group,
+                                             const Image** picked_image);
 static int runInspect(int argc, char* argv[]) {
   CmdLine cmd("Inspect project (.iat) and print JSON to stdout");
   std::string project_file;
@@ -1136,6 +1190,16 @@ static int runInspect(int argc, char* argv[]) {
     cereal::JSONOutputArchive archive(ss);
     archive(cereal::make_nvp("task", *task));
     out["task_detail"] = json::parse(ss.str());
+    out["cameras"] = json::array();
+    for (const auto& group : task->input_snapshot.image_groups) {
+      const CameraModel* cam =
+          pickCameraFromTask(*task, static_cast<int>(group.group_id), -1, nullptr, nullptr);
+      if (cam) {
+        json camera = inspectCamera(*cam);
+        camera["group_id"] = group.group_id;
+        out["cameras"].push_back(std::move(camera));
+      }
+    }
   } else {
     out["project"]["image_groups"] = project.image_groups.size();
     out["project"]["images"] = project.get_total_image_count();
@@ -1156,6 +1220,7 @@ static int runInspect(int argc, char* argv[]) {
         g["width"] = group.group_camera->width;
         g["height"] = group.group_camera->height;
         g["fx"] = group.group_camera->focal_length;
+        g["camera"] = inspectCamera(*group.group_camera);
       }
       out["groups"].push_back(std::move(g));
     }

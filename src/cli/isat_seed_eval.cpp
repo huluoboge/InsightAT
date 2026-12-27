@@ -196,6 +196,15 @@ int main(int argc, char* argv[]) {
               .doc("Path to isat_incremental_sfm binary (default: isat_incremental_sfm in PATH)"));
   cmd.add(make_option(0, track_mode, "track-mode")
               .doc("Fisheye track mode: prebuilt (default) or incremental."));
+  cmd.add(make_switch(0, "calibrated-tracks")
+              .doc("Forward calibrated direct-match selection to incremental SfM."));
+  cmd.add(
+      make_switch(0, "logical-tracks").doc("Forward logical track refinement to incremental SfM."));
+  cmd.add(make_switch(0, "pinhole-direct-match")
+              .doc("Forward pinhole direct-match selection to incremental SfM."));
+  std::string verified_matches_path;
+  cmd.add(make_option(0, verified_matches_path, "verified-matches")
+              .doc("Verified-match graph (.isat_cg) forwarded to incremental SfM."));
   cmd.add(make_option(0, initial_pair, "initial-pair").doc("Ordered initial image pair i,j."));
   cmd.add(make_option(0, initial_poses, "initial-poses").doc("Shared initial pose JSON."));
   cmd.add(make_option(0, track_mode_config, "track-mode-config")
@@ -319,10 +328,14 @@ int main(int argc, char* argv[]) {
         {"initial-poses", initial_poses},
         {"track-mode-config", track_mode_config},
         {"weak-image-recovery", weak_image_recovery},
-        {"random-seed", std::to_string(random_seed)}};
+        {"random-seed", std::to_string(random_seed)},
+        {"verified-matches", verified_matches_path}};
     for (const auto& option : forwarded)
       if (cmd.used(option.first))
         eval_cmd.insert(eval_cmd.end(), {"--" + option.first, option.second});
+    for (const char* flag : {"calibrated-tracks", "logical-tracks", "pinhole-direct-match"})
+      if (cmd.used(flag))
+        eval_cmd.push_back(std::string("--") + flag);
     if (!ba_snapshot_dir.empty()) {
       const fs::path strategy_snapshot_dir =
           fs::path(ba_snapshot_dir) / ("strategy_" + p.id);

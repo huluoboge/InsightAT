@@ -308,6 +308,109 @@ void test_rollback() {
               !r["high_precision_rounds"][0]["accepted"].get<bool>(),
           "degenerate refinement was accepted");
   require(s.store.num_triangulated_tracks() == before, "rollback did not restore tracks");
+  require(r.contains("rejected_candidates") && !r["rejected_candidates"].empty(),
+          "rejected candidate diagnostics are missing");
+  const auto& rejected = r["rejected_candidates"][0];
+  require(rejected.contains("before") && rejected.contains("after") &&
+              rejected.contains("held_out") && rejected.contains("reason"),
+          "rejected candidate diagnostics are incomplete");
+  require(std::filesystem::exists(s.dir / "out" / rejected["file"].get<std::string>()),
+          "rejected candidate file is missing");
+}
+
+enum class IntrinsicMode { kAuto, kGlobalFixed, kCameraFixed, kCurrentProjectFixed };
+
+void convert_scene(Scene* s, bool mixed) {
+  camera::Intrinsics brown = s->cameras[0];
+  brown.model = camera::CameraModelType::kBrownConrady;
+  brown.source = camera::IntrinsicsSource::kExif;
+  const camera::Intrinsics fish = s->cameras[0];
+  s->cameras = {brown};
+  if (mixed)
+    s->cameras.push_back(fish);
+  for (int i = 0; i < s->n; ++i)
+    s->mapping[static_cast<size_t>(i)] = mixed && i % 2 == 1 ? 1 : 0;
+
+  TrackStore converted;
+  converted.set_num_images(s->n);
+  for (size_t t = 0; t < s->store.num_tracks(); ++t) {
+    float x, y, z;
+    s->store.get_track_xyz(static_cast<int>(t), &x, &y, &z);
+    const int tid = converted.create_triangulated_track(x, y, z);
+    for (int o : s->store.track_all_obs_ids_view(static_cast<int>(t))) {
+      const uint32_t im = s->store.obs_image_index(o);
+      if (t < 60 && im >= 2)
+        continue;
+      Eigen::Vector2d uv;
+      const auto& k = s->cameras[static_cast<size_t>(s->mapping[im])];
+      require(
+          camera::project_camera_point(k, s->R[im] * (Eigen::Vector3d(x, y, z) - s->C[im]), &uv),
+          "converted projection failed");
+      converted.add_observation(tid, im, s->store.obs_feature_id(o), static_cast<float>(uv.x()),
+                                static_cast<float>(uv.y()));
+    }
+  }
+  s->store = std::move(converted);
+  s->store.rebuild_image_n_tri();
+  s->initial.capture(s->store);
+}
+
+void test_brown_and_mixed(bool mixed, IntrinsicMode mode) {
+  Scene s;
+  convert_scene(&s, mixed);
+  if (mode == IntrinsicMode::kCameraFixed)
+    s.cameras[0].source = camera::IntrinsicsSource::kUser;
+  auto c = s.context();
+  c.history = nullptr; // Legacy results have no registration history.
+  c.optimize_intrinsics = mode != IntrinsicMode::kGlobalFixed;
+  if (mode == IntrinsicMode::kCurrentProjectFixed)
+    c.fixed_intrinsics.assign(s.cameras.size(), true);
+  c.intrinsics_schedule = [](const TrackStore&, const std::vector<bool>&,
+                             const std::vector<camera::Intrinsics>& cameras,
+                             const std::vector<Eigen::Matrix3d>&,
+                             const std::vector<Eigen::Vector3d>&) {
+    // Free only fx and k1.
+    return std::vector<uint32_t>(cameras.size(), 1023u & ~((1u << 0) | (1u << 4)));
+  };
+  auto o = s.options();
+  o.reregistration = "on";
+  o.high_precision = "on";
+  o.auto_intrinsics = true;
+  const auto before = s.cameras;
+  require(run_fisheye_final_refinement(o, c), "Brown or mixed refinement failed");
+  const auto r = s.report();
+  require(r.contains("holdout_selection"), "missing holdout selection report");
+  require(r["holdout_selection"]["multiview"].get<int>() == 20,
+          "unexpected holdout count: " + r["holdout_selection"].dump());
+  require(r["holdout_selection"]["two_view_fallback"].get<int>() == 0,
+          "two-view observations were held out despite enough multiview tracks");
+  require(r.contains("bundle_adjustments") && !r["bundle_adjustments"].empty(),
+          "missing bundle adjustments");
+  bool optimized = false;
+  for (const auto& ba : r["bundle_adjustments"]) {
+    if (!ba["optimized_intrinsics"].get<bool>())
+      continue;
+    optimized = true;
+    require(ba["stage"] == "high_precision_3_global",
+            "intrinsics optimized before the final round");
+    if (mixed)
+      require(ba["fixed_intrinsics_masks"][1].get<uint32_t>() == 1023u,
+              "fixed fisheye camera was optimized");
+  }
+  if (mode != IntrinsicMode::kAuto)
+    require(!optimized, "fixed intrinsics were optimized");
+  else
+    require(optimized, "automatic intrinsics were not optimized: " + r.dump());
+  for (size_t k = 0; k < s.cameras.size(); ++k) {
+    require(s.cameras[k].source == before[k].source &&
+                s.cameras[k].allow_refinement == before[k].allow_refinement,
+            "camera source metadata changed");
+    require(s.cameras[k].cx == before[k].cx && s.cameras[k].k2 == before[k].k2,
+            "intrinsic parameter outside the schedule changed");
+  }
+  s.check_poses();
+  std::string error;
+  require(validate_fisheye_final_tracks(s.store, &error), error);
 }
 
 void test_options() {
@@ -326,6 +429,25 @@ void test_options() {
   auto pinhole = s.cameras;
   pinhole[0].model = camera::CameraModelType::kBrownConrady;
   require(!check_fisheye_final_refinement(pinhole, true, &error), "pinhole camera accepted");
+  require(check_final_postprocessing(pinhole, true, &error), error);
+  require(check_final_postprocessing(s.cameras, true, &error), error);
+  auto mixed = s.cameras;
+  mixed.push_back(pinhole[0]);
+  require(check_final_postprocessing(mixed, true, &error), error);
+  require(!check_final_postprocessing(pinhole, false, &error), "on-demand postprocessing accepted");
+  auto panorama = pinhole;
+  panorama[0].model = camera::CameraModelType::kEquirectangular;
+  panorama[0].width = 512;
+  panorama[0].height = 256;
+  require(!check_final_postprocessing(panorama, true, &error) &&
+              error.find("equirectangular") != std::string::npos,
+          "panorama postprocessing was not rejected clearly");
+  require(!o.auto_intrinsics, "automatic intrinsic refinement must be disabled by default");
+  require(set_fisheye_refinement_option(&o, "final-refinement-auto-intrinsics", "on", &error) &&
+              o.auto_intrinsics,
+          "automatic intrinsic option rejected");
+  require(!set_fisheye_refinement_option(&o, "final-refinement-auto-intrinsics", "bad", &error),
+          "invalid automatic intrinsic option accepted");
 }
 
 } // namespace
@@ -338,6 +460,11 @@ int main() {
     test_rebuild();
     test_rollback();
     test_options();
+    test_brown_and_mixed(false, IntrinsicMode::kAuto);
+    test_brown_and_mixed(false, IntrinsicMode::kGlobalFixed);
+    test_brown_and_mixed(false, IntrinsicMode::kCameraFixed);
+    test_brown_and_mixed(false, IntrinsicMode::kCurrentProjectFixed);
+    test_brown_and_mixed(true, IntrinsicMode::kAuto);
   } catch (const std::exception& e) {
     std::cerr << "FAIL: " << e.what() << "\n";
     return 1;

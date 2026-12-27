@@ -4,6 +4,8 @@
 #include "fisheye_final_refinement_options.h"
 #include "track_store.h"
 #include <Eigen/Core>
+#include <cstdint>
+#include <functional>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -92,7 +94,18 @@ struct FisheyeRefinementContext {
   int max_registered_images = 0;
   FisheyeInitialTracks* initial_tracks = nullptr;
   FisheyeSupportHistory* history = nullptr;
+  double focal_prior_weight = 1.0;
+  std::vector<bool> fixed_intrinsics;
+  /// Returns the original pipeline's per-camera fixed-parameter masks.
+  std::function<std::vector<uint32_t>(
+      const TrackStore&, const std::vector<bool>&, const std::vector<camera::Intrinsics>&,
+      const std::vector<Eigen::Matrix3d>&, const std::vector<Eigen::Vector3d>&)>
+      intrinsics_schedule;
 };
+
+/// Validate postprocessing independently of the incremental frame-selection strategy.
+bool check_final_postprocessing(const std::vector<camera::Intrinsics>& cameras, bool prebuilt,
+                                std::string* error);
 
 /// Validate camera and track-mode restrictions.
 bool check_fisheye_final_refinement(const std::vector<camera::Intrinsics>& cameras, bool prebuilt,

@@ -6197,6 +6197,26 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       return false;
     }
   }
+  if (opts.calibrated_tracks) {
+    std::string reason;
+    for (const auto& K : *cameras)
+      if (K.is_equirectangular())
+        reason = "--calibrated-tracks does not support equirectangular panoramas";
+    if (reason.empty() && incremental_mode)
+      reason = "--calibrated-tracks requires --track-mode prebuilt";
+    if (reason.empty())
+      check_final_postprocessing(*cameras, true, &reason);
+    if (!reason.empty()) {
+      LOG(ERROR) << reason;
+      return false;
+    }
+  }
+  if (opts.final_refinement.auto_intrinsics &&
+      (opts.pinhole_direct_match || opts.calibrated_tracks)) {
+    LOG(ERROR) << "--final-refinement-auto-intrinsics on is only for default-strategy runs; "
+                  "it conflicts with --pinhole-direct-match and --calibrated-tracks";
+    return false;
+  }
 
   BASnapshotSession snapshot_session;
   if (!opts.global_ba.ba_snapshot_dir.empty()) {
@@ -6289,8 +6309,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
 
   if (final_refinement_enabled) {
     std::string reason;
-    if (!check_fisheye_final_refinement(*cameras, opts.track_mode.mode == TrackMode::kPrebuilt,
-                                        &reason, opts.pinhole_direct_match)) {
+    if (!check_final_postprocessing(*cameras, opts.track_mode.mode == TrackMode::kPrebuilt,
+                                    &reason)) {
       LOG(ERROR) << reason;
       return false;
     }
@@ -6309,8 +6329,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                                       ? verified_matches_path_from_tracks(tracks_idc_path)
                                       : opts.verified_matches_path;
     if (!std::filesystem::exists(refinement_ctx.matches_path)) {
-      LOG(ERROR) << "Final fisheye refinement requires verified matches at "
-                 << refinement_ctx.matches_path;
+      LOG(ERROR) << "Final refinement requires verified matches at " << refinement_ctx.matches_path
+                 << "; supply --verified-matches or rebuild the graph with isat_tracks "
+                    "--verified-matches-only";
       return false;
     }
     refinement_initial_tracks.capture(*store_out);
@@ -6333,11 +6354,41 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     refinement_ctx.max_registered_images = opts.max_registered_images;
     refinement_ctx.initial_tracks = &refinement_initial_tracks;
     refinement_ctx.history = &refinement_history;
+    if (fo.auto_intrinsics) {
+      refinement_ctx.focal_prior_weight = opts.intrinsics.focal_prior_weight;
+      const IntrinsicsSchedule schedule = opts.intrinsics;
+      const auto* mapping = &image_to_camera_index;
+      refinement_ctx.intrinsics_schedule =
+          [schedule, mapping](const TrackStore& store, const std::vector<bool>& registered,
+                              const std::vector<camera::Intrinsics>& cams,
+                              const std::vector<Eigen::Matrix3d>& R,
+                              const std::vector<Eigen::Vector3d>& C) {
+            return schedule.fix_masks_per_camera(registered, *mapping,
+                                                 static_cast<int>(cams.size()), store, cams, R, C);
+          };
+    }
     refinement_scope.active = true;
     set_fisheye_support_history(&refinement_history);
     if (!fo.resume_checkpoint.empty()) {
+      const std::vector<camera::Intrinsics> project_cameras = *cameras;
       if (!load_fisheye_refinement_checkpoint(fo.resume_checkpoint, refinement_ctx))
         return false;
+      if (fo.auto_intrinsics) {
+        // Respect cameras fixed in the current project without changing saved metadata.
+        refinement_ctx.fixed_intrinsics.assign(cameras->size(), false);
+        for (size_t c = 0; c < cameras->size() && c < project_cameras.size(); ++c) {
+          const auto& current = project_cameras[c];
+          refinement_ctx.fixed_intrinsics[c] =
+              (current.source == camera::IntrinsicsSource::kUser ||
+               current.source == camera::IntrinsicsSource::kImported) &&
+              !current.allow_refinement;
+        }
+      }
+      std::string loaded_reason;
+      if (!check_final_postprocessing(*cameras, true, &loaded_reason)) {
+        LOG(ERROR) << loaded_reason;
+        return false;
+      }
       set_fisheye_support_history(nullptr);
       if (!opts.track_mode.run_config_path.empty()) {
         nlohmann::json j;
@@ -6345,6 +6396,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         j["logical_tracks"] = opts.refine_logical_tracks;
         if (opts.pinhole_direct_match)
           j["pinhole_direct_match"] = true;
+        if (opts.calibrated_tracks)
+          j["calibrated_tracks"] = true;
         j["tracks"] = tracks_idc_path;
         j["pairs"] = pairs_json_path;
         j["geo"] = geo_dir;
@@ -6374,7 +6427,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   const bool strategy_fisheye =
       std::any_of(cameras->begin(), cameras->end(),
                   [](const camera::Intrinsics& K) { return camera::is_fisheye(K.model); });
-  if (strategy_fisheye || opts.pinhole_direct_match) {
+  if (strategy_fisheye || opts.pinhole_direct_match || opts.calibrated_tracks) {
     track_strategy = std::make_unique<PrebuiltTrackStrategy>(
         &direct_support, &refiner, opts.refine_logical_tracks && store_out->has_components(),
         opts.triangulation.min_angle_deg, opts.triangulation.commit_reproj_px);
@@ -6497,6 +6550,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       j["logical_tracks"] = opts.refine_logical_tracks;
       if (opts.pinhole_direct_match)
         j["pinhole_direct_match"] = true;
+      if (opts.calibrated_tracks)
+        j["calibrated_tracks"] = true;
       j["tracks"] = tracks_idc_path;
       j["pairs"] = pairs_json_path;
       j["geo"] = geo_dir;
@@ -6635,7 +6690,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   // Local BA (e.g. kColmap) still expects a single new camera per iteration.
   constexpr int kResectionCandidateListMax = 40; ///< max ranked candidates to try per iteration
   const int resection_max_candidates = kResectionCandidateListMax;
-  bool project_has_fisheye = opts.pinhole_direct_match;
+  bool project_has_fisheye = opts.pinhole_direct_match || opts.calibrated_tracks;
   for (const auto& K : *cameras) {
     if (camera::is_fisheye(K.model)) {
       project_has_fisheye = true;
@@ -6870,6 +6925,30 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           ++num_registered;
           ++total_relocalizations;
           registration_observations[i] = store_out->image_tri_count(im);
+          const bool has_brown =
+              std::any_of(cameras->begin(), cameras->end(), [](const camera::Intrinsics& K) {
+                return K.model == camera::CameraModelType::kBrownConrady;
+              });
+          if (final_refinement_enabled && (has_brown || opts.calibrated_tracks)) {
+            auto& h = refinement_history.images[i];
+            h = FisheyeImageHistory{};
+            h.pnp_correspondences = trial.collected;
+            h.pnp_inliers = trial.inliers;
+            h.pnp_ratio = trial.correspondences.empty()
+                              ? 0.0
+                              : static_cast<double>(trial.inliers) /
+                                    static_cast<double>(trial.correspondences.size());
+            h.pnp_rmse = trial.rmse_px;
+            for (size_t c = 0; c < trial.correspondences.size() && c < trial.inlier_mask.size();
+                 ++c) {
+              const int o = trial.correspondences[c].obs_id;
+              if (trial.inlier_mask[c] && o >= 0 &&
+                  static_cast<size_t>(o) < store_out->num_observations() &&
+                  store_out->obs_image_index(o) == static_cast<uint32_t>(im))
+                h.inlier_features.push_back(store_out->obs_feature_id(o));
+            }
+            record_refinement_support(im);
+          }
           LOG(INFO) << "Relocalized image " << im << ": inliers=" << trial.inliers;
         }
       }
@@ -7444,9 +7523,25 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
             h.pnp_ratio = best.ratio;
             h.pnp_rmse = best.rmse_px;
             const auto& cs = best.pose_trial.correspondences;
-            for (size_t c = 0; c < cs.size() && c < best.pose_trial.inlier_mask.size(); ++c)
-              if (best.pose_trial.inlier_mask[c])
-                h.inlier_features.push_back(cs[c].key.feature);
+            const bool all_fisheye =
+                std::all_of(cameras->begin(), cameras->end(), [](const camera::Intrinsics& K) {
+                  return K.is_fisheye() && !K.is_equirectangular();
+                });
+            if (track_strategy && all_fisheye && !opts.calibrated_tracks) {
+              for (size_t c = 0; c < cs.size() && c < best.pose_trial.inlier_mask.size(); ++c)
+                if (best.pose_trial.inlier_mask[c])
+                  h.inlier_features.push_back(cs[c].key.feature);
+            } else {
+              // Read the actual feature from the observation: direct-match trials do not
+              // necessarily fill the correspondence key.
+              for (size_t c = 0; c < best.pnp_obs_ids.size() && c < best.inlier_mask.size(); ++c) {
+                const int o = best.pnp_obs_ids[c];
+                if (best.inlier_mask[c] && o >= 0 &&
+                    static_cast<size_t>(o) < store_out->num_observations() &&
+                    store_out->obs_image_index(o) == static_cast<uint32_t>(best_im))
+                  h.inlier_features.push_back(store_out->obs_feature_id(o));
+              }
+            }
             record_refinement_support(best_im);
           }
           pipeline_hooks.write("registration", new_registered_image_indices.back());

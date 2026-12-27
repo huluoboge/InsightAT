@@ -21,6 +21,7 @@ struct FisheyeFinalRefinementOptions {
   std::string save_checkpoint;
   std::string resume_checkpoint;
   bool stop_after_checkpoint = false;
+  bool auto_intrinsics = false; ///< Continue the default pipeline's intrinsic optimization.
 
   bool enabled() const {
     return reregistration != "off" || high_precision != "off" || ba_only ||

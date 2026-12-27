@@ -229,6 +229,9 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
   cmd.add(make_switch(0, "calibrated-pinhole")
               .doc("Use trusted pinhole intrinsics and distortion; verify pairs by calibrated E"));
+  cmd.add(
+      make_switch(0, "calibrated-mixed")
+          .doc("Verify calibrated pinhole/Brown, fisheye and mixed pairs with CPU calibrated E"));
   cmd.add(make_switch(0, "bearing-cuda")
               .doc("Verify calibrated pinhole/fisheye pairs with CUDA bearing-vector E"));
   cmd.add(make_switch('v', "verbose").doc("Verbose (INFO)"));
@@ -366,7 +369,26 @@ int main(int argc, char* argv[]) {
   LOG(INFO) << "=== Step 3/3: Geometric verification (F, -t=" << kRetrievalGeoThreshFPx
             << "px, min-inliers=" << kRetrievalGeoMinInliers << ") ===";
   const std::string geo_cuda_bin = tool_path("isat_geo_cuda");
-  if (geo_cuda_bin != "isat_geo_cuda" && fs::exists(geo_cuda_bin)) {
+  bool mixed_cpu_pinhole = false;
+  if (cmd.used("calibrated-pinhole")) {
+    std::ifstream in(image_list);
+    const json project = json::parse(in, nullptr, false);
+    if (project.is_object() && project.contains("cameras") && project["cameras"].is_array()) {
+      bool brown = false, fish = false;
+      for (const auto& c : project["cameras"]) {
+        if (!c.is_object())
+          continue;
+        const std::string model = c.value("camera_model", std::string("brown"));
+        if (model == "opencv_fisheye" || model == "fisheye")
+          fish = true;
+        else if (model == "brown" || model == "pinhole" || model == "brown_conrady")
+          brown = true;
+      }
+      mixed_cpu_pinhole = brown && fish;
+    }
+  }
+  const bool calibrated_cpu = cmd.used("calibrated-mixed") || mixed_cpu_pinhole;
+  if (geo_cuda_bin != "isat_geo_cuda" && fs::exists(geo_cuda_bin) && !calibrated_cpu) {
     LOG(INFO) << "Geometry backend resolved: cuda (isat_geo_cuda)";
     {
       std::vector<std::string> calibrated_cmd = {tool_path("isat_geo_cuda"),
@@ -394,28 +416,38 @@ int main(int argc, char* argv[]) {
       LOG(ERROR) << "--bearing-cuda requires isat_geo_cuda";
       return 1;
     }
-    LOG(WARNING) << "Geometry backend downgrade: requested cuda, but isat_geo_cuda not found at "
-                 << geo_cuda_bin << "; falling back to isat_geo --backend gpu-gl";
-    LOG(INFO) << "Geometry backend resolved: gpu-gl (isat_geo)";
+    if (cmd.used("calibrated-mixed") && cmd.used("calibrated-pinhole")) {
+      LOG(ERROR) << "--calibrated-mixed and --calibrated-pinhole are mutually exclusive";
+      return 1;
+    }
+    if (calibrated_cpu) {
+      LOG(INFO) << "Geometry backend resolved: cpu calibrated E (isat_geo)";
+    } else {
+      LOG(WARNING) << "Geometry backend downgrade: requested cuda, but isat_geo_cuda not found at "
+                   << geo_cuda_bin << "; falling back to isat_geo --backend gpu-gl";
+      LOG(INFO) << "Geometry backend resolved: gpu-gl (isat_geo)";
+    }
     {
       std::vector<std::string> calibrated_cmd = {tool_path("isat_geo"),
-                "-i",
-                matched_pairs.string(),
-                "-m",
-                match_dir.string(),
-                "-o",
-                geo_dir.string(),
-                "--image-list",
-                image_list,
-                "-t",
-                kRetrievalGeoThreshFPx,
-                "--min-inliers",
-                std::to_string(kRetrievalGeoMinInliers),
-                "--backend",
-                "gpu-gl",
-                "--vis"};
+                                                 "-i",
+                                                 matched_pairs.string(),
+                                                 "-m",
+                                                 match_dir.string(),
+                                                 "-o",
+                                                 geo_dir.string(),
+                                                 "--image-list",
+                                                 image_list,
+                                                 "-t",
+                                                 kRetrievalGeoThreshFPx,
+                                                 "--min-inliers",
+                                                 std::to_string(kRetrievalGeoMinInliers),
+                                                 "--backend",
+                                                 calibrated_cpu ? "cpu" : "gpu-gl",
+                                                 "--vis"};
       if (cmd.used("calibrated-pinhole"))
         calibrated_cmd.push_back("--calibrated-pinhole");
+      if (cmd.used("calibrated-mixed"))
+        calibrated_cmd.push_back("--calibrated-mixed");
       run_or_die("geo", calibrated_cmd);
     }
   }

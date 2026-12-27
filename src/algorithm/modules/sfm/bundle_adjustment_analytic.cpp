@@ -779,6 +779,48 @@ private:
   double sqrt_w_;
 };
 
+class IntrinsicsPriorCostAnalytic
+    : public ceres::SizedCostFunction<kAnalyticIntrCount, kAnalyticIntrCount> {
+public:
+  IntrinsicsPriorCostAnalytic(const camera::Intrinsics& prior, uint32_t fixed, double focal_weight)
+      : target_(prior.ba_parameters()) {
+    scale_.fill(0.0);
+    const double f = std::max(prior.fx, 1.0);
+    // Convert parameter changes into approximate pixel displacements at radius 0.7.
+    const double r = 0.7;
+    scale_[kFx] = std::sqrt(std::max(0.0, focal_weight)) / f;
+    scale_[kSigma] = 0.1 * f;
+    scale_[kCx] = 0.1;
+    scale_[kCy] = 0.1;
+    scale_[kK1] = f * std::pow(r, 3);
+    scale_[kK2] = f * std::pow(r, 5);
+    scale_[kK3] = f * std::pow(r, 7);
+    scale_[kP1] = f * r * r;
+    scale_[kP2] = f * r * r;
+    scale_[kK4] = f * std::pow(r, 9);
+    for (int i = 0; i < kAnalyticIntrCount; ++i)
+      if ((fixed >> i) & 1u)
+        scale_[static_cast<size_t>(i)] = 0.0;
+  }
+
+  bool Evaluate(double const* const* params, double* residuals, double** jacobians) const override {
+    for (int i = 0; i < kAnalyticIntrCount; ++i) {
+      const size_t k = static_cast<size_t>(i);
+      residuals[i] = scale_[k] * (params[0][i] - target_[k]);
+    }
+    if (jacobians && jacobians[0]) {
+      std::fill_n(jacobians[0], kAnalyticIntrCount * kAnalyticIntrCount, 0.0);
+      for (int i = 0; i < kAnalyticIntrCount; ++i)
+        jacobians[0][i * kAnalyticIntrCount + i] = scale_[static_cast<size_t>(i)];
+    }
+    return true;
+  }
+
+private:
+  std::array<double, kAnalyticIntrCount> target_;
+  std::array<double, kAnalyticIntrCount> scale_{};
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Camera-centre distance prior — two pose[7] blocks; only C (indices 4–6) contribute.
 //
@@ -1261,6 +1303,23 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
         continue;
       problem.AddResidualBlock(new FocalPriorCostAnalytic(fx0, input.focal_prior_weight), nullptr,
                                ip); // nullptr: no robust loss on the prior term
+    }
+  }
+
+  if (input.optimize_intrinsics && input.intrinsics_prior.size() == input.cameras.size()) {
+    for (int c = 0; c < n_distinct; ++c) {
+      double* ip = intr_params.data() + static_cast<size_t>(c) * kAnalyticIntrCount;
+      if (!problem.HasParameterBlock(ip) || problem.IsParameterBlockConstant(ip))
+        continue;
+      uint32_t flags = input.fix_intrinsics_flags.size() > static_cast<size_t>(c)
+                           ? input.fix_intrinsics_flags[static_cast<size_t>(c)]
+                           : 0u;
+      flags |= model_inactive_intrinsics_mask(input.cameras[static_cast<size_t>(c)]);
+      flags |= explicit_intrinsics_fix_mask(input.cameras[static_cast<size_t>(c)]);
+      problem.AddResidualBlock(
+          new IntrinsicsPriorCostAnalytic(input.intrinsics_prior[static_cast<size_t>(c)], flags,
+                                          input.focal_prior_weight),
+          nullptr, ip);
     }
   }
 

@@ -23,6 +23,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -706,6 +707,13 @@ int main(int argc, char* argv[]) {
   cmd.add(make_switch(0, "pinhole-direct-match")
               .doc("Experimental: direct-match prebuilt tracks and final refinement for "
                    "pinhole/Brown cameras."));
+  cmd.add(make_switch(0, "calibrated-tracks")
+              .doc("Use prebuilt direct-match selection for pinhole/Brown, fisheye or mixed "
+                   "projects; supports --logical-tracks."));
+  std::string auto_intrinsics = "off";
+  cmd.add(make_option(0, auto_intrinsics, "final-refinement-auto-intrinsics")
+              .doc("Default-strategy final refinement: optimize automatically estimated "
+                   "intrinsics in the last round with priors: on|off (default off)."));
   std::string verified_matches_path;
   cmd.add(make_option(0, verified_matches_path, "verified-matches")
               .doc("Fisheye verified-match graph (.isat_cg). Default: sibling of the tracks file."));
@@ -953,7 +961,16 @@ int main(int argc, char* argv[]) {
   }
   opts.refine_logical_tracks = cmd.used("logical-tracks");
   opts.pinhole_direct_match = cmd.used("pinhole-direct-match");
+  opts.calibrated_tracks = cmd.used("calibrated-tracks");
   opts.verified_matches_path = verified_matches_path;
+  {
+    std::string error;
+    if (!insight::sfm::set_fisheye_refinement_option(
+            &opts.final_refinement, "final-refinement-auto-intrinsics", auto_intrinsics, &error)) {
+      std::cerr << "Error: " << error << "\n";
+      return 1;
+    }
+  }
   {
     auto& mode = opts.track_mode;
     std::string error;
@@ -1023,7 +1040,7 @@ int main(int argc, char* argv[]) {
     }
     mode.save_initial_poses_path = save_initial_poses_path;
     mode.pose_snapshot_path = pose_snapshots;
-    bool record = opts.pinhole_direct_match;
+    bool record = opts.pinhole_direct_match || opts.calibrated_tracks;
     for (const char* name : {"track-mode", "initial-pair", "initial-poses", "save-initial-poses",
                              "random-seed", "pose-snapshots", "track-mode-config",
                              "weak-image-recovery"})
@@ -1109,6 +1126,69 @@ int main(int argc, char* argv[]) {
               << "  max_cameras="
               << (bundler_max_cameras > 0 ? std::to_string(bundler_max_cameras) : "all");
   }
+
+#ifndef _WIN32
+  if (opts.final_refinement.enabled() && !opts.final_refinement.resume_checkpoint.empty() &&
+      opts.verified_matches_path.empty() && estimate_direct_initial.empty() &&
+      !std::filesystem::exists(verified_matches_path_from_tracks(tracks_path))) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path self = fs::read_symlink("/proc/self/exe", ec);
+    fs::path tool = ec ? fs::path() : self.parent_path() / "isat_tracks";
+    std::vector<fs::path> candidates;
+    auto add_parent = [&](const std::string& path, bool directory) {
+      if (path.empty())
+        return;
+      fs::path p = fs::absolute(path);
+      if (directory && p.filename().empty())
+        p = p.parent_path();
+      candidates.push_back(p.parent_path() / "match");
+    };
+    add_parent(geo_dir, true);
+    add_parent(tracks_path, false);
+    add_parent(project_path, false);
+    add_parent(pairs_path, false);
+    fs::path matches;
+    for (const auto& c : candidates)
+      if (fs::is_directory(c)) {
+        matches = c;
+        break;
+      }
+    if (!tool.empty() && fs::exists(tool) && !matches.empty() && !output_dir.empty()) {
+      const fs::path recovered =
+          fs::path(output_dir) / "final_refinement" / "recovered.isat_tracks";
+      std::vector<std::string> args = {
+          tool.string(), "-i", pairs_path,   "-m", matches.string(),   "-g",
+          geo_dir,       "-l", project_path, "-o", recovered.string(), "--verified-matches-only"};
+      if (opts.calibrated_tracks || opts.pinhole_direct_match)
+        args.push_back("--calibrated-tracks");
+      std::string command;
+      for (const auto& arg : args) {
+        if (!command.empty())
+          command += ' ';
+        command += '\'';
+        for (char ch : arg) {
+          if (ch == '\'')
+            command += "'\\''";
+          else
+            command += ch;
+        }
+        command += '\'';
+      }
+      command += " >&2";
+      LOG(INFO) << "Verified match graph is missing; rebuilding it from " << matches.string()
+                << " and " << geo_dir;
+      const int rc = std::system(command.c_str());
+      const std::string graph = verified_matches_path_from_tracks(recovered.string());
+      if (rc == 0 && fs::exists(graph)) {
+        opts.verified_matches_path = graph;
+      } else {
+        LOG(ERROR) << "Failed to rebuild verified match graph for final refinement";
+        return 1;
+      }
+    }
+  }
+#endif
 
   const std::string match_input =
       opts.verified_matches_path.empty() ? verified_matches_path_from_tracks(tracks_path)

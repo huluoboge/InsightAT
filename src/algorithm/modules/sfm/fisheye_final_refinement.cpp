@@ -318,6 +318,22 @@ public:
   std::vector<char> fallback_images;
   std::unordered_set<uint64_t> downgraded_pairs;
 
+  std::vector<camera::Intrinsics> initial_cameras;
+  std::vector<uint32_t> auto_final_masks;
+
+  bool auto_camera_adjustable(size_t c) const {
+    if (!opt.auto_intrinsics || !ctx.optimize_intrinsics || c >= m.cameras.size())
+      return false;
+    if (c < ctx.fixed_intrinsics.size() && ctx.fixed_intrinsics[c])
+      return false;
+    const auto& k = m.cameras[c];
+    if (k.is_equirectangular())
+      return false;
+    const bool explicit_initials = k.source == camera::IntrinsicsSource::kUser ||
+                                   k.source == camera::IntrinsicsSource::kImported;
+    return !explicit_initials || k.allow_refinement;
+  }
+
   const camera::Intrinsics& K(int im) const {
     return m.cameras[static_cast<size_t>((*ctx.image_to_camera)[static_cast<size_t>(im)])];
   }
@@ -456,6 +472,15 @@ public:
           m.assign[static_cast<size_t>(f)] = -1;
       }
     }
+    initial_cameras = m.cameras;
+    const bool has_brown =
+        std::any_of(m.cameras.begin(), m.cameras.end(), [](const camera::Intrinsics& k) {
+          return k.model == camera::CameraModelType::kBrownConrady;
+        });
+    if (has_brown) {
+      original_holdout = holdout;
+      select_multiview_holdout();
+    }
     update_bearings();
     update_world();
     attempts.assign(static_cast<size_t>(n), 0);
@@ -467,6 +492,48 @@ public:
                          {"duplicate_records", duplicates},
                          {"conflicting_observations_removed", conflicts}};
     return true;
+  }
+
+  std::vector<uint8_t> original_holdout;
+
+  void select_multiview_holdout() {
+    auto hash = [&](int f) {
+      const auto& ft = feat[static_cast<size_t>(f)];
+      return mix((static_cast<uint64_t>(ft.image) << 32) | ft.feature);
+    };
+    std::vector<std::pair<uint64_t, int>> preferred, fallback;
+    size_t observations = 0;
+    for (const auto& p : m.points) {
+      if (!p.alive || p.obs.size() < 2)
+        continue;
+      observations += p.obs.size();
+      int chosen = p.obs.front();
+      for (int f : p.obs)
+        if (hash(f) < hash(chosen))
+          chosen = f;
+      const uint64_t order = mix(hash(chosen) ^ 0xd1b54a32d192ed03ULL);
+      (p.obs.size() >= 3 ? preferred : fallback).emplace_back(order, chosen);
+    }
+    std::sort(preferred.begin(), preferred.end());
+    const size_t target = std::max<size_t>(
+        20, static_cast<size_t>(std::ceil(0.02 * static_cast<double>(observations))));
+    holdout.assign(feat.size(), 0);
+    const size_t multi = std::min(target, preferred.size());
+    for (size_t i = 0; i < multi; ++i)
+      holdout[static_cast<size_t>(preferred[i].second)] = 1;
+    size_t fallback_count = 0;
+    if (multi < 20) {
+      std::sort(fallback.begin(), fallback.end());
+      fallback_count = std::min(size_t(20) - multi, fallback.size());
+      for (size_t i = 0; i < fallback_count; ++i)
+        holdout[static_cast<size_t>(fallback[i].second)] = 1;
+    }
+    report["holdout_selection"] = {{"policy", "prefer_multiview_tracks"},
+                                   {"selected", multi + fallback_count},
+                                   {"multiview", multi},
+                                   {"two_view_fallback", fallback_count},
+                                   {"available_multiview_tracks", preferred.size()},
+                                   {"available_two_view_tracks", fallback.size()}};
   }
 
   void update_bearings() {
@@ -1516,7 +1583,49 @@ public:
     in.cameras = m.cameras;
     in.optimize_intrinsics = false;
     in.fix_intrinsics_flags.assign(m.cameras.size(), static_cast<uint32_t>(kFixIntrAll));
-    if (refine_intrinsics && ctx.optimize_intrinsics) {
+    if (refine_intrinsics && ctx.optimize_intrinsics && opt.auto_intrinsics) {
+      std::vector<bool> registered(static_cast<size_t>(n), false);
+      for (int i = 0; i < n; ++i)
+        registered[static_cast<size_t>(i)] = m.reg[static_cast<size_t>(i)] != 0;
+      std::vector<uint32_t> masks(m.cameras.size(), static_cast<uint32_t>(kFixIntrAll));
+      if (ctx.intrinsics_schedule) {
+        TrackStore current;
+        current.set_num_images(n);
+        in.camera_total_obs.assign(m.cameras.size(), 0);
+        for (const auto& pt : m.points) {
+          if (!pt.alive || pt.obs.size() < 2)
+            continue;
+          const int tid = current.create_triangulated_track(static_cast<float>(pt.x.x()),
+                                                            static_cast<float>(pt.x.y()),
+                                                            static_cast<float>(pt.x.z()));
+          for (int f : pt.obs) {
+            if (holdout[static_cast<size_t>(f)])
+              continue;
+            const auto& ft = feat[static_cast<size_t>(f)];
+            current.add_observation(tid, ft.image, ft.feature, ft.u, ft.v, ft.scale);
+            const int c = (*ctx.image_to_camera)[ft.image];
+            if (c >= 0 && static_cast<size_t>(c) < m.cameras.size())
+              ++in.camera_total_obs[static_cast<size_t>(c)];
+          }
+        }
+        masks = ctx.intrinsics_schedule(current, registered, m.cameras, m.R, m.C);
+      }
+      for (size_t c = 0; c < m.cameras.size() && c < masks.size(); ++c) {
+        if (!auto_camera_adjustable(c))
+          continue;
+        uint32_t mask = masks[c];
+        if (m.cameras[c].is_fisheye())
+          mask |= kFixIntrP1 | kFixIntrP2;
+        else
+          mask |= kFixIntrK4;
+        in.fix_intrinsics_flags[c] = mask;
+        if ((mask & static_cast<uint32_t>(kFixIntrAll)) != static_cast<uint32_t>(kFixIntrAll))
+          in.optimize_intrinsics = true;
+      }
+      in.focal_prior_weight = ctx.focal_prior_weight;
+      in.intrinsics_prior = initial_cameras;
+      auto_final_masks = in.fix_intrinsics_flags;
+    } else if (refine_intrinsics && ctx.optimize_intrinsics) {
       for (size_t c = 0; c < m.cameras.size(); ++c) {
         if (m.cameras[c].allow_refinement) {
           in.fix_intrinsics_flags[c] = 0;
@@ -1615,6 +1724,12 @@ public:
                   {"huber_px", huber},
                   {"anchor", anchor},
                   {"seconds", seconds(start)}};
+    if (opt.auto_intrinsics) {
+      entry["optimized_intrinsics"] = in.optimize_intrinsics;
+      entry["fixed_intrinsics_masks"] = in.fix_intrinsics_flags;
+      if (in.optimize_intrinsics)
+        entry["focal_prior_weight"] = in.focal_prior_weight;
+    }
     if (ok) {
       entry["rmse_px"] = result.rmse_px;
       int changed_cameras = 0;
@@ -1631,7 +1746,42 @@ public:
       for (size_t p = 0; p < point_map.size(); ++p)
         m.points[static_cast<size_t>(point_map[p])].x = result.points3d[p];
       entry["changed_cameras"] = changed_cameras;
-      if (in.optimize_intrinsics) {
+      if (in.optimize_intrinsics && opt.auto_intrinsics) {
+        for (size_t c = 0; c < result.cameras.size() && c < m.cameras.size(); ++c) {
+          const uint32_t mask = in.fix_intrinsics_flags[c];
+          if (mask == static_cast<uint32_t>(kFixIntrAll))
+            continue;
+          const camera::Intrinsics previous = m.cameras[c];
+          camera::Intrinsics next = previous;
+          const auto& solved = result.cameras[c];
+          if (!(mask & kFixIntrFx) || !(mask & kFixIntrSigma)) {
+            if (!(mask & kFixIntrFx))
+              next.fx = solved.fx;
+            if (!(mask & kFixIntrSigma))
+              next.fy = solved.fy;
+            else
+              next.fy = previous.fy / previous.fx * next.fx;
+          }
+          if (!(mask & kFixIntrCx))
+            next.cx = solved.cx;
+          if (!(mask & kFixIntrCy))
+            next.cy = solved.cy;
+          if (!(mask & kFixIntrK1))
+            next.k1 = solved.k1;
+          if (!(mask & kFixIntrK2))
+            next.k2 = solved.k2;
+          if (!(mask & kFixIntrK3))
+            next.k3 = solved.k3;
+          if (!(mask & kFixIntrP1))
+            next.p1 = solved.p1;
+          if (!(mask & kFixIntrP2))
+            next.p2 = solved.p2;
+          if (!(mask & kFixIntrK4))
+            next.k4 = solved.k4;
+          m.cameras[c] = next;
+        }
+        update_bearings();
+      } else if (in.optimize_intrinsics) {
         for (size_t c = 0; c < result.cameras.size() && c < m.cameras.size(); ++c)
           result.cameras[c].theta_max = m.cameras[c].theta_max;
         m.cameras = result.cameras;
@@ -1891,11 +2041,12 @@ public:
         for (const auto& x : d)
           inconsistent += x.pnp_inconsistent ? 1 : 0;
         std::string reason;
-        if (!accept(before_global, &reason))
+        if (!accept(before_global, &reason, stage + "_global"))
           global_ok = false;
         if (inconsistent > std::max(2, accepted_count / 3)) {
           global_ok = false;
           reason = "re-registered images became inconsistent";
+          save_rejected(before_global, stage + "_global", reason);
         }
         entry["global_ba_reason"] = reason;
       }
@@ -1984,8 +2135,312 @@ public:
     return std::isfinite(e) ? e : kInf;
   }
 
+  // Predict a held-out observation from the other observations of its track.
+  double predictive_error(const Model& model, int f, const std::vector<int>& obs,
+                          const V3& initial) const {
+    const V3 origin = model.C[feat[static_cast<size_t>(obs.front())].image];
+    M3 A = M3::Zero();
+    V3 b = V3::Zero();
+    auto camera_of = [&](int o) -> const camera::Intrinsics& {
+      return model
+          .cameras[static_cast<size_t>((*ctx.image_to_camera)[feat[static_cast<size_t>(o)].image])];
+    };
+    for (int o : obs) {
+      const auto& ft = feat[static_cast<size_t>(o)];
+      V3 bearing;
+      if (!camera::pixel_to_bearing(camera_of(o), V2(ft.u, ft.v), &bearing))
+        continue;
+      const V3 d = (model.R[ft.image].transpose() * bearing).normalized();
+      const M3 P = M3::Identity() - d * d.transpose();
+      A += P;
+      b += P * (model.C[ft.image] - origin);
+    }
+    V3 x = initial;
+    Eigen::LDLT<M3> ldlt(A);
+    if (ldlt.info() == Eigen::Success) {
+      const V3 linear = origin + ldlt.solve(b);
+      if (linear.allFinite() && std::isfinite(model_error(model, obs.front(), linear)))
+        x = linear;
+    }
+    auto cost = [&](const V3& p) {
+      double c = 0;
+      for (int o : obs) {
+        const double e = model_error(model, o, p);
+        c += std::isfinite(e) ? std::min(e * e, 100.0) : 100.0;
+      }
+      return c;
+    };
+    double current = cost(x);
+    if (cost(initial) < current) {
+      x = initial;
+      current = cost(initial);
+    }
+    double lambda = 1e-6;
+    for (int it = 0; it < 10; ++it) {
+      M3 H = M3::Zero();
+      V3 g = V3::Zero();
+      for (int o : obs) {
+        const auto& ft = feat[static_cast<size_t>(o)];
+        const M3& R = model.R[ft.image];
+        V2 px;
+        Eigen::Matrix<double, 2, 3> J;
+        if (!camera::project_camera_point_with_jacobian(camera_of(o), R * (x - model.C[ft.image]),
+                                                        &px, &J))
+          continue;
+        const V2 r = px - V2(ft.u, ft.v);
+        const double e = r.norm();
+        const double w = e > 2.0 ? 2.0 / e : 1.0;
+        const Eigen::Matrix<double, 2, 3> Jw = J * R;
+        H += w * Jw.transpose() * Jw;
+        g += w * Jw.transpose() * r;
+      }
+      const double tr = H.trace();
+      if (!(tr > 0))
+        break;
+      H.diagonal().array() += lambda * tr;
+      const V3 delta = -H.ldlt().solve(g);
+      if (!delta.allFinite())
+        break;
+      const V3 next = x + delta;
+      const double c = cost(next);
+      if (c <= current) {
+        x = next;
+        const double improvement = current - c;
+        current = c;
+        lambda = std::max(1e-9, lambda * 0.3);
+        if (improvement < 1e-6)
+          break;
+      } else {
+        lambda *= 10.0;
+      }
+    }
+    const auto& ft = feat[static_cast<size_t>(f)];
+    V3 bearing;
+    if (!x.allFinite() || !camera::pixel_to_bearing(camera_of(f), V2(ft.u, ft.v), &bearing))
+      return 16.0;
+    if ((model.R[ft.image] * (x - model.C[ft.image])).dot(bearing) <= 0)
+      return 16.0;
+    const double e = model_error(model, f, x);
+    return std::isfinite(e) ? std::min(e, 16.0) : 16.0;
+  }
+
+  // The initial reconstruction was fitted to every observation. Refit both models without the
+  // held-out observation, using the same supporting observations, so the comparison is symmetric.
+  json predictive_metrics(const Model& before) const {
+    std::vector<int> ids;
+    for (size_t f = 0; f < feat.size(); ++f)
+      if (holdout[f] && before.assign[f] >= 0 && m.assign[f] >= 0)
+        ids.push_back(static_cast<int>(f));
+    std::vector<std::pair<double, double>> values(ids.size(), {-1.0, -1.0});
+    parallel_for(static_cast<int>(ids.size()), threads, [&](int i) {
+      const int f = ids[static_cast<size_t>(i)];
+      const Point& a = before.points[static_cast<size_t>(before.assign[static_cast<size_t>(f)])];
+      const Point& b = m.points[static_cast<size_t>(m.assign[static_cast<size_t>(f)])];
+      std::vector<int> support;
+      for (int o : a.obs) {
+        if (o == f || holdout[static_cast<size_t>(o)])
+          continue;
+        if (m.assign[static_cast<size_t>(o)] == m.assign[static_cast<size_t>(f)] &&
+            before.reg[feat[static_cast<size_t>(o)].image] &&
+            m.reg[feat[static_cast<size_t>(o)].image])
+          support.push_back(o);
+      }
+      if (support.size() < 2)
+        return;
+      support = sampled(support, 24);
+      values[static_cast<size_t>(i)] = {predictive_error(before, f, support, a.x),
+                                        predictive_error(m, f, support, b.x)};
+    });
+    std::vector<double> eb, ea;
+    double sb = 0, sa = 0;
+    for (const auto& v : values) {
+      if (v.first < 0)
+        continue;
+      eb.push_back(v.first);
+      ea.push_back(v.second);
+      sb += v.first;
+      sa += v.second;
+    }
+    if (eb.empty())
+      return {
+          {"count", 0}, {"before_px", nullptr}, {"after_px", nullptr}, {"unsupported", ids.size()}};
+    const double count = static_cast<double>(eb.size());
+    return {{"count", eb.size()},
+            {"before_px", sb / count},
+            {"after_px", sa / count},
+            {"limit_px", sb / count * 1.10 + 0.10},
+            {"median_before_px", median(eb)},
+            {"median_after_px", median(ea)},
+            {"unsupported", ids.size() - eb.size()}};
+  }
+
+  json candidate_metrics(const Model& before) const {
+    struct Errors {
+      std::vector<double> before, after;
+      double sum_before = 0, sum_after = 0;
+      void add(double a, double b) {
+        before.push_back(a);
+        after.push_back(b);
+        sum_before += a;
+        sum_after += b;
+      }
+      json to_json() const {
+        if (before.empty())
+          return {{"count", 0}, {"before_px", nullptr}, {"after_px", nullptr}};
+        const double count = static_cast<double>(before.size());
+        return {{"count", before.size()},
+                {"before_px", sum_before / count},
+                {"after_px", sum_after / count},
+                {"limit_px", sum_before / count * 1.10 + 0.10},
+                {"median_before_px", median(before)},
+                {"median_after_px", median(after)}};
+      }
+    };
+    Errors held, common, held_two, held_multi, original_two, original_multi;
+    auto capped = [](double e) { return std::isfinite(e) ? std::min(e, 16.0) : 16.0; };
+    for (size_t f = 0; f < feat.size(); ++f) {
+      const int a = before.assign[f], b = m.assign[f];
+      if (a < 0 || b < 0)
+        continue;
+      const bool original = f < original_holdout.size() && original_holdout[f];
+      if (!holdout[f] && !original && f % 5 != 0)
+        continue;
+      const double ea =
+          capped(model_error(before, static_cast<int>(f), before.points[static_cast<size_t>(a)].x));
+      const double eb =
+          capped(model_error(m, static_cast<int>(f), m.points[static_cast<size_t>(b)].x));
+      const bool multi = before.points[static_cast<size_t>(a)].obs.size() >= 3;
+      if (holdout[f]) {
+        held.add(ea, eb);
+        (multi ? held_multi : held_two).add(ea, eb);
+      } else if (f % 5 == 0) {
+        common.add(ea, eb);
+      }
+      if (original)
+        (multi ? original_multi : original_two).add(ea, eb);
+    }
+    auto state = [&](const Model& model) {
+      json cameras_json = json::array();
+      for (const auto& k : model.cameras) {
+        json c = camera_json(k);
+        c["parameter_source"] = camera::intrinsics_source_name(k.source);
+        cameras_json.push_back(std::move(c));
+      }
+      const auto conn = connectivity(model);
+      return json{{"registered_images",
+                   std::count(model.reg.begin(), model.reg.end(), static_cast<char>(1))},
+                  {"points", model.point_count()},
+                  {"observations", model.observation_count()},
+                  {"connected_components", conn.first},
+                  {"isolated_images", conn.second},
+                  {"cameras", std::move(cameras_json)}};
+    };
+    std::vector<double> rotations, translations;
+    for (int i = 0; i < n; ++i) {
+      const size_t k = static_cast<size_t>(i);
+      if (!before.reg[k] || !m.reg[k])
+        continue;
+      const double angle = rotation_angle(m.R[k], before.R[k]);
+      const double distance = (m.C[k] - before.C[k]).norm();
+      if (std::isfinite(angle))
+        rotations.push_back(angle);
+      if (std::isfinite(distance))
+        translations.push_back(distance);
+    }
+    json out = {
+        {"before", state(before)},
+        {"after", state(m)},
+        {"held_out", held.to_json()},
+        {"held_out_two_view", held_two.to_json()},
+        {"held_out_multiview", held_multi.to_json()},
+        {"common", common.to_json()},
+        {"pose_change",
+         {{"median_rotation_deg", median(rotations)},
+          {"max_rotation_deg",
+           rotations.empty() ? -1.0 : *std::max_element(rotations.begin(), rotations.end())},
+          {"median_translation", median(translations)},
+          {"max_translation", translations.empty()
+                                  ? -1.0
+                                  : *std::max_element(translations.begin(), translations.end())},
+          {"scene_scale", scene_scale}}}};
+    if (!original_holdout.empty()) {
+      // These observations are mostly optimized under the new selection policy; diagnostic only.
+      out["held_out_predictive"] = predictive_metrics(before);
+      out["original_hash_holdout_two_view"] = original_two.to_json();
+      out["original_hash_holdout_multiview"] = original_multi.to_json();
+    }
+    return out;
+  }
+
+  void save_rejected(const Model& before, const std::string& stage, const std::string& reason) {
+    json entry = candidate_metrics(before);
+    entry["stage"] = stage;
+    entry["reason"] = reason;
+    const size_t index =
+        report.contains("rejected_candidates") ? report["rejected_candidates"].size() : 0;
+    if (!opt.output_dir.empty()) {
+      std::error_code ec;
+      std::filesystem::create_directories(opt.output_dir, ec);
+      const std::string name = "rejected_candidate_" + std::to_string(index + 1) + ".json";
+      entry["file"] = name;
+      json detail = entry;
+      detail["candidate_poses"] = json::array();
+      for (int i = 0; i < n; ++i) {
+        const size_t k = static_cast<size_t>(i);
+        if (!m.reg[k])
+          continue;
+        std::vector<double> r;
+        r.reserve(9);
+        for (int a = 0; a < 3; ++a)
+          for (int b = 0; b < 3; ++b)
+            r.push_back(m.R[k](a, b));
+        detail["candidate_poses"].push_back({{"image_index", i},
+                                             {"R", r},
+                                             {"C", {m.C[k].x(), m.C[k].y(), m.C[k].z()}},
+                                             {"observations", image_counts_for_diagnostic(m, i)}});
+      }
+      const auto path = std::filesystem::path(opt.output_dir) / name;
+      std::ofstream out(path);
+      out << detail.dump(2) << "\n";
+      if (!out)
+        LOG(WARNING) << "[final_refinement] cannot write " << path;
+    }
+    report["rejected_candidates"].push_back(std::move(entry));
+  }
+
+  int image_counts_for_diagnostic(const Model& model, int image) const {
+    int count = 0;
+    for (int f = image_begin[static_cast<size_t>(image)];
+         f < image_begin[static_cast<size_t>(image) + 1]; ++f)
+      count += model.assign[static_cast<size_t>(f)] >= 0 ? 1 : 0;
+    return count;
+  }
+
+  bool accept(const Model& before, std::string* reason, const std::string& stage) {
+    std::string why;
+    const bool ok = accept_candidate(before, &why);
+    if (reason)
+      *reason = why;
+    if (!ok) {
+      save_rejected(before, stage, why);
+    } else if (!original_holdout.empty()) {
+      json metrics = candidate_metrics(before);
+      report["acceptance_checks"].push_back(
+          {{"stage", stage},
+           {"accepted", true},
+           {"held_out", metrics["held_out"]},
+           {"held_out_predictive", metrics["held_out_predictive"]},
+           {"held_out_two_view", metrics["held_out_two_view"]},
+           {"held_out_multiview", metrics["held_out_multiview"]},
+           {"common", metrics["common"]},
+           {"original_hash_holdout_two_view", metrics["original_hash_holdout_two_view"]},
+           {"original_hash_holdout_multiview", metrics["original_hash_holdout_multiview"]}});
+    }
+    return ok;
+  }
+
   // Compare a candidate with the previous state on identical observations.
-  bool accept(const Model& before, std::string* reason) {
+  bool accept_candidate(const Model& before, std::string* reason) {
     auto fail = [&](const std::string& s) {
       if (reason)
         *reason = s;
@@ -2004,9 +2459,25 @@ public:
     for (size_t c = 0; c < m.cameras.size(); ++c) {
       if (!m.cameras[c].is_valid())
         return fail("invalid camera intrinsics");
-      if ((!ctx.optimize_intrinsics || !before.cameras[c].allow_refinement) &&
-          !same_camera(before.cameras[c], m.cameras[c]))
+      const bool adjustable = opt.auto_intrinsics
+                                  ? auto_camera_adjustable(c)
+                                  : (ctx.optimize_intrinsics && before.cameras[c].allow_refinement);
+      if (!adjustable && !same_camera(before.cameras[c], m.cameras[c]))
         return fail("fixed camera intrinsics changed");
+      if (opt.auto_intrinsics) {
+        const auto& a = before.cameras[c];
+        const auto& b = m.cameras[c];
+        if (a.source != b.source || a.allow_refinement != b.allow_refinement || a.model != b.model)
+          return fail("camera metadata changed");
+        if (adjustable) {
+          const auto pa = a.ba_parameters(), pb = b.ba_parameters();
+          for (size_t k = 0; k < pa.size(); ++k) {
+            const bool fixed = c >= auto_final_masks.size() || ((auto_final_masks[c] >> k) & 1u);
+            if (fixed && std::abs(pa[k] - pb[k]) > 1e-9 * std::max(1.0, std::abs(pa[k])))
+              return fail("fixed camera intrinsic parameter changed");
+          }
+        }
+      }
     }
     const int before_obs = before.observation_count();
     const int after_obs = m.observation_count();
@@ -2040,8 +2511,22 @@ public:
         ++common_n;
       }
     }
-    if (hold_n >= 20 && hold_after / hold_n > hold_before / hold_n * 1.10 + 0.10)
-      return fail("held-out reprojection error increased");
+    if (hold_n >= 20 && hold_after / hold_n > hold_before / hold_n * 1.10 + 0.10) {
+      bool fair_pass = false;
+      if (!original_holdout.empty()) {
+        const json predictive = predictive_metrics(before);
+        const int count = predictive["count"].get<int>();
+        if (count >= 20 && count >= 0.8 * hold_n) {
+          const double pb = predictive["before_px"].get<double>();
+          const double pa = predictive["after_px"].get<double>();
+          const double mb = predictive["median_before_px"].get<double>();
+          const double ma = predictive["median_after_px"].get<double>();
+          fair_pass = pa <= pb * 1.10 + 0.10 && ma <= mb * 1.10 + 0.10;
+        }
+      }
+      if (!fair_pass)
+        return fail("held-out reprojection error increased");
+    }
     if (common_n >= 20 && common_after / common_n > common_before / common_n * 1.10 + 0.10)
       return fail("common reprojection error increased");
 
@@ -2172,7 +2657,7 @@ public:
         }
         CalibratedFisheyeRelativePose rel;
         const auto estimate_relative =
-            K(c.a).model == camera::CameraModelType::kBrownConrady &&
+            K(c.a).model == camera::CameraModelType::kBrownConrady ||
                     K(c.b).model == camera::CameraModelType::kBrownConrady
                 ? estimate_calibrated_model_relative_pose
                 : estimate_calibrated_fisheye_relative_pose;
@@ -3058,10 +3543,12 @@ public:
         guarded_filter(rounds[r].track, stage);
 
       std::string reason;
-      if (!ok)
+      if (!ok) {
         reason = "bundle adjustment failed";
+        save_rejected(before.model, stage, reason);
+      }
       if (ok)
-        ok = accept(before.model, &reason);
+        ok = accept(before.model, &reason, stage);
 
       // Detect again after an accepted global optimization. At most one additional
       // registration is allowed per image.
@@ -3079,7 +3566,7 @@ public:
           State detected = snapshot();
           const int changed = reregister(marked, stage + "_reregistration", false);
           std::string why;
-          if (changed > 0 && !accept(detected.model, &why)) {
+          if (changed > 0 && !accept(detected.model, &why, stage + "_reregistration")) {
             const auto used = attempts;
             restore(std::move(detected));
             attempts = used;
@@ -3192,9 +3679,10 @@ public:
       if (ok) {
         restore_gauge(before.model);
         filter_model(4.0);
-        ok = accept(before.model, &reason);
+        ok = accept(before.model, &reason, "control_global");
       } else {
         reason = "bundle adjustment failed";
+        save_rejected(before.model, "control_global", reason);
       }
       if (!ok)
         restore(std::move(before));
@@ -3212,7 +3700,7 @@ public:
           State before = snapshot();
           int changed = reregister(marked_images(d), "final_reregistration", true);
           std::string reason;
-          bool ok = accept(before.model, &reason);
+          bool ok = accept(before.model, &reason, "final_reregistration");
           if (!ok) {
             LOG(WARNING) << "[final_refinement] rolling back re-registration: " << reason;
             restore(std::move(before));
@@ -3225,7 +3713,7 @@ public:
             auto marked = marked_images(d);
             State second = snapshot();
             if (reregister(marked, "final_reregistration_second", true) > 0) {
-              if (!accept(second.model, &reason)) {
+              if (!accept(second.model, &reason, "final_reregistration_second")) {
                 restore(std::move(second));
                 report["second_reregistration_rollback"] = reason;
               }
@@ -3294,6 +3782,43 @@ bool check_fisheye_final_refinement(const std::vector<camera::Intrinsics>& camer
     }
     if (!c.is_fisheye() || c.is_equirectangular())
       return fail("Final fisheye refinement requires a project with only fisheye cameras");
+  }
+  return check_default_sfm_camera_contract(cameras, nullptr, nullptr, error);
+}
+
+bool check_final_postprocessing(const std::vector<camera::Intrinsics>& cameras, bool prebuilt,
+                                std::string* error) {
+  auto fail = [&](const std::string& s) {
+    if (error)
+      *error = s;
+    return false;
+  };
+  for (const auto& c : cameras)
+    if (c.is_equirectangular())
+      return fail("Final re-registration and high-precision refinement do not support "
+                  "equirectangular panoramas");
+  if (!prebuilt)
+    return fail("Final fisheye refinement requires --track-mode prebuilt");
+  if (cameras.empty())
+    return fail("Final refinement requires pinhole/Brown or fisheye cameras");
+  bool brown = false, fish = false;
+  for (const auto& c : cameras) {
+    brown |= c.model == camera::CameraModelType::kBrownConrady;
+    fish |= c.is_fisheye() && !c.is_equirectangular();
+  }
+  if (!brown)
+    return check_fisheye_final_refinement(cameras, prebuilt, error);
+  for (size_t i = 0; i < cameras.size(); ++i) {
+    const auto& c = cameras[i];
+    if (!c.is_valid())
+      return fail("Final refinement requires valid camera intrinsics; camera " + std::to_string(i) +
+                  " is invalid");
+    if (fish && c.is_fisheye()) {
+      std::string why;
+      if (!fisheye_user_intrinsics_ready(c, &why))
+        return fail("Final refinement: fisheye camera " + std::to_string(i) +
+                    " is missing usable user initials: " + why);
+    }
   }
   return check_default_sfm_camera_contract(cameras, nullptr, nullptr, error);
 }
@@ -3668,6 +4193,8 @@ bool set_fisheye_refinement_option(FisheyeFinalRefinementOptions* o, const std::
     return boolean(&o->ba_only);
   if (name == "final-refinement-stop-after-save")
     return boolean(&o->stop_after_checkpoint);
+  if (name == "final-refinement-auto-intrinsics")
+    return boolean(&o->auto_intrinsics);
   if (name == "final-refinement-save" || name == "final-refinement-resume") {
     if (value.empty())
       return fail();
@@ -3697,19 +4224,22 @@ bool set_fisheye_refinement_option(FisheyeFinalRefinementOptions* o, const std::
 }
 
 nlohmann::json fisheye_refinement_options_json(const FisheyeFinalRefinementOptions& o) {
-  return {{"final_reregistration", o.reregistration},
-          {"high_precision_refinement", o.high_precision},
-          {"criterion", o.criterion},
-          {"gain", o.gain},
-          {"reverify", o.reverify},
-          {"rebuild_tracks", o.rebuild_tracks},
-          {"supplement_ba", o.supplement_ba},
-          {"schedule", o.schedule},
-          {"max_observations", o.max_observations},
-          {"ba_only", o.ba_only},
-          {"save_checkpoint", o.save_checkpoint},
-          {"resume_checkpoint", o.resume_checkpoint},
-          {"stop_after_checkpoint", o.stop_after_checkpoint}};
+  json result = {{"final_reregistration", o.reregistration},
+                 {"high_precision_refinement", o.high_precision},
+                 {"criterion", o.criterion},
+                 {"gain", o.gain},
+                 {"reverify", o.reverify},
+                 {"rebuild_tracks", o.rebuild_tracks},
+                 {"supplement_ba", o.supplement_ba},
+                 {"schedule", o.schedule},
+                 {"max_observations", o.max_observations},
+                 {"ba_only", o.ba_only},
+                 {"save_checkpoint", o.save_checkpoint},
+                 {"resume_checkpoint", o.resume_checkpoint},
+                 {"stop_after_checkpoint", o.stop_after_checkpoint}};
+  if (o.auto_intrinsics)
+    result["auto_intrinsics"] = true;
+  return result;
 }
 
 } // namespace sfm

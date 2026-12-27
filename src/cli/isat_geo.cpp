@@ -1285,6 +1285,9 @@ int main(int argc, char* argv[]) {
   cmd.add(make_switch(0, "calibrated-pinhole")
               .doc("Use trusted pinhole/Brown intrinsics and distortion from --image-list; "
                    "admit pairs by calibrated E"));
+  cmd.add(make_switch(0, "calibrated-mixed")
+              .doc("Verify all calibrated pinhole/Brown, fisheye and mixed pairs by calibrated E; "
+                   "never fall back to F"));
   cmd.add(make_switch(0, "estimate-h")
               .doc("Also estimate Homography H (disabled by default).\n"
                    "  Useful for planar scenes or pure-rotation image pairs."));
@@ -1409,10 +1412,44 @@ int main(int argc, char* argv[]) {
       }
     }
   }
-  const bool calibrated_pinhole = cmd.used("calibrated-pinhole");
+  const bool calibrated_mixed = cmd.used("calibrated-mixed");
+  const bool calibrated_pinhole = cmd.used("calibrated-pinhole") || calibrated_mixed;
+  if (cmd.used("calibrated-pinhole") && calibrated_mixed) {
+    LOG(ERROR) << "--calibrated-mixed and --calibrated-pinhole are mutually exclusive";
+    return 1;
+  }
   if (calibrated_pinhole) {
     std::string reason;
-    if (!insight::sfm::calibrated_pinhole_cameras_ready(image_index_intrinsics, &reason)) {
+    const bool has_fish =
+        std::any_of(image_index_intrinsics.begin(), image_index_intrinsics.end(),
+                    [](const insight::camera::Intrinsics& K) { return K.is_fisheye(); });
+    const bool has_brown =
+        std::any_of(image_index_intrinsics.begin(), image_index_intrinsics.end(),
+                    [](const insight::camera::Intrinsics& K) {
+                      return K.model == insight::camera::CameraModelType::kBrownConrady;
+                    });
+    bool ready = false;
+    if (calibrated_mixed || (has_fish && has_brown)) {
+      const std::string flag = calibrated_mixed ? "--calibrated-mixed" : "--calibrated-pinhole";
+      ready = !image_index_intrinsics.empty();
+      if (!ready)
+        reason = flag + " requires an image list with camera intrinsics";
+      for (size_t i = 0; ready && i < image_index_intrinsics.size(); ++i) {
+        const auto& K = image_index_intrinsics[i];
+        std::string why;
+        if (K.is_equirectangular()) {
+          reason = flag + " does not support equirectangular panoramas";
+          ready = false;
+        } else if (!K.is_valid() || !insight::sfm::model_geometry_camera_ready(K, &why)) {
+          reason = flag + " requires valid calibrated pinhole/Brown or fisheye intrinsics; image " +
+                   std::to_string(i) + (why.empty() ? " is invalid" : ": " + why);
+          ready = false;
+        }
+      }
+    } else {
+      ready = insight::sfm::calibrated_pinhole_cameras_ready(image_index_intrinsics, &reason);
+    }
+    if (!ready) {
       LOG(ERROR) << reason;
       return 1;
     }
@@ -1678,7 +1715,7 @@ int main(int argc, char* argv[]) {
     GeoTask& task = tasks[static_cast<size_t>(ti)];
 
     if (pair_uses_model_geometry(task)) {
-      if (calibrated_pinhole)
+      if (calibrated_pinhole && !pair_involves_fisheye(task))
         task.geometry_type = GeometryType::kCalibratedVirtualPinholeFundamental;
       else if (pair_has_spherical(task))
         task.geometry_type = GeometryType::kSphericalEssential;
@@ -1801,7 +1838,8 @@ int main(int argc, char* argv[]) {
           const auto rays = cached_pair(task);
           insight::sfm::CalibratedFisheyeRelativePose pose;
           insight::sfm::estimate_cached_calibrated_pose(rays, thresh_f, ransac_iter, &pose);
-          if (!pose.ok || pose.num_inliers < min_inliers) {
+          if ((!pose.ok || pose.num_inliers < min_inliers) && !calibrated_mixed &&
+              !K1.is_fisheye() && !K2.is_fisheye()) {
             insight::sfm::CalibratedFisheyeRelativePose recovered;
             if (insight::sfm::recover_calibrated_pose_from_fundamental(rays, K1, K2, thresh_f,
                                                                        ransac_iter, &recovered) &&
@@ -1866,7 +1904,8 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    if (estimate_H && (!pair_uses_model_geometry(task) || calibrated_pinhole)) {
+    if (estimate_H &&
+        (!pair_uses_model_geometry(task) || (calibrated_pinhole && !pair_involves_fisheye(task)))) {
       if (h_backend == HomographyBackend::kGpu) {
 #ifdef INSIGHTAT_HAS_CUDA_GEO
         if (use_cuda_geo_ransac) {
@@ -2579,7 +2618,7 @@ int main(int argc, char* argv[]) {
     data["pairs_twoview_ok"] = pairs_tv;
   if (calibrated_pinhole) {
     const auto cache_stats = calibrated_cache.stats();
-    data["calibrated_pinhole"] = true;
+    data[calibrated_mixed ? "calibrated_mixed" : "calibrated_pinhole"] = true;
     data["pairs_recovered_from_F"] = calibrated_recovered.load();
     data["ray_cache_hits"] = cache_stats.hits;
     data["ray_cache_misses"] = cache_stats.misses;

@@ -45,8 +45,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
+#include <optional>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -65,6 +68,7 @@
 #include "cli_events.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
+#include "pipeline_strategy.h"
 #include "project_loader.h"
 #include "seed_eval_common.h"
 
@@ -424,11 +428,52 @@ static int run(const std::vector<std::string>& args) {
   return run_capture(args, ignored);
 }
 
+struct PipelineResultState {
+  bool active = false;
+  fs::path work;
+  fs::path output;
+  json config = json::object();
+  json warnings = json::array();
+};
+static PipelineResultState g_result;
+
+static bool write_pipeline_result(const std::string& status, const std::string& error = {},
+                                  const std::string& code = {}) {
+  if (!g_result.active)
+    return true;
+  try {
+    json result =
+        insight::tools::build_pipeline_result(g_result.work, g_result.output, g_result.config,
+                                              g_run_id, status, code, error, g_result.warnings);
+    result["steps"] = g_active_step_order;
+    if (status == "failed" && !g_current_step.empty())
+      result["failed_step"] = g_current_step;
+    insight::tools::write_json_atomic(g_result.work / "result.json", result);
+    g_result.active = false;
+    return true;
+  } catch (const std::exception& e) {
+    LOG(ERROR) << "Failed to write result.json: " << e.what();
+    g_result.active = false;
+    return false;
+  }
+}
+
+struct PipelineResultGuard {
+  ~PipelineResultGuard() {
+    if (g_result.active)
+      write_pipeline_result("failed",
+                            g_current_step.empty() ? "pipeline failed"
+                                                   : "pipeline failed during " + g_current_step,
+                            "run_failed");
+  }
+};
+
 static void run_or_die(const std::string& step, const std::vector<std::string>& args) {
   auto t0 = std::chrono::steady_clock::now();
   int rc = run(args);
   double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   if (rc != 0) {
+    write_pipeline_result("failed", "subprocess failed: " + step, "run_failed");
     LOG(ERROR) << "Step [" << step << "] failed (exit code " << rc << ")";
     if (!g_current_step.empty())
       end_pipeline_step(g_current_step, false, "subprocess failed: " + step);
@@ -451,6 +496,7 @@ static std::vector<json> run_capture_or_die(const std::string& step,
   int rc = run_capture(args, events);
   double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   if (rc != 0) {
+    write_pipeline_result("failed", "subprocess failed: " + step, "run_failed");
     LOG(ERROR) << "Step [" << step << "] failed (exit code " << rc << ")";
     if (!g_current_step.empty())
       end_pipeline_step(g_current_step, false, "subprocess failed: " + step);
@@ -471,7 +517,8 @@ static std::vector<json> run_capture_or_die(const std::string& step,
 // ─────────────────────────────────────────────────────────────────────────────
 
 static const std::vector<std::string> ALL_STEPS = {
-    "create", "extract", "match", "tracks", "seed_eval", "incremental_sfm", "undistort"};
+    "create",          "extract",          "match",    "tracks", "seed_eval",
+    "incremental_sfm", "final_refinement", "undistort"};
 
 static std::set<std::string> parse_steps(const std::string& steps_str) {
   std::set<std::string> result;
@@ -485,8 +532,8 @@ static std::set<std::string> parse_steps(const std::string& steps_str) {
       continue;
     if (std::find(ALL_STEPS.begin(), ALL_STEPS.end(), token) == ALL_STEPS.end()) {
       LOG(ERROR) << "Unknown step: '" << token << "'";
-      LOG(ERROR)
-          << "Valid steps: create, extract, match, tracks, seed_eval, incremental_sfm, undistort";
+      LOG(ERROR) << "Valid steps: create, extract, match, tracks, seed_eval, incremental_sfm, "
+                    "final_refinement, undistort";
       std::exit(2);
     }
     result.insert(token);
@@ -868,6 +915,7 @@ int main(int argc, char* argv[]) {
   double theta_max = 0.0;
   std::string clean_from;
   std::string params_path;
+  std::string camera_file, strategy_name, refine_mode, geometry_backend_option;
 
   CmdLine cmd("InsightAT SfM Pipeline – end-to-end incremental SfM");
   cmd.add(make_option('i', input_dir, "input")
@@ -928,6 +976,22 @@ int main(int argc, char* argv[]) {
   cmd.add(make_switch(0, "dry-run")
               .doc("Validate inputs and print planned steps without running GPU work"));
   cmd.add(make_option(0, params_path, "params").doc("JSON job file for long argument lists"));
+  cmd.add(make_option(0, camera_file, "camera")
+              .doc("Versioned camera calibration JSON; automatically uses --strategy calibrated. "
+                   "See `isat camera-schema`."));
+  cmd.add(make_option(0, strategy_name, "strategy")
+              .doc("Reconstruction strategy: default or calibrated."));
+  cmd.add(make_option(0, refine_mode, "refine")
+              .doc("Final re-registration and track/global refinement: off, on, or record. "
+                   "Default: off for default strategy, on for calibrated strategy."));
+  cmd.add(make_option(0, geometry_backend_option, "geometry-backend")
+              .doc("Calibrated strategy geometry: auto, bearing-cuda, cpu, or legacy-cuda."));
+  cmd.add(make_switch(0, "hierarchical-uf").doc("Build hierarchical tracks."));
+  cmd.add(make_switch(0, "logical-tracks").doc("Split and merge logical tracks during SfM."));
+  cmd.add(make_switch(0, "pinhole-direct-match")
+              .doc("Use direct-match selection for pinhole cameras."));
+  cmd.add(make_switch(0, "help-all").doc("Show all options, including advanced options."));
+  cmd.add(make_switch(0, "describe-options").doc("Print registered options as an ISAT_EVENT."));
   cmd.add(make_switch(0, "exhaustive-match")
               .doc("Skip isat_retrieval_match; generate all image pairs and run full-resolution "
                    "matching only (O(n²) pairs, heavy for large sets)"));
@@ -1042,6 +1106,9 @@ int main(int argc, char* argv[]) {
       "Write COLMAP text (.txt) instead of binary for both standard and undistorted "
       "sparse models."));
 
+  std::vector<std::string> original_args;
+  for (int i = 0; i < argc; ++i)
+    original_args.emplace_back(argv[i]);
   try {
     cmd.process(argc, argv);
   } catch (const std::string& s) {
@@ -1049,8 +1116,156 @@ int main(int argc, char* argv[]) {
     cmd.printHelp(std::cerr, argv[0]);
     return 2;
   }
-  if (cmd.checkHelp(argv[0]))
+  if (cmd.used("describe-options")) {
+    json options = json::array();
+    for (const auto& o : cmd.options()) {
+      if (o.name.empty() || o.name == "describe-options")
+        continue;
+      options.push_back({{"name", o.name},
+                         {"type", o.is_switch ? "flag" : "value"},
+                         {"summary", o.documentation}});
+    }
+    printEvent({{"type", "cli.options"}, {"ok", true}, {"data", {{"options", options}}}});
     return 0;
+  }
+  if (cmd.used("help-all")) {
+    cmd.printHelp(std::cout, argv[0]);
+    return 0;
+  }
+  if (cmd.used("help")) {
+    std::cout << "InsightAT SfM Pipeline – end-to-end incremental SfM\n\n"
+              << "Usage:\n"
+              << "  " << argv[0] << " -i IMAGES -w WORK\n"
+              << "  " << argv[0] << " -i IMAGES -w WORK --camera cameras.json\n"
+              << "  " << argv[0] << " -i IMAGES -w WORK --refine on\n"
+              << "  " << argv[0] << " -w WORK --steps final_refinement --refine on\n\n"
+              << "Common options:\n"
+              << "  -i, --input DIR             Image directory\n"
+              << "  -w, --work-dir DIR          Working directory\n"
+              << "  --camera FILE               Known camera intrinsics and distortion (JSON)\n"
+              << "  --strategy default|calibrated\n"
+              << "  --refine off|on|record      Final re-registration and global refinement\n"
+              << "  --existing-task             Continue an existing task in WORK\n"
+              << "  --steps LIST                Run selected stages\n"
+              << "  --undistort                 Export undistorted images\n"
+              << "  --params FILE               JSON job file\n"
+              << "  --dry-run                   Validate input and show the planned pipeline\n"
+              << "  --rebuild                   Remove previous outputs and rebuild\n"
+              << "  --clean-from STAGE          Clean features, matching, or sfm and later stages\n"
+              << "  -v, --verbose               Verbose output\n"
+              << "  -q, --quiet                 Errors only\n"
+              << "  --help-all                  Show all advanced options\n\n"
+              << "Camera file format: isat camera-schema\n";
+    return 0;
+  }
+
+  json job = json::object();
+  bool new_job = false;
+  std::set<std::string> cli_options;
+  for (const auto& o : cmd.options())
+    if (o.used)
+      cli_options.insert(o.name);
+  if (!params_path.empty()) {
+    std::ifstream pf(params_path);
+    if (pf) {
+      try {
+        pf >> job;
+      } catch (...) {
+        job = json::object(); // The existing parser below reports the error.
+      }
+    }
+    if (job.is_object()) {
+      for (const char* key :
+           {"camera", "cameras", "strategy", "refine", "geometry_backend", "schema_version"})
+        new_job = new_job || job.contains(key);
+    }
+    if (new_job) {
+      try {
+        job = insight::tools::read_json_strict(params_path);
+        if (job.contains("schema_version") &&
+            (!job["schema_version"].is_number_integer() || job["schema_version"] != 1))
+          throw std::invalid_argument("schema_version: expected 1");
+        if (job.contains("camera") && job.contains("cameras"))
+          throw std::invalid_argument("params: camera and cameras are mutually exclusive");
+        const fs::path base = fs::absolute(fs::path(params_path)).parent_path();
+        const auto options = cmd.options();
+        std::vector<std::string> combined = original_args;
+        for (auto it = job.begin(); it != job.end(); ++it) {
+          std::string key = it.key();
+          if (key == "schema_version" || key == "cameras")
+            continue;
+          if (key == "work")
+            key = "work_dir";
+          if (key == "input_dir")
+            key = "input";
+          std::string name = key;
+          std::replace(name.begin(), name.end(), '_', '-');
+          auto found = std::find_if(options.begin(), options.end(),
+                                    [&](const auto& o) { return o.name == name; });
+          if (found == options.end() || name == "params" || name == "help" || name == "help-all" ||
+              name == "describe-options")
+            throw std::invalid_argument("params." + it.key() + ": unknown field");
+          const json& value = it.value();
+          std::string text;
+          if (found->is_switch) {
+            if (!value.is_boolean())
+              throw std::invalid_argument("params." + it.key() + ": expected a boolean");
+          } else if (name == "steps" && value.is_array()) {
+            for (const auto& step : value) {
+              if (!step.is_string())
+                throw std::invalid_argument("params.steps: expected an array of strings");
+              text += (text.empty() ? "" : ",") + step.get<std::string>();
+            }
+          } else if (value.is_string()) {
+            text = value.get<std::string>();
+          } else if (value.is_number() && value.is_number_float() == false) {
+            text = value.dump();
+          } else if (value.is_number()) {
+            text = value.dump();
+          } else {
+            throw std::invalid_argument("params." + it.key() + ": invalid value type");
+          }
+          const std::set<std::string> paths = {"input",
+                                               "work-dir",
+                                               "camera",
+                                               "from-k",
+                                               "initial-poses",
+                                               "track-mode-config",
+                                               "ba-snapshot-dir",
+                                               "final-refinement-save",
+                                               "final-refinement-resume"};
+          if (paths.count(name) && !text.empty()) {
+            fs::path p(text);
+            if (p.is_relative())
+              p = base / p;
+            text = fs::absolute(p).lexically_normal().string();
+            it.value() = text;
+          }
+          if (cli_options.count(name))
+            continue;
+          if (found->is_switch) {
+            if (value.get<bool>())
+              combined.push_back("--" + name);
+          } else {
+            combined.push_back("--" + name);
+            combined.push_back(text);
+          }
+        }
+        std::vector<char*> pointers;
+        for (auto& s : combined)
+          pointers.push_back(s.data());
+        pointers.push_back(nullptr);
+        int count = static_cast<int>(combined.size());
+        cmd.process(count, pointers.data());
+      } catch (const std::exception& e) {
+        std::cerr << "Error: " << e.what() << "\n";
+        return 2;
+      } catch (const std::string& e) {
+        std::cerr << "Error: " << e << "\n";
+        return 2;
+      }
+    }
+  }
 
   if (!params_path.empty()) {
     std::ifstream pf(params_path);
@@ -1162,8 +1377,28 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
+  // Resume a saved pipeline without requiring the input directory again.
+  bool inferred_existing_task = false;
+  if (!work_dir.empty() && input_dir.empty() && !cmd.used("existing-task") &&
+      !params_existing_task) {
+    const fs::path saved_path = fs::path(work_dir) / "pipeline_config.json";
+    const json saved = insight::tools::read_json_optional(saved_path);
+    if (saved.is_object()) {
+      if (saved.value("existing_task", false))
+        inferred_existing_task = true;
+      else
+        input_dir = saved.value("input", "");
+    } else if (cmd.used("steps")) {
+      const auto requested = parse_steps(steps_str);
+      if (requested.count("final_refinement") && !requested.count("create") &&
+          fs::exists(fs::path(work_dir) / "images_all.json"))
+        inferred_existing_task = true;
+    }
+  }
+
   // ── Mode validation ──────────────────────────────────────────────────────
-  const bool existing_task_mode = cmd.used("existing-task") || params_existing_task;
+  const bool existing_task_mode =
+      cmd.used("existing-task") || params_existing_task || inferred_existing_task;
   if (existing_task_mode) {
     // Mode: existing ATTask
     // - Requires: -w
@@ -1356,7 +1591,8 @@ int main(int argc, char* argv[]) {
       for (const char* name : required) {
         if (!cmd.used(name)) {
           std::cerr << "Error: opencv_fisheye create requires --from-k or explicit --" << name
-                    << ". Distortion may be 0 but must be given.\n";
+                    << ". Distortion may be 0 but must be given.\n"
+                    << "Alternatively use --camera cameras.json; see `isat camera-schema`.\n";
           return 1;
         }
       }
@@ -1396,7 +1632,11 @@ int main(int argc, char* argv[]) {
     LOG(ERROR) << "Work path exists but is not a directory: " << work_path;
     return 1;
   }
-  {
+  const bool new_options_used = new_job || cmd.used("camera") || cmd.used("strategy") ||
+                                cmd.used("refine") || cmd.used("geometry-backend") ||
+                                active_steps.count("final_refinement") ||
+                                fs::exists(work_path / "pipeline_config.json");
+  if (!(new_options_used && (cmd.used("dry-run") || params_dry_run))) {
     std::error_code ec;
     fs::create_directories(work_path, ec);
     if (ec || !fs::is_directory(work_path)) {
@@ -1443,27 +1683,689 @@ int main(int argc, char* argv[]) {
     LOG(INFO) << "--existing-task mode: found images_all.json in " << work_path;
   }
 
+  // ── Resolve the reconstruction strategy before changing any pipeline output ──
+  insight::tools::PipelineStrategy resolved;
+  json pipeline_config = json::object();
+  json pending_project = nullptr;
+  json pipeline_warnings = json::array();
+  int invalidate_from = -1; // 0 features, 1 matching, 2 tracks, 3 reconstruction
+  bool clear_postprocessing = false;
+  const bool dry_run = cmd.used("dry-run") || params_dry_run;
+  const bool rebuild = cmd.used("rebuild") || params_rebuild;
+  std::map<std::string, bool> advanced_tracks;
+  try {
+    using insight::tools::read_json_optional;
+    using insight::tools::read_json_strict;
+    const fs::path config_path = work_path / "pipeline_config.json";
+    json saved = json::object();
+    if (fs::exists(config_path)) {
+      saved = read_json_strict(config_path);
+      if (!saved.is_object() || saved.value("schema_version", 0) != 1)
+        throw std::invalid_argument("unsupported pipeline configuration: " + config_path.string());
+    }
+    json gui = read_json_optional(work_path / "isat_pipeline_options.json");
+    if (!gui.is_object())
+      gui = json::object();
+    bool gui_managed = false;
+    for (const char* key : {"camera", "cameras", "strategy", "refine", "geometry_backend",
+                            "final_reregistration", "high_precision_refinement"})
+      gui_managed = gui_managed || gui.contains(key);
+
+    resolved.managed = new_options_used || gui_managed;
+    if (resolved.managed) {
+      struct Layer {
+        std::string source;
+        json values = json::object();
+        json camera = nullptr;
+        std::string camera_source;
+      };
+      std::vector<Layer> layers(4);
+      layers[0].source = "cli";
+      layers[1].source = "params";
+      layers[2].source = "pipeline_config.json";
+      layers[3].source = "isat_pipeline_options.json";
+
+      auto refinement_value = [&](const std::string& name) -> std::string {
+        for (size_t i = 0; i < refinement_cli.size(); ++i)
+          if (name == refinement_cli[i].name)
+            return refinement_values[i];
+        return {};
+      };
+      const std::vector<std::pair<std::string, std::string>> cli_values = {
+          {"strategy", strategy_name},
+          {"refine", refine_mode},
+          {"geometry_backend", geometry_backend_option},
+          {"final_reregistration", refinement_value("final-reregistration")},
+          {"high_precision_refinement", refinement_value("high-precision-refinement")}};
+      for (const auto& kv : cli_values) {
+        std::string option = kv.first;
+        std::replace(option.begin(), option.end(), '_', '-');
+        if (cli_options.count(option))
+          layers[0].values[kv.first] = kv.second;
+      }
+      if (cli_options.count("fix-intrinsics") && cli_options.count("allow-refinement"))
+        throw std::invalid_argument(
+            "--fix-intrinsics and --allow-refinement are mutually exclusive");
+      if (cli_options.count("fix-intrinsics"))
+        layers[0].values["fix_intrinsics"] = true;
+      if (cli_options.count("allow-refinement"))
+        layers[0].values["allow_refinement"] = true;
+
+      auto load_camera_layer = [&](Layer& layer, const json& values, const fs::path& base) {
+        if (values.contains("camera") && values.contains("cameras"))
+          throw std::invalid_argument(layer.source + ": camera and cameras are mutually exclusive");
+        if (values.contains("camera")) {
+          if (!values["camera"].is_string())
+            throw std::invalid_argument(layer.source + ".camera: expected a file path");
+          fs::path path(values["camera"].get<std::string>());
+          if (path.is_relative())
+            path = base / path;
+          layer.camera = insight::tools::validate_camera_document(read_json_strict(path));
+          layer.camera_source = fs::absolute(path).lexically_normal().string();
+        } else if (values.contains("cameras")) {
+          layer.camera = insight::tools::validate_camera_document(
+              {{"schema_version", 1}, {"cameras", values["cameras"]}});
+          layer.camera_source = layer.source;
+        }
+      };
+      if (cli_options.count("camera"))
+        load_camera_layer(layers[0], {{"camera", camera_file}}, fs::current_path());
+
+      if (new_job) {
+        for (auto it = job.begin(); it != job.end(); ++it) {
+          std::string key = it.key();
+          std::replace(key.begin(), key.end(), '-', '_');
+          layers[1].values[key] = it.value();
+        }
+        load_camera_layer(layers[1], job, fs::absolute(fs::path(params_path)).parent_path());
+      } else if (!params_path.empty()) {
+        std::ifstream pf(params_path);
+        json legacy_job;
+        pf >> legacy_job;
+        if (legacy_job.is_object() && legacy_job.contains("fix_intrinsics"))
+          layers[1].values["fix_intrinsics"] = legacy_job["fix_intrinsics"];
+      }
+
+      if (!saved.empty()) {
+        layers[2].values["strategy"] = saved.at("strategy");
+        layers[2].values["final_reregistration"] = saved.at("final_reregistration");
+        layers[2].values["high_precision_refinement"] = saved.at("high_precision_refinement");
+        if (saved.value("strategy", "") == "calibrated")
+          layers[2].values["geometry_backend"] = saved.value("requested_geometry_backend", "auto");
+        if (saved.contains("intrinsics_override") && saved["intrinsics_override"].is_boolean()) {
+          if (saved["intrinsics_override"].get<bool>())
+            layers[2].values["fix_intrinsics"] = true;
+          else if (saved.value("allow_refinement_override", false))
+            layers[2].values["allow_refinement"] = true;
+          else
+            layers[2].values["fix_intrinsics"] = false;
+        }
+        if (saved.contains("camera_document") && saved["camera_document"].is_object()) {
+          layers[2].camera = insight::tools::validate_camera_document(saved["camera_document"]);
+          layers[2].camera_source = saved.value("camera_source", "pipeline_config.json");
+        }
+      }
+      layers[3].values = gui;
+      if (gui_managed)
+        load_camera_layer(layers[3], gui, work_path);
+      // The GUI always writes fix_intrinsics; only true requests fixed intrinsics.
+      if (gui.contains("fix_intrinsics") && gui["fix_intrinsics"] == false)
+        layers[3].values.erase("fix_intrinsics");
+
+      auto string_value = [&](const Layer& layer, const char* key) {
+        if (!layer.values.at(key).is_string())
+          throw std::invalid_argument(layer.source + "." + key + ": expected a string");
+        return layer.values.at(key).get<std::string>();
+      };
+
+      int strategy_layer = -1;
+      resolved.sources["strategy"] = "default";
+      for (size_t i = 0; i < layers.size(); ++i) {
+        const auto& layer = layers[i];
+        if (layer.values.contains("strategy")) {
+          resolved.strategy = string_value(layer, "strategy");
+        } else if (!layer.camera.is_null()) {
+          resolved.strategy = "calibrated";
+        } else {
+          continue;
+        }
+        strategy_layer = static_cast<int>(i);
+        resolved.sources["strategy"] = layer.source;
+        break;
+      }
+      if (resolved.strategy == "auto")
+        throw std::invalid_argument(
+            "--strategy auto is not supported yet; use default or calibrated");
+      if (resolved.strategy != "default" && resolved.strategy != "calibrated")
+        throw std::invalid_argument("--strategy must be default or calibrated");
+
+      const bool strategy_changed =
+          !saved.empty() && saved.value("strategy", "default") != resolved.strategy;
+      for (size_t i = 0; i < layers.size(); ++i) {
+        const auto& layer = layers[i];
+        if (layer.camera.is_null())
+          continue;
+        if (!resolved.calibrated()) {
+          if (i < 2)
+            throw std::invalid_argument("--camera requires --strategy calibrated");
+          continue;
+        }
+        resolved.camera_document = layer.camera;
+        resolved.camera_source = layer.camera_source;
+        resolved.sources["camera"] = layer.source;
+        break;
+      }
+      (void)strategy_layer;
+
+      const std::vector<std::string> legacy_camera_options = {"camera-model",
+                                                              "from-k",
+                                                              "fx",
+                                                              "fy",
+                                                              "cx",
+                                                              "cy",
+                                                              "k1",
+                                                              "k2",
+                                                              "k3",
+                                                              "k4",
+                                                              "p1",
+                                                              "p2",
+                                                              "fov-deg",
+                                                              "theta-max",
+                                                              "image-circle-cx",
+                                                              "image-circle-cy",
+                                                              "image-circle-radius"};
+      if (!resolved.camera_document.is_null()) {
+        for (const auto& option : legacy_camera_options)
+          if (cmd.used(option))
+            throw std::invalid_argument("--camera cannot be combined with --" + option);
+      }
+
+      // Restore persisted input and track settings for staged runs.
+      if (!saved.empty()) {
+        if (!cmd.used("track-mode"))
+          track_mode = saved.value("track_mode", track_mode);
+        if (!cmd.used("ext"))
+          ext = saved.value("extensions", ext);
+      } else if (active_steps.count("final_refinement") &&
+                 insight::tools::reconstruction_directory(work_path) ==
+                     work_path / "incremental_tracks" / "incremental_sfm" &&
+                 !cmd.used("track-mode")) {
+        track_mode = "incremental";
+      }
+
+      resolved.reregistration = "off";
+      resolved.high_precision = "off";
+      if (resolved.calibrated() || active_steps.count("final_refinement")) {
+        resolved.reregistration = "on";
+        resolved.high_precision = "on";
+      }
+      resolved.sources["final_reregistration"] = "strategy default";
+      resolved.sources["high_precision_refinement"] = "strategy default";
+      bool have_rr = false, have_hp = false;
+      for (size_t i = 0; i < layers.size(); ++i) {
+        const auto& layer = layers[i];
+        if (i == 2 && strategy_changed)
+          continue;
+        // An explicit standalone postprocessing request enables postprocessing unless the
+        // current invocation disables it.
+        const bool standalone_default = i >= 2 && active_steps.count("final_refinement") &&
+                                        !active_steps.count("incremental_sfm");
+        if (layer.values.contains("refine")) {
+          if (layer.values.contains("final_reregistration") ||
+              layer.values.contains("high_precision_refinement"))
+            throw std::invalid_argument(layer.source +
+                                        ": refine cannot be combined with individual refinement "
+                                        "options at the same priority");
+          std::string rr, hp;
+          insight::tools::apply_refine_mode(string_value(layer, "refine"), &rr, &hp);
+          if (!have_rr) {
+            resolved.reregistration = rr;
+            have_rr = true;
+            resolved.sources["final_reregistration"] = layer.source;
+          }
+          if (!have_hp) {
+            resolved.high_precision = hp;
+            have_hp = true;
+            resolved.sources["high_precision_refinement"] = layer.source;
+          }
+        }
+        for (const char* key : {"final_reregistration", "high_precision_refinement"}) {
+          if (!layer.values.contains(key))
+            continue;
+          const std::string value = string_value(layer, key);
+          const bool is_rr = std::string(key) == "final_reregistration";
+          if (is_rr ? (value != "off" && value != "on" && value != "record")
+                    : (value != "off" && value != "on"))
+            throw std::invalid_argument(layer.source + "." + key + ": invalid value '" + value +
+                                        "'");
+          bool& have = is_rr ? have_rr : have_hp;
+          if (!have) {
+            (is_rr ? resolved.reregistration : resolved.high_precision) = value;
+            have = true;
+            resolved.sources[key] = layer.source;
+          }
+        }
+        if (standalone_default && !resolved.postprocess() && i == 2) {
+          resolved.reregistration = "on";
+          resolved.high_precision = "on";
+          have_rr = have_hp = true;
+          resolved.sources["final_reregistration"] = "final_refinement step";
+          resolved.sources["high_precision_refinement"] = "final_refinement step";
+        }
+      }
+
+      std::optional<bool> intrinsics_override;
+      bool allow_override = false;
+      for (size_t i = 0; i < layers.size(); ++i) {
+        const auto& layer = layers[i];
+        if (i == 2 && strategy_changed)
+          continue;
+        bool has_fix = layer.values.contains("fix_intrinsics");
+        bool has_allow = layer.values.contains("allow_refinement");
+        if (has_fix && !layer.values["fix_intrinsics"].is_boolean())
+          throw std::invalid_argument(layer.source + ".fix_intrinsics: expected a boolean");
+        if (has_allow && !layer.values["allow_refinement"].is_boolean())
+          throw std::invalid_argument(layer.source + ".allow_refinement: expected a boolean");
+        const bool fix = has_fix && layer.values["fix_intrinsics"].get<bool>();
+        const bool allow = has_allow && layer.values["allow_refinement"].get<bool>();
+        if (fix && allow)
+          throw std::invalid_argument(
+              layer.source + ": fix_intrinsics and allow_refinement are mutually exclusive");
+        if (has_fix || allow) {
+          intrinsics_override = fix;
+          allow_override = allow;
+          resolved.sources["fix_intrinsics"] = layer.source;
+          break;
+        }
+      }
+
+      for (const char* flag : {"hierarchical-uf", "logical-tracks", "pinhole-direct-match"}) {
+        bool enabled = cmd.used(flag);
+        if (!enabled && !saved.empty() && !strategy_changed && saved.contains("advanced_tracks"))
+          enabled = saved["advanced_tracks"].value(flag, false);
+        advanced_tracks[flag] = enabled;
+      }
+
+      std::vector<insight::camera::Intrinsics> cameras;
+      json image_manifest = json::array();
+      std::map<std::string, json> canonical_images;
+      const fs::path project_file = work_path / "images_all.json";
+      // The GUI continues CLI-created work directories through --existing-task.
+      const std::string saved_input = saved.value("input", "");
+      const bool continue_saved_input =
+          existing_task_mode && !saved_input.empty() && fs::exists(project_file);
+      if (!existing_task_mode) {
+        const auto groups = insight::tools::scan_pipeline_images(input_path, ext);
+        for (const auto& g : groups)
+          for (const auto& image : g.images) {
+            const auto size = fs::file_size(image);
+            image_manifest.push_back(
+                {{"path", image.lexically_relative(input_path).generic_string()}, {"bytes", size}});
+            canonical_images[fs::absolute(image).lexically_normal().generic_string()] = size;
+          }
+      }
+
+      if (!resolved.camera_document.is_null()) {
+        if (allow_override)
+          for (auto& c : resolved.camera_document["cameras"])
+            if (c.contains("intrinsics_mode"))
+              c["intrinsics_mode"] = "refine";
+        for (const auto& c : resolved.camera_document["cameras"])
+          cameras.push_back(insight::tools::camera_from_public_json(c));
+        if (!existing_task_mode)
+          insight::tools::validate_camera_for_input(resolved.camera_document, input_path, ext);
+        if (!active_steps.count("create")) {
+          if (!fs::exists(project_file))
+            throw std::invalid_argument("existing project is missing: " + project_file.string());
+          const json project = read_json_strict(project_file);
+          const json updated = insight::tools::apply_camera_to_project(
+              project, resolved.camera_document,
+              existing_task_mode ? (continue_saved_input ? fs::path(saved_input) : fs::path())
+                                 : input_path,
+              ext);
+          if (updated != project)
+            pending_project = updated;
+        }
+      } else if (!active_steps.count("create") && fs::exists(project_file)) {
+        insight::tools::ProjectData project;
+        if (!insight::tools::load_project_data(project_file.string(), &project))
+          throw std::invalid_argument("cannot load project: " + project_file.string());
+        cameras = project.cameras;
+        resolved.camera_source = project_file.string();
+        if (saved.contains("camera_source") && !strategy_changed)
+          resolved.camera_source = saved.value("camera_source", resolved.camera_source);
+      } else if (resolved.calibrated()) {
+        throw std::invalid_argument(
+            "--strategy calibrated requires --camera cameras.json or an existing task with "
+            "known intrinsics; see `isat camera-schema`");
+      } else {
+        resolved.camera_source = active_steps.count("create") ? "pipeline" : "project";
+      }
+
+      if (existing_task_mode && fs::exists(project_file)) {
+        const json project = read_json_strict(project_file);
+        for (const auto& image : project.value("images", json::array())) {
+          const fs::path path(image.value("path", ""));
+          json entry = {{"path", path.generic_string()}};
+          std::error_code ec;
+          const auto size = fs::file_size(path, ec);
+          if (!ec) {
+            entry["bytes"] = size;
+            canonical_images[fs::absolute(path).lexically_normal().generic_string()] = size;
+          } else {
+            canonical_images[fs::absolute(path).lexically_normal().generic_string()] = nullptr;
+          }
+          image_manifest.push_back(std::move(entry));
+        }
+      }
+
+      if (!cameras.empty())
+        insight::tools::check_strategy_cameras(resolved.strategy, cameras, resolved.postprocess());
+      else if (camera_model == "equirectangular" && resolved.postprocess())
+        throw std::invalid_argument(
+            "final refinement does not support equirectangular cameras; use --refine off");
+
+      for (const auto& c : cameras) {
+        const bool trusted = c.source == insight::camera::IntrinsicsSource::kUser ||
+                             c.source == insight::camera::IntrinsicsSource::kImported;
+        if (!c.is_equirectangular() && (!trusted || c.allow_refinement))
+          resolved.any_refinement = true;
+      }
+      if (resolved.calibrated()) {
+        if (allow_override && resolved.camera_document.is_null()) {
+          // Existing task: enable refinement for each calibrated camera.
+          json project =
+              pending_project.is_null() ? read_json_strict(project_file) : pending_project;
+          for (auto& c : project["cameras"])
+            c["allow_refinement"] = true;
+          pending_project = project;
+          resolved.any_refinement = true;
+        }
+        if (intrinsics_override.value_or(false) && resolved.any_refinement)
+          throw std::invalid_argument(
+              "--fix-intrinsics conflicts with camera intrinsics_mode=refine");
+        resolved.fix_intrinsics = !resolved.any_refinement;
+        if (focal_from_geo == "always")
+          throw std::invalid_argument(
+              "--strategy calibrated conflicts with --focal-from-geo always");
+        if (track_mode != "prebuilt")
+          throw std::invalid_argument("--strategy calibrated requires --track-mode prebuilt");
+        for (const char* flag : {"bearing-cuda", "calibrated-pinhole", "pinhole-direct-match"})
+          if (cmd.used(flag))
+            throw std::invalid_argument(std::string("--strategy calibrated cannot be combined "
+                                                    "with --") +
+                                        flag + "; use --geometry-backend to select geometry");
+      } else {
+        resolved.fix_intrinsics = intrinsics_override.value_or(false);
+      }
+      fix_intrinsics = resolved.fix_intrinsics;
+      if (!resolved.sources.count("fix_intrinsics"))
+        resolved.sources["fix_intrinsics"] = "strategy default";
+
+      if (track_mode == "incremental" && resolved.postprocess())
+        throw std::invalid_argument("final refinement requires --track-mode prebuilt");
+
+      resolved.requested_geometry_backend = "auto";
+      resolved.sources["geometry_backend"] = "strategy default";
+      bool backend_found = false;
+      for (size_t i = 0; i < layers.size(); ++i) {
+        if (i == 2 && strategy_changed)
+          continue;
+        if (layers[i].values.contains("geometry_backend")) {
+          resolved.requested_geometry_backend = string_value(layers[i], "geometry_backend");
+          resolved.sources["geometry_backend"] = layers[i].source;
+          backend_found = true;
+          break;
+        }
+      }
+      const std::string requested = resolved.requested_geometry_backend;
+      if (requested != "auto" && requested != "bearing-cuda" && requested != "cpu" &&
+          requested != "legacy-cuda")
+        throw std::invalid_argument(
+            "--geometry-backend must be auto, bearing-cuda, cpu, or legacy-cuda");
+
+      if (resolved.calibrated()) {
+        std::string choice = requested;
+        if (cmd.used("geo-backend")) {
+          const std::string mapped = geo_backend == "poselib" ? "cpu" : "auto";
+          if (geo_backend == "gpu")
+            throw std::invalid_argument(
+                "--geo-backend gpu is not supported by --strategy calibrated; use "
+                "--geometry-backend auto|bearing-cuda|cpu|legacy-cuda");
+          if (geo_backend == "poselib") {
+            if (backend_found && requested != "auto" && requested != mapped &&
+                resolved.sources["geometry_backend"] != "pipeline_config.json")
+              throw std::invalid_argument("--geo-backend conflicts with --geometry-backend");
+            choice = mapped;
+            resolved.requested_geometry_backend = mapped;
+            resolved.sources["geometry_backend"] =
+                cli_options.count("geo-backend") ? "cli" : "params";
+          }
+        }
+        bool has_fisheye = false;
+        for (const auto& c : cameras)
+          has_fisheye = has_fisheye || c.is_fisheye();
+        if (choice == "legacy-cuda" && has_fisheye)
+          throw std::invalid_argument(
+              "--geometry-backend legacy-cuda supports only Brown cameras; use bearing-cuda "
+              "or cpu");
+
+        std::string reason;
+        const bool reuse_saved = choice == "auto" && !saved.empty() && !strategy_changed &&
+                                 saved.value("requested_geometry_backend", "") == "auto" &&
+                                 !active_steps.count("match");
+        if (reuse_saved) {
+          resolved.geometry_backend = saved.value("geometry_backend", "cpu");
+          resolved.backend_reason = saved.value("geometry_backend_reason", "");
+        } else if (choice == "cpu") {
+          resolved.geometry_backend = "cpu";
+          resolved.backend_reason = "CPU calibrated geometry requested";
+        } else {
+          bool available = sibling_tool_exists("isat_geo_cuda");
+          if (!available)
+            reason = "isat_geo_cuda is not installed beside isat_sfm";
+          else
+            available = insight::tools::cuda_runtime_available(&reason);
+          if (available) {
+            resolved.geometry_backend = choice == "auto" ? "bearing-cuda" : choice;
+            resolved.backend_reason =
+                choice == "auto" ? "CUDA is available" : "CUDA backend requested";
+          } else if (choice == "auto") {
+            resolved.geometry_backend = "cpu";
+            resolved.backend_reason = reason + "; using CPU calibrated geometry";
+            pipeline_warnings.push_back(resolved.backend_reason);
+          } else {
+            throw std::invalid_argument("--geometry-backend " + choice +
+                                        " is unavailable: " + reason);
+          }
+        }
+      } else {
+        if (backend_found)
+          throw std::invalid_argument(
+              "--geometry-backend requires --strategy calibrated; the default strategy uses "
+              "--geo-backend");
+        resolved.geometry_backend = "default";
+        resolved.backend_reason = "default pipeline routing";
+      }
+
+      if (!clean_from.empty() && clean_from != "features" && clean_from != "matching" &&
+          clean_from != "sfm")
+        throw std::invalid_argument("--clean-from must be features, matching, or sfm");
+
+      const fs::path out_dir = track_mode == "incremental"
+                                   ? work_path / "incremental_tracks" / "incremental_sfm"
+                                   : work_path / "incremental_sfm";
+      pipeline_config = resolved.describe();
+      pipeline_config["schema_version"] = 1;
+      pipeline_config["input"] = existing_task_mode ? "" : input_path.lexically_normal().string();
+      pipeline_config["existing_task"] = existing_task_mode;
+      pipeline_config["track_mode"] = track_mode;
+      pipeline_config["extensions"] = ext;
+      pipeline_config["camera_document"] = resolved.camera_document;
+      pipeline_config["camera_sha256"] =
+          resolved.camera_document.is_null()
+              ? json(nullptr)
+              : json(insight::tools::json_sha256(resolved.camera_document));
+      pipeline_config["images_sha256"] = insight::tools::json_sha256(image_manifest);
+      pipeline_config["absolute_images_sha256"] =
+          insight::tools::json_sha256(json(canonical_images));
+      pipeline_config["image_count"] = image_manifest.size();
+      pipeline_config["intrinsics_override"] =
+          intrinsics_override ? json(*intrinsics_override) : json(nullptr);
+      pipeline_config["allow_refinement_override"] = allow_override;
+      pipeline_config["advanced_tracks"] = advanced_tracks;
+
+      int required = -1;
+      std::string changed;
+      auto change = [&](int level, const std::string& what) {
+        if (required < 0 || level < required)
+          required = level;
+        changed += (changed.empty() ? "" : ", ") + what;
+      };
+      const bool has_features = fs::exists(work_path / "feat");
+      const bool has_geometry = fs::exists(work_path / "geo");
+      const bool has_tracks =
+          fs::exists(work_path / "tracks") || fs::exists(work_path / "incremental_tracks");
+      const bool has_reconstruction =
+          fs::exists(out_dir / "poses.json") ||
+          fs::exists(out_dir / "final_refinement" / "checkpoint" / "checkpoint.json");
+
+      if (!saved.empty()) {
+        if (saved.value("camera_sha256", json(nullptr)) != pipeline_config["camera_sha256"])
+          change(0, "camera");
+        const bool switched_input_mode = saved.value("existing_task", false) != existing_task_mode;
+        const bool same_saved_input =
+            continue_saved_input || (!existing_task_mode && saved.value("existing_task", false));
+        if (switched_input_mode && same_saved_input && saved.contains("absolute_images_sha256")) {
+          if (saved["absolute_images_sha256"] != pipeline_config["absolute_images_sha256"])
+            change(0, "input images");
+          else if (continue_saved_input) {
+            // Preserve the original input representation for later CLI resumes.
+            for (const char* key : {"input", "existing_task", "images_sha256"})
+              pipeline_config[key] = saved.at(key);
+          }
+        } else if (saved.value("images_sha256", "") !=
+                       pipeline_config["images_sha256"].get<std::string>() ||
+                   saved.value("input", "") != pipeline_config["input"].get<std::string>()) {
+          change(0, "input images");
+        }
+        if (strategy_changed)
+          change(1, "strategy");
+        if (saved.value("geometry_backend", "") != resolved.geometry_backend)
+          change(1, "geometry backend");
+        if (saved.value("track_mode", "prebuilt") != track_mode ||
+            saved.value("advanced_tracks", json::object()) != pipeline_config["advanced_tracks"])
+          change(2, "track options");
+        if (saved.value("fix_intrinsics", false) != resolved.fix_intrinsics)
+          change(3, "intrinsics optimization");
+        if (saved.value("final_reregistration", "off") != resolved.reregistration ||
+            saved.value("high_precision_refinement", "off") != resolved.high_precision)
+          change(4, "postprocessing");
+      } else {
+        // First managed run in a directory previously used by the original pipeline.
+        if (!resolved.camera_document.is_null() && !pending_project.is_null() &&
+            !active_steps.count("create"))
+          change(0, "camera");
+        if (resolved.calibrated() && !active_steps.count("create"))
+          change(1, "strategy");
+        if (resolved.postprocess() && has_reconstruction && !active_steps.count("incremental_sfm"))
+          change(4, "postprocessing");
+      }
+
+      // Ignore changes whose affected artifacts have not been produced.
+      if (required == 0 && !has_features && !has_geometry && !has_tracks && !has_reconstruction)
+        required = -1;
+      else if (required == 1 && !has_geometry && !has_tracks && !has_reconstruction)
+        required = -1;
+      else if (required == 2 && !has_tracks && !has_reconstruction)
+        required = -1;
+      else if (required >= 3 && !has_reconstruction)
+        required = -1;
+
+      const std::string cleaning = rebuild ? "features" : clean_from;
+      const int clean_level = cleaning == "features"   ? 0
+                              : cleaning == "matching" ? 1
+                              : cleaning == "sfm"      ? 2
+                                                       : -1;
+      if (required >= 0) {
+        const char* stage_names[] = {"extract", "match", "tracks", "incremental_sfm",
+                                     "final_refinement"};
+        bool reruns = active_steps.count("create") || active_steps.count(stage_names[required]);
+        for (int earlier = 1; earlier < required && earlier < 4; ++earlier)
+          reruns = reruns || active_steps.count(stage_names[earlier]);
+        if (required == 4 && active_steps.count("incremental_sfm"))
+          reruns = true;
+        const bool cleaned = clean_level >= 0 && clean_level <= required;
+        if (!reruns && !cleaned) {
+          std::string start = stage_names[required];
+          if (required == 0 && !existing_task_mode)
+            start = "create";
+          throw std::invalid_argument(
+              "configuration changed (" + changed + "); rerun from --steps " + start +
+              (required < 4 ? " or use --rebuild" : "") + ". Existing outputs were not removed.");
+        }
+        if (required <= 3)
+          invalidate_from = required;
+        else
+          clear_postprocessing = required == 4 && !active_steps.count("final_refinement");
+      }
+
+      if (active_steps.count("final_refinement") && active_steps.count("incremental_sfm"))
+        throw std::invalid_argument(
+            "final_refinement is a standalone step; incremental_sfm already runs the configured "
+            "postprocessing");
+      if (active_steps.count("final_refinement")) {
+        if (rebuild || !clean_from.empty())
+          throw std::invalid_argument(
+              "standalone final_refinement cannot be combined with --rebuild or --clean-from");
+        if (!has_reconstruction)
+          throw std::invalid_argument("final_refinement requires an existing reconstruction in " +
+                                      out_dir.string());
+      }
+      LOG(INFO) << "Pipeline strategy: " << resolved.strategy
+                << "  geometry: " << resolved.geometry_backend
+                << "  final re-registration: " << resolved.reregistration
+                << "  high-precision refinement: " << resolved.high_precision;
+    }
+  } catch (const std::exception& e) {
+    std::cerr << "Error: " << e.what() << "\n";
+    printEvent({{"type", "pipeline.end"},
+                {"ok", false},
+                {"error", e.what()},
+                {"code", "invalid_configuration"},
+                {"data", json::object()}});
+    return 2;
+  }
+
   if (cmd.used("dry-run") || params_dry_run) {
     json steps = json::array();
     for (const auto& s : ALL_STEPS) {
       if (active_steps.count(s))
         steps.push_back(s);
     }
-    printEvent({{"type", "pipeline.dry_run"},
-                {"ok", true},
-                {"data",
-                 {{"work_dir", work_path.string()},
-                  {"input", input_dir},
-                  {"existing_task", existing_task_mode},
-                  {"steps", steps},
-                  {"fix_intrinsics", fix_intrinsics},
-                  {"rebuild", cmd.used("rebuild") || params_rebuild},
-                  {"clean_from", clean_from},
-                  {"artifacts",
-                   {{"project", (work_path / "project.iat").string()},
-                    {"images_all", (work_path / "images_all.json").string()},
-                    {"model", (work_path / "incremental_sfm" / "colmap" / "sparse" / "0").string()},
-                    {"timing", (work_path / "sfm_timing.json").string()}}}}}});
+    json dry_data = {
+        {"work_dir", work_path.string()},
+        {"input", input_dir},
+        {"existing_task", existing_task_mode},
+        {"steps", steps},
+        {"fix_intrinsics", fix_intrinsics},
+        {"rebuild", cmd.used("rebuild") || params_rebuild},
+        {"clean_from", clean_from},
+        {"artifacts",
+         {{"project", (work_path / "project.iat").string()},
+          {"images_all", (work_path / "images_all.json").string()},
+          {"model", (work_path / "incremental_sfm" / "colmap" / "sparse" / "0").string()},
+          {"timing", (work_path / "sfm_timing.json").string()}}}};
+    if (resolved.managed) {
+      dry_data["pipeline"] = pipeline_config;
+      dry_data["warnings"] = pipeline_warnings;
+      dry_data["artifacts"]["result"] = (work_path / "result.json").string();
+      const fs::path model_dir = track_mode == "incremental"
+                                     ? work_path / "incremental_tracks" / "incremental_sfm"
+                                     : work_path / "incremental_sfm";
+      dry_data["artifacts"]["model"] = (model_dir / "colmap" / "sparse" / "0").string();
+    }
+    printEvent({{"type", "pipeline.dry_run"}, {"ok", true}, {"data", dry_data}});
     return 0;
   }
 
@@ -1484,6 +2386,7 @@ int main(int argc, char* argv[]) {
       remove_path(work_path / "incremental_sfm");
       remove_path(work_path / "seed_eval_all");
       remove_path(work_path / "tracks");
+      remove_path(work_path / "incremental_tracks");
     }
   };
   std::string clean_stage_from = clean_from;
@@ -1503,9 +2406,39 @@ int main(int argc, char* argv[]) {
       if (start)
         clean_stage(stage);
     }
-    if (clean_stage_from == "features")
+    if (clean_stage_from == "features" && !(resolved.managed && !active_steps.count("create")))
       remove_path(work_path / "images_all.json");
+    remove_path(work_path / "result.json");
     LOG(INFO) << "Cleaned pipeline artifacts from " << clean_stage_from;
+  }
+
+  if (resolved.managed) {
+    const fs::path mode_dir =
+        track_mode == "incremental" ? work_path / "incremental_tracks" : work_path;
+    if (invalidate_from >= 0) {
+      if (invalidate_from == 0) {
+        clean_stage("features");
+        clean_stage("matching");
+      } else if (invalidate_from == 1) {
+        clean_stage("matching");
+      }
+      if (invalidate_from <= 2) {
+        clean_stage("sfm");
+      } else {
+        remove_path(mode_dir / "incremental_sfm");
+      }
+      remove_path(work_path / "result.json");
+    }
+    if (clear_postprocessing)
+      remove_path(work_path / "result.json");
+    try {
+      if (!pending_project.is_null())
+        insight::tools::write_json_atomic(work_path / "images_all.json", pending_project);
+      insight::tools::write_json_atomic(work_path / "pipeline_config.json", pipeline_config);
+    } catch (const std::exception& e) {
+      LOG(ERROR) << e.what();
+      return 1;
+    }
   }
 
   // ── Derived paths ────────────────────────────────────────────────────────
@@ -1538,14 +2471,53 @@ int main(int argc, char* argv[]) {
       {"track-mode-config", track_mode_config},
       {"weak-image-recovery", weak_image_recovery},
       {"random-seed", std::to_string(random_seed)}};
-  const auto append_track_mode_options = [&](std::vector<std::string>* command) {
-    for (const auto& option : track_mode_options)
+  const auto append_track_mode_options = [&](std::vector<std::string>* command,
+                                             bool include_final_refinement) {
+    for (const auto& option : track_mode_options) {
       if (cmd.used(option.first))
         command->insert(command->end(), {"--" + option.first, option.second});
-    for (size_t i = 0; i < refinement_cli.size(); ++i)
-      if (cmd.used(std::string(refinement_cli[i].name)))
-        command->insert(command->end(),
-                        {std::string("--") + refinement_cli[i].name, refinement_values[i]});
+      else if (resolved.managed && option.first == "track-mode" && track_mode == "incremental")
+        command->insert(command->end(), {"--track-mode", track_mode});
+    }
+    if (resolved.managed) {
+      if (resolved.calibrated()) {
+        const auto args = resolved.reconstruction_arguments(!include_final_refinement);
+        command->insert(command->end(), args.begin(), args.end());
+      } else {
+        if (advanced_tracks["logical-tracks"])
+          command->push_back("--logical-tracks");
+        if (advanced_tracks["pinhole-direct-match"])
+          command->push_back("--pinhole-direct-match");
+        if (include_final_refinement) {
+          const auto args = resolved.refinement_arguments();
+          command->insert(command->end(), args.begin(), args.end());
+        }
+      }
+      if (include_final_refinement && !resolved.calibrated() && resolved.postprocess() &&
+          !fix_intrinsics && !advanced_tracks["pinhole-direct-match"])
+        command->insert(command->end(), {"--final-refinement-auto-intrinsics", "on"});
+    }
+    if (!include_final_refinement)
+      return;
+    for (size_t i = 0; i < refinement_cli.size(); ++i) {
+      const std::string name = refinement_cli[i].name;
+      if (resolved.managed &&
+          (name == "final-reregistration" || name == "high-precision-refinement"))
+        continue;
+      if (cmd.used(name))
+        command->insert(command->end(), {"--" + name, refinement_values[i]});
+    }
+    if (!resolved.managed && !fix_intrinsics) {
+      bool legacy_postprocess = false;
+      for (size_t i = 0; i < refinement_cli.size(); ++i) {
+        const std::string name = refinement_cli[i].name;
+        if ((name == "final-reregistration" || name == "high-precision-refinement") &&
+            cmd.used(name) && refinement_values[i] != "off")
+          legacy_postprocess = true;
+      }
+      if (legacy_postprocess)
+        command->insert(command->end(), {"--final-refinement-auto-intrinsics", "on"});
+    }
   };
 
   // ── Run log directory (console / detail / events) ───────────────────────
@@ -1578,7 +2550,37 @@ int main(int argc, char* argv[]) {
                 {"steps", g_active_step_order},
                 {"log_dir", g_run_dir.empty() ? "" : g_run_dir.string()}}}});
 
+  g_result.active = true;
+  g_result.work = work_path;
+  g_result.output = sfm_out;
+  g_result.warnings = pipeline_warnings;
+  if (resolved.managed) {
+    g_result.config = pipeline_config;
+  } else {
+    std::string legacy_backend = "default";
+    if (cmd.used("bearing-cuda"))
+      legacy_backend = "bearing-cuda";
+    else if (cmd.used("calibrated-pinhole"))
+      legacy_backend = "calibrated-pinhole";
+    g_result.config = {{"strategy", "default"},
+                       {"geometry_backend", legacy_backend},
+                       {"fix_intrinsics", fix_intrinsics}};
+  }
+  PipelineResultGuard result_guard;
+  try {
+    insight::tools::write_json_atomic(work_path / "result.json",
+                                      {{"schema_version", 1},
+                                       {"run_id", g_run_id},
+                                       {"status", "running"},
+                                       {"strategy", g_result.config.value("strategy", "default")},
+                                       {"steps", g_active_step_order}});
+  } catch (const std::exception& e) {
+    LOG(ERROR) << e.what();
+    return 1;
+  }
+
   auto fail_pipeline = [&](const std::string& error) {
+    write_pipeline_result("failed", error, "run_failed");
     emit_event({{"type", "pipeline.end"},
                 {"ok", false},
                 {"error", error},
@@ -1611,6 +2613,20 @@ int main(int argc, char* argv[]) {
                                                          &found_equirect, &reason, &found_brown)) {
       LOG(ERROR) << "Default SfM camera contract failed: " << reason;
       return 1;
+    }
+    if (resolved.managed) {
+      try {
+        std::vector<insight::camera::Intrinsics> used_cameras;
+        std::set<int> seen;
+        for (int c : project.image_to_camera_index)
+          if (c >= 0 && c < project.num_cameras() && seen.insert(c).second)
+            used_cameras.push_back(project.cameras[static_cast<size_t>(c)]);
+        insight::tools::check_strategy_cameras(resolved.strategy, used_cameras,
+                                               resolved.postprocess());
+      } catch (const std::exception& e) {
+        LOG(ERROR) << e.what();
+        return 1;
+      }
     }
     if (cmd.used("bearing-cuda") && cmd.used("calibrated-pinhole")) {
       LOG(ERROR) << "--bearing-cuda and --calibrated-pinhole are mutually exclusive";
@@ -1681,6 +2697,27 @@ int main(int argc, char* argv[]) {
                {tool_path("isat_project"), "create", "-p", project_path.string()});
 
     auto groups = scan_groups(input_path, ext);
+    std::vector<insight::tools::PipelineImageGroup> camera_groups;
+    std::map<std::string, int> camera_mapping;
+    if (!resolved.camera_document.is_null()) {
+      camera_groups = insight::tools::scan_pipeline_images(input_path, ext);
+      camera_mapping = insight::tools::map_camera_groups(resolved.camera_document, camera_groups);
+      groups.clear();
+      std::set<std::string> names;
+      for (const auto& g : camera_groups) {
+        std::string name = g.relative;
+        if (name == ".")
+          name = input_path.lexically_normal().filename().string();
+        if (name.empty())
+          name = "images";
+        std::replace(name.begin(), name.end(), '/', '_');
+        std::replace(name.begin(), name.end(), '\\', '_');
+        const std::string base = name;
+        for (int suffix = 2; !names.insert(name).second; ++suffix)
+          name = base + "_" + std::to_string(suffix);
+        groups.emplace_back(name, g.path);
+      }
+    }
     if (groups.empty()) {
       LOG(ERROR) << "No image groups found under " << input_path;
       return fail_pipeline("No image groups found under " + input_path.string());
@@ -1712,7 +2749,18 @@ int main(int argc, char* argv[]) {
                   std::to_string(group_ids[gi]), "-i", groups[gi].second.string(), "--ext", ext});
     }
 
-    if (camera_model == "equirectangular") {
+    if (!resolved.camera_document.is_null()) {
+      for (size_t gi = 0; gi < camera_groups.size(); ++gi) {
+        const int index = camera_mapping.at(camera_groups[gi].relative);
+        std::vector<std::string> set_cmd = {
+            tool_path("isat_project"), "set-camera", "-p",
+            project_path.string(),     "-g",         std::to_string(group_ids[gi])};
+        const auto args =
+            insight::tools::camera_project_arguments(resolved.camera_document["cameras"][index]);
+        set_cmd.insert(set_cmd.end(), args.begin(), args.end());
+        run_or_die("set-camera", set_cmd);
+      }
+    } else if (camera_model == "equirectangular") {
       for (const int gid : group_ids) {
         run_or_die("set-spherical-camera",
                    {tool_path("isat_project"), "set-camera", "-p", project_path.string(), "-g",
@@ -1790,6 +2838,17 @@ int main(int argc, char* argv[]) {
 
     run_or_die("export-images", {tool_path("isat_project"), "extract", "-p", project_path.string(),
                                  "-t", "0", "-o", images_all.string(), "-a"});
+    if (!resolved.camera_document.is_null()) {
+      // Keep one camera per input entry, including entries shared by several directories.
+      try {
+        const json project = insight::tools::read_json_strict(images_all);
+        insight::tools::write_json_atomic(
+            images_all, insight::tools::apply_camera_to_project(project, resolved.camera_document,
+                                                                input_path, ext));
+      } catch (const std::exception& e) {
+        return fail_pipeline(e.what());
+      }
+    }
     if (int rc = inspect_project_cameras())
       return rc;
     end_pipeline_step("create", true);
@@ -1990,6 +3049,14 @@ int main(int argc, char* argv[]) {
           calibrated_cmd.push_back("--calibrated-pinhole");
         if (cmd.used("bearing-cuda"))
           calibrated_cmd.push_back("--bearing-cuda");
+        if (resolved.calibrated()) {
+          if (resolved.geometry_backend == "bearing-cuda")
+            calibrated_cmd.push_back("--bearing-cuda");
+          else if (resolved.geometry_backend == "legacy-cuda")
+            calibrated_cmd.push_back("--calibrated-pinhole");
+          else
+            calibrated_cmd.push_back("--calibrated-mixed");
+        }
         run_or_die("retrieval-match", calibrated_cmd);
       }
 
@@ -2059,8 +3126,13 @@ int main(int argc, char* argv[]) {
     const bool mixed_brown_fisheye = has_fisheye_camera && has_brown_camera;
     const bool abandon_cuda_geo = has_spherical_camera || (has_fisheye_camera && !has_brown_camera);
     const fs::path geo_cuda_bin = fs::path(tool_path("isat_geo_cuda"));
-    if ((cmd.used("bearing-cuda") || (!abandon_cuda_geo && !mixed_brown_fisheye)) &&
-        geo_backend == "cuda" && sibling_tool_exists("isat_geo_cuda")) {
+    const bool use_cuda_geometry =
+        resolved.calibrated()
+            ? (resolved.geometry_backend == "bearing-cuda" ||
+               resolved.geometry_backend == "legacy-cuda")
+            : ((cmd.used("bearing-cuda") || (!abandon_cuda_geo && !mixed_brown_fisheye)) &&
+               geo_backend == "cuda" && sibling_tool_exists("isat_geo_cuda"));
+    if (use_cuda_geometry) {
       LOG(INFO) << "Geometry backend resolved: cuda (isat_geo_cuda)";
       {
         std::vector<std::string> calibrated_cmd = {tool_path("isat_geo_cuda"), "-i", pairs_matched.string(), "-m",
@@ -2071,6 +3143,10 @@ int main(int argc, char* argv[]) {
           calibrated_cmd.push_back("--calibrated-pinhole");
         if (cmd.used("bearing-cuda"))
           calibrated_cmd.push_back("--bearing-cuda");
+        if (resolved.calibrated())
+          calibrated_cmd.push_back(resolved.geometry_backend == "legacy-cuda"
+                                       ? "--calibrated-pinhole"
+                                       : "--bearing-cuda");
         run_or_die("geo", calibrated_cmd);
       }
     } else {
@@ -2117,6 +3193,12 @@ int main(int argc, char* argv[]) {
       }
       if (cmd.used("calibrated-pinhole"))
         geo_cmd.push_back("--calibrated-pinhole");
+      if (resolved.calibrated()) {
+        for (size_t i = 0; i + 1 < geo_cmd.size(); ++i)
+          if (geo_cmd[i] == "--backend")
+            geo_cmd[i + 1] = "cpu";
+        geo_cmd.push_back("--calibrated-mixed");
+      }
       run_or_die("geo", geo_cmd);
     }
 
@@ -2127,8 +3209,8 @@ int main(int argc, char* argv[]) {
       if (all_fisheye_camera) {
         LOG(INFO) << "Skipping focal_from_geo for fisheye project; keeping user initials";
       }
-      const bool do_focal = !cmd.used("calibrated-pinhole") && !cmd.used("bearing-cuda") &&
-                            !has_spherical_camera &&
+      const bool do_focal = !resolved.calibrated() && !cmd.used("calibrated-pinhole") &&
+                            !cmd.used("bearing-cuda") && !has_spherical_camera &&
                             !all_fisheye_camera &&
                             should_run_focal_from_geo(focal_from_geo, cam_meta, images_all);
       if (do_focal) {
@@ -2208,6 +3290,16 @@ int main(int argc, char* argv[]) {
         calibrated_cmd.push_back("--calibrated-pinhole");
       if (cmd.used("bearing-cuda"))
         calibrated_cmd.push_back("--bearing-cuda");
+      if (resolved.managed) {
+        const auto args = resolved.track_arguments();
+        calibrated_cmd.insert(calibrated_cmd.end(), args.begin(), args.end());
+        if (!resolved.calibrated()) {
+          if (advanced_tracks["hierarchical-uf"])
+            calibrated_cmd.push_back("--hierarchical-uf");
+          if (advanced_tracks["pinhole-direct-match"])
+            calibrated_cmd.push_back("--pinhole-direct-match");
+        }
+      }
       run_or_die("tracks", calibrated_cmd);
     }
     end_pipeline_step("tracks", true);
@@ -2244,7 +3336,7 @@ int main(int argc, char* argv[]) {
                             std::to_string(ba_snapshot_capture_failures)});
     }
 
-    append_track_mode_options(&seed_eval_cmd);
+    append_track_mode_options(&seed_eval_cmd, false);
     run_or_die("seed-eval", seed_eval_cmd);
     end_pipeline_step("seed_eval", true);
   }
@@ -2332,9 +3424,114 @@ int main(int argc, char* argv[]) {
       LOG(INFO) << "Per-iteration Bundler snapshots: " << abs_interval
                 << "/iter_NNNN/  (interval=1)";
     }
-    append_track_mode_options(&sfm_cmd);
+    append_track_mode_options(&sfm_cmd, true);
+    // A new incremental reconstruction invalidates any previous postprocessing output.
+    if (!cmd.used("final-refinement-resume")) {
+      std::error_code stale_ec;
+      fs::remove_all(sfm_out / "final_refinement", stale_ec);
+    }
+    if (resolved.managed && resolved.postprocess()) {
+      const fs::path graph = tracks_dir / "tracks.isat_cg";
+      if (!fs::exists(graph)) {
+        std::vector<std::string> recover = {
+            tool_path("isat_tracks"), "-i", pairs_json.string(),  "-m",
+            match_dir_path.string(),  "-g", geo_dir.string(),     "-l",
+            images_all.string(),      "-o", tracks_path.string(), "--verified-matches-only"};
+        if (resolved.calibrated())
+          recover.push_back("--calibrated-tracks");
+        run_or_die("recover-verified-matches", recover);
+      }
+    }
     run_or_die("incremental-sfm", sfm_cmd);
     end_pipeline_step("incremental_sfm", true);
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  // Step: FINAL_REFINEMENT (standalone, starts from the incremental checkpoint)
+  // ════════════════════════════════════════════════════════════════════════
+  if (active_steps.count("final_refinement")) {
+    ++step_num;
+    begin_pipeline_step("final_refinement");
+    LOG(INFO) << "=== Step " << step_num << "/" << total_steps << ": Final refinement ===";
+    const fs::path refinement_dir = sfm_out / "final_refinement";
+    const fs::path checkpoint = refinement_dir / "checkpoint";
+    fs::path resume = checkpoint;
+    try {
+      if (!fs::exists(checkpoint / "checkpoint.json")) {
+        // Preserve a legacy reconstruction before writing the new result.
+        resume = sfm_out / "final_refinement_legacy";
+        fs::remove_all(resume);
+        fs::create_directories(resume);
+        for (const char* name : {"poses.json", "tracks.isat_tracks", "run_config.json"})
+          if (fs::exists(sfm_out / name))
+            fs::copy_file(sfm_out / name, resume / name, fs::copy_options::overwrite_existing);
+      }
+    } catch (const std::exception& e) {
+      return fail_pipeline(std::string("cannot prepare final refinement: ") + e.what());
+    }
+
+    const fs::path graph = tracks_dir / "tracks.isat_cg";
+    fs::path verified = graph;
+    if (!fs::exists(graph)) {
+      const fs::path recovered = refinement_dir / "recovered.isat_tracks";
+      fs::create_directories(refinement_dir);
+      std::vector<std::string> recover = {
+          tool_path("isat_tracks"), "-i", pairs_json.string(), "-m",
+          match_dir_path.string(),  "-g", geo_dir.string(),    "-l",
+          images_all.string(),      "-o", recovered.string(),  "--verified-matches-only"};
+      if (resolved.calibrated())
+        recover.push_back("--calibrated-tracks");
+      run_or_die("recover-verified-matches", recover);
+      verified = refinement_dir / "recovered.isat_cg";
+      g_result.warnings.push_back(
+          "Verified match graph was rebuilt from saved matches and geometry");
+    }
+
+    std::vector<std::string> refine_cmd = {tool_path("isat_incremental_sfm"),
+                                           "-t",
+                                           tracks_path.string(),
+                                           "-p",
+                                           images_all.string(),
+                                           "-m",
+                                           pairs_json.string(),
+                                           "-g",
+                                           geo_dir.string(),
+                                           "-o",
+                                           sfm_out.string(),
+                                           "-f",
+                                           feat_dir.string(),
+                                           "--verified-matches",
+                                           verified.string()};
+    if (cmd.used("text"))
+      refine_cmd.push_back("--text");
+    if (fix_intrinsics)
+      refine_cmd.push_back("--fix-intrinsics");
+    if (ba_threads > 0)
+      refine_cmd.insert(refine_cmd.end(), {"--ba-threads", std::to_string(ba_threads)});
+    if (cmd.used("global-ba-schedule"))
+      refine_cmd.insert(refine_cmd.end(), {"--global-ba-schedule", global_ba_schedule});
+    append_track_mode_options(&refine_cmd, true);
+
+    auto set_option = [&](const std::string& name, const std::string& value) {
+      for (size_t i = 1; i + 1 < refine_cmd.size(); ++i) {
+        if (refine_cmd[i] == name) {
+          refine_cmd[i + 1] = value;
+          return;
+        }
+      }
+      refine_cmd.insert(refine_cmd.end(), {name, value});
+    };
+    if (!cmd.used("final-refinement-resume"))
+      set_option("--final-refinement-resume", resume.string());
+    if (!cmd.used("final-refinement-save"))
+      set_option("--final-refinement-save", checkpoint.string());
+
+    std::error_code ec;
+    fs::remove(refinement_dir / "report.json", ec);
+    run_or_die("final-refinement", refine_cmd);
+    if (resume != checkpoint && fs::exists(checkpoint / "checkpoint.json"))
+      fs::remove_all(resume, ec);
+    end_pipeline_step("final_refinement", true);
   }
 
   // ════════════════════════════════════════════════════════════════════════
@@ -2347,12 +3544,15 @@ int main(int argc, char* argv[]) {
 
     const fs::path tracks_idc = sfm_out / "tracks.isat_tracks";
     const fs::path poses_json = sfm_out / "poses.json";
-    if (!fs::exists(tracks_idc)) {
-      LOG(ERROR) << "Undistort skipped: " << tracks_idc << " not found (run incremental_sfm first)";
-      end_pipeline_step("undistort", false, "tracks.isat_tracks missing");
-    } else if (!fs::exists(poses_json)) {
-      LOG(ERROR) << "Undistort skipped: " << poses_json << " not found (run incremental_sfm first)";
-      end_pipeline_step("undistort", false, "poses.json missing");
+    if (!fs::exists(tracks_idc) || !fs::exists(poses_json)) {
+      const std::string missing =
+          !fs::exists(tracks_idc) ? "tracks.isat_tracks missing" : "poses.json missing";
+      const fs::path path = !fs::exists(tracks_idc) ? tracks_idc : poses_json;
+      LOG(ERROR) << "Undistort skipped: " << path << " not found (run incremental_sfm first)";
+      end_pipeline_step("undistort", false, missing);
+      if (resolved.calibrated())
+        return fail_pipeline("undistort failed: " + missing);
+      g_result.warnings.push_back("Undistort skipped: " + missing);
     } else if (has_fisheye_camera) {
       const fs::path tiles_out = sfm_out / "pinhole_tiles";
       LOG(INFO) << "Fisheye downstream export uses overlapping PINHOLE tiles at " << tiles_out;
@@ -2483,10 +3683,16 @@ int main(int argc, char* argv[]) {
   }
 
   // ── ISAT_EVENT: pipeline timing (stdout, machine-readable) ───────────────
+  const std::string result_status = fs::exists(sfm_out / "poses.json") ? "completed" : "partial";
+  if (!write_pipeline_result(result_status))
+    return fail_pipeline("failed to write result.json");
   emit_event({{"type", "sfm.pipeline_timing"}, {"ok", true}, {"data", timing_json}});
   emit_event({{"type", "pipeline.end"},
               {"ok", true},
-              {"data", {{"run_id", g_run_id}, {"elapsed_s", total_secs}}}});
+              {"data",
+               {{"run_id", g_run_id},
+                {"elapsed_s", total_secs},
+                {"result", (work_path / "result.json").string()}}}});
   write_meta_json({{"finished_at", timing_json.value("timestamp", "")},
                    {"exit_code", 0},
                    {"elapsed_s", total_secs},
