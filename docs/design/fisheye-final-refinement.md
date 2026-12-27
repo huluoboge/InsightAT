@@ -396,6 +396,6 @@ isat_incremental_sfm -t room.isat_tracks -p images_all.json -m geo/pairs.json -g
 - 相机中心重合只写入统计，不参与默认标记或回滚判断。
 - 最后注册未注册影像时遵守 `--max-registered-images`。
 
-完整实验结果见 [鱼眼最终重新注册与高精度优化实验](../report/fisheye-room2/fisheye-final-refinement-experiments.md)。
+完整实验结果见 [鱼眼最终重新注册与高精度优化实验](../report/fisheye-room2/fisheye-final-refinement-experiments.md)。其他序列的验证见 [TUM-VI room4 和 room6 鱼眼重新注册与高精度优化测试](../report/fisheye-room4-room6/fisheye-room4-room6-experiments.md)。
 
 实现结果：完整 room2 的位置 RMSE 从 15.91 mm 降到 4.52 mm，大于 50 mm 的影像从 35 张降到 0 张；完整 room1 的 RMSE 从 5.41 mm 降到 4.85 mm。新增阶段分别耗时 418.77 秒和 293.88 秒（6 个 BA 线程）。

@@ -11,4 +11,6 @@
 | 2026-12-27 | [鱼眼重建中各类较差位姿与低置信度影像判断条件](fisheye-low-confidence-criteria.md) | 旋转、平移、局部尺度压缩和右侧区域误差；适用于未来多相机 rig 的判断条件及离线比较 | [低置信度影像判断条件离线分析](../../journal/2026-12-27-fisheye-low-confidence-criteria.md) |
 | 2026-12-27 | [鱼眼最终重新注册与高精度优化实验](fisheye-final-refinement-experiments.md) | room1 和 room2 的重新注册、轨迹重建、高精度优化、消融实验、耗时和精度 | [最终重新注册与高精度优化实现](../../journal/2026-12-27-fisheye-final-refinement.md) |
 
+其他序列的验证见 [TUM-VI room4 和 room6 鱼眼重新注册与高精度优化测试](../fisheye-room4-room6/fisheye-room4-room6-experiments.md)。
+
 当前对大误差原因的结论见 [大误差原因对照实验](room2-error-cause-experiments.md#11-第-5-张注册影像的全局-ba-重放与单因素对照)。早期注册影像集中在相近位置，视差很小，全局 BA 和后续注册使这些相机逐渐重合。
