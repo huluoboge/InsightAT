@@ -1,6 +1,7 @@
 #include "camera_utils.h"
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -358,6 +359,60 @@ TEST(CameraProjection, EquirectangularUsesFullSphere) {
       K, rear, &pixel, &jac_point, &jac_intrinsics));
   EXPECT_GT(jac_point.norm(), 0.0);
   EXPECT_DOUBLE_EQ(jac_intrinsics.norm(), 0.0);
+}
+
+TEST(CameraProjection, EurocBrownDistortionRoundTrip) {
+  Intrinsics K;
+  K.model = CameraModelType::kBrownConrady;
+  K.width = 752;
+  K.height = 480;
+  K.fx = 458.654;
+  K.fy = 457.296;
+  K.cx = 367.215;
+  K.cy = 248.375;
+  K.k1 = -0.28340811;
+  K.k2 = 0.07395907;
+  // Internal tangential order is reversed relative to OpenCV.
+  K.p1 = 1.76187114e-05;
+  K.p2 = 0.00019359;
+  int checked = 0;
+  for (int iy = 0; iy <= 20; ++iy) {
+    for (int ix = 0; ix <= 30; ++ix) {
+      const Eigen::Vector2d pixel(K.width * ix / 30.0, K.height * iy / 20.0);
+      Eigen::Vector3d bearing;
+      ASSERT_TRUE(pixel_to_bearing(K, pixel, &bearing)) << pixel.transpose();
+      Eigen::Vector2d recovered;
+      ASSERT_TRUE(bearing_to_pixel(K, bearing, &recovered));
+      EXPECT_LT((recovered - pixel).norm(), 1e-6) << pixel.transpose();
+      ++checked;
+    }
+  }
+  EXPECT_EQ(checked, 651);
+
+  for (double x : {-1.0, -0.7, 0.0, 0.7, 1.0}) {
+    for (double y : {-0.6, 0.0, 0.6}) {
+      const Eigen::Vector3d point(x, y, 1.0);
+      Eigen::Vector2d pixel;
+      Eigen::Vector3d bearing;
+      ASSERT_TRUE(project_camera_point(K, point, &pixel));
+      ASSERT_TRUE(pixel_to_bearing(K, pixel, &bearing));
+      EXPECT_LT((bearing - point.normalized()).norm(), 1e-8);
+    }
+  }
+
+  Eigen::Vector3d bearing;
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+  EXPECT_FALSE(pixel_to_bearing(K, Eigen::Vector2d(nan, 0.0), &bearing));
+  EXPECT_FALSE(pixel_to_bearing(K, Eigen::Vector2d(K.cx, K.cy), &bearing, 0));
+  Intrinsics barrel = K;
+  barrel.k1 = -0.5;
+  barrel.k2 = 0.0;
+  barrel.p1 = barrel.p2 = 0.0;
+  // Pure radial mapping r - 0.5*r^3 has a maximum near r = 0.816.
+  EXPECT_FALSE(pixel_to_bearing(K, Eigen::Vector2d(K.cx, inf), &bearing));
+  EXPECT_FALSE(
+      pixel_to_bearing(barrel, Eigen::Vector2d(barrel.cx + 0.8 * barrel.fx, barrel.cy), &bearing));
 }
 
 }  // namespace insight::camera

@@ -27,6 +27,7 @@
 #include "../camera/equirectangular_camera.h"
 
 #include "../camera/camera_utils.h"
+#include <algorithm>
 #include <cmath>
 #include <glog/logging.h>
 #include <limits>
@@ -234,19 +235,6 @@ uint32_t model_inactive_intrinsics_mask(const camera::Intrinsics& K) {
            static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrP2);
   }
   return static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrK4);
-}
-
-uint32_t explicit_intrinsics_fix_mask(const camera::Intrinsics& K) {
-  // A user-supplied or imported calibration is authoritative unless the caller
-  // explicitly opted into refinement.  `--from-k` writes imported initials, so
-  // the freeze cannot be limited to source=user.  This guard is intentionally
-  // inside BA rather than relying on every pipeline caller to construct the
-  // same fix mask.
-  const bool explicit_initials = K.source == camera::IntrinsicsSource::kUser ||
-                                 K.source == camera::IntrinsicsSource::kImported;
-  if (explicit_initials && !K.allow_refinement)
-    return static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrAll);
-  return 0u;
 }
 
 void diagnose_ba_input_pre_solve(const BAInput& input, const std::vector<Eigen::Vector3d>& points3d,
@@ -755,21 +743,23 @@ bool ReprojectionCostAnalyticWeighted::Evaluate(double const* const* params, dou
 // ─────────────────────────────────────────────────────────────────────────────
 // Focal-length soft prior (Tikhonov) — single residual, intr[9] only.
 //
-//   residual = sqrt(w) · (fx − fx₀) / fx₀   (relative focal deviation)
+//   residual = sqrt(w) · (fx − fx₀)           (default, pixels)
+//   residual = sqrt(w) · (fx − fx₀) / fx₀     (explicit relative mode)
 //
-// Jacobian: nonzero only at kFx slot = sqrt(w)/fx₀; all other slots zero.
-// This adds exactly w/fx₀² to the (fx,fx) diagonal of the Hessian —
-// no off-diagonal entries, Schur/Cholesky sparsity is completely unchanged.
+// Jacobian: nonzero only at kFx slot; no off-diagonal entries.
 // ─────────────────────────────────────────────────────────────────────────────
 class FocalPriorCostAnalytic : public ceres::SizedCostFunction<1, kAnalyticIntrCount> {
 public:
-  FocalPriorCostAnalytic(double fx0, double weight) : fx0_(fx0), sqrt_w_(std::sqrt(weight)) {}
+  FocalPriorCostAnalytic(double fx0, double weight, BAFocalPriorMode mode)
+      : fx0_(fx0), sqrt_w_(std::sqrt(weight)), relative_(mode == BAFocalPriorMode::kRelative) {}
 
   bool Evaluate(double const* const* params, double* residuals, double** jacobians) const override {
-    residuals[0] = sqrt_w_ * (params[0][kFx] - fx0_) / fx0_;
+    residuals[0] = sqrt_w_ * (params[0][kFx] - fx0_);
+    if (relative_)
+      residuals[0] /= fx0_;
     if (jacobians && jacobians[0]) {
       std::fill_n(jacobians[0], kAnalyticIntrCount, 0.0);
-      jacobians[0][kFx] = sqrt_w_ / fx0_;
+      jacobians[0][kFx] = relative_ ? sqrt_w_ / fx0_ : sqrt_w_;
     }
     return true;
   }
@@ -777,6 +767,7 @@ public:
 private:
   double fx0_;
   double sqrt_w_;
+  bool relative_;
 };
 
 class IntrinsicsPriorCostAnalytic
@@ -1301,8 +1292,10 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
       const double fx0 = ip[kFx];
       if (fx0 <= 0.0)
         continue;
-      problem.AddResidualBlock(new FocalPriorCostAnalytic(fx0, input.focal_prior_weight), nullptr,
-                               ip); // nullptr: no robust loss on the prior term
+      problem.AddResidualBlock(
+          new FocalPriorCostAnalytic(fx0, input.focal_prior_weight, input.focal_prior_mode),
+          nullptr,
+          ip); // nullptr: no robust loss on the prior term
     }
   }
 
@@ -1438,41 +1431,52 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
   }
   LOG(INFO) << summary.FullReport();
 
-  bool finite_solution = std::isfinite(summary.initial_cost) && std::isfinite(summary.final_cost) &&
-                         summary.initial_cost >= 0.0 && summary.final_cost >= 0.0;
-  for (double value : intr_params)
-    finite_solution = finite_solution && std::isfinite(value);
-  for (double value : poses_data)
-    finite_solution = finite_solution && std::isfinite(value);
-  if (finite_solution) {
-    for (const Eigen::Vector3d& point : result->points3d)
-      finite_solution = finite_solution && point.allFinite();
-  }
-  if (!finite_solution) {
-    LOG(WARNING)
-        << "global_bundle_analytic: usable Ceres status but non-finite solution; rolling back";
-    rollback();
-    return false;
-  }
-
-  const RawReprojectionStats raw_stats =
-      compute_raw_reprojection_stats(input, intr_params, poses_data, result->points3d);
-  if (raw_stats.observations <= 0 || raw_stats.invalid_observations > 0 ||
-      !std::isfinite(raw_stats.rmse_px)) {
-    result->invalid_observation_indices = raw_stats.invalid_observation_indices;
-    LOG(WARNING) << "global_bundle_analytic: invalid pixel-domain solution (valid_obs="
-                 << raw_stats.observations << ", invalid_obs=" << raw_stats.invalid_observations
-                 << ", rmse_px=" << raw_stats.rmse_px << "); rolling back";
-    rollback();
-    return false;
-  }
-
+  const bool camera_aware = ba_uses_camera_aware_result(input.result_mode, input.cameras);
   const double solver_cost_rmse = (summary.num_residuals > 0)
                                       ? std::sqrt(summary.final_cost * 2.0 / summary.num_residuals)
                                       : 0.0;
-  LOG(INFO) << "global_bundle_analytic: raw pixel RMSE=" << raw_stats.rmse_px
-            << " px  solver_cost_equivalent=" << solver_cost_rmse
-            << "  iters=" << summary.iterations.size() << "  " << summary.BriefReport();
+  double result_rmse = solver_cost_rmse;
+  if (camera_aware) {
+    bool finite_solution = std::isfinite(summary.initial_cost) &&
+                           std::isfinite(summary.final_cost) && summary.initial_cost >= 0.0 &&
+                           summary.final_cost >= 0.0;
+    for (double value : intr_params)
+      finite_solution = finite_solution && std::isfinite(value);
+    for (double value : poses_data)
+      finite_solution = finite_solution && std::isfinite(value);
+    if (finite_solution) {
+      for (const Eigen::Vector3d& point : result->points3d)
+        finite_solution = finite_solution && point.allFinite();
+    }
+    if (!finite_solution) {
+      LOG(WARNING)
+          << "global_bundle_analytic: usable Ceres status but non-finite solution; rolling back";
+      rollback();
+      return false;
+    }
+
+    const RawReprojectionStats raw_stats =
+        compute_raw_reprojection_stats(input, intr_params, poses_data, result->points3d);
+    if (raw_stats.observations <= 0 || raw_stats.invalid_observations > 0 ||
+        !std::isfinite(raw_stats.rmse_px)) {
+      result->invalid_observation_indices = raw_stats.invalid_observation_indices;
+      LOG(WARNING) << "global_bundle_analytic: invalid pixel-domain solution (valid_obs="
+                   << raw_stats.observations << ", invalid_obs=" << raw_stats.invalid_observations
+                   << ", rmse_px=" << raw_stats.rmse_px << "); rolling back";
+      rollback();
+      return false;
+    }
+    result_rmse = raw_stats.rmse_px;
+    LOG(INFO) << "global_bundle_analytic: raw pixel RMSE=" << raw_stats.rmse_px
+              << " px  solver_cost_equivalent=" << solver_cost_rmse
+              << "  iters=" << summary.iterations.size() << "  " << summary.BriefReport();
+  } else {
+    const double rmse_before = (summary.num_residuals > 0)
+                                   ? std::sqrt(summary.initial_cost * 2.0 / summary.num_residuals)
+                                   : 0.0;
+    LOG(INFO) << "global_bundle_analytic: RMSE  before=" << rmse_before
+              << " px  after=" << solver_cost_rmse << " px";
+  }
   // ── Extract poses: q → R,  C stored directly ─────────────────────────────
   result->poses_R.resize(static_cast<size_t>(n_cams));
   result->poses_C.resize(static_cast<size_t>(n_cams));
@@ -1515,11 +1519,12 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
   result->success = true;
   result->backend = "ceres";
   result->num_residuals = static_cast<int>(summary.num_residuals);
-  result->rmse_px = raw_stats.rmse_px;
+  result->rmse_px = result_rmse;
   return true;
 }
 
-bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iterations) {
+static bool global_bundle_analytic_once(const BAInput& input, BAResult* result,
+                                        int max_iterations) {
   if (!result)
     return false;
 #ifdef INSIGHTAT_HAS_CUDA_BA
@@ -1544,14 +1549,176 @@ bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iter
                                                            graph_start)
                      .count();
     if (solve_cuda_ba(graph, &cuda_result, max_iterations, &error)) {
-      *result = std::move(cuda_result);
-      return true;
+      if (!ba_uses_camera_aware_result(input.result_mode, input.cameras) ||
+          apply_camera_aware_ba_result(input, &cuda_result)) {
+        *result = std::move(cuda_result);
+        return true;
+      }
+      error = "cuda-ba returned invalid pixel-domain observations";
     }
   }
   LOG(WARNING) << "global_bundle_analytic: cuda-ba failed; falling back to Ceres: "
                << (error.empty() ? "could not construct BA factor graph" : error);
 #endif
   return global_bundle_ceres(input, result, max_iterations);
+}
+
+bool ba_observation_projectable(const BAInput& input, int observation_index) {
+  if (observation_index < 0 || static_cast<size_t>(observation_index) >= input.observations.size())
+    return false;
+  const BAObservation& obs = input.observations[static_cast<size_t>(observation_index)];
+  if (obs.image_index < 0 || static_cast<size_t>(obs.image_index) >= input.poses_R.size() ||
+      static_cast<size_t>(obs.image_index) >= input.poses_C.size() ||
+      static_cast<size_t>(obs.image_index) >= input.image_camera_index.size() ||
+      obs.point_index < 0 || static_cast<size_t>(obs.point_index) >= input.points3d.size())
+    return false;
+  const int c = input.image_camera_index[static_cast<size_t>(obs.image_index)];
+  if (c < 0 || static_cast<size_t>(c) >= input.cameras.size())
+    return false;
+  const camera::Intrinsics& K = input.cameras[static_cast<size_t>(c)];
+  if (!K.is_valid() || (K.is_fisheye() && !camera::is_valid_fisheye_domain(K)))
+    return false;
+  const Eigen::Vector3d point_camera = input.poses_R[static_cast<size_t>(obs.image_index)] *
+                                       (input.points3d[static_cast<size_t>(obs.point_index)] -
+                                        input.poses_C[static_cast<size_t>(obs.image_index)]);
+  Eigen::Vector2d projected;
+  return point_camera.allFinite() && camera::project_camera_point(K, point_camera, &projected) &&
+         projected.allFinite() && std::isfinite(obs.u) && std::isfinite(obs.v);
+}
+
+bool apply_camera_aware_ba_result(const BAInput& input, BAResult* result) {
+  if (!result)
+    return false;
+  BAInput solved;
+  solved.poses_R = result->poses_R;
+  solved.poses_C = result->poses_C;
+  solved.points3d = result->points3d;
+  solved.cameras = result->cameras.empty() ? input.cameras : result->cameras;
+  solved.image_camera_index = input.image_camera_index;
+  solved.observations = input.observations;
+  double sum = 0.0;
+  int count = 0;
+  std::vector<int> invalid;
+  for (size_t i = 0; i < solved.observations.size(); ++i) {
+    const BAObservation& obs = solved.observations[i];
+    // Structurally invalid indices are ignored by the solver, as in the Ceres statistics.
+    if (obs.image_index < 0 || static_cast<size_t>(obs.image_index) >= input.poses_R.size() ||
+        obs.point_index < 0 || static_cast<size_t>(obs.point_index) >= input.points3d.size())
+      continue;
+    if (static_cast<size_t>(obs.image_index) < input.image_camera_index.size()) {
+      const int c = input.image_camera_index[static_cast<size_t>(obs.image_index)];
+      if (c < 0 || static_cast<size_t>(c) >= input.cameras.size())
+        continue;
+    }
+    if (!ba_observation_projectable(solved, static_cast<int>(i))) {
+      invalid.push_back(static_cast<int>(i));
+      continue;
+    }
+    const size_t im = static_cast<size_t>(obs.image_index);
+    const camera::Intrinsics& K =
+        solved.cameras[static_cast<size_t>(solved.image_camera_index[im])];
+    Eigen::Vector2d projected;
+    camera::project_camera_point(
+        K,
+        solved.poses_R[im] *
+            (solved.points3d[static_cast<size_t>(obs.point_index)] - solved.poses_C[im]),
+        &projected);
+    const double du = K.is_equirectangular()
+                          ? camera::equirectangular_horizontal_delta(projected.x(), obs.u, K.width)
+                          : projected.x() - obs.u;
+    const double dv = projected.y() - obs.v;
+    sum += du * du + dv * dv;
+    ++count;
+  }
+  result->invalid_observation_indices = invalid;
+  if (count == 0 || !invalid.empty() || !std::isfinite(sum)) {
+    result->success = false;
+    return false;
+  }
+  result->rmse_px = std::sqrt(sum / (2.0 * static_cast<double>(count)));
+  return true;
+}
+
+bool global_bundle_analytic(const BAInput& input, BAResult* result, int max_iterations) {
+  if (!result)
+    return false;
+  if (global_bundle_analytic_once(input, result, max_iterations))
+    return true;
+  if (!ba_uses_camera_aware_result(input.result_mode, input.cameras) ||
+      result->invalid_observation_indices.empty())
+    return false;
+
+  // Retry from the original state without the observations that could not be projected.
+  // The caller's input and stored reconstruction are left unchanged.
+  const BAResult first_failure = *result;
+  BAInput retry = input;
+  retry.result_mode = BAResultMode::kCameraAware;
+  std::vector<int> mapping(input.observations.size());
+  for (size_t i = 0; i < mapping.size(); ++i)
+    mapping[i] = static_cast<int>(i);
+  std::vector<int> excluded;
+
+  // Keep the original distortion-bound selection when observations are removed.
+  if (retry.camera_total_obs.empty() && retry.relax_intrinsics_obs_threshold > 0) {
+    retry.camera_total_obs.assign(input.cameras.size(), 0);
+    for (const auto& obs : input.observations) {
+      if (obs.image_index < 0 || static_cast<size_t>(obs.image_index) >= input.poses_R.size() ||
+          static_cast<size_t>(obs.image_index) >= input.image_camera_index.size())
+        continue;
+      const int c = input.image_camera_index[static_cast<size_t>(obs.image_index)];
+      if (c >= 0 && static_cast<size_t>(c) < input.cameras.size())
+        ++retry.camera_total_obs[static_cast<size_t>(c)];
+    }
+  }
+
+  BAResult current = first_failure;
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    if (current.invalid_observation_indices.empty())
+      break;
+    std::vector<char> remove(retry.observations.size(), 0);
+    size_t removed = 0;
+    for (int index : current.invalid_observation_indices) {
+      if (index >= 0 && static_cast<size_t>(index) < remove.size() &&
+          !remove[static_cast<size_t>(index)]) {
+        remove[static_cast<size_t>(index)] = 1;
+        excluded.push_back(mapping[static_cast<size_t>(index)]);
+        ++removed;
+      }
+    }
+    if (removed == 0 || removed == retry.observations.size())
+      break;
+    std::vector<BAObservation> kept;
+    std::vector<int> kept_mapping;
+    kept.reserve(retry.observations.size() - removed);
+    kept_mapping.reserve(retry.observations.size() - removed);
+    for (size_t i = 0; i < retry.observations.size(); ++i) {
+      if (!remove[i]) {
+        kept.push_back(retry.observations[i]);
+        kept_mapping.push_back(mapping[i]);
+      }
+    }
+    retry.observations.swap(kept);
+    mapping.swap(kept_mapping);
+    LOG(WARNING) << "global_bundle_analytic: retrying without " << excluded.size()
+                 << " unprojectable observations";
+    current = BAResult{};
+    if (global_bundle_analytic_once(retry, &current, max_iterations)) {
+      std::sort(excluded.begin(), excluded.end());
+      current.excluded_observation_indices = std::move(excluded);
+      *result = std::move(current);
+      return true;
+    }
+  }
+
+  for (int index : current.invalid_observation_indices) {
+    if (index >= 0 && static_cast<size_t>(index) < mapping.size())
+      excluded.push_back(mapping[static_cast<size_t>(index)]);
+  }
+  std::sort(excluded.begin(), excluded.end());
+  excluded.erase(std::unique(excluded.begin(), excluded.end()), excluded.end());
+  *result = first_failure;
+  result->invalid_observation_indices = std::move(excluded);
+  return false;
 }
 
 } // namespace sfm

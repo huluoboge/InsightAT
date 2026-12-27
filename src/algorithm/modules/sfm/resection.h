@@ -80,6 +80,16 @@ bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int 
                             std::vector<char>* inlier_mask_out = nullptr,
                             const std::vector<int>* allowed_obs_ids = nullptr);
 
+/// Camera-aware PnP for mixed-camera projects and the explicit calibrated strategy.
+/// With the GPU backend, Brown cameras retain the undistorted pinhole kernel.
+bool resection_single_image_camera_aware(
+    const camera::Intrinsics& K, TrackStore& store, int image_index, Eigen::Matrix3d* R_out,
+    Eigen::Vector3d* t_out, int min_inliers = 15, double ransac_thresh_px = 8.0,
+    int* inliers_out = nullptr, double* rmse_px_out = nullptr, double min_inlier_ratio = 0.02,
+    bool commit_outliers = true, std::vector<int>* pnp_obs_ids_out = nullptr,
+    std::vector<char>* inlier_mask_out = nullptr,
+    const std::vector<int>* allowed_obs_ids = nullptr);
+
 /// Fisheye trial PnP from explicit 2D observations and logical-track 3D points.
 /// The unregistered observation's current Union-Find track is not used as the 3D source.
 bool resection_direct_match(const camera::Intrinsics& K, TrackStore& store, int image_index,

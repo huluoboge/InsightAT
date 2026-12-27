@@ -377,6 +377,7 @@ set_property(TARGET isat_ba_replay PROPERTY FOLDER InsightAT/CLI)
 add_executable(isat_seed_eval isat_seed_eval.cpp)
 target_link_libraries(isat_seed_eval
     PRIVATE
+        insightat_pipeline_strategy
         insightat_tools_logging
         glog::glog
 )
@@ -544,4 +545,14 @@ if(Python3_Interpreter_FOUND AND UNIX)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_pipeline_strategy.py
                    --build $<TARGET_FILE_DIR:isat_sfm>)
   set_tests_properties(pipeline_strategy_contracts PROPERTIES TIMEOUT 120)
+  add_test(NAME geometry_compatibility
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_geometry_compatibility.py
+                   --build $<TARGET_FILE_DIR:isat_sfm>)
+  set_tests_properties(geometry_compatibility PROPERTIES TIMEOUT 120)
+endif()
+if(Python3_Interpreter_FOUND AND UNIX)
+  add_test(NAME camera_reset_and_seed_eval
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_camera_reset_seed_eval.py
+                   --build $<TARGET_FILE_DIR:isat_sfm>)
+  set_tests_properties(camera_reset_and_seed_eval PROPERTIES TIMEOUT 120)
 endif()

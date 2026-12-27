@@ -464,54 +464,66 @@ BAFactorGraph::IntrinsicsBlock filled_block(double value) {
 // ─── v2 descriptor ───────────────────────────────────────────────────────────
 
 json graph_descriptor(const BAFactorGraph& graph) {
-  return {{"variables",
-           {{"intrinsics",
-             {{"count", graph.intrinsics.size()},
-              {"parameters", {"fx", "aspect", "cx", "cy", "k1", "k2", "k3", "p1", "p2", "k4"}},
-              {"model", "per_camera"},
-              {"theta_max", "0 selects the default front hemisphere"},
-              {"fixed_mask", "bit i set = parameter i is constant"}}},
-            {"poses",
-             {{"count", graph.pose_R.size()},
-              {"convention", "x_cam = R * (X_world - C)"},
-              {"gauge_anchor_added", graph.gauge_anchor_added}}},
-            {"points", {{"count", graph.points.size()}}}}},
-          {"factors",
-           {{"reprojection",
-             {{"count", graph.reprojection.size()},
-              {"residual_dim", 2},
-              {"variables", {"intrinsics", "pose", "point"}},
-              {"residual", "(project(intrinsics, pose, point) - measurement) / sigma_px"},
-              {"loss", {{"type", "huber"}, {"delta", graph.huber_delta}}}}},
-            {"focal_prior",
-             {{"count", graph.focal_priors.size()},
-              {"residual_dim", 1},
-              {"variables", {"intrinsics"}},
-              {"residual", "sqrt(weight) * (fx - target_fx)"},
-              {"loss", {{"type", "none"}}}}},
-            {"center_distance_prior",
-             {{"count", graph.center_distance_priors.size()},
-              {"residual_dim", 1},
-              {"variables", {"pose", "pose"}},
-              {"residual", "sqrt(weight) * (||C_a - C_b|| - distance) / distance"},
-              {"loss", {{"type", "none"}}}}},
-            {"tikhonov_pose",
-             {{"count", graph.tikhonov_poses.size()},
-              {"residual_dim", 7},
-              {"variables", {"pose"}},
-              {"lambda", graph.tikhonov_lambda},
-              {"parameterization", "[qx, qy, qz, qw, Cx, Cy, Cz]"},
-              {"residual", "sqrt(lambda) * (x - x_initial)"},
-              {"loss", {{"type", "none"}}}}},
-            {"tikhonov_intrinsics",
-             {{"count", graph.tikhonov_intrinsics.size()},
-              {"residual_dim", kAnalyticIntrCount},
-              {"variables", {"intrinsics"}},
-              {"lambda", graph.tikhonov_lambda},
-              {"parameterization", "[fx, aspect, cx, cy, k1, k2, k3, p1, p2, k4]"},
-              {"residual", "sqrt(lambda) * (x - x_initial)"},
-              {"loss", {{"type", "none"}}}}}}},
-          {"objective", "0.5 * sum(loss(||r||^2))"}};
+  json descriptor = {
+      {"variables",
+       {{"intrinsics",
+         {{"count", graph.intrinsics.size()},
+          {"parameters", {"fx", "aspect", "cx", "cy", "k1", "k2", "k3", "p1", "p2", "k4"}},
+          {"model", "per_camera"},
+          {"theta_max", "0 selects the default front hemisphere"},
+          {"fixed_mask", "bit i set = parameter i is constant"}}},
+        {"poses",
+         {{"count", graph.pose_R.size()},
+          {"convention", "x_cam = R * (X_world - C)"},
+          {"gauge_anchor_added", graph.gauge_anchor_added}}},
+        {"points", {{"count", graph.points.size()}}}}},
+      {"factors",
+       {{"reprojection",
+         {{"count", graph.reprojection.size()},
+          {"residual_dim", 2},
+          {"variables", {"intrinsics", "pose", "point"}},
+          {"residual", "(project(intrinsics, pose, point) - measurement) / sigma_px"},
+          {"loss", {{"type", "huber"}, {"delta", graph.huber_delta}}}}},
+        {"focal_prior",
+         {{"count", graph.focal_priors.size()},
+          {"residual_dim", 1},
+          {"variables", {"intrinsics"}},
+          {"residual", "sqrt(weight) * (fx - target_fx)"},
+          {"loss", {{"type", "none"}}}}},
+        {"center_distance_prior",
+         {{"count", graph.center_distance_priors.size()},
+          {"residual_dim", 1},
+          {"variables", {"pose", "pose"}},
+          {"residual", "sqrt(weight) * (||C_a - C_b|| - distance) / distance"},
+          {"loss", {{"type", "none"}}}}},
+        {"tikhonov_pose",
+         {{"count", graph.tikhonov_poses.size()},
+          {"residual_dim", 7},
+          {"variables", {"pose"}},
+          {"lambda", graph.tikhonov_lambda},
+          {"parameterization", "[qx, qy, qz, qw, Cx, Cy, Cz]"},
+          {"residual", "sqrt(lambda) * (x - x_initial)"},
+          {"loss", {{"type", "none"}}}}},
+        {"tikhonov_intrinsics",
+         {{"count", graph.tikhonov_intrinsics.size()},
+          {"residual_dim", kAnalyticIntrCount},
+          {"variables", {"intrinsics"}},
+          {"lambda", graph.tikhonov_lambda},
+          {"parameterization", "[fx, aspect, cx, cy, k1, k2, k3, p1, p2, k4]"},
+          {"residual", "sqrt(lambda) * (x - x_initial)"},
+          {"loss", {{"type", "none"}}}}}}},
+      {"objective", "0.5 * sum(loss(||r||^2))"}};
+  if (graph.focal_prior_mode == BAFocalPriorMode::kRelative) {
+    auto& focal = descriptor["factors"]["focal_prior"];
+    focal["version"] = 1;
+    focal["mode"] = "relative";
+    focal["residual"] = "sqrt(weight) * (fx - target_fx) / target_fx";
+  }
+  if (graph.result_mode != BAResultMode::kAuto) {
+    descriptor["result_mode"] =
+        graph.result_mode == BAResultMode::kCameraAware ? "camera_aware" : "legacy";
+  }
+  return descriptor;
 }
 
 void add_graph_blobs(insight::io::IDCWriter* writer, const BAFactorGraph& graph) {
@@ -539,6 +551,16 @@ void add_graph_blobs(insight::io::IDCWriter* writer, const BAFactorGraph& graph)
            {n_cam, k});
   add_blob(writer, "variables/intrinsics/upper", flatten_arrays(graph.intrinsics_upper), "float64",
            {n_cam, k});
+  if (graph.original_cameras.size() == graph.intrinsics.size() && !graph.original_cameras.empty()) {
+    std::vector<double> metadata;
+    metadata.reserve(graph.original_cameras.size() * 6);
+    for (const auto& c : graph.original_cameras) {
+      metadata.insert(metadata.end(),
+                      {static_cast<double>(c.source), c.allow_refinement ? 1.0 : 0.0, c.fov_deg,
+                       c.image_circle_cx, c.image_circle_cy, c.image_circle_radius});
+    }
+    add_blob(writer, "variables/intrinsics/camera_metadata", metadata, "float64", {n_cam, 6});
+  }
 
   add_blob(writer, "variables/poses/rotation", flatten_rotations(graph.pose_R), "float64",
            {n_pose, 3, 3});
@@ -711,6 +733,49 @@ bool read_ba_graph_idc(insight::io::IDCReader& reader, BAFactorGraph* graph, BAR
       return false;
     graph->intrinsics_theta_max = theta_max;
   }
+  if (descriptor.contains("result_mode")) {
+    const auto& mode = descriptor["result_mode"];
+    if (mode == "legacy")
+      graph->result_mode = BAResultMode::kLegacy;
+    else if (mode == "camera_aware")
+      graph->result_mode = BAResultMode::kCameraAware;
+    else
+      return false;
+  }
+  {
+    const json focal = factors.value("focal_prior", json::object());
+    if (focal.contains("mode") || focal.contains("version")) {
+      if (!focal.contains("version") || focal["version"] != 1 || !focal.contains("mode"))
+        return false;
+      if (focal["mode"] == "pixels")
+        graph->focal_prior_mode = BAFocalPriorMode::kPixels;
+      else if (focal["mode"] == "relative")
+        graph->focal_prior_mode = BAFocalPriorMode::kRelative;
+      else
+        return false;
+    }
+  }
+  if (reader.has_blob("variables/intrinsics/camera_metadata")) {
+    std::vector<double> metadata;
+    if (!read_blob(reader, "variables/intrinsics/camera_metadata", n_cam * 6, &metadata))
+      return false;
+    graph->original_cameras.resize(n_cam);
+    for (size_t c = 0; c < n_cam; ++c) {
+      const double* m = metadata.data() + c * 6;
+      if (!(m[0] >= 0.0 && m[0] <= static_cast<double>(camera::IntrinsicsSource::kImported)) ||
+          m[0] != std::floor(m[0]) || (m[1] != 0.0 && m[1] != 1.0))
+        return false;
+      auto& original = graph->original_cameras[c];
+      original = block_to_intrinsics(graph->intrinsics[c], graph->intrinsics_image_size[c],
+                                     graph_camera_model(*graph, c), graph_theta_max(*graph, c));
+      original.source = static_cast<camera::IntrinsicsSource>(static_cast<uint8_t>(m[0]));
+      original.allow_refinement = m[1] != 0.0;
+      original.fov_deg = m[2];
+      original.image_circle_cx = m[3];
+      original.image_circle_cy = m[4];
+      original.image_circle_radius = m[5];
+    }
+  }
   if (cols == 9) {
     const auto tight_lo = bounds_block(false, true), tight_hi = bounds_block(false, false);
     const auto relax_lo = bounds_block(true, true), relax_hi = bounds_block(true, false);
@@ -819,6 +884,16 @@ bool read_ba_graph_idc(insight::io::IDCReader& reader, BAFactorGraph* graph, BAR
       reference->cameras.push_back(block_to_intrinsics(
           blocks[c], c < n_cam ? graph->intrinsics_image_size[c] : std::array<int, 2>{0, 0},
           graph_camera_model(*graph, c), graph_theta_max(*graph, c)));
+    for (size_t c = 0; c < ref_cam && c < graph->original_cameras.size(); ++c) {
+      const auto& original = graph->original_cameras[c];
+      auto& ref = reference->cameras[c];
+      ref.source = original.source;
+      ref.allow_refinement = original.allow_refinement;
+      ref.fov_deg = original.fov_deg;
+      ref.image_circle_cx = original.image_circle_cx;
+      ref.image_circle_cy = original.image_circle_cy;
+      ref.image_circle_radius = original.image_circle_radius;
+    }
     reference->rmse_px = reference_metadata.value("rmse_px", 0.0);
     reference->num_residuals = reference_metadata.value("num_residuals", 0);
   }
@@ -1112,6 +1187,8 @@ BAProblem make_ba_problem(const BAInput& input) {
   problem.camera_distance_priors = input.camera_distance_priors;
   problem.optimize_intrinsics = input.optimize_intrinsics;
   problem.focal_prior_weight = input.focal_prior_weight;
+  problem.focal_prior_mode = input.focal_prior_mode;
+  problem.result_mode = input.result_mode;
   problem.huber_loss_delta = input.huber_loss_delta;
   problem.tikhonov_lambda = input.tikhonov_lambda;
   problem.relax_intrinsics_obs_threshold = input.relax_intrinsics_obs_threshold;
@@ -1134,6 +1211,8 @@ void apply_ba_problem(const BAProblem& problem, BAInput* input) {
   input->camera_distance_priors = problem.camera_distance_priors;
   input->optimize_intrinsics = problem.optimize_intrinsics;
   input->focal_prior_weight = problem.focal_prior_weight;
+  input->focal_prior_mode = problem.focal_prior_mode;
+  input->result_mode = problem.result_mode;
   input->huber_loss_delta = problem.huber_loss_delta;
   input->tikhonov_lambda = problem.tikhonov_lambda;
   input->relax_intrinsics_obs_threshold = problem.relax_intrinsics_obs_threshold;
@@ -1161,6 +1240,9 @@ static bool build_ba_factor_graph_impl(const Problem& problem, BAFactorGraph* gr
   // Keep capacity across BA rounds. Reset every factor/constraint, including those
   // absent from the next problem (e.g. local BA after a global solve with priors).
   g.intrinsics.clear();
+  g.original_cameras = problem.cameras;
+  g.focal_prior_mode = problem.focal_prior_mode;
+  g.result_mode = problem.result_mode;
   g.intrinsics_image_size.clear();
   g.intrinsics_camera_model.clear();
   g.intrinsics_theta_max.clear();
@@ -1240,6 +1322,7 @@ static bool build_ba_factor_graph_impl(const Problem& problem, BAFactorGraph* gr
       mask = problem.fix_intrinsics_flags.size() > static_cast<size_t>(c)
                  ? (problem.fix_intrinsics_flags[static_cast<size_t>(c)] & kFixIntrAll)
                  : 0u;
+    mask |= explicit_intrinsics_fix_mask(camera);
     g.intrinsics_fixed_mask.push_back(mask);
     const bool bounded = camera_present[static_cast<size_t>(c)] && mask != kFixIntrAll;
     if (bounded) {
@@ -1330,6 +1413,7 @@ bool ba_factor_graph_to_problem(const BAFactorGraph& g, BAProblem* problem, std:
       g.intrinsics_lower.size() != n_cam || g.intrinsics_upper.size() != n_cam ||
       (!g.intrinsics_camera_model.empty() && g.intrinsics_camera_model.size() != n_cam) ||
       (!g.intrinsics_theta_max.empty() && g.intrinsics_theta_max.size() != n_cam) ||
+      (!g.original_cameras.empty() && g.original_cameras.size() != n_cam) ||
       g.pose_C.size() != n_pose || g.pose_camera.size() != n_pose ||
       g.pose_fixed.size() != n_pose || g.point_fixed.size() != n_point)
     return fail(error, "variable arrays have inconsistent sizes");
@@ -1364,6 +1448,8 @@ bool ba_factor_graph_to_problem(const BAFactorGraph& g, BAProblem* problem, std:
     pose_present[static_cast<size_t>(f.pose)] = true;
   }
   p.huber_loss_delta = g.huber_delta;
+  p.focal_prior_mode = g.focal_prior_mode;
+  p.result_mode = g.result_mode;
 
   // Bounds map back onto the tight/relaxed choice via a threshold of 1.
   p.relax_intrinsics_obs_threshold = 1;
@@ -1373,6 +1459,16 @@ bool ba_factor_graph_to_problem(const BAFactorGraph& g, BAProblem* problem, std:
   for (size_t c = 0; c < n_cam; ++c) {
     p.cameras.push_back(block_to_intrinsics(g.intrinsics[c], g.intrinsics_image_size[c],
                                             graph_camera_model(g, c), graph_theta_max(g, c)));
+    if (!g.original_cameras.empty()) {
+      const auto& original = g.original_cameras[c];
+      auto& restored = p.cameras.back();
+      restored.source = original.source;
+      restored.allow_refinement = original.allow_refinement;
+      restored.fov_deg = original.fov_deg;
+      restored.image_circle_cx = original.image_circle_cx;
+      restored.image_circle_cy = original.image_circle_cy;
+      restored.image_circle_radius = original.image_circle_radius;
+    }
     p.fix_intrinsics_flags.push_back(g.intrinsics_fixed_mask[c] & kFixIntrAll);
     p.optimize_intrinsics = p.optimize_intrinsics || p.fix_intrinsics_flags.back() != kFixIntrAll;
     if (!camera_present[c] || p.fix_intrinsics_flags.back() == kFixIntrAll)
@@ -1431,6 +1527,78 @@ bool ba_factor_graph_to_problem(const BAFactorGraph& g, BAProblem* problem, std:
   } else if (!g.tikhonov_poses.empty() || !g.tikhonov_intrinsics.empty()) {
     return fail(error, "Tikhonov factors without a positive lambda");
   }
+  return true;
+}
+
+bool ba_focal_prior_pixel_weight(const BAFactorGraph& graph, const BAFactorGraph::FocalPrior& prior,
+                                 double* weight) {
+  if (!weight || !std::isfinite(prior.target_fx) || !std::isfinite(prior.weight) ||
+      prior.weight < 0.0)
+    return false;
+  if (graph.focal_prior_mode == BAFocalPriorMode::kPixels) {
+    *weight = prior.weight;
+    return true;
+  }
+  if (graph.focal_prior_mode != BAFocalPriorMode::kRelative || !(prior.target_fx > 0.0))
+    return false;
+  *weight = (prior.weight / prior.target_fx) / prior.target_fx;
+  return std::isfinite(*weight);
+}
+
+bool ba_factor_graph_result_cameras(const BAFactorGraph& graph,
+                                    const std::vector<BAFactorGraph::IntrinsicsBlock>& solved,
+                                    std::vector<camera::Intrinsics>* cameras, std::string* error) {
+  const size_t n = graph.intrinsics.size();
+  if (!cameras || solved.size() != n || graph.intrinsics_image_size.size() != n ||
+      graph.intrinsics_fixed_mask.size() != n ||
+      (!graph.original_cameras.empty() && graph.original_cameras.size() != n))
+    return fail(error, "invalid camera arrays for BA result");
+
+  std::vector<camera::Intrinsics> output;
+  output.reserve(n);
+  for (size_t i = 0; i < n; ++i) {
+    camera::Intrinsics c =
+        graph.original_cameras.empty()
+            ? block_to_intrinsics(graph.intrinsics[i], graph.intrinsics_image_size[i],
+                                  graph_camera_model(graph, i), graph_theta_max(graph, i))
+            : graph.original_cameras[i];
+    uint32_t fixed = graph.intrinsics_fixed_mask[i];
+    if (!graph.original_cameras.empty())
+      fixed |= explicit_intrinsics_fix_mask(c);
+    auto values = solved[i];
+    for (int k = 0; k < kAnalyticIntrCount; ++k) {
+      if ((fixed >> k) & 1u)
+        values[static_cast<size_t>(k)] = graph.intrinsics[i][static_cast<size_t>(k)];
+      if (!std::isfinite(values[static_cast<size_t>(k)]))
+        return fail(error, "BA returned non-finite calibration values");
+    }
+    const bool fx_fixed = (fixed & kFixIntrFx) != 0;
+    const bool sigma_fixed = (fixed & kFixIntrSigma) != 0;
+    if (!fx_fixed)
+      c.fx = values[kFx];
+    if (!fx_fixed || !sigma_fixed)
+      c.fy = values[kSigma] * values[kFx];
+    else if (graph.original_cameras.empty())
+      c.fy = values[kSigma] * values[kFx];
+    if (!(fixed & kFixIntrCx))
+      c.cx = values[kCx];
+    if (!(fixed & kFixIntrCy))
+      c.cy = values[kCy];
+    if (!(fixed & kFixIntrK1))
+      c.k1 = values[kK1];
+    if (!(fixed & kFixIntrK2))
+      c.k2 = values[kK2];
+    if (!(fixed & kFixIntrK3))
+      c.k3 = values[kK3];
+    if (!(fixed & kFixIntrP1))
+      c.p1 = values[kP1];
+    if (!(fixed & kFixIntrP2))
+      c.p2 = values[kP2];
+    if (!(fixed & kFixIntrK4))
+      c.k4 = values[kK4];
+    output.push_back(c);
+  }
+  *cameras = std::move(output);
   return true;
 }
 

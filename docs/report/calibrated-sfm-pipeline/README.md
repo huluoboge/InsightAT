@@ -5,6 +5,7 @@
 | 2026-12-27 | [技术报告](calibrated-sfm-pipeline.md) | 默认策略、已知内参策略、混合相机和独立后处理的方法与实验 |
 | 2026-12-27 | [开发日记](../../journal/2026-12-27-calibrated-sfm-pipeline.md) | 精度、耗时、内存和兼容性记录 |
 | 2026-12-27 | [设计文档](../../design/pipeline-strategies.md) | 命令、相机文件、配置优先级和查询接口 |
+| 2026-12-28 | [评审修复与实验](../calibrated-sfm-review-fixes/README.md) | 修复 20 项阻塞问题后，复用相同特征并与 origin/main 对比的结果 |
 
 ## 使用方法
 

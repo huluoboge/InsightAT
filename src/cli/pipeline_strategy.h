@@ -69,7 +69,8 @@ struct PipelineStrategy {
   std::string high_precision = "off";
   bool fix_intrinsics = false;
   bool any_refinement = false;
-  StrategyJson camera_document; ///< Public camera document, or null.
+  StrategyJson camera_document;          ///< Effective public camera document, or null.
+  StrategyJson original_camera_document; ///< Public camera document before overrides, or null.
   std::string camera_source;
   std::map<std::string, std::string> sources;
 
@@ -84,6 +85,19 @@ struct PipelineStrategy {
 /// Set both postprocessing stages from --refine.
 void apply_refine_mode(const std::string& mode, std::string* reregistration,
                        std::string* high_precision);
+
+/// Fingerprints of effective project cameras and the ordered image-to-camera mapping.
+StrategyJson project_camera_fingerprints(const std::filesystem::path& project_path,
+                                         const StrategyJson& pending_project);
+StrategyJson project_camera_fingerprints(const StrategyJson& project);
+
+/// Persistent record of stages invalidated by rerunning an upstream stage.
+std::set<std::string> stale_pipeline_steps(const std::filesystem::path& work);
+void write_stale_pipeline_steps(const std::filesystem::path& work,
+                                const std::set<std::string>& stale);
+bool reconstruction_is_stale(const std::set<std::string>& stale);
+
+std::optional<int> read_colmap_point_count(const std::filesystem::path& sfm_out);
 
 std::filesystem::path reconstruction_directory(const std::filesystem::path& work);
 StrategyJson postprocessing_summary(const StrategyJson& report);

@@ -5,6 +5,7 @@
 #include "../camera/camera_utils.h"
 #include "bundle_adjustment_analytic.h"
 #include "calibrated_fisheye_geometry.h"
+#include "poselib_camera.h"
 #include "track_mode.h"
 #include "verified_matches.h"
 #include "view_graph.h"
@@ -1091,13 +1092,7 @@ public:
     o.bundle.max_iterations = 50;
     poselib::Image image;
     if (k.model == camera::CameraModelType::kBrownConrady) {
-      if (k.has_distortion())
-        image.camera =
-            poselib::Camera(poselib::CameraModelId::OPENCV,
-                            {k.fx, k.fy, k.cx, k.cy, k.k1, k.k2, k.p2, k.p1}, k.width, k.height);
-      else
-        image.camera = poselib::Camera(poselib::CameraModelId::PINHOLE, {k.fx, k.fy, k.cx, k.cy},
-                                       k.width, k.height);
+      image.camera = to_poselib_camera(k);
     } else {
       image.camera =
           poselib::Camera(poselib::CameraModelId::OPENCV_FISHEYE,
@@ -1700,6 +1695,7 @@ public:
 
     BAResult result;
     bool ok = false;
+    in.result_mode = BAResultMode::kCameraAware;
     for (int retry = 0; retry < 3; ++retry) {
       result = BAResult{};
       ok = global_bundle_ceres(in, &result, 100);

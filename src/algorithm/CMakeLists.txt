@@ -438,6 +438,15 @@ if(GTest_FOUND)
   add_test(NAME RadialFSyntheticTests COMMAND test_radial_f_synthetic)
   set_property(TARGET test_radial_f_synthetic PROPERTY FOLDER InsightAT/Tests)
 
+  add_executable(test_ba_resection_regression
+      modules/sfm/ba_resection_regression_test.cpp)
+  target_link_libraries(test_ba_resection_regression
+      PRIVATE InsightATAlgorithm PoseLib GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_ba_resection_regression
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME BAResectionRegressionTests COMMAND test_ba_resection_regression)
+  set_property(TARGET test_ba_resection_regression PROPERTY FOLDER InsightAT/Tests)
+
   add_executable(test_resection_fisheye
       modules/sfm/resection_fisheye_test.cpp)
   target_link_libraries(test_resection_fisheye

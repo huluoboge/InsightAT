@@ -457,14 +457,18 @@ splitGroup(Project& project,
 // and emit the camera_estimator.estimate event.
 // ─────────────────────────────────────────────────────────────────────────────
 
+static bool g_reset_cameras = false;
+static int g_reset_failures = 0;
+
 static void applyEstimateToGroup(ImageGroup& group,
                                  const ImageExif& representative,
                                  const EstimateResult& est,
                                  int images_sampled) {
   const uint32_t gid = group.group_id;
 
-  CameraModel cam = group.group_camera.value_or(CameraModel{});
+  CameraModel cam = g_reset_cameras ? CameraModel{} : group.group_camera.value_or(CameraModel{});
   const bool preserve_user_camera =
+      !g_reset_cameras &&
       group.group_camera.has_value() &&
       group.group_camera->parameter_source == CameraParameterSource::kUser &&
       !group.group_camera->allow_refinement;
@@ -472,7 +476,7 @@ static void applyEstimateToGroup(ImageGroup& group,
     LOG(INFO) << "Preserving user-supplied camera model for group " << gid
               << " (automatic EXIF estimate is informational only)";
   }
-  if (!group.group_camera.has_value())
+  if (g_reset_cameras || !group.group_camera.has_value())
     cam.type = CameraModel::Type::kBrownConrady;
   cam.width             = static_cast<uint32_t>(representative.width);
   cam.height            = static_cast<uint32_t>(representative.height);
@@ -511,7 +515,7 @@ static void applyEstimateToGroup(ImageGroup& group,
                 {"model", cam.model},
                 {"sensor_width_mm", est.sensor_width_mm},
                 {"focal_length_35mm", est.focal_length_35mm},
-                {"written_to_project", true}}}});
+                {"written_to_project", !preserve_user_camera}}}});
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -527,6 +531,7 @@ static void processGroupFromExif(ImageGroup& group,
             << "') from in-memory EXIF (" << n_images << " images)";
 
   if (!representative.valid) {
+    ++g_reset_failures;
     printEvent({{"type", "camera_estimator.estimate"},
                 {"ok", false},
                 {"data",
@@ -538,6 +543,7 @@ static void processGroupFromExif(ImageGroup& group,
 
   EstimateResult est = estimateFocal(representative);
   if (est.fx <= 0.0 || representative.width == 0) {
+    ++g_reset_failures;
     printEvent({{"type", "camera_estimator.estimate"},
                 {"ok", false},
                 {"data",
@@ -561,6 +567,7 @@ static void processGroup(Project& project, ImageGroup& group, int max_sample) {
             << group.images.size() << " images, sampling up to " << max_sample;
 
   if (group.images.empty()) {
+    ++g_reset_failures;
     printEvent({{"type", "camera_estimator.estimate"},
                 {"ok", false},
                 {"data",
@@ -593,6 +600,7 @@ static void processGroup(Project& project, ImageGroup& group, int max_sample) {
   }
 
   if (sampled == 0) {
+    ++g_reset_failures;
     printEvent({{"type", "camera_estimator.estimate"},
                 {"ok", false},
                 {"data",
@@ -606,6 +614,7 @@ static void processGroup(Project& project, ImageGroup& group, int max_sample) {
   EstimateResult est = estimateFocal(representative);
 
   if (est.fx <= 0.0 || representative.width == 0) {
+    ++g_reset_failures;
     printEvent({{"type", "camera_estimator.estimate"},
                 {"ok", false},
                 {"data",
@@ -645,6 +654,8 @@ int main(int argc, char* argv[]) {
   cmd.add(make_switch(0, "auto-split")
               .doc("Scan all images in each group; split into sub-groups when multiple camera "
                    "models (make/model/w/h) are detected"));
+  cmd.add(make_switch(0, "reset-cameras")
+              .doc("Replace supplied cameras with undistorted Brown cameras estimated from EXIF"));
   int split_threads = 0;
   cmd.add(make_option(0, split_threads, "split-threads")
               .doc("Thread count for parallel EXIF scan in --auto-split (0 = auto, max 8)"));
@@ -668,6 +679,7 @@ int main(int argc, char* argv[]) {
   const bool all_groups  = cmd.used('a');
   const bool one_group   = (group_id != static_cast<uint32_t>(-1));
   const bool auto_split  = cmd.used("auto-split");
+  g_reset_cameras = cmd.used("reset-cameras");
 
   if (project_file.empty()) {
     std::cerr << "Error: -p/--project is required\n\n";
@@ -820,6 +832,13 @@ int main(int argc, char* argv[]) {
       processGroup(project, grp, max_sample);
       ++ok_count;
     }
+  }
+
+  if (g_reset_cameras && g_reset_failures > 0) {
+    LOG(ERROR) << "Cannot reset cameras: estimation failed for " << g_reset_failures
+               << " group(s). Project was not changed.";
+    GdalUtils::DestoryGDAL();
+    return 1;
   }
 
   // ── Write project back ─────────────────────────────────────────────────

@@ -198,7 +198,86 @@ static int step_index_of(const std::string& step) {
   return 0;
 }
 
+static const std::vector<std::string> ALL_STEPS = {
+    "create",          "extract",          "match",    "tracks", "seed_eval",
+    "incremental_sfm", "final_refinement", "undistort"};
+
+struct PipelineStageState {
+  bool enabled = false;
+  fs::path work;
+  fs::path output;
+  fs::path tracks;
+  fs::path seed_eval;
+  std::set<std::string> stale;
+};
+static PipelineStageState g_stages;
+
+static bool stage_has_output(const std::string& step, const PipelineStageState& s = g_stages) {
+  if (step == "create")
+    return fs::exists(s.work / "images_all.json");
+  if (step == "extract")
+    return fs::exists(s.work / "feat") || fs::exists(s.work / "feat_retrieval");
+  if (step == "match")
+    return fs::exists(s.work / "match") || fs::exists(s.work / "geo");
+  if (step == "tracks")
+    return fs::exists(s.tracks);
+  if (step == "seed_eval")
+    return fs::exists(s.seed_eval);
+  if (step == "incremental_sfm")
+    return fs::exists(s.output);
+  if (step == "final_refinement")
+    return fs::exists(s.output / "final_refinement");
+  if (step == "undistort")
+    return fs::exists(s.output / "pinhole_tiles") || fs::exists(s.output / "colmap" / "images");
+  return false;
+}
+
+static std::vector<std::string> stage_dependencies(const std::string& step) {
+  std::vector<std::string> deps;
+  for (const auto& s : ALL_STEPS) {
+    if (s == step)
+      break;
+    if (s == "seed_eval")
+      continue; // Seed evaluation is optional and is used only within the same run.
+    if (step == "incremental_sfm" && s == "final_refinement")
+      continue;
+    deps.push_back(s);
+  }
+  return deps;
+}
+
 static void begin_pipeline_step(const std::string& step) {
+  if (g_stages.enabled) {
+    const auto before = g_stages.stale;
+    bool downstream = false;
+    for (const auto& s : ALL_STEPS) {
+      if (s == step) {
+        downstream = true;
+        // The stage remains stale if it fails or is interrupted before completing.
+        g_stages.stale.insert(s);
+        continue;
+      }
+      if (!downstream)
+        continue;
+      if (step == "seed_eval")
+        break; // Evaluating seeds does not change the reconstruction.
+      if (stage_has_output(s))
+        g_stages.stale.insert(s);
+    }
+    try {
+      if (before != g_stages.stale)
+        insight::tools::write_stale_pipeline_steps(g_stages.work, g_stages.stale);
+    } catch (const std::exception& e) {
+      LOG(ERROR) << e.what();
+      std::exit(1);
+    }
+    std::string invalidated;
+    for (const auto& s : g_stages.stale)
+      if (s != step && !before.count(s))
+        invalidated += (invalidated.empty() ? "" : ", ") + s;
+    if (!invalidated.empty())
+      LOG(WARNING) << "Running " << step << " invalidated downstream stages: " << invalidated;
+  }
   g_current_step = step;
   g_step_index = step_index_of(step);
   g_step_t0 = std::chrono::steady_clock::now();
@@ -210,6 +289,19 @@ static void begin_pipeline_step(const std::string& step) {
 }
 
 static void end_pipeline_step(const std::string& step, bool ok, const std::string& error = {}) {
+  if (g_stages.enabled && ok) {
+    size_t changed = g_stages.stale.erase(step);
+    if (step == "incremental_sfm")
+      changed += g_stages.stale.erase("final_refinement");
+    if (changed) {
+      try {
+        insight::tools::write_stale_pipeline_steps(g_stages.work, g_stages.stale);
+      } catch (const std::exception& e) {
+        LOG(ERROR) << e.what();
+        std::exit(1);
+      }
+    }
+  }
   const double secs =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - g_step_t0).count();
   if (ok) {
@@ -515,10 +607,6 @@ static std::vector<json> run_capture_or_die(const std::string& step,
 // ─────────────────────────────────────────────────────────────────────────────
 // Steps parsing
 // ─────────────────────────────────────────────────────────────────────────────
-
-static const std::vector<std::string> ALL_STEPS = {
-    "create",          "extract",          "match",    "tracks", "seed_eval",
-    "incremental_sfm", "final_refinement", "undistort"};
 
 static std::set<std::string> parse_steps(const std::string& steps_str) {
   std::set<std::string> result;
@@ -1956,10 +2044,20 @@ int main(int argc, char* argv[]) {
 
       std::optional<bool> intrinsics_override;
       bool allow_override = false;
+      size_t camera_layer = layers.size();
+      if (!resolved.camera_document.is_null()) {
+        for (size_t i = 0; i < layers.size(); ++i)
+          if (layers[i].source == resolved.sources["camera"])
+            camera_layer = i;
+      }
       for (size_t i = 0; i < layers.size(); ++i) {
         const auto& layer = layers[i];
         if (i == 2 && strategy_changed)
           continue;
+        // A newly supplied camera document defines its own intrinsics mode unless the same
+        // or a higher-priority layer explicitly overrides it.
+        if (camera_layer < 2 && i > camera_layer)
+          break;
         bool has_fix = layer.values.contains("fix_intrinsics");
         bool has_allow = layer.values.contains("allow_refinement");
         if (has_fix && !layer.values["fix_intrinsics"].is_boolean())
@@ -2005,6 +2103,29 @@ int main(int argc, char* argv[]) {
           }
       }
 
+      // Only create rescans the input directory. Check this before applying cameras to the
+      // old project, which may refer to images that have since been removed.
+      if (!saved.empty() && !existing_task_mode && !active_steps.count("create") &&
+          fs::exists(project_file)) {
+        bool images_changed;
+        if (saved.value("existing_task", false) && saved.contains("absolute_images_sha256")) {
+          images_changed = saved["absolute_images_sha256"] !=
+                           json(insight::tools::json_sha256(json(canonical_images)));
+        } else {
+          images_changed =
+              saved.value("images_sha256", "") != insight::tools::json_sha256(image_manifest) ||
+              saved.value("input", "") != input_path.lexically_normal().string();
+        }
+        if (images_changed) {
+          throw std::invalid_argument(
+              "configuration changed (input images); the input images differ from the saved "
+              "project. Rerun from --steps create"
+              " (include create in --steps, for example create,extract,match,tracks,seed_eval,"
+              "incremental_sfm). Existing outputs were not removed.");
+        }
+      }
+
+      resolved.original_camera_document = resolved.camera_document;
       if (!resolved.camera_document.is_null()) {
         if (allow_override)
           for (auto& c : resolved.camera_document["cameras"])
@@ -2201,7 +2322,9 @@ int main(int argc, char* argv[]) {
       pipeline_config["existing_task"] = existing_task_mode;
       pipeline_config["track_mode"] = track_mode;
       pipeline_config["extensions"] = ext;
-      pipeline_config["camera_document"] = resolved.camera_document;
+      pipeline_config["camera_document"] = resolved.original_camera_document;
+      if (!resolved.camera_document.is_null())
+        pipeline_config["effective_camera_document"] = resolved.camera_document;
       pipeline_config["camera_sha256"] =
           resolved.camera_document.is_null()
               ? json(nullptr)
@@ -2222,6 +2345,21 @@ int main(int argc, char* argv[]) {
           required = level;
         changed += (changed.empty() ? "" : ", ") + what;
       };
+      bool input_images_changed = false;
+      bool postprocessing_changed = false;
+      const auto previous_stale = insight::tools::stale_pipeline_steps(work_path);
+
+      if (!active_steps.count("create") && fs::exists(project_file)) {
+        const json fingerprints =
+            insight::tools::project_camera_fingerprints(project_file, pending_project);
+        for (auto it = fingerprints.begin(); it != fingerprints.end(); ++it)
+          pipeline_config[it.key()] = it.value();
+      } else if (active_steps.count("create")) {
+        // Replaced after create exports the new project.
+        for (const char* key : {"project_cameras_sha256", "project_camera_optimization_sha256"})
+          if (saved.contains(key))
+            pipeline_config[key] = saved[key];
+      }
       const bool has_features = fs::exists(work_path / "feat");
       const bool has_geometry = fs::exists(work_path / "geo");
       const bool has_tracks =
@@ -2231,15 +2369,27 @@ int main(int argc, char* argv[]) {
           fs::exists(out_dir / "final_refinement" / "checkpoint" / "checkpoint.json");
 
       if (!saved.empty()) {
-        if (saved.value("camera_sha256", json(nullptr)) != pipeline_config["camera_sha256"])
+        const bool camera_document_changed =
+            saved.value("camera_sha256", json(nullptr)) != pipeline_config["camera_sha256"];
+        if (camera_document_changed)
           change(0, "camera");
+        if (!camera_document_changed && saved.contains("project_cameras_sha256") &&
+            pipeline_config.contains("project_cameras_sha256") &&
+            saved["project_cameras_sha256"] != pipeline_config["project_cameras_sha256"])
+          change(0, "project cameras");
+        if (!camera_document_changed && saved.contains("project_camera_optimization_sha256") &&
+            pipeline_config.contains("project_camera_optimization_sha256") &&
+            saved["project_camera_optimization_sha256"] !=
+                pipeline_config["project_camera_optimization_sha256"])
+          change(3, "camera refinement settings");
         const bool switched_input_mode = saved.value("existing_task", false) != existing_task_mode;
         const bool same_saved_input =
             continue_saved_input || (!existing_task_mode && saved.value("existing_task", false));
         if (switched_input_mode && same_saved_input && saved.contains("absolute_images_sha256")) {
-          if (saved["absolute_images_sha256"] != pipeline_config["absolute_images_sha256"])
+          if (saved["absolute_images_sha256"] != pipeline_config["absolute_images_sha256"]) {
+            input_images_changed = true;
             change(0, "input images");
-          else if (continue_saved_input) {
+          } else if (continue_saved_input) {
             // Preserve the original input representation for later CLI resumes.
             for (const char* key : {"input", "existing_task", "images_sha256"})
               pipeline_config[key] = saved.at(key);
@@ -2247,6 +2397,7 @@ int main(int argc, char* argv[]) {
         } else if (saved.value("images_sha256", "") !=
                        pipeline_config["images_sha256"].get<std::string>() ||
                    saved.value("input", "") != pipeline_config["input"].get<std::string>()) {
+          input_images_changed = true;
           change(0, "input images");
         }
         if (strategy_changed)
@@ -2259,8 +2410,10 @@ int main(int argc, char* argv[]) {
         if (saved.value("fix_intrinsics", false) != resolved.fix_intrinsics)
           change(3, "intrinsics optimization");
         if (saved.value("final_reregistration", "off") != resolved.reregistration ||
-            saved.value("high_precision_refinement", "off") != resolved.high_precision)
+            saved.value("high_precision_refinement", "off") != resolved.high_precision) {
+          postprocessing_changed = true;
           change(4, "postprocessing");
+        }
       } else {
         // First managed run in a directory previously used by the original pipeline.
         if (!resolved.camera_document.is_null() && !pending_project.is_null() &&
@@ -2268,12 +2421,26 @@ int main(int argc, char* argv[]) {
           change(0, "camera");
         if (resolved.calibrated() && !active_steps.count("create"))
           change(1, "strategy");
-        if (resolved.postprocess() && has_reconstruction && !active_steps.count("incremental_sfm"))
+        if (resolved.postprocess() && has_reconstruction &&
+            !active_steps.count("incremental_sfm")) {
+          postprocessing_changed = true;
           change(4, "postprocessing");
+        }
+      }
+
+      const bool must_recreate_project =
+          input_images_changed && !existing_task_mode && fs::exists(project_file);
+      if (must_recreate_project && !active_steps.count("create")) {
+        throw std::invalid_argument(
+            "configuration changed (" + changed +
+            "); the input images differ from the saved project. Rerun from --steps create"
+            " (include create in --steps, for example create,extract,match,tracks,seed_eval,"
+            "incremental_sfm). Existing outputs were not removed.");
       }
 
       // Ignore changes whose affected artifacts have not been produced.
-      if (required == 0 && !has_features && !has_geometry && !has_tracks && !has_reconstruction)
+      if (required == 0 && !has_features && !has_geometry && !has_tracks && !has_reconstruction &&
+          !must_recreate_project)
         required = -1;
       else if (required == 1 && !has_geometry && !has_tracks && !has_reconstruction)
         required = -1;
@@ -2287,6 +2454,23 @@ int main(int argc, char* argv[]) {
                               : cleaning == "matching" ? 1
                               : cleaning == "sfm"      ? 2
                                                        : -1;
+      if (postprocessing_changed && has_reconstruction &&
+          !insight::tools::reconstruction_is_stale(previous_stale) &&
+          !active_steps.count("incremental_sfm") && !active_steps.count("final_refinement") &&
+          clean_level < 0) {
+        // Recreating or rerunning an earlier stage invalidates the reconstruction. The new
+        // postprocessing settings then apply when the reconstruction is regenerated.
+        const bool upstream_rerun = active_steps.count("create") || active_steps.count("extract") ||
+                                    active_steps.count("match") || active_steps.count("tracks");
+        if (!upstream_rerun) {
+          throw std::invalid_argument(
+              "configuration changed (" + changed +
+              "); postprocessing changes require --steps incremental_sfm" +
+              (resolved.postprocess() ? " or --steps final_refinement" : "") +
+              ". Existing outputs were not removed.");
+        }
+      }
+
       if (required >= 0) {
         const char* stage_names[] = {"extract", "match", "tracks", "incremental_sfm",
                                      "final_refinement"};
@@ -2321,6 +2505,50 @@ int main(int argc, char* argv[]) {
         if (!has_reconstruction)
           throw std::invalid_argument("final_refinement requires an existing reconstruction in " +
                                       out_dir.string());
+      }
+      {
+        auto simulated = insight::tools::stale_pipeline_steps(work_path);
+        if (existing_task_mode)
+          simulated.erase("create");
+        PipelineStageState existing;
+        existing.work = work_path;
+        const fs::path mode_dir =
+            track_mode == "incremental" ? work_path / "incremental_tracks" : work_path;
+        existing.output = mode_dir / "incremental_sfm";
+        existing.tracks = mode_dir / "tracks" / "tracks.isat_tracks";
+        existing.seed_eval = mode_dir / "seed_eval_all";
+        for (const auto& step : ALL_STEPS) {
+          if (!active_steps.count(step))
+            continue;
+          for (const auto& dep : stage_dependencies(step)) {
+            if (simulated.count(dep)) {
+              std::string first = dep;
+              for (const auto& s : ALL_STEPS) {
+                if (simulated.count(s) && s != "seed_eval" && s != "undistort") {
+                  first = s;
+                  break;
+                }
+              }
+              throw std::invalid_argument(
+                  "cannot run " + step + ": " + dep + " is stale; rerun from --steps " + first +
+                  " and include all dependent stages. Existing outputs were not removed.");
+            }
+          }
+          simulated.erase(step);
+          if (step == "incremental_sfm")
+            simulated.erase("final_refinement");
+          // A later stage in the same run must not reuse outputs invalidated by this stage.
+          if (step != "seed_eval") {
+            bool downstream = false;
+            for (const auto& s : ALL_STEPS) {
+              if (s == step) {
+                downstream = true;
+              } else if (downstream && stage_has_output(s, existing)) {
+                simulated.insert(s);
+              }
+            }
+          }
+        }
       }
       LOG(INFO) << "Pipeline strategy: " << resolved.strategy
                 << "  geometry: " << resolved.geometry_backend
@@ -2567,6 +2795,21 @@ int main(int argc, char* argv[]) {
                        {"fix_intrinsics", fix_intrinsics}};
   }
   PipelineResultGuard result_guard;
+  if (resolved.managed) {
+    try {
+      g_stages.work = work_path;
+      g_stages.output = sfm_out;
+      g_stages.tracks = tracks_path;
+      g_stages.seed_eval = seed_eval_out;
+      g_stages.stale = insight::tools::stale_pipeline_steps(work_path);
+      if (existing_task_mode && g_stages.stale.erase("create"))
+        insight::tools::write_stale_pipeline_steps(work_path, g_stages.stale);
+      g_stages.enabled = true;
+    } catch (const std::exception& e) {
+      LOG(ERROR) << e.what();
+      return 1;
+    }
+  }
   try {
     insight::tools::write_json_atomic(work_path / "result.json",
                                       {{"schema_version", 1},
@@ -2587,6 +2830,24 @@ int main(int argc, char* argv[]) {
                 {"code", "run_failed"},
                 {"data", {{"run_id", g_run_id}}}});
     return 1;
+  };
+
+  auto record_project_cameras = [&]() -> bool {
+    if (!resolved.managed)
+      return true;
+    try {
+      const json fingerprints =
+          insight::tools::project_camera_fingerprints(images_all, json(nullptr));
+      for (auto it = fingerprints.begin(); it != fingerprints.end(); ++it) {
+        pipeline_config[it.key()] = it.value();
+        g_result.config[it.key()] = it.value();
+      }
+      insight::tools::write_json_atomic(work_path / "pipeline_config.json", pipeline_config);
+      return true;
+    } catch (const std::exception& e) {
+      LOG(ERROR) << "Cannot save project camera fingerprint: " << e.what();
+      return false;
+    }
   };
 
   auto pipeline_start = g_pipeline_t0;
@@ -2851,6 +3112,8 @@ int main(int argc, char* argv[]) {
     }
     if (int rc = inspect_project_cameras())
       return rc;
+    if (!record_project_cameras())
+      return fail_pipeline("cannot save project camera fingerprint");
     end_pipeline_step("create", true);
   }
 
@@ -3233,6 +3496,8 @@ int main(int argc, char* argv[]) {
         std::vector<json> focal_events;
         auto t0 = std::chrono::steady_clock::now();
         const int focal_rc = run_capture(focal_cmd, focal_events);
+        if (!record_project_cameras())
+          return fail_pipeline("cannot save project camera fingerprint");
         const double focal_secs =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         if (focal_rc != 0) {
@@ -3683,7 +3948,11 @@ int main(int argc, char* argv[]) {
   }
 
   // ── ISAT_EVENT: pipeline timing (stdout, machine-readable) ───────────────
-  const std::string result_status = fs::exists(sfm_out / "poses.json") ? "completed" : "partial";
+  const std::string result_status =
+      fs::exists(sfm_out / "poses.json") &&
+              !(g_stages.enabled && insight::tools::reconstruction_is_stale(g_stages.stale))
+          ? "completed"
+          : "partial";
   if (!write_pipeline_result(result_status))
     return fail_pipeline("failed to write result.json");
   emit_event({{"type", "sfm.pipeline_timing"}, {"ok", true}, {"data", timing_json}});

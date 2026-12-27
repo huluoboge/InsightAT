@@ -104,6 +104,19 @@ enum FixIntrinsicsMask : uint32_t {
   kFixIntrAll = (1u << 10) - 1u
 };
 
+/// Definition of the focal-length prior. Pixel units are the original default.
+enum class BAFocalPriorMode : uint8_t {
+  kPixels = 0,   ///< sqrt(weight) * (fx - fx0)
+  kRelative = 1, ///< sqrt(weight) * (fx - fx0) / fx0
+};
+
+/// Acceptance and error reporting after bundle adjustment.
+enum class BAResultMode : uint8_t {
+  kAuto = 0,        ///< Legacy for Brown-only input; camera-aware for fisheye or panorama.
+  kLegacy = 1,      ///< Accept usable solver results and return the robust solver-cost RMSE.
+  kCameraAware = 2, ///< Check every projection and return the raw pixel-domain RMSE.
+};
+
 /// BA input: N images (poses), M points, multi-camera intrinsics. Compact layout.
 /// Gauge: set fix_pose[i]=true on exactly one (or more for local BA constants) camera(s).
 /// Optional camera_distance_priors (see BACameraDistancePrior) can stabilise scale with a fixed
@@ -123,6 +136,8 @@ struct BAInput {
   std::vector<bool> fix_point;
   double focal_prior_weight = 0.0; ///< If > 0, adds a prior on fx: residual = sqrt(w)·(fx−fx₀) px
                                    ///< per camera (not normalized by fx₀).
+  BAFocalPriorMode focal_prior_mode = BAFocalPriorMode::kPixels;
+  BAResultMode result_mode = BAResultMode::kAuto;
 
   /// Optional final-refinement priors anchored to these cameras. Empty disables them.
   std::vector<camera::Intrinsics> intrinsics_prior;
@@ -173,10 +188,12 @@ struct BAResult {
   /// caller can remove the offending TrackStore observations and retry without
   /// accepting the rolled-back solution.
   std::vector<int> invalid_observation_indices;
-  /// Unweighted Euclidean RMSE in the original image-pixel domain, excluding priors and robust
-  /// loss.
+  /// Indices into the original observations excluded from a successful retry.
+  std::vector<int> excluded_observation_indices;
+  /// Legacy mode: robust solver-cost RMSE. Camera-aware mode: unweighted RMSE in the original
+  /// image-pixel domain, excluding priors and robust loss.
   double rmse_px = 0.0;
-  /// Number of scalar pixel residuals used for rmse_px (two per valid observation).
+  /// Number of scalar residuals used for rmse_px.
   int num_residuals = 0;
 };
 
@@ -196,6 +213,36 @@ enum AnalyticIntrIdx : int {
   kP2 = 8,
   kK4 = 9,
 };
+
+/// Fix every intrinsic of a user-supplied or imported calibration unless refinement is allowed.
+inline uint32_t explicit_intrinsics_fix_mask(const camera::Intrinsics& K) {
+  // A user-supplied or imported calibration is authoritative unless the caller
+  // explicitly opted into refinement.  `--from-k` writes imported initials, so
+  // the freeze cannot be limited to source=user.  This guard is intentionally
+  // inside BA rather than relying on every pipeline caller to construct the
+  // same fix mask.
+  const bool explicit_initials = K.source == camera::IntrinsicsSource::kUser ||
+                                 K.source == camera::IntrinsicsSource::kImported;
+  if (explicit_initials && !K.allow_refinement)
+    return static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrAll);
+  return 0u;
+}
+
+inline bool ba_uses_camera_aware_result(BAResultMode mode,
+                                        const std::vector<camera::Intrinsics>& cameras) {
+  if (mode != BAResultMode::kAuto)
+    return mode == BAResultMode::kCameraAware;
+  for (const auto& K : cameras)
+    if (K.is_fisheye() || K.is_equirectangular())
+      return true;
+  return false;
+}
+
+/// Whether an observation of this input can be projected with the given camera state.
+bool ba_observation_projectable(const BAInput& input, int observation_index);
+
+/// Validate a solved result and set its raw pixel-domain RMSE.
+bool apply_camera_aware_ba_result(const BAInput& input, BAResult* result);
 
 /// Whether global_bundle_analytic divides reprojection residuals by
 /// BAObservation::std_sigma_obs_px. BA snapshots record the noise actually applied, so they read

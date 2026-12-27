@@ -357,7 +357,31 @@ TEST(CalibratedFisheyeGeometry, BrownFundamentalAdmissionStillWorks) {
 
   ViewGraph graph;
   graph.add_pair(p);
+  EXPECT_TRUE(graph.choose_initial_pair({}).has_value());
+  EXPECT_TRUE(graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{}).empty());
+
+  p.E_ok = true;
+  p.E_inliers = 30;
+  p.twoview_ok = true;
+  p.stable = true;
+  p.stability.median_parallax_deg = 5.0;
+  graph.clear();
+  graph.add_pair(p);
   const auto candidates = graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
   ASSERT_EQ(candidates.size(), 1u);
-  EXPECT_FALSE(candidates[0].E_ok);
+  EXPECT_EQ(candidates[0].F_inliers, 40);
+}
+
+TEST(CalibratedFisheyeGeometry, DefaultBrownTracksPreferFundamentalMask) {
+  const uint8_t e[3] = {1, 0, 1};
+  const uint8_t f[3] = {1, 1, 1};
+  const uint8_t zero[3] = {0, 0, 0};
+  size_t n = 0;
+  using insight::sfm::select_official_track_inlier_mask;
+  EXPECT_EQ(select_official_track_inlier_mask(false, e, 3, f, 3, &n), f);
+  EXPECT_EQ(n, 3u);
+  EXPECT_EQ(select_official_track_inlier_mask(false, e, 3, nullptr, 0, &n), e);
+  EXPECT_EQ(select_official_track_inlier_mask(false, e, 3, zero, 3, &n), zero);
+  EXPECT_EQ(select_official_track_inlier_mask(true, e, 3, f, 3, &n), e);
+  EXPECT_EQ(select_official_track_inlier_mask(true, zero, 3, f, 3, &n), nullptr);
 }

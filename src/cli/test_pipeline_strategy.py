@@ -499,6 +499,300 @@ class PipelineTest(unittest.TestCase):
         self.assertIn("--nms-max-per-cell", full.stdout)
 
 
+    def test_changed_input_images_require_create(self):
+        for initial in (["--steps", "create"], []):
+            for change in ("add", "remove", "directory"):
+                with self.subTest(initial=initial, change=change):
+                    shutil.rmtree(self.work, ignore_errors=True)
+                    shutil.rmtree(self.images, ignore_errors=True)
+                    for i in range(3):
+                        png(self.images / f"{i}.png")
+                    self.pipeline("--camera", self.camera, "--geometry-backend", "cpu", *initial)
+                    other = self.root / "other-images"
+                    shutil.rmtree(other, ignore_errors=True)
+                    if change == "add":
+                        png(self.images / "3.png")
+                        source = self.images
+                    elif change == "remove":
+                        (self.images / "2.png").unlink()
+                        source = self.images
+                    else:
+                        shutil.copytree(self.images, other)
+                        source = other
+                    before_project = (self.work / "images_all.json").read_bytes()
+                    before_config = (self.work / "pipeline_config.json").read_bytes()
+                    for options in (["--steps", "extract"],
+                                    ["--steps", "extract", "--rebuild"],
+                                    ["--steps", "extract", "--clean-from", "features"],
+                                    ["--steps", "extract", "--dry-run"]):
+                        p, _ = self.run_cmd(
+                            "isat_sfm", ["-w", self.work, "-i", source] + options, ok=False)
+                        self.assertEqual(p.returncode, 2)
+                        self.assertIn("create", p.stderr)
+                        self.assertEqual((self.work / "images_all.json").read_bytes(),
+                                         before_project)
+                        self.assertEqual((self.work / "pipeline_config.json").read_bytes(),
+                                         before_config)
+                    self.run_cmd("isat_sfm", ["-w", self.work, "-i", source,
+                                              "--steps", "create,extract"])
+                    expected = sorted(str(p.resolve()) for p in source.iterdir())
+                    actual = sorted(str(Path(i["path"]).resolve())
+                                    for i in self.load("images_all.json")["images"])
+                    self.assertEqual(actual, expected)
+                    self.assertEqual(self.load("pipeline_config.json")["image_count"],
+                                     len(expected))
+
+    def prepare_existing_calibrated_task(self):
+        self.pipeline("--steps", "create")
+        project = self.load("images_all.json")
+        camera = {"camera_model": "brown", "width": 64, "height": 64,
+                  "fx": 50.0, "fy": 51.0, "cx": 32.0, "cy": 31.0,
+                  "parameter_source": "user", "allow_refinement": False}
+        project["cameras"] = [dict(camera), dict(camera, fx=60.0)]
+        for i, image in enumerate(project["images"]):
+            image["camera_index"] = 0 if i < 2 else 1
+        self.save_project(project)
+        self.pipeline("--existing-task", "--strategy", "calibrated",
+                      "--geometry-backend", "cpu", input_dir=False)
+
+    def save_project(self, project):
+        (self.work / "images_all.json").write_text(json.dumps(project))
+
+    def test_existing_task_camera_changes_invalidate_pipeline(self):
+        self.prepare_existing_calibrated_task()
+        original = self.load("images_all.json")
+        config = self.load("pipeline_config.json")
+        self.assertIsNone(config["camera_document"])
+        self.assertIn("project_cameras_sha256", config)
+
+        # Re-exporting the same project changes only metadata.
+        reexported = json.loads(json.dumps(original))
+        reexported["metadata"] = {"exported_at": 123, "task_id": 4}
+        self.save_project(reexported)
+        self.pipeline("--existing-task", "--steps", "undistort", input_dir=False)
+
+        def focal(p):
+            p["cameras"][0]["fx"] = 70.0
+
+        def distortion(p):
+            p["cameras"][0]["k1"] = -0.05
+
+        def mapping(p):
+            p["images"][0]["camera_index"] = 1
+
+        for mutate in (focal, distortion, mapping):
+            with self.subTest(change=mutate.__name__):
+                changed = json.loads(json.dumps(original))
+                mutate(changed)
+                self.save_project(changed)
+                before = (self.work / "pipeline_config.json").read_bytes()
+                for step in ("match", "tracks", "incremental_sfm", "final_refinement"):
+                    p, _ = self.pipeline("--existing-task", "--steps", step,
+                                         ok=False, input_dir=False)
+                    self.assertEqual(p.returncode, 2)
+                    self.assertIn("project cameras", p.stderr)
+                    self.assertEqual((self.work / "pipeline_config.json").read_bytes(), before)
+                    self.assertTrue((self.work / "incremental_sfm" / "poses.json").exists())
+        self.clear_calls()
+        self.pipeline("--existing-task", "--steps", "extract,match,tracks,incremental_sfm",
+                      input_dir=False)
+        self.assertEqual(self.load("result.json")["status"], "completed")
+        self.assertNotEqual(self.load("pipeline_config.json")["project_cameras_sha256"],
+                            config["project_cameras_sha256"])
+
+        # Changing only whether a camera may be refined requires a new reconstruction.
+        project = self.load("images_all.json")
+        project["cameras"][0]["allow_refinement"] = True
+        self.save_project(project)
+        p, _ = self.pipeline("--existing-task", "--steps", "final_refinement",
+                             ok=False, input_dir=False)
+        self.assertEqual(p.returncode, 2)
+        self.pipeline("--existing-task", "--steps", "incremental_sfm", input_dir=False)
+        self.assertEqual(self.load("result.json")["status"], "completed")
+
+    def inspect_work(self):
+        _, events = self.run_cmd("isat", ["inspect-work", "--work", self.work])
+        return events[0]["data"]
+
+    def test_rerunning_upstream_stage_marks_downstream_stale(self):
+        downstream = {
+            "create": ["extract", "match", "tracks", "seed_eval", "incremental_sfm",
+                       "final_refinement"],
+            "extract": ["match", "tracks", "seed_eval", "incremental_sfm", "final_refinement"],
+            "match": ["tracks", "seed_eval", "incremental_sfm", "final_refinement"],
+            "tracks": ["seed_eval", "incremental_sfm", "final_refinement"],
+        }
+        for stage, expected in downstream.items():
+            with self.subTest(stage=stage):
+                shutil.rmtree(self.work, ignore_errors=True)
+                self.pipeline("--camera", self.camera, "--geometry-backend", "cpu")
+                self.assertEqual(self.load("result.json")["status"], "completed")
+
+                self.pipeline("--steps", stage, "--dry-run")
+                self.assertEqual(self.load("result.json")["status"], "completed")
+                self.assertFalse((self.work / "pipeline_stages.json").exists())
+
+                # Skipping an intermediate stage in the same run must also be rejected.
+                gap = {"create": "create,match", "extract": "extract,tracks",
+                       "match": "match,incremental_sfm", "tracks": "tracks,undistort"}[stage]
+                self.clear_calls()
+                p, _ = self.pipeline("--steps", gap, ok=False)
+                self.assertEqual(p.returncode, 2)
+                self.assertIn("stale", p.stderr)
+                self.assertFalse(self.calls())
+                self.assertEqual(self.load("result.json")["status"], "completed")
+                self.assertFalse((self.work / "pipeline_stages.json").exists())
+
+                self.pipeline("--steps", stage)
+                result = self.load("result.json")
+                self.assertEqual(result["status"], "partial")
+                self.assertEqual(set(result["stale_steps"]), set(expected))
+                self.assertEqual(result["registered_images"], 0)
+                self.assertEqual(result["sparse_points"], 0)
+                self.assertNotIn("poses", result["artifacts"])
+                self.assertTrue(result["warnings"])
+
+                work = self.inspect_work()
+                self.assertEqual(work["resume_from"], expected[0])
+                # Earlier valid stages remain resumable, but stale downstream stages do not.
+                self.assertIn(expected[0], work["resumable_steps"])
+                for stale_stage in expected[1:]:
+                    # Seed evaluation is optional; reconstruction can start directly from tracks.
+                    if stage == "tracks" and stale_stage == "incremental_sfm":
+                        self.assertIn(stale_stage, work["resumable_steps"])
+                    else:
+                        self.assertNotIn(stale_stage, work["resumable_steps"])
+                self.assertFalse(work["stages"]["incremental_sfm"])
+                self.assertEqual(work["result_status"], "partial")
+                _, events = self.run_cmd("isat", ["inspect-result", "--work", self.work],
+                                         ok=False)
+                self.assertEqual(events[0]["data"]["status"], "partial")
+
+                self.clear_calls()
+                blocked = "undistort" if stage == "tracks" else "incremental_sfm"
+                p, _ = self.pipeline("--steps", blocked, ok=False)
+                self.assertEqual(p.returncode, 2)
+                self.assertIn("stale", p.stderr)
+                self.assertFalse(self.calls())
+                self.pipeline("--steps", "final_refinement", ok=False)
+
+                # A later partial run keeps the remaining stages stale.
+                remaining = [s for s in expected if s != "final_refinement"]
+                self.pipeline("--steps", remaining[0])
+                self.assertEqual(self.load("result.json")["status"], "partial")
+                self.pipeline("--steps", ",".join(remaining[1:]))
+                result = self.load("result.json")
+                self.assertEqual(result["status"], "completed")
+                self.assertNotIn("stale_steps", result)
+                self.assertFalse((self.work / "pipeline_stages.json").exists())
+                self.assertIn("undistort", self.inspect_work()["resumable_steps"])
+
+    def test_failed_rerun_keeps_stages_stale(self):
+        self.pipeline("--camera", self.camera, "--geometry-backend", "cpu")
+        self.env["ISAT_MOCK_FAIL"] = "isat_extract"
+        self.pipeline("--steps", "extract", ok=False)
+        result = self.load("result.json")
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("extract", result["stale_steps"])
+        self.assertIn("incremental_sfm", result["stale_steps"])
+        del self.env["ISAT_MOCK_FAIL"]
+        self.pipeline("--steps", "match", ok=False)
+        self.pipeline("--steps", "extract,match,tracks,seed_eval,incremental_sfm")
+        self.assertEqual(self.load("result.json")["status"], "completed")
+
+    def test_postprocessing_change_requires_reconstruction_or_refinement(self):
+        self.pipeline("--camera", self.camera, "--geometry-backend", "cpu")
+        before = (self.work / "pipeline_config.json").read_bytes()
+        for steps in ("undistort", "seed_eval"):
+            p, _ = self.pipeline("--steps", steps, "--refine", "off", ok=False)
+            self.assertEqual(p.returncode, 2)
+            self.assertIn("postprocessing", p.stderr)
+            self.assertEqual((self.work / "pipeline_config.json").read_bytes(), before)
+            self.assertEqual(self.load("result.json")["status"], "completed")
+
+        self.pipeline("--steps", "tracks", "--refine", "off")
+        result = self.load("result.json")
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["postprocessing"]["reregistration"]["status"], "off")
+        self.assertEqual(result["postprocessing"]["refinement"]["status"], "off")
+        self.assertEqual(self.inspect_work()["postprocessing_status"], "stale")
+
+        self.pipeline("--steps", "seed_eval,incremental_sfm")
+        result = self.load("result.json")
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["postprocessing"]["refinement"]["status"], "off")
+        self.assertFalse((self.work / "incremental_sfm" / "final_refinement").exists())
+
+        self.pipeline("--steps", "final_refinement", "--refine", "on")
+        self.assertEqual(self.load("result.json")["status"], "completed")
+
+    def test_new_camera_document_replaces_saved_intrinsics_override(self):
+        for source in ("cli", "params", "inline"):
+            for mode in ("fixed", None):
+                with self.subTest(source=source, mode=mode):
+                    shutil.rmtree(self.work, ignore_errors=True)
+                    self.write_camera([brown()])
+                    self.pipeline("--steps", "create", "--camera", self.camera,
+                                  "--geometry-backend", "cpu", "--allow-refinement")
+                    config = self.load("pipeline_config.json")
+                    self.assertEqual(config["camera_document"]["cameras"][0]["intrinsics_mode"],
+                                     "fixed")
+                    self.assertEqual(
+                        config["effective_camera_document"]["cameras"][0]["intrinsics_mode"],
+                        "refine")
+                    self.assertTrue(config["allow_refinement_override"])
+
+                    # Resuming without a new document retains the saved override.
+                    self.pipeline("--steps", "extract")
+                    self.assertTrue(self.load("images_all.json")["cameras"][0]["allow_refinement"])
+
+                    camera = brown()
+                    if mode is not None:
+                        camera["intrinsics_mode"] = mode
+                    self.write_camera([camera])
+                    args = ["--rebuild", "--steps", "create"]
+                    if source == "cli":
+                        args += ["--camera", self.camera]
+                    else:
+                        job = {"input": str(self.images), "work": str(self.work)}
+                        if source == "params":
+                            job["camera"] = str(self.camera)
+                        else:
+                            job["cameras"] = [camera]
+                        job_path = self.root / "job.json"
+                        job_path.write_text(json.dumps(job))
+                        args += ["--params", job_path]
+                    self.pipeline(*args)
+                    self.assertFalse(
+                        self.load("images_all.json")["cameras"][0]["allow_refinement"])
+                    config = self.load("pipeline_config.json")
+                    self.assertTrue(config["fix_intrinsics"])
+                    self.assertFalse(config["allow_refinement_override"])
+                    self.assertIsNone(config["intrinsics_override"])
+                    self.pipeline("--steps", "extract")
+                    self.assertFalse(
+                        self.load("images_all.json")["cameras"][0]["allow_refinement"])
+
+        # An override supplied with the new document still takes precedence.
+        self.pipeline("--rebuild", "--steps", "create", "--camera", self.camera,
+                      "--allow-refinement")
+        self.assertTrue(self.load("images_all.json")["cameras"][0]["allow_refinement"])
+        job_path = self.root / "job.json"
+        job_path.write_text(json.dumps({"input": str(self.images), "work": str(self.work),
+                                        "camera": str(self.camera)}))
+        self.pipeline("--rebuild", "--steps", "create", "--params", job_path,
+                      "--allow-refinement")
+        self.assertTrue(self.load("images_all.json")["cameras"][0]["allow_refinement"])
+
+        # A saved fixed override must not conflict with a newly supplied refinable camera.
+        self.pipeline("--rebuild", "--steps", "create", "--camera", self.camera,
+                      "--fix-intrinsics")
+        camera = brown()
+        camera["intrinsics_mode"] = "refine"
+        self.write_camera([camera])
+        self.pipeline("--rebuild", "--steps", "create", "--camera", self.camera)
+        self.assertTrue(self.load("images_all.json")["cameras"][0]["allow_refinement"])
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--build", required=True)

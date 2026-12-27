@@ -79,10 +79,9 @@ struct PairDesc {
   std::string geopack_e_blob;
 };
 
-// Prefer calibrated E inlier masks when they are present.  Fisheye-involving
-// edges, including Brown/fisheye, consume only that model-geometry mask: a
-// missing or empty E mask drops the edge instead of falling back to pixel F.
-// Brown/Brown keeps the existing E-then-F path.
+// Fisheye-involving edges, including Brown/fisheye, consume only the
+// model-geometry mask: a missing or empty E mask drops the edge instead of
+// falling back to pixel F. Default Brown/Brown edges prefer F, then E.
 static const uint8_t* select_inlier_mask(IDCReader& reader, const std::vector<uint8_t>& payload,
                                          const std::string& e_blob, const std::string& f_blob,
                                          bool require_model_geometry, size_t* mask_size) {

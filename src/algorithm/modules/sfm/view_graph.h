@@ -179,6 +179,9 @@ public:
   ViewGraph() = default;
 
   void add_pair(const PairGeoInfo& info);
+  /// Enable essential-matrix scoring for calibrated, fisheye or mixed projects.
+  void set_prefer_essential(bool enabled) { prefer_essential_ = enabled; }
+  bool prefer_essential() const { return prefer_essential_; }
   void reserve(size_t n_pairs);
   void clear();
 
@@ -233,6 +236,7 @@ public:
 
 private:
   std::vector<PairGeoInfo> pairs_;
+  bool prefer_essential_ = false;
   /// Per-image degree (number of pairs containing this image). Rebuilt when needed.
   mutable std::vector<int> image_degree_;
   mutable bool degree_dirty_ = true;

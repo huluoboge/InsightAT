@@ -108,11 +108,21 @@ isat_sfm -w /data/work --existing-task --strategy calibrated
 
 新格式任务文件支持 `isat_sfm` 的其余参数，键名使用下划线，例如 `ba_threads`。可以用 `cameras` 内嵌相机数组代替 `camera`。相对路径按任务文件所在目录解析，未知字段会报错。旧格式任务文件保持原有解析方式。
 
-使用新选项或新格式任务文件后，解析结果、相机哈希和影像清单哈希写入 `pipeline_config.json`。续跑可以只指定 `-w`。修改相机或输入影像需要从特征提取重新运行；修改策略或几何后端需要从匹配重新运行；修改轨迹选项需要从建轨重新运行。只修改后处理时，使用 `--steps final_refinement`。配置冲突或试图复用不兼容结果时，在清理文件之前报错。`--rebuild` 和 `--clean-from` 会清理结果清单和后处理产物。
+使用新选项或新格式任务文件后，解析结果、相机哈希和影像清单哈希写入 `pipeline_config.json`。续跑可以只指定 `-w`。由输入目录创建的任务在输入影像增加、删除、大小变化或更换输入目录后，必须从 `create` 重新运行，即使之前只完成了 `create`。不包含 `create` 的 `--rebuild` 或 `--clean-from` 不会更新项目中的影像。
+
+`pipeline_config.json` 还保存实际生效的相机参数和影像到相机映射的指纹。通过 `--existing-task` 使用已有任务时，修改这些相机参数或映射后需要从 `extract` 重新运行；只修改已有任务中相机是否允许优化时，需要从 `incremental_sfm` 重新运行。修改相机文件需要从特征提取重新运行；修改策略或几何后端需要从匹配重新运行；修改轨迹选项需要从建轨重新运行。修改后处理时，本次运行需要包含 `incremental_sfm` 或 `final_refinement`；如果只重跑上游阶段，旧重建会被标记为过期，新的后处理设置在重新生成重建时生效。配置冲突或试图复用不兼容结果时，在清理文件之前报错。`--rebuild` 和 `--clean-from` 会清理结果清单和后处理产物。
+
+通过命令行或 `--params` 重新提供相机文件时，使用该文件中的内参模式；省略 `intrinsics_mode` 时固定内参。之前保存的或更低优先级的内参优化设置不再生效。同一次运行中，同一优先级或更高优先级显式指定的 `--allow-refinement` 或 `--fix-intrinsics` 仍然有效。`pipeline_config.json` 的 `camera_document` 保存原始相机文件内容，覆盖设置单独保存，`effective_camera_document` 保存应用覆盖后的相机。
+
+在保存了配置的工作目录中重跑上游阶段时，该阶段开始前会把已有的下游阶段记录到 `pipeline_stages.json`，标记为过期。失败或中断的阶段也保持过期。下游阶段成功重新运行后，过期标记才会清除。存在过期输入时，不能跳过这些阶段直接运行下游；同一次运行中重跑上游阶段并跳过已有的中间阶段，也会在执行前报错。GUI 继续运行保存了配置的项目时，会先导出项目并检查配置；如果相机或输入发生变化，会在清理之前选择需要重新开始的阶段。`result.json`、`isat inspect-work`、`isat inspect-result` 和 GUI 都不会把过期重建报告为有效结果。
 
 ## 结果清单
 
 每次开始执行的流水线都会原子写入 `<work>/result.json`。状态为 `running`、`completed`、`partial` 或 `failed`；只运行了前面几个阶段时为 `partial`。文件包含策略、几何后端、注册影像数、未注册影像、稀疏点数、输入和最终相机、后处理状态、产物相对路径及警告。失败时还包含错误码和失败阶段。
+
+`isat_seed_eval` 评估鱼眼、混合相机和已知内参项目时，优先从 COLMAP 读取三维点数，缺少 COLMAP 点文件时读取 Bundler。默认针孔项目优先读取 Bundler。
+
+GUI 从手动相机切换到自动估计时，调用 `isat_camera_estimator --reset-cameras`，用自动估计的无畸变 Brown 相机替换手动相机。未指定该选项时，估计器继续保留用户提供且固定的相机；此时估计事件中的 `written_to_project` 为 `false`。
 
 相机使用 OpenCV 畸变约定。位姿为 `x_cam = R · (X_world − C)`，`R` 按行主序存储。单目重建的尺度标记为 `arbitrary`。`calibrated` 策略请求去畸变而缺少输入时，流水线失败；默认策略跳过该阶段并记录警告。
 
@@ -126,4 +136,4 @@ isat inspect-work --work /data/work
 isat inspect-result --work /data/work --images flagged --limit 100 --offset 0
 ```
 
-实验数据见 [统一已知内参重建流程报告](../report/calibrated-sfm-pipeline/README.md)。
+实验数据见 [统一已知内参重建流程报告](../report/calibrated-sfm-pipeline/README.md)。评审结论和修复后的实验见 [已知内参重建流程评审修复](../report/calibrated-sfm-review-fixes/README.md)。

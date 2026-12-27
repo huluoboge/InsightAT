@@ -38,6 +38,7 @@
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
 #include <Eigen/QR>
+#include "poselib_camera.h"
 #include <PoseLib/robust.h>
 #include <PoseLib/robust/ransac.h>
 #include <algorithm>
@@ -638,21 +639,54 @@ void capture_ba_snapshot_after_solve(BASnapshotSession* session, const BAInput& 
 }
 
 static poselib::Camera poselib_camera_from_intrinsics(const camera::Intrinsics& K) {
-  if (K.is_equirectangular()) {
-    return poselib::Camera(poselib::CameraModelId::SPHERICAL,
-                           {static_cast<double>(K.width), static_cast<double>(K.height)}, K.width,
-                           K.height);
+  return to_poselib_camera(K);
+}
+
+struct PipelineCameraMode {
+  bool camera_aware = false;
+  BAFocalPriorMode focal_prior_mode = BAFocalPriorMode::kPixels;
+};
+thread_local const PipelineCameraMode* g_pipeline_camera_mode = nullptr;
+
+class PipelineCameraModeScope {
+public:
+  PipelineCameraModeScope(const IncrementalSfMOptions& opts,
+                          const std::vector<camera::Intrinsics>& cameras)
+      : previous_(g_pipeline_camera_mode) {
+    mode_.camera_aware =
+        opts.calibrated_tracks || opts.pinhole_direct_match ||
+        std::any_of(cameras.begin(), cameras.end(), [](const camera::Intrinsics& K) {
+          return K.is_fisheye() || K.is_equirectangular();
+        });
+    mode_.focal_prior_mode = opts.intrinsics.focal_prior_mode;
+    g_pipeline_camera_mode = &mode_;
   }
-  if (K.is_fisheye()) {
-    return poselib::Camera(poselib::CameraModelId::OPENCV_FISHEYE,
-                           {K.fx, K.fy, K.cx, K.cy, K.k1, K.k2, K.k3, K.k4}, K.width, K.height);
+  ~PipelineCameraModeScope() { g_pipeline_camera_mode = previous_; }
+  PipelineCameraModeScope(const PipelineCameraModeScope&) = delete;
+  PipelineCameraModeScope& operator=(const PipelineCameraModeScope&) = delete;
+
+private:
+  PipelineCameraMode mode_;
+  const PipelineCameraMode* previous_;
+};
+
+void configure_pipeline_ba(BAInput* input, const BASolverOverrides* overrides = nullptr) {
+  if (g_pipeline_camera_mode) {
+    input->result_mode =
+        g_pipeline_camera_mode->camera_aware ? BAResultMode::kCameraAware : BAResultMode::kLegacy;
+    input->focal_prior_mode = g_pipeline_camera_mode->focal_prior_mode;
+  } else {
+    input->result_mode = ba_uses_camera_aware_result(BAResultMode::kAuto, input->cameras)
+                             ? BAResultMode::kCameraAware
+                             : BAResultMode::kLegacy;
+    input->focal_prior_mode = BAFocalPriorMode::kPixels;
   }
-  if (K.has_distortion()) {
-    return poselib::Camera(poselib::CameraModelId::OPENCV,
-                           {K.fx, K.fy, K.cx, K.cy, K.k1, K.k2, K.p2, K.p1}, K.width, K.height);
+  if (overrides) {
+    if (overrides->result_mode)
+      input->result_mode = *overrides->result_mode;
+    if (overrides->focal_prior_mode)
+      input->focal_prior_mode = *overrides->focal_prior_mode;
   }
-  return poselib::Camera(poselib::CameraModelId::PINHOLE, {K.fx, K.fy, K.cx, K.cy}, K.width,
-                         K.height);
 }
 
 GeoLoadStatus load_pair_geo_ex(const std::string& geo_path, Eigen::Matrix3d* R,
@@ -2185,8 +2219,22 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
       x1_pts.push_back({c.u1 + offset1, c.v1 + offset1});
     }
 
-    poselib::Camera cam0_pl = poselib_camera_from_intrinsics(K0);
-    poselib::Camera cam1_pl = poselib_camera_from_intrinsics(K1);
+    const bool camera_aware =
+        g_pipeline_camera_mode
+            ? g_pipeline_camera_mode->camera_aware
+            : (K0.is_fisheye() || K1.is_fisheye() || K0.is_equirectangular() ||
+               K1.is_equirectangular() ||
+               std::any_of(cameras.begin(), cameras.end(), [](const camera::Intrinsics& K) {
+                 return K.is_fisheye() || K.is_equirectangular();
+               }));
+    poselib::Camera cam0_pl =
+        camera_aware ? poselib_camera_from_intrinsics(K0)
+                     : poselib::Camera(poselib::CameraModelId::PINHOLE,
+                                       {K0.fx, K0.fy, K0.cx, K0.cy});
+    poselib::Camera cam1_pl =
+        camera_aware ? poselib_camera_from_intrinsics(K1)
+                     : poselib::Camera(poselib::CameraModelId::PINHOLE,
+                                       {K1.fx, K1.fy, K1.cx, K1.cy});
     poselib::RelativePoseOptions opt;
     opt.max_error = outlier_thresh_px;
     opt.ransac.max_iterations = 2000;
@@ -2413,6 +2461,7 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     snapshot_metadata.tags["image_b"] = std::to_string(im1);
     snapshot_metadata.tags["snapshot_tag"] = "";
   }
+  configure_pipeline_ba(&ba_in);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, kIterForInitialBA);
   capture_ba_snapshot_after_solve(snapshot_session, ba_in, &ba_out, ba_ok, snapshot_metadata);
   if (!ba_ok) {
@@ -3280,6 +3329,7 @@ static bool retri_skipped_tracks_fixed_pose(
   snapshot_metadata.reference_is_ceres = true;
   snapshot_metadata.tags["backend"] = "ceres";
   snapshot_metadata.tags["only_points_variable"] = "true";
+  configure_pipeline_ba(&ba_in);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
   capture_ba_snapshot_after_solve(snapshot_session, ba_in, &ba_out, ba_ok, snapshot_metadata);
   if (!ba_ok) {
@@ -3619,8 +3669,21 @@ void write_ba_result_back(const BAResult& result, const std::vector<int>& ba_ima
     store->set_track_xyz(track_id, static_cast<float>(p(0)), static_cast<float>(p(1)),
                          static_cast<float>(p(2)));
   }
-  if (cameras_in_out && !result.cameras.empty())
-    *cameras_in_out = result.cameras;
+  if (cameras_in_out && !result.cameras.empty()) {
+    if (cameras_in_out->size() == result.cameras.size()) {
+      for (size_t c = 0; c < result.cameras.size(); ++c) {
+        camera::Intrinsics& current = (*cameras_in_out)[c];
+        if (explicit_intrinsics_fix_mask(current) != 0u)
+          continue;
+        const camera::Intrinsics previous = current;
+        current = result.cameras[c];
+        current.source = previous.source;
+        current.allow_refinement = previous.allow_refinement;
+      }
+    } else {
+      *cameras_in_out = result.cameras;
+    }
+  }
 }
 
 // Log all camera intrinsics at INFO level (called after each global BA)
@@ -4022,6 +4085,7 @@ bool run_global_ba(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
             << "  build=" << ms_build << "ms  anchor_ba_idx=" << anchor_ba_idx;
   const auto t_ceres0 = Clock::now();
   BAResult ba_out;
+  configure_pipeline_ba(&ba_in, &solver_overrides);
   if (!global_bundle_analytic(ba_in, &ba_out, max_iterations)) {
     LOG(INFO) << "run_global_ba: solver failed";
     return false;
@@ -4115,6 +4179,7 @@ bool run_local_ba(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
   snapshot_metadata.tags["strategy"] = "window";
   if (auto* history = fisheye_support_history())
     history->before_solve(*store, ba_in, ba_image_index_to_global, false);
+  configure_pipeline_ba(&ba_in, &overrides);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
   capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
                                   snapshot_metadata);
@@ -4453,6 +4518,7 @@ bool run_local_ba_colmap(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_
   snapshot_metadata.tags["strategy"] = "colmap";
   if (auto* history = fisheye_support_history())
     history->before_solve(*store, ba_in, ba_image_index_to_global, false);
+  configure_pipeline_ba(&ba_in, &overrides);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
   capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
                                   snapshot_metadata);
@@ -4827,6 +4893,7 @@ bool run_local_ba_batch_neighbor(
   const auto t_solve0 = Clock::now();
   if (auto* history = fisheye_support_history())
     history->before_solve(*store, ba_in, ba_image_index_to_global, false);
+  configure_pipeline_ba(&ba_in, &overrides);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
   const auto t_solve1 = Clock::now();
   capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
@@ -5145,6 +5212,7 @@ static bool run_alternating_ba(
         ba_in.num_threads = ceres_num_threads;
 
       BAResult ba_out;
+      configure_pipeline_ba(&ba_in);
       if (!global_bundle_analytic(ba_in, &ba_out, inner_iters) || !ba_out.success) {
         LOG(WARNING) << "  [alternating_ba] outer=" << outer << " step A failed";
         break;
@@ -5184,6 +5252,7 @@ static bool run_alternating_ba(
         ba_in.num_threads = ceres_num_threads;
 
       BAResult ba_out;
+      configure_pipeline_ba(&ba_in);
       if (!global_bundle_analytic(ba_in, &ba_out, inner_iters) || !ba_out.success) {
         LOG(WARNING) << "  [alternating_ba] outer=" << outer << " step B failed";
         break;
@@ -5302,6 +5371,9 @@ static bool run_ba_with_outlier_detection_impl(TrackStore* store, std::vector<Ei
                                    double* rmse_px_out, int initial_pair_im1_global,
                                    BASnapshotSession* snapshot_session,
                                    cuda::BAOutlierFilter* gpu_filter, bool verify_gpu_filter) {
+  std::unique_ptr<PipelineCameraModeScope> standalone_mode;
+  if (!g_pipeline_camera_mode && cameras)
+    standalone_mode = std::make_unique<PipelineCameraModeScope>(opts, *cameras);
   using Clock = std::chrono::steady_clock;
   BAPhaseTimings timing; // Also reports failed/early-return calls.
   double rmse = 0.0;
@@ -5632,6 +5704,7 @@ static bool run_ba_with_outlier_detection_impl(TrackStore* store, std::vector<Ei
     const bool capture_ba_snapshot = snapshot_session && snapshot_session->enabled() &&
                                      (snapshot_session->max_cases <= 0 ||
                                       snapshot_session->next_case < snapshot_session->max_cases);
+    configure_pipeline_ba(&ba, &ov);
     // `ba` is overwritten with the solution below, so the problem must be copied first.
     BAProblem snapshot_problem;
     if (capture_ba_snapshot)
@@ -5647,20 +5720,32 @@ static bool run_ba_with_outlier_detection_impl(TrackStore* store, std::vector<Ei
         std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t_ceres0).count());
     LOG(INFO) << "run_global_ba: RMSE=" << ba_out.rmse_px << " px  ceres=" << ms_ceres << "ms";
 
-    // A fisheye residual remains evaluable during Ceres iterations even when
-    // a trial point crosses the valid pixel domain.  The analytic solver
-    // rolls such a solution back and reports the offending BA observation
-    // indices.  Remove only those observations before the forced retry;
-    // otherwise one bad edge repeatedly makes the whole global BA round
-    // fail and prevents additional images from registering.
-    if (!step_ok && !ba_out.invalid_observation_indices.empty()) {
+    // The solver retries camera-aware BA without unprojectable observations. Only delete
+    // observations that are also unprojectable in the state retained by this pipeline:
+    // the restored input after failure, or the accepted solution after a successful retry.
+    const std::vector<int>& reported_invalid =
+        step_ok ? ba_out.excluded_observation_indices : ba_out.invalid_observation_indices;
+    if (!reported_invalid.empty()) {
+      BAInput accepted;
+      const BAInput* retained = &ba;
+      if (step_ok) {
+        accepted.poses_R = ba_out.poses_R;
+        accepted.poses_C = ba_out.poses_C;
+        accepted.points3d = ba_out.points3d;
+        accepted.cameras = ba_out.cameras.empty() ? ba.cameras : ba_out.cameras;
+        accepted.image_camera_index = ba.image_camera_index;
+        accepted.observations = ba.observations;
+        retained = &accepted;
+      }
       int removed_invalid = 0;
-      for (const int ba_obs_index : ba_out.invalid_observation_indices) {
+      for (const int ba_obs_index : reported_invalid) {
         if (ba_obs_index < 0 ||
             static_cast<size_t>(ba_obs_index) >= gba_cache.observation_id.size())
           continue;
         const int obs_id = gba_cache.observation_id[static_cast<size_t>(ba_obs_index)];
         if (obs_id < 0 || !store->is_obs_valid(obs_id))
+          continue;
+        if (ba_observation_projectable(*retained, ba_obs_index))
           continue;
         store->mark_observation_deleted(obs_id);
         ++removed_invalid;
@@ -5668,7 +5753,7 @@ static bool run_ba_with_outlier_detection_impl(TrackStore* store, std::vector<Ei
       if (removed_invalid > 0) {
         last_rejected_count += removed_invalid;
         LOG(WARNING) << "run_global_ba: removed " << removed_invalid
-                     << " invalid pixel-domain observations reported by failed BA";
+                     << " invalid pixel-domain observations reported by BA";
       }
     }
 
@@ -6071,6 +6156,18 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
   return ok;
 }
 
+bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
+                                   std::vector<Eigen::Vector3d>* poses_C,
+                                   const std::vector<bool>& registered,
+                                   const std::vector<int>& image_to_camera_index,
+                                   std::vector<camera::Intrinsics>* cameras, int anchor_image,
+                                   int num_registered, const IncrementalSfMOptions& opts,
+                                   double* rmse_px_out, int initial_pair_im1_global) {
+  return run_ba_with_outlier_detection(store, poses_R, poses_C, registered, image_to_camera_index,
+                                       cameras, anchor_image, num_registered, opts, rmse_px_out,
+                                       initial_pair_im1_global, nullptr, nullptr, false);
+}
+
 namespace {
 bool run_fixed_initial_pair(
     TrackStore* store, const std::vector<camera::Intrinsics>& cameras,
@@ -6244,6 +6341,18 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     LOG(INFO) << "run_incremental_sfm_pipeline: using embedded view graph from tracks IDC ("
               << view_graph.num_pairs() << " pairs)";
   }
+  PipelineCameraModeScope camera_mode_scope(opts, *cameras);
+  const bool camera_aware_project =
+      opts.calibrated_tracks || opts.pinhole_direct_match ||
+      std::any_of(cameras->begin(), cameras->end(), [](const camera::Intrinsics& K) {
+        return K.is_fisheye() || K.is_equirectangular();
+      });
+  const bool non_brown_project =
+      std::any_of(cameras->begin(), cameras->end(), [](const camera::Intrinsics& K) {
+        return K.is_fisheye() || K.is_equirectangular();
+      });
+  view_graph.set_prefer_essential(non_brown_project || opts.calibrated_tracks ||
+                                  opts.pinhole_direct_match);
   // Always capture anchor internally; caller's output pointers may be null.
   uint32_t local_im0 = 0, local_im1 = 0;
   uint32_t* im0_ptr = &local_im0;
@@ -7295,10 +7404,19 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         }
       } else {
         tr.n_3d2d = cand.num_3d2d > 0 ? cand.num_3d2d : store_out->image_tri_count(im);
-        tr.solved = resection_single_image(
-            K, *store_out, im, &tr.R, &tr.t, resection_minliers, opts.resection.ransac_max_error_px,
-            &tr.inliers, &tr.rmse_px, /*min_inlier_ratio=*/0.0, /*commit_outliers=*/false,
-            &tr.pnp_obs_ids, &tr.inlier_mask, nullptr);
+        if (camera_aware_project) {
+          tr.solved = resection_single_image_camera_aware(
+              K, *store_out, im, &tr.R, &tr.t, resection_minliers,
+              opts.resection.ransac_max_error_px, &tr.inliers, &tr.rmse_px,
+              /*min_inlier_ratio=*/0.0, /*commit_outliers=*/false, &tr.pnp_obs_ids,
+              &tr.inlier_mask, nullptr);
+        } else {
+          tr.solved = resection_single_image(
+              K, *store_out, im, &tr.R, &tr.t, resection_minliers,
+              opts.resection.ransac_max_error_px, &tr.inliers, &tr.rmse_px,
+              /*min_inlier_ratio=*/0.0, /*commit_outliers=*/false, &tr.pnp_obs_ids,
+              &tr.inlier_mask, nullptr);
+        }
       }
     };
     const auto evaluate_worker = [&](int worker) {

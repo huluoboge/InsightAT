@@ -9,6 +9,7 @@
 #pragma once
 
 #include "../camera/camera_types.h"
+#include "bundle_adjustment_analytic.h"
 #include "fisheye_final_refinement_options.h"
 #include "incremental_triangulation.h"
 #include "resection.h"
@@ -72,6 +73,9 @@ struct BASolverOverrides {
   int num_threads = 0;
   /// Optional pipeline-owned snapshot session for local/fixed-pose BA captures.
   BASnapshotSession* snapshot_session = nullptr;
+  /// Optional per-call acceptance mode and focal-prior definition.
+  std::optional<BAResultMode> result_mode;
+  std::optional<BAFocalPriorMode> focal_prior_mode;
 };
 
 /**
@@ -260,6 +264,8 @@ struct IntrinsicsSchedule {
 
   double focal_prior_weight =
       100.0; ///< Prior weight on fx deviation, sigma_fx = 1/sqrt(w) px (0 = disabled).
+  /// Explicit relative prior: sqrt(weight) * (fx - fx0) / fx0. Default uses pixel units.
+  BAFocalPriorMode focal_prior_mode = BAFocalPriorMode::kPixels;
 
   /// Candidate partial_intr_fix from registration count only.
   uint32_t fix_mask_for(int n_registered) const;

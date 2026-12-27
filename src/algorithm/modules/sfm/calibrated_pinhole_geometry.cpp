@@ -31,53 +31,8 @@ bool same_camera(const camera::Intrinsics& a, const camera::Intrinsics& b) {
          a.k3 == b.k3 && a.k4 == b.k4 && a.p1 == b.p1 && a.p2 == b.p2 && a.theta_max == b.theta_max;
 }
 
-// The fixed-point inverse used by the default camera path can diverge for
-// strong barrel distortion. Solve the same Brown model with damped Newton.
-bool inverse_brown(const camera::Intrinsics& K, const Eigen::Vector2d& pixel,
-                   Eigen::Vector3d* bearing) {
-  if (!K.is_valid() || !pixel.allFinite())
-    return false;
-  Eigen::Vector2d x((pixel.x() - K.cx) / K.fx, (pixel.y() - K.cy) / K.fy);
-  for (int i = 0; i < 50; ++i) {
-    Eigen::Vector2d projected;
-    Eigen::Matrix<double, 2, 3> jp;
-    if (!camera::project_camera_point_with_jacobian(K, Eigen::Vector3d(x.x(), x.y(), 1),
-                                                    &projected, &jp))
-      return false;
-    const Eigen::Vector2d error = projected - pixel;
-    if (error.norm() <= 1e-9) {
-      *bearing = Eigen::Vector3d(x.x(), x.y(), 1).normalized();
-      return bearing->allFinite();
-    }
-    const Eigen::Matrix2d j = jp.leftCols<2>();
-    const double det = j.determinant();
-    if (!std::isfinite(det) || std::abs(det) < 1e-12)
-      return false;
-    const Eigen::Vector2d step = j.inverse() * error;
-    double scale = 1.0;
-    bool accepted = false;
-    for (int line = 0; line < 10; ++line) {
-      const Eigen::Vector2d candidate = x - scale * step;
-      Eigen::Vector2d q;
-      if (candidate.allFinite() &&
-          camera::project_camera_point(K, Eigen::Vector3d(candidate.x(), candidate.y(), 1), &q) &&
-          (q - pixel).norm() < error.norm()) {
-        x = candidate;
-        accepted = true;
-        break;
-      }
-      scale *= 0.5;
-    }
-    if (!accepted)
-      return false;
-  }
-  return false;
-}
-
 bool inverse_camera(const camera::Intrinsics& K, const Eigen::Vector2d& pixel,
                     Eigen::Vector3d* bearing) {
-  if (K.model == camera::CameraModelType::kBrownConrady)
-    return inverse_brown(K, pixel, bearing);
   return camera::pixel_to_bearing(K, pixel, bearing);
 }
 

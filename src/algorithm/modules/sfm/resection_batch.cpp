@@ -651,10 +651,12 @@ int run_batch_resection(TrackStore& store, const std::vector<int>& image_indices
                         std::vector<Eigen::Matrix3d>* poses_R,
                         std::vector<Eigen::Vector3d>* poses_C, std::vector<bool>* registered,
                         int min_inliers, std::vector<int>* registered_images_out,
-                        double min_inlier_ratio,
-                        double post_resection_reproj_thresh_px) {
+                        double min_inlier_ratio, double post_resection_reproj_thresh_px,
+                        bool camera_aware) {
   if (!poses_R || !poses_C || !registered)
     return 0;
+  for (const auto& K : cameras)
+    camera_aware = camera_aware || K.is_fisheye() || K.is_equirectangular();
   if (registered_images_out)
     registered_images_out->clear();
   int added = 0;
@@ -670,8 +672,13 @@ int run_batch_resection(TrackStore& store, const std::vector<int>& image_indices
     // Match the COLMAP reference configuration's abs_pose_max_error.  Final
     // reprojection filtering remains separate and can still be strict.
     const double ransac_thresh_px = 12.0;
-    if (!resection_single_image(K, store, im, &R, &t, min_inliers, ransac_thresh_px, &inliers,
-                                &rmse_px, min_inlier_ratio)) {
+    const bool solved =
+        camera_aware ? resection_single_image_camera_aware(K, store, im, &R, &t, min_inliers,
+                                                           ransac_thresh_px, &inliers, &rmse_px,
+                                                           min_inlier_ratio)
+                     : resection_single_image(K, store, im, &R, &t, min_inliers, ransac_thresh_px,
+                                              &inliers, &rmse_px, min_inlier_ratio);
+    if (!solved) {
       LOG(INFO) << "  resection image " << im << ": FAILED (3D-2D=" << n_3d2d
                 << ", inliers=" << inliers << ", rmse=" << rmse_px << ", need " << min_inliers
                 << ", ratio>=" << min_inlier_ratio

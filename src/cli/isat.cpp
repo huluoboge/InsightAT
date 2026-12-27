@@ -565,18 +565,33 @@ int run_inspect_work(int argc, char* argv[]) {
 
   const bool has_project = fs::exists(work / "project.iat");
   const bool has_images = fs::exists(work / "images_all.json");
-  const bool has_feat = dir_has_files(work / "feat", ".isat_feat");
-  const bool has_match = fs::exists(work / "geo" / "pairs.json") || fs::exists(work / "match");
+  std::set<std::string> stale;
+  try {
+    stale = insight::tools::stale_pipeline_steps(work);
+  } catch (const std::exception& e) {
+    print_event(make_event("inspect.work", false, {{"work", work_dir}}, e.what(), "invalid_state"));
+    return kExitRun;
+  }
+  const bool stale_reconstruction = insight::tools::reconstruction_is_stale(stale);
+  const bool has_feat = !stale.count("create") && !stale.count("extract") &&
+                        dir_has_files(work / "feat", ".isat_feat");
+  const bool match_stale = stale.count("create") || stale.count("extract") || stale.count("match");
+  const bool has_match =
+      !match_stale && (fs::exists(work / "geo" / "pairs.json") || fs::exists(work / "match"));
   const fs::path sfm_dir = insight::tools::reconstruction_directory(work);
   const bool incremental = sfm_dir == work / "incremental_tracks" / "incremental_sfm";
   const fs::path tracks_dir =
       incremental ? work / "incremental_tracks" / "tracks" : work / "tracks";
-  const bool has_tracks = fs::exists(tracks_dir / "tracks.isat_tracks");
+  const bool tracks_stale = match_stale || stale.count("tracks");
+  const bool has_tracks = !tracks_stale && fs::exists(tracks_dir / "tracks.isat_tracks");
   const bool has_sfm =
-      fs::exists(sfm_dir / "poses.json") || fs::is_directory(sfm_dir / "colmap" / "sparse" / "0");
+      !stale_reconstruction &&
+      (fs::exists(sfm_dir / "poses.json") || fs::is_directory(sfm_dir / "colmap" / "sparse" / "0"));
   const json config = read_json_file(work / "pipeline_config.json");
   const json result = read_json_file(work / "result.json");
-  const json report = read_json_file(sfm_dir / "final_refinement" / "report.json");
+  const json report = stale_reconstruction
+                          ? json(nullptr)
+                          : read_json_file(sfm_dir / "final_refinement" / "report.json");
   const fs::path checkpoint = sfm_dir / "final_refinement" / "checkpoint";
 
   json current = read_json_file(work / "logs" / "current.json");
@@ -620,6 +635,8 @@ int run_inspect_work(int argc, char* argv[]) {
     resume_from = "tracks";
   else if (has_feat)
     resume_from = "match";
+  else if (stale.count("create"))
+    resume_from = "create";
   else if (has_images)
     resume_from = "extract";
   else if (has_project)
@@ -627,52 +644,64 @@ int run_inspect_work(int argc, char* argv[]) {
 
   json resumable = json::array();
   if (has_images) {
+    if (stale.count("create"))
+      resumable.push_back("create");
+    else if (stale.count("extract"))
+      resumable.push_back("extract");
     if (has_feat)
       resumable.push_back("match");
-    if (fs::exists(work / "geo" / "pairs.json"))
+    if (!match_stale && fs::exists(work / "geo" / "pairs.json"))
       resumable.push_back("tracks");
     if (has_tracks) {
       resumable.push_back("seed_eval");
       resumable.push_back("incremental_sfm");
     }
-    if (!incremental &&
+    if (!incremental && !tracks_stale && !stale.count("incremental_sfm") &&
         (fs::exists(sfm_dir / "poses.json") || fs::exists(checkpoint / "checkpoint.json")))
       resumable.push_back("final_refinement");
     if (has_sfm)
       resumable.push_back("undistort");
   }
   std::string post_status = "not_started";
-  if (report.is_object())
+  if (stale_reconstruction)
+    post_status = "stale";
+  else if (report.is_object())
     post_status = "completed";
   else if (fs::exists(checkpoint / "checkpoint.json"))
     post_status = "checkpoint_saved";
 
-  json data = {
-      {"work", fs::absolute(work).string()},
-      {"has_project", has_project},
-      {"has_images_all", has_images},
-      {"stages",
-       {{"features", has_feat},
-        {"matching", has_match},
-        {"tracks", has_tracks},
-        {"incremental_sfm", has_sfm},
-        {"final_refinement", report.is_object()}}},
-      {"run_id", run_id},
-      {"log_dir", log_dir},
-      {"can_resume", has_images && !has_sfm},
-      {"resume_from", resume_from},
-      {"resumable_steps", resumable},
-      {"fix_intrinsics", fix_intrinsics},
-      {"fix_intrinsics_source", fix_source},
-      {"gui_sidecar", fs::exists(work / "insightat-simple-project.json")},
-      {"strategy", config.is_object() ? config.value("strategy", "default") : "default"},
-      {"camera_source", config.is_object() ? config.value("camera_source", "") : ""},
-      {"pipeline_config", config},
-      {"reconstruction_directory", sfm_dir.lexically_relative(work).generic_string()},
-      {"checkpoint", fs::exists(checkpoint / "checkpoint.json") ? checkpoint.string() : ""},
-      {"postprocessing_status", post_status},
-      {"postprocessing", insight::tools::postprocessing_summary(report)},
-      {"result_status", result.is_object() ? result.value("status", "") : ""}};
+  json data = {{"work", fs::absolute(work).string()},
+               {"has_project", has_project},
+               {"has_images_all", has_images},
+               {"stages",
+                {{"features", has_feat},
+                 {"matching", has_match},
+                 {"tracks", has_tracks},
+                 {"incremental_sfm", has_sfm},
+                 {"final_refinement", report.is_object()}}},
+               {"run_id", run_id},
+               {"log_dir", log_dir},
+               {"can_resume", has_images && !has_sfm},
+               {"resume_from", resume_from},
+               {"resumable_steps", resumable},
+               {"fix_intrinsics", fix_intrinsics},
+               {"fix_intrinsics_source", fix_source},
+               {"gui_sidecar", fs::exists(work / "insightat-simple-project.json")},
+               {"strategy", config.is_object() ? config.value("strategy", "default") : "default"},
+               {"camera_source", config.is_object() ? config.value("camera_source", "") : ""},
+               {"pipeline_config", config},
+               {"reconstruction_directory", sfm_dir.lexically_relative(work).generic_string()},
+               {"checkpoint", !stale_reconstruction && fs::exists(checkpoint / "checkpoint.json")
+                                  ? checkpoint.string()
+                                  : ""},
+               {"postprocessing_status", post_status},
+               {"postprocessing", insight::tools::postprocessing_summary(report)},
+               {"result_status", result.is_object() ? result.value("status", "") : ""}};
+  if (!stale.empty()) {
+    data["stale_steps"] = stale;
+    if (stale_reconstruction && data["result_status"] == "completed")
+      data["result_status"] = "partial";
+  }
   print_event(make_event("inspect.work", true, data));
   return kExitOk;
 }
@@ -712,6 +741,45 @@ int run_inspect_result(int argc, char* argv[]) {
   if (!fs::is_directory(work)) {
     print_event(make_event("inspect.result", false, {{"work", work_dir}}, "work is not a directory",
                            "not_directory"));
+    return kExitRun;
+  }
+
+  try {
+    const auto stale = insight::tools::stale_pipeline_steps(work);
+    if (insight::tools::reconstruction_is_stale(stale)) {
+      json manifest = read_json_file(work / "result.json");
+      std::string status = "partial";
+      std::string code, error;
+      if (manifest.is_object()) {
+        const std::string previous = manifest.value("status", "");
+        if (previous == "failed" || previous == "running")
+          status = previous;
+        code = manifest.value("code", "");
+        error = manifest.value("error", "");
+      }
+      json config = read_json_file(work / "pipeline_config.json");
+      if (!config.is_object())
+        config = {{"strategy", "default"}, {"geometry_backend", "default"}};
+      json data = insight::tools::build_pipeline_result(
+          work, insight::tools::reconstruction_directory(work), config,
+          manifest.is_object() ? manifest.value("run_id", "") : "", status, code, error,
+          json::array());
+      data["work"] = fs::absolute(work).string();
+      data["unregistered_count"] = data["unregistered_images"].size();
+      data["model_path"] = "";
+      data["poses_path"] = "";
+      if (manifest.is_object() && manifest.contains("failed_step"))
+        data["failed_step"] = manifest["failed_step"];
+      if (cmd.used("images") || cmd.used("limit") || cmd.used("offset"))
+        data["images"] = json::array();
+      print_event(make_event("inspect.result", false, data,
+                             "reconstruction is stale; rerun the stale pipeline stages",
+                             "result_stale"));
+      return kExitRun;
+    }
+  } catch (const std::exception& e) {
+    print_event(
+        make_event("inspect.result", false, {{"work", work_dir}}, e.what(), "invalid_state"));
     return kExitRun;
   }
 

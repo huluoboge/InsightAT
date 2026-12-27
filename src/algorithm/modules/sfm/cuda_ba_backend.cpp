@@ -77,7 +77,13 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem, std
           converted.calibration_bounds[i].lower[k] > converted.calibration_bounds[i].upper[k])
         return fail(error, "invalid intrinsic bounds");
     }
-    calibration.fixed = graph.intrinsics_fixed_mask[i] & kCudaBaIntrMask;
+    uint32_t fixed = graph.intrinsics_fixed_mask[i];
+    if (!graph.original_cameras.empty()) {
+      if (graph.original_cameras.size() != n_intrinsics)
+        return fail(error, "invalid original camera array size");
+      fixed |= explicit_intrinsics_fix_mask(graph.original_cameras[i]);
+    }
+    calibration.fixed = fixed & kCudaBaIntrMask;
   }
 
   converted.poses.resize(n_poses);
@@ -125,8 +131,11 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem, std
         !std::isfinite(factor.target_fx) || !(factor.weight >= 0.0) ||
         !std::isfinite(factor.weight))
       return fail(error, "invalid focal prior");
+    double weight = 0.0;
+    if (!ba_focal_prior_pixel_weight(graph, factor, &weight))
+      return fail(error, "invalid focal prior");
     converted.focal_priors.push_back(
-        {static_cast<uint32_t>(factor.intrinsics), factor.target_fx, factor.weight});
+        {static_cast<uint32_t>(factor.intrinsics), factor.target_fx, weight});
   }
   converted.center_distance_priors.reserve(graph.center_distance_priors.size());
   for (const auto& factor : graph.center_distance_priors) {
@@ -238,27 +247,23 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
   for (const auto& point : solved.points3d)
     if (!point.allFinite())
       return fail(error, "cuda-ba returned non-finite point values");
-  solved.cameras.resize(problem.calibrations.size());
+  std::vector<BAFactorGraph::IntrinsicsBlock> solved_intrinsics(problem.calibrations.size());
   for (size_t i = 0; i < problem.calibrations.size(); ++i) {
     const double* values = problem.calibrations[i].values;
-    auto& camera = solved.cameras[i];
-    camera.fx = values[cba::Fx];
-    camera.fy = values[cba::Aspect] * values[cba::Fx];
-    camera.cx = values[cba::Cx];
-    camera.cy = values[cba::Cy];
-    camera.k1 = values[cba::K1];
-    camera.k2 = values[cba::K2];
-    camera.k3 = values[cba::K3];
-    camera.p1 = values[cba::P1];
-    camera.p2 = values[cba::P2];
-    camera.k4 = graph.intrinsics[i][kK4];
-    camera.width = graph.intrinsics_image_size[i][0];
-    camera.height = graph.intrinsics_image_size[i][1];
-    if (!std::isfinite(camera.fx) || !std::isfinite(camera.fy) || !std::isfinite(camera.cx) ||
-        !std::isfinite(camera.cy) || !std::isfinite(camera.k1) || !std::isfinite(camera.k2) ||
-        !std::isfinite(camera.k3) || !std::isfinite(camera.p1) || !std::isfinite(camera.p2))
-      return fail(error, "cuda-ba returned non-finite calibration values");
+    auto& block = solved_intrinsics[i];
+    block[kFx] = values[cba::Fx];
+    block[kSigma] = values[cba::Aspect];
+    block[kCx] = values[cba::Cx];
+    block[kCy] = values[cba::Cy];
+    block[kK1] = values[cba::K1];
+    block[kK2] = values[cba::K2];
+    block[kK3] = values[cba::K3];
+    block[kP1] = values[cba::P1];
+    block[kP2] = values[cba::P2];
+    block[kK4] = graph.intrinsics[i][kK4];
   }
+  if (!ba_factor_graph_result_cameras(graph, solved_intrinsics, &solved.cameras, error))
+    return false;
 
   const size_t residual_dimensions = graph.reprojection.size() * 2 + graph.focal_priors.size() +
                                      graph.center_distance_priors.size() +

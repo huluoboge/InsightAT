@@ -65,8 +65,8 @@ bool estimate_calibrated_fisheye_relative_pose(const std::vector<float>& coords,
                                                const camera::Intrinsics& K2, float thresh_px,
                                                int ransac_iter, CalibratedFisheyeRelativePose* out);
 
-/// Tracks helper: fisheye edges consume only the model-geometry / E mask.
-/// Brown edges keep the existing E-then-F fallback.
+/// Tracks helper: fisheye and calibrated edges consume only the E mask.
+/// Default Brown edges prefer F and fall back to E when F is absent.
 const uint8_t* select_official_track_inlier_mask(bool require_model_geometry, const uint8_t* e_mask,
                                                  size_t e_size, const uint8_t* f_mask,
                                                  size_t f_size, size_t* mask_size);

@@ -50,7 +50,7 @@ TEST(ViewGraphGeometry, CalibratedVirtualPinholeMetadataRoundTrips) {
   EXPECT_EQ(copy.F_inliers, 38);
 }
 
-TEST(ViewGraphGeometry, FIsSufficientForCandidateSelection) {
+TEST(ViewGraphGeometry, FIsSufficientForInitialPairSelection) {
   PairGeoInfo p;
   p.image1_index = 0;
   p.image2_index = 1;
@@ -61,10 +61,8 @@ TEST(ViewGraphGeometry, FIsSufficientForCandidateSelection) {
 
   ViewGraph graph;
   graph.add_pair(p);
-  const auto candidates = graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
-  ASSERT_EQ(candidates.size(), 1u);
-  EXPECT_EQ(candidates[0].image_index, 1u);
-  EXPECT_FALSE(candidates[0].E_ok);
+  EXPECT_EQ(graph.get_candidate_pair_indices_sorted({}).size(), 1u);
+  EXPECT_TRUE(graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{}).empty());
 }
 
 TEST(ViewGraphGeometry, CalibratedEOnlyEdgeBypassesPixelFDegeneracy) {
@@ -79,6 +77,9 @@ TEST(ViewGraphGeometry, CalibratedEOnlyEdgeBypassesPixelFDegeneracy) {
 
   ViewGraph graph;
   graph.add_pair(p);
+  EXPECT_FALSE(graph.choose_initial_pair({}).has_value());
+  EXPECT_TRUE(graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{}).empty());
+  graph.set_prefer_essential(true);
   const auto candidates = graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
   ASSERT_EQ(candidates.size(), 1u);
   EXPECT_EQ(candidates[0].image_index, 1u);
@@ -181,13 +182,65 @@ TEST(ViewGraphGeometry, EInliersDrivePairRankingWhenAvailable) {
   f_pair.F_ok = true;
   f_pair.F_inliers = 20;
 
+  e_pair.twoview_ok = e_pair.stable = true;
+  f_pair.E_ok = f_pair.twoview_ok = f_pair.stable = true;
+  e_pair.stability.median_parallax_deg = 5.0;
+  f_pair.stability.median_parallax_deg = 5.0;
+
   ViewGraph graph;
   graph.add_pair(e_pair);
   graph.add_pair(f_pair);
-  const auto candidates = graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
+  auto candidates = graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
+  ASSERT_EQ(candidates.size(), 2u);
+  EXPECT_EQ(candidates[0].image_index, 2u);
+  EXPECT_EQ(candidates[0].F_inliers, 20);
+  EXPECT_GT(graph.get_pair_score(1, 1, 0, 0, 0, 0), graph.get_pair_score(0, 1, 0, 0, 0, 0));
+
+  graph.set_prefer_essential(true);
+  candidates = graph.get_second_image_candidates_sorted(0, std::set<uint32_t>{});
   ASSERT_EQ(candidates.size(), 2u);
   EXPECT_EQ(candidates[0].image_index, 1u);
   EXPECT_EQ(candidates[0].F_inliers, 100);
+}
+
+TEST(ViewGraphGeometry, DefaultBrownRequiresStableTwoViewAndParallax) {
+  PairGeoInfo p;
+  p.image1_index = 0;
+  p.image2_index = 1;
+  p.F_ok = true;
+  p.F_inliers = 80;
+  p.E_ok = true;
+  p.E_inliers = 60;
+  p.twoview_ok = true;
+  p.stable = true;
+  p.stability.median_parallax_deg = 4.0;
+  p.geometry_type = GeometryType::kBrownFundamental;
+
+  auto second_count = [](const PairGeoInfo& pair) {
+    ViewGraph graph;
+    graph.add_pair(pair);
+    return graph.get_second_image_candidates_sorted(0, {}).size();
+  };
+  EXPECT_EQ(second_count(p), 1u);
+  PairGeoInfo q = p;
+  q.twoview_ok = false;
+  EXPECT_EQ(second_count(q), 0u);
+  q = p;
+  q.stable = false;
+  EXPECT_EQ(second_count(q), 0u);
+  q = p;
+  q.E_ok = false;
+  EXPECT_EQ(second_count(q), 0u);
+  q = p;
+  q.stability.median_parallax_deg = 0.0;
+  EXPECT_EQ(second_count(q), 0u);
+  q = p;
+  q.is_degenerate = true;
+  EXPECT_EQ(second_count(q), 0u);
+  ViewGraph graph;
+  graph.add_pair(q);
+  EXPECT_FALSE(graph.choose_initial_pair({}).has_value());
+  EXPECT_TRUE(graph.get_candidate_pair_indices_sorted({}).empty());
 }
 
 } // namespace insight::sfm

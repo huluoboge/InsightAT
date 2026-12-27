@@ -70,6 +70,8 @@ struct BAProblem {
   std::vector<BACameraDistancePrior> camera_distance_priors;
   bool optimize_intrinsics = false;
   double focal_prior_weight = 0.0;
+  BAFocalPriorMode focal_prior_mode = BAFocalPriorMode::kPixels;
+  BAResultMode result_mode = BAResultMode::kAuto;
   double huber_loss_delta = 4.0;
   double tikhonov_lambda = 0.0;
   int relax_intrinsics_obs_threshold = 50000;
@@ -99,6 +101,9 @@ struct BAFactorGraph {
   std::vector<uint32_t> intrinsics_fixed_mask;           ///< FixIntrinsicsMask bits
   std::vector<IntrinsicsBlock> intrinsics_lower;         ///< -inf = unbounded
   std::vector<IntrinsicsBlock> intrinsics_upper;         ///< +inf = unbounded
+  /// Original cameras, retaining calibration source and other non-optimized metadata.
+  std::vector<camera::Intrinsics> original_cameras;
+  BAResultMode result_mode = BAResultMode::kAuto;
 
   // Pose variables: x_cam = R * (X - C).
   std::vector<Eigen::Matrix3d> pose_R;
@@ -124,13 +129,15 @@ struct BAFactorGraph {
   std::vector<Reprojection> reprojection;
   double huber_delta = 4.0;
 
-  /// r = sqrt(weight) * (fx - target_fx), no robust loss.
+  /// r = sqrt(weight) * (fx - target_fx), or divided by target_fx in relative mode.
+  /// No robust loss.
   struct FocalPrior {
     int intrinsics = 0;
     double target_fx = 0.0;
     double weight = 0.0;
   };
   std::vector<FocalPrior> focal_priors;
+  BAFocalPriorMode focal_prior_mode = BAFocalPriorMode::kPixels;
 
   /// r = sqrt(weight) * (||C_a - C_b|| - distance) / distance, no robust loss.
   struct CenterDistancePrior {
@@ -155,6 +162,17 @@ bool build_ba_factor_graph(const BAProblem& problem, BAFactorGraph* graph,
 // Existing graph buffers are reused; the graph is only valid when this returns true.
 bool build_ba_factor_graph(const BAInput& input, BAFactorGraph* graph,
                            std::string* error = nullptr);
+
+/// Convert a solved set of intrinsic blocks back to cameras while preserving original metadata
+/// and enforcing fixed intrinsic parameters. Available without the CUDA backend.
+bool ba_factor_graph_result_cameras(const BAFactorGraph& graph,
+                                    const std::vector<BAFactorGraph::IntrinsicsBlock>& solved,
+                                    std::vector<camera::Intrinsics>* cameras,
+                                    std::string* error = nullptr);
+
+/// Effective pixel-unit weight for a solver whose focal prior is sqrt(weight)*(fx-target_fx).
+bool ba_focal_prior_pixel_weight(const BAFactorGraph& graph, const BAFactorGraph::FocalPrior& prior,
+                                 double* weight);
 
 /// Inverse of build_ba_factor_graph for graphs global_bundle_analytic can express.
 /// Fails (with a reason) for graphs using constraints Ceres replay cannot represent.

@@ -142,10 +142,9 @@ int run_batch_resection(TrackStore& store, const std::vector<int>& image_indices
                         const std::vector<int>& image_to_camera_index,
                         std::vector<Eigen::Matrix3d>* poses_R,
                         std::vector<Eigen::Vector3d>* poses_C, std::vector<bool>* registered,
-                        int min_inliers = 15,
-                        std::vector<int>* registered_images_out = nullptr,
+                        int min_inliers = 15, std::vector<int>* registered_images_out = nullptr,
                         double min_inlier_ratio = 0.02,
-                        double post_resection_reproj_thresh_px = 0.0);
+                        double post_resection_reproj_thresh_px = 0.0, bool camera_aware = false);
 
 } // namespace sfm
 } // namespace insight

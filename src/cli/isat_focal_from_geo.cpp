@@ -314,8 +314,19 @@ static bool collect_from_geopack_index(const std::string& geo_dir, const Project
       const std::string blob = "pair/" + std::to_string(e.image1_index) + "_" +
                                std::to_string(e.image2_index) + "/F_matrix";
       Eigen::Matrix3d F;
-      if (!F_from_payload(rd, payload, blob, &F))
+      if (e.F_calibrated) {
+        // F_matrix is normalized for this pair. Only a separately stored
+        // pixel-domain matrix is valid for focal estimation.
+        const std::string pixel_blob = "pair/" + std::to_string(e.image1_index) + "_" +
+                                       std::to_string(e.image2_index) + "/F_pixel_matrix";
+        if (!F_from_payload(rd, payload, pixel_blob, &F)) {
+          LOG(WARNING) << "Skipping calibrated normalized fundamental matrix for focal estimation: "
+                       << blob;
+          continue;
+        }
+      } else if (!F_from_payload(rd, payload, blob, &F)) {
         continue;
+      }
       // Weight = inliers × quality (quality already folds H/parallax/E/…).
       const int w = std::max(1, static_cast<int>(std::lround(cand.score)));
       local.push_back(
@@ -383,8 +394,29 @@ static bool collect_from_legacy_isat_geo(const std::string& geo_dir, const Proje
       continue;
     std::vector<uint8_t> payload;
     rd.read_full_payload_into(payload);
+    bool calibrated_f = false;
+    const auto& meta = rd.get_metadata();
+    if (meta.is_object() && meta.contains("geometry") && meta["geometry"].is_object()) {
+      const auto& gm = meta["geometry"];
+      if (gm.contains("F") && gm["F"].is_object()) {
+        const auto& jf = gm["F"];
+        calibrated_f = jf.contains("calibrated") && jf["calibrated"].is_boolean() &&
+                       jf["calibrated"].get<bool>();
+        calibrated_f = calibrated_f ||
+                       (jf.contains("residual_domain") &&
+                        jf["residual_domain"] == "virtual_pinhole_normalized");
+        calibrated_f = calibrated_f ||
+                       (jf.contains("geometry_type") &&
+                        jf["geometry_type"] == "calibrated_virtual_pinhole_f");
+      }
+    }
     Eigen::Matrix3d F;
-    if (!F_from_payload(rd, payload, "F_matrix", &F))
+    if (calibrated_f && !rd.has_blob("F_pixel_matrix")) {
+      LOG(WARNING) << "Skipping calibrated normalized fundamental matrix for focal estimation: "
+                   << path.string();
+      continue;
+    }
+    if (!F_from_payload(rd, payload, calibrated_f ? "F_pixel_matrix" : "F_matrix", &F))
       continue;
     // Legacy files lack H/parallax summary in the filename path.
     local[static_cast<size_t>(fi)] =

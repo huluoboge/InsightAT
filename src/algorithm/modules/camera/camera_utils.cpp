@@ -47,6 +47,93 @@ void distort_normalised(double u, double v,
   *v_d = radial * v + 2.0 * p1 * u * v + p2 * (r2 + 2.0 * v * v);
 }
 
+double brown_distortion_determinant(double x, double y, const Intrinsics& K,
+                                    double* a, double* b, double* c, double* d) {
+  const double r2 = x * x + y * y;
+  const double r4 = r2 * r2;
+  const double radial = 1.0 + K.k1 * r2 + K.k2 * r4 + K.k3 * r4 * r2;
+  const double dr = K.k1 + 2.0 * K.k2 * r2 + 3.0 * K.k3 * r4;
+  *a = radial + 2.0 * x * x * dr + 2.0 * K.p2 * y + 6.0 * K.p1 * x;
+  *b = 2.0 * x * y * dr + 2.0 * K.p2 * x + 2.0 * K.p1 * y;
+  *c = 2.0 * x * y * dr + 2.0 * K.p1 * x + 2.0 * K.p2 * y;
+  *d = radial + 2.0 * y * y * dr + 2.0 * K.p1 * x + 6.0 * K.p2 * y;
+  return (*a) * (*d) - (*b) * (*c);
+}
+
+bool newton_brown_inverse(const Intrinsics& K, double xd, double yd, double tolerance,
+                          double* x_out, double* y_out) {
+  double x = *x_out, y = *y_out;
+  if (!finite2(x, y))
+    return false;
+  const double pixel_limit = std::max(1e-6, tolerance * std::max(K.fx, K.fy));
+  for (int i = 0; i <= 50; ++i) {
+    double u = 0.0, v = 0.0;
+    distort_normalised(x, y, K.k1, K.k2, K.k3, K.p1, K.p2, &u, &v);
+    const double ex = u - xd, ey = v - yd;
+    const double error = std::hypot(ex, ey);
+    if (!std::isfinite(error))
+      return false;
+    double a, b, c, d;
+    const double det = brown_distortion_determinant(x, y, K, &a, &b, &c, &d);
+    const double pixel_error = std::hypot(K.fx * ex, K.fy * ey);
+    const bool converged = error <= tolerance;
+    if (converged || (i == 50 && pixel_error <= pixel_limit)) {
+      // The central branch of the Brown model preserves orientation.
+      if (!std::isfinite(det) || det <= 0.0)
+        return false;
+      *x_out = x;
+      *y_out = y;
+      return true;
+    }
+    if (i == 50)
+      break;
+
+    double sx = 0.0, sy = 0.0;
+    if (std::isfinite(det) && std::abs(det) > 1e-15) {
+      sx = (d * ex - b * ey) / det;
+      sy = (a * ey - c * ex) / det;
+    } else {
+      const double gx = a * ex + c * ey;
+      const double gy = b * ex + d * ey;
+      const double hx = a * gx + b * gy;
+      const double hy = c * gx + d * gy;
+      const double hh = hx * hx + hy * hy;
+      if (!(hh > 0.0) || !std::isfinite(hh))
+        return false;
+      const double rate = (gx * gx + gy * gy) / hh;
+      sx = rate * gx;
+      sy = rate * gy;
+    }
+    bool accepted = false;
+    double scale = 1.0;
+    for (int line = 0; line < 16; ++line) {
+      const double nx = x - scale * sx;
+      const double ny = y - scale * sy;
+      if (finite2(nx, ny)) {
+        double nu = 0.0, nv = 0.0;
+        distort_normalised(nx, ny, K.k1, K.k2, K.k3, K.p1, K.p2, &nu, &nv);
+        const double next_error = std::hypot(nu - xd, nv - yd);
+        if (std::isfinite(next_error) && next_error < error) {
+          x = nx;
+          y = ny;
+          accepted = true;
+          break;
+        }
+      }
+      scale *= 0.5;
+    }
+    if (!accepted) {
+      if (pixel_error <= pixel_limit && std::isfinite(det) && det > 0.0) {
+        *x_out = x;
+        *y_out = y;
+        return true;
+      }
+      return false;
+    }
+  }
+  return false;
+}
+
 inline double fisheye_theta_distorted(double theta, const Intrinsics& K) {
   const double theta2 = theta * theta;
   return theta * (1.0 + K.k1 * theta2 + K.k2 * theta2 * theta2 +
@@ -459,6 +546,7 @@ bool pixel_to_bearing(const Intrinsics& K, const Eigen::Vector2d& pixel,
   double xu = xd, yu = yd;
   if (max_iterations <= 0 || tolerance <= 0.0)
     return false;
+  bool converged = false;
   for (int i = 0; i < max_iterations; ++i) {
     double x_distorted = 0.0, y_distorted = 0.0;
     distort_normalised(xu, yu, K.k1, K.k2, K.k3, K.p1, K.p2,
@@ -467,10 +555,30 @@ bool pixel_to_bearing(const Intrinsics& K, const Eigen::Vector2d& pixel,
     const double dy = y_distorted - yd;
     xu -= dx;
     yu -= dy;
-    if (std::hypot(dx, dy) <= tolerance)
+    if (std::hypot(dx, dy) <= tolerance) {
+      converged = true;
       break;
-    if (i + 1 == max_iterations)
-      return false;
+    }
+    if (!finite2(xu, yu))
+      break;
+  }
+  if (!converged) {
+    double final_x = 0.0, final_y = 0.0;
+    distort_normalised(xu, yu, K.k1, K.k2, K.k3, K.p1, K.p2, &final_x, &final_y);
+    if (!(std::hypot(final_x - xd, final_y - yd) <= tolerance)) {
+      double nx = xu, ny = yu;
+      if (newton_brown_inverse(K, xd, yd, tolerance, &nx, &ny)) {
+        xu = nx;
+        yu = ny;
+      } else {
+        nx = xd;
+        ny = yd;
+        if (!newton_brown_inverse(K, xd, yd, tolerance, &nx, &ny))
+          return false;
+        xu = nx;
+        yu = ny;
+      }
+    }
   }
   Eigen::Vector3d ray(xu, yu, 1.0);
   const double norm = ray.norm();

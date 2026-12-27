@@ -3,6 +3,7 @@
 
 #include "../camera/camera_utils.h"
 
+#include "poselib_camera.h"
 #include <PoseLib/robust.h>
 
 #include <algorithm>
@@ -14,16 +15,12 @@ namespace sfm {
 namespace {
 
 poselib::Camera poselib_camera_from_intrinsics(const camera::Intrinsics& K) {
-  if (K.is_fisheye()) {
-    return poselib::Camera(poselib::CameraModelId::OPENCV_FISHEYE,
-                           {K.fx, K.fy, K.cx, K.cy, K.k1, K.k2, K.k3, K.k4}, K.width, K.height);
+  if (K.is_equirectangular()) {
+    // Preserve this geometry path's previous handling of panoramic cameras.
+    return poselib::Camera(poselib::CameraModelId::PINHOLE, {K.fx, K.fy, K.cx, K.cy}, K.width,
+                           K.height);
   }
-  if (K.has_distortion()) {
-    return poselib::Camera(poselib::CameraModelId::OPENCV,
-                           {K.fx, K.fy, K.cx, K.cy, K.k1, K.k2, K.p2, K.p1}, K.width, K.height);
-  }
-  return poselib::Camera(poselib::CameraModelId::PINHOLE, {K.fx, K.fy, K.cx, K.cy}, K.width,
-                         K.height);
+  return to_poselib_camera(K);
 }
 
 Eigen::Matrix3d skew_symmetric(const Eigen::Vector3d& t) {
@@ -257,15 +254,21 @@ const uint8_t* select_official_track_inlier_mask(bool require_model_geometry, co
   if (!mask_size)
     return nullptr;
   *mask_size = 0;
-  if (mask_has_inlier(e_mask, e_size)) {
-    *mask_size = e_size;
-    return e_mask;
-  }
-  if (require_model_geometry)
+  if (require_model_geometry) {
+    if (mask_has_inlier(e_mask, e_size)) {
+      *mask_size = e_size;
+      return e_mask;
+    }
     return nullptr;
-  if (mask_has_inlier(f_mask, f_size)) {
+  }
+  // Default Brown pairs use the fundamental-matrix mask whenever it exists.
+  if (f_mask && f_size > 0) {
     *mask_size = f_size;
     return f_mask;
+  }
+  if (e_mask && e_size > 0) {
+    *mask_size = e_size;
+    return e_mask;
   }
   return nullptr;
 }

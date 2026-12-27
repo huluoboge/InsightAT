@@ -639,13 +639,21 @@ static bool write_colmap_binary(const std::string& sparse_dir,
           {
             const int ci_err = tasks[task_idx].camera_idx;
             const auto& Kc = cam_intr[static_cast<size_t>(ci_err)];
-            Eigen::Vector2d projected;
-            if (insight::camera::project_camera_point(cam_intr[static_cast<size_t>(ci_err)], pc,
-                                                      &projected)) {
-              if (Kc.is_equirectangular())
+            if (Kc.is_equirectangular()) {
+              Eigen::Vector2d projected;
+              if (insight::camera::project_camera_point(Kc, pc, &projected)) {
                 projected.array() += 0.5;
-              const double du = insight::camera::horizontal_pixel_residual(Kc, uu, projected.x());
-              const double dv = vu - projected.y();
+                const double du =
+                    insight::camera::horizontal_pixel_residual(Kc, uu, projected.x());
+                const double dv = vu - projected.y();
+                sum_err += std::sqrt(du * du + dv * dv);
+                ++n_err;
+              }
+            } else if (pc(2) > 1e-12) {
+              // Exported observations and cameras are undistorted pinholes.
+              const double inv_z = 1.0 / pc(2);
+              const double du = uu - (Kc.fx * pc(0) * inv_z + Kc.cx);
+              const double dv = vu - (Kc.fy * pc(1) * inv_z + Kc.cy);
               sum_err += std::sqrt(du * du + dv * dv);
               ++n_err;
             }

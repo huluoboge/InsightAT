@@ -1004,6 +1004,98 @@ json pipeline_capabilities() {
       {"result", "result.json"}};
 }
 
+json project_camera_fingerprints(const json& project) {
+  json cameras = json::array();
+  json optimization = json::array();
+  for (const auto& c : array_or_empty(project, "cameras")) {
+    json camera = camera_to_project_json(camera_from_project_json(c));
+    optimization.push_back(camera["allow_refinement"]);
+    camera.erase("allow_refinement");
+    cameras.push_back(std::move(camera));
+  }
+  json mapping = json::array();
+  const size_t count = cameras.size();
+  for (const auto& image : array_or_empty(project, "images")) {
+    int index = image.value("camera_index", 0);
+    if (index < 0 || static_cast<size_t>(index) >= count)
+      index = 0;
+    mapping.push_back(index);
+  }
+  return {{"project_cameras_sha256",
+           json_sha256({{"cameras", cameras}, {"image_to_camera_index", mapping}})},
+          {"project_camera_optimization_sha256", json_sha256(optimization)}};
+}
+
+json project_camera_fingerprints(const fs::path& project_path, const json& pending_project) {
+  if (!pending_project.is_null())
+    return project_camera_fingerprints(pending_project);
+  if (!fs::exists(project_path))
+    return json::object();
+  return project_camera_fingerprints(read_json_strict(project_path));
+}
+
+std::set<std::string> stale_pipeline_steps(const fs::path& work) {
+  std::set<std::string> stale;
+  const fs::path path = work / "pipeline_stages.json";
+  if (!fs::exists(path))
+    return stale;
+  const json state = read_json_strict(path);
+  if (!state.is_object() || !state.contains("stale_steps") || !state["stale_steps"].is_array())
+    invalid("invalid pipeline stage state: " + path.string());
+  for (const auto& step : state["stale_steps"]) {
+    if (!step.is_string())
+      invalid("invalid pipeline stage state: " + path.string());
+    stale.insert(step.get<std::string>());
+  }
+  return stale;
+}
+
+void write_stale_pipeline_steps(const fs::path& work, const std::set<std::string>& stale) {
+  const fs::path path = work / "pipeline_stages.json";
+  if (stale.empty()) {
+    std::error_code ec;
+    fs::remove(path, ec);
+    if (ec)
+      throw std::runtime_error("cannot remove " + path.string() + ": " + ec.message());
+    return;
+  }
+  write_json_atomic(path, {{"schema_version", 1}, {"stale_steps", stale}});
+}
+
+bool reconstruction_is_stale(const std::set<std::string>& stale) {
+  for (const char* step :
+       {"create", "extract", "match", "tracks", "incremental_sfm", "final_refinement"})
+    if (stale.count(step))
+      return true;
+  return false;
+}
+
+std::optional<int> read_colmap_point_count(const fs::path& sfm_out) {
+  const fs::path colmap = sfm_out / "colmap" / "sparse" / "0";
+  {
+    std::ifstream binary(colmap / "points3D.bin", std::ios::binary);
+    unsigned char header[8] = {};
+    if (binary.read(reinterpret_cast<char*>(header), sizeof(header))) {
+      uint64_t count = 0;
+      for (int i = 0; i < 8; ++i)
+        count |= static_cast<uint64_t>(header[i]) << (8 * i);
+      if (count <= static_cast<uint64_t>(std::numeric_limits<int>::max()))
+        return static_cast<int>(count);
+    }
+  }
+  std::ifstream text(colmap / "points3D.txt");
+  if (text) {
+    int points = 0;
+    std::string line;
+    while (std::getline(text, line)) {
+      if (!line.empty() && line[0] != '#')
+        ++points;
+    }
+    return points;
+  }
+  return std::nullopt;
+}
+
 fs::path reconstruction_directory(const fs::path& work) {
   const json config = read_json_optional(work / "pipeline_config.json");
   if (config.is_object() && config.value("track_mode", "prebuilt") == "incremental")
@@ -1077,7 +1169,10 @@ json build_pipeline_result(const fs::path& work, const fs::path& sfm_out, const 
                            const std::string& code, const std::string& error,
                            const json& warnings) {
   const json project = read_json_optional(work / "images_all.json");
-  const json poses = read_json_optional(sfm_out / "poses.json");
+  const auto stale = stale_pipeline_steps(work);
+  const bool stale_reconstruction = reconstruction_is_stale(stale);
+  const json poses =
+      stale_reconstruction ? json(nullptr) : read_json_optional(sfm_out / "poses.json");
   const json images = array_or_empty(project, "images");
   const json registered = array_or_empty(poses, "poses");
   std::set<int> registered_ids;
@@ -1091,13 +1186,16 @@ json build_pipeline_result(const fs::path& work, const fs::path& sfm_out, const 
       artifacts[name] = rel.empty() ? path.generic_string() : rel.generic_string();
     }
   };
-  artifact("poses", sfm_out / "poses.json");
-  artifact("colmap", sfm_out / "colmap" / "sparse" / "0");
-  artifact("tracks", sfm_out / "tracks.isat_tracks");
-  artifact("bundler", sfm_out / "bundler" / "bundle.out");
-  artifact("final_refinement_report", sfm_out / "final_refinement" / "report.json");
-  artifact("checkpoint", sfm_out / "final_refinement" / "checkpoint");
-  artifact("pinhole_tiles", sfm_out / "pinhole_tiles");
+  if (!stale_reconstruction) {
+    artifact("poses", sfm_out / "poses.json");
+    artifact("colmap", sfm_out / "colmap" / "sparse" / "0");
+    artifact("tracks", sfm_out / "tracks.isat_tracks");
+    artifact("bundler", sfm_out / "bundler" / "bundle.out");
+    artifact("final_refinement_report", sfm_out / "final_refinement" / "report.json");
+    artifact("checkpoint", sfm_out / "final_refinement" / "checkpoint");
+    if (!stale.count("undistort"))
+      artifact("pinhole_tiles", sfm_out / "pinhole_tiles");
+  }
   artifact("timing", work / "sfm_timing.json");
   artifact("pipeline_config", work / "pipeline_config.json");
 
@@ -1145,42 +1243,23 @@ json build_pipeline_result(const fs::path& work, const fs::path& sfm_out, const 
         unregistered.push_back(i);
 
   int points = 0;
-  const json report = read_json_optional(sfm_out / "final_refinement" / "report.json");
+  const json report = stale_reconstruction
+                          ? json(nullptr)
+                          : read_json_optional(sfm_out / "final_refinement" / "report.json");
   // Fisheye reconstructions are exported to COLMAP without a Bundler file.
-  const fs::path colmap = sfm_out / "colmap" / "sparse" / "0";
-  bool counted = false;
-  {
-    std::ifstream binary(colmap / "points3D.bin", std::ios::binary);
-    unsigned char header[8] = {};
-    if (binary.read(reinterpret_cast<char*>(header), sizeof(header))) {
-      uint64_t count = 0;
-      for (int i = 0; i < 8; ++i)
-        count |= static_cast<uint64_t>(header[i]) << (8 * i);
-      if (count <= static_cast<uint64_t>(std::numeric_limits<int>::max())) {
-        points = static_cast<int>(count);
-        counted = true;
-      }
+  if (!stale_reconstruction) {
+    const auto colmap_points = read_colmap_point_count(sfm_out);
+    bool counted = colmap_points.has_value();
+    points = colmap_points.value_or(0);
+    if (!counted && report.is_object() && report.contains("final") && report["final"].is_object())
+      points = report["final"].value("points", 0);
+    if (!counted && points == 0) {
+      std::ifstream bundle(sfm_out / "bundler" / "bundle.out");
+      std::string header;
+      int cams = 0;
+      if (bundle && std::getline(bundle, header))
+        bundle >> cams >> points;
     }
-  }
-  if (!counted) {
-    std::ifstream text(colmap / "points3D.txt");
-    if (text) {
-      counted = true;
-      std::string line;
-      while (std::getline(text, line)) {
-        if (!line.empty() && line[0] != '#')
-          ++points;
-      }
-    }
-  }
-  if (!counted && report.is_object() && report.contains("final") && report["final"].is_object())
-    points = report["final"].value("points", 0);
-  if (!counted && points == 0) {
-    std::ifstream bundle(sfm_out / "bundler" / "bundle.out");
-    std::string header;
-    int cams = 0;
-    if (bundle && std::getline(bundle, header))
-      bundle >> cams >> points;
   }
 
   json all_warnings = warnings.is_array() ? warnings : json::array();
@@ -1191,9 +1270,15 @@ json build_pipeline_result(const fs::path& work, const fs::path& sfm_out, const 
       all_warnings.push_back(std::string(key) + " " + s + ": " +
                              post[key].value("reason", std::string("candidate rejected")));
   }
+  if (!stale.empty()) {
+    std::string names;
+    for (const auto& step : stale)
+      names += (names.empty() ? "" : ", ") + step;
+    all_warnings.push_back("Stale pipeline stages must be rerun: " + names);
+  }
   json result = {{"schema_version", 1},
                  {"run_id", run_id},
-                 {"status", status},
+                 {"status", status == "completed" && stale_reconstruction ? "partial" : status},
                  {"strategy", config.value("strategy", "default")},
                  {"geometry_backend", config.value("geometry_backend", "")},
                  {"input_images", images.size()},
@@ -1207,6 +1292,8 @@ json build_pipeline_result(const fs::path& work, const fs::path& sfm_out, const 
                  {"postprocessing", post},
                  {"artifacts", artifacts},
                  {"warnings", all_warnings}};
+  if (!stale.empty())
+    result["stale_steps"] = stale;
   if (status == "failed") {
     result["code"] = code.empty() ? "run_failed" : code;
     result["error"] = error;

@@ -23,6 +23,7 @@
 
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
+#include "pipeline_strategy.h"
 #include "seed_eval_common.h"
 
 namespace fs = std::filesystem;
@@ -287,6 +288,22 @@ int main(int argc, char* argv[]) {
 
   fs::create_directories(output_dir);
 
+  // Fisheye and mixed reconstructions export COLMAP without a Bundler file.
+  bool prefer_colmap = cmd.used("calibrated-tracks");
+  {
+    const json project = insight::tools::read_json_optional(project_path);
+    if (project.is_object() && project.contains("cameras") && project["cameras"].is_array()) {
+      for (const auto& camera : project["cameras"]) {
+        if (!camera.is_object())
+          continue;
+        const auto model = camera.find("camera_model");
+        if (model != camera.end() && model->is_string() &&
+            (*model == "opencv_fisheye" || *model == "fisheye" || *model == "equirectangular"))
+          prefer_colmap = true;
+      }
+    }
+  }
+
   const std::string resolved_incremental_sfm_bin =
       resolve_incremental_sfm_bin(isat_incremental_sfm_bin, fs::absolute(argv[0]));
   LOG(INFO) << "Resolved incremental_sfm binary: " << resolved_incremental_sfm_bin;
@@ -362,7 +379,16 @@ int main(int argc, char* argv[]) {
 
     const auto reg = read_registered_images_from_poses(row.out_dir / "poses.json");
     const fs::path bundle_path = row.out_dir / "bundler" / "bundle.out";
-    const auto tri = read_triangulated_points_from_bundle(bundle_path);
+    std::optional<int> tri;
+    if (prefer_colmap) {
+      tri = insight::tools::read_colmap_point_count(row.out_dir);
+      if (!tri)
+        tri = read_triangulated_points_from_bundle(bundle_path);
+    } else {
+      tri = read_triangulated_points_from_bundle(bundle_path);
+      if (!tri)
+        tri = insight::tools::read_colmap_point_count(row.out_dir);
+    }
     row.metrics.registered_images = reg.value_or(0);
     row.metrics.triangulated_points = tri.value_or(0);
     row.metrics.points_per_image = row.metrics.registered_images > 0
