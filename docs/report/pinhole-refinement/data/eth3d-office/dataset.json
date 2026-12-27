@@ -1,0 +1,291 @@
+{
+  "name": "eth3d-office",
+  "source": "/home/recon/data/00scene/sfm/eth3d/raw/office",
+  "images": 26,
+  "ground_truth_images": 26,
+  "cameras": [
+    {
+      "camera_model": "brown",
+      "parameter_source": "imported",
+      "allow_refinement": false,
+      "fx": 884.189680115737,
+      "fy": 883.4352870236372,
+      "cx": 804.2925574666452,
+      "cy": 531.4521659430777,
+      "width": 1600,
+      "height": 1066,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0
+    }
+  ],
+  "total_images": 26,
+  "sampling": "all",
+  "distortion": "none (undistorted ETH3D images)",
+  "ground_truth": "ETH3D reference camera poses",
+  "files": [
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0219.png",
+      "name": "DSC_0219.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "487eecf88ebd229fab6af66dd1459e2ea6073bde6b011de49b3914c549baa222"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0220.png",
+      "name": "DSC_0220.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "6c0d3a14f99974de1cff7e3dd80c844fa16a9fdb4702eb80b27da8967f478d59"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0221.png",
+      "name": "DSC_0221.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "4aad199a332e40a4986d98e9de446ce64eacf095886cc1283e553a20db1dab9e"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0222.png",
+      "name": "DSC_0222.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "d7177d7bc8b3961722c9ee161ff4a290f7bd40e4e00d71da06b856ba3413840b"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0223.png",
+      "name": "DSC_0223.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "ebd1f47c5464a63d57762be873fe0ac6dd1d69e48454046e2ada9ef73eeabbc0"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0228.png",
+      "name": "DSC_0228.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "10697dfcfae583c2da36094a751b1d5a5a4b991af6c8adbb7a923d380a94fc5c"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0229.png",
+      "name": "DSC_0229.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "920e436c72692fa0e98cb3d823458eb594b717b8cbf7b6741f9c0cf11bf7d689"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0230.png",
+      "name": "DSC_0230.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "c883cdaf72f4bc3f23c4ccc99734c24f98601b1985f04cea8272af2fb85c7028"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0231.png",
+      "name": "DSC_0231.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "deace731e716995d4e6f27c552e8ef77e6049b33a5ef91152d448587c9abe2d2"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0235.png",
+      "name": "DSC_0235.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "8e82d3d490a5c7cd004617b9315e1b3bd8dc1218ec5f5b39cfc71c5b6c416568"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0236.png",
+      "name": "DSC_0236.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "8b917ebb2432ce580a6f7c6c628f0914883ba8c80311b0ce6187543f64b0ca51"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0237.png",
+      "name": "DSC_0237.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "45658a2d685bccb4bb14051e2e0b71a7b7deb51eaec516d9e0f9855488e6f211"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0238.png",
+      "name": "DSC_0238.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "2cdebf91635498a9f1f9fd78ffb4557c16ab06a677e9e6cd4112be5e780dbe97"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0239.png",
+      "name": "DSC_0239.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "b0681d0b8cf280b1410572d11d91580ecdde33424715f1fc3db350c8d51ea558"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0240.png",
+      "name": "DSC_0240.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "bbe8b6a6dc74fc2830e442b35e45bd348dd0e07d512e6cd30400b6482c357a15"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0241.png",
+      "name": "DSC_0241.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "caac224849865b7ca4df0f19024daee641a3318706a17b772c1f8e2a826c0615"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0242.png",
+      "name": "DSC_0242.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "10df8e5dc4bf42fc64ed57e43a567a0f652d5b0171f22b2c3020607dadb70d99"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0243.png",
+      "name": "DSC_0243.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "0d724632c360d054bd5ff896d408dcd7380d216bc24a9ea5839cd81d92bbd196"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0248.png",
+      "name": "DSC_0248.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "db63af8a129e183dd08cbbd12543dff76f820c7aa9d3d0f865b18b3cf64794ea"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0249.png",
+      "name": "DSC_0249.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "017a76f232ab64b133934b78105f09910cb96aa9cb8637fab7514f879bfb49c3"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0250.png",
+      "name": "DSC_0250.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "4cf7749f3091b84f07aca6ad5e495fff2899e36187a55f83fa1c06058387e192"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0251.png",
+      "name": "DSC_0251.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "29a6ec3f1e781abfbc9014ecea31c8fa7ab7dd5aa92d9e1706c79f5c619f41fb"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0252.png",
+      "name": "DSC_0252.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "4d31be0ef2b4a47a0663c95183b9705a0881df04d112b8c5fc9cd57b261d2dde"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0253.png",
+      "name": "DSC_0253.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "950e19cc686b6a1074f32b60aec396652713a57e9920eabec297ac9cdc0cd738"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0254.png",
+      "name": "DSC_0254.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "ab07f2d754c7223e477e773158b5eae6570d693fc3714b880d22b903764995a2"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/office/images/DSC_0255.png",
+      "name": "DSC_0255.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "0e135eec7e412be12d12faf2f17c6fd0f359ec1387f7dd7b47f2df43c7d56fd9"
+    }
+  ]
+}

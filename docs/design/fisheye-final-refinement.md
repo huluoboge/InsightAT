@@ -399,3 +399,7 @@ isat_incremental_sfm -t room.isat_tracks -p images_all.json -m geo/pairs.json -g
 完整实验结果见 [鱼眼最终重新注册与高精度优化实验](../report/fisheye-room2/fisheye-final-refinement-experiments.md)。其他序列的验证见 [TUM-VI room4 和 room6 鱼眼重新注册与高精度优化测试](../report/fisheye-room4-room6/fisheye-room4-room6-experiments.md)。
 
 实现结果：完整 room2 的位置 RMSE 从 15.91 mm 降到 4.52 mm，大于 50 mm 的影像从 35 张降到 0 张；完整 room1 的 RMSE 从 5.41 mm 降到 4.85 mm。新增阶段分别耗时 418.77 秒和 293.88 秒（6 个 BA 线程）。
+
+## 13. 针孔相机的实验性适配
+
+日期：2026-12-27。`isat_tracks` 和 `isat_incremental_sfm` 增加默认关闭的 `--pinhole-direct-match`，使全 Brown 模型的预建轨迹项目可以使用直接匹配选图、分层逻辑轨迹和最终阶段。`isat_tracks` 需同时使用 `--hierarchical-uf`。未启用时，默认针孔流程和鱼眼流程保持原有行为。实验结果见 [针孔相机使用鱼眼重建策略的评测](../report/pinhole-refinement/pinhole-refinement-experiments.md)。

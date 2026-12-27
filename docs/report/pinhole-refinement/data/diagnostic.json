@@ -1,0 +1,386 @@
+{
+  "eth3d-office": {
+    "D": {
+      "acceptance": [
+        {
+          "after_observations": 9552,
+          "before_observations": 8088,
+          "holdout_after_gt4": 0,
+          "holdout_after_mean": 1.0821266118902422,
+          "holdout_after_median": 0.8493334342586324,
+          "holdout_before_gt4": 0,
+          "holdout_before_mean": 0.7935418789694206,
+          "holdout_before_median": 0.5914664465015738,
+          "holdout_changed_point": 128,
+          "holdout_count": 174,
+          "holdout_limit": 0.9728960668663628,
+          "other_after_mean": 0.5992577516430568,
+          "other_after_median": 0.364955797212233,
+          "other_before_mean": 0.7716913354370123,
+          "other_before_median": 0.5330282011000264,
+          "other_count": 7880
+        }
+      ],
+      "same_as_original": {
+        "available": true,
+        "registered_before": 26,
+        "registered_after": 26,
+        "same_images": true,
+        "max_center_difference": 0.0,
+        "max_rotation_difference": 0.0,
+        "cameras_equal": true
+      }
+    },
+    "F": {
+      "acceptance": [
+        {
+          "after_observations": 8049,
+          "before_observations": 8088,
+          "holdout_after_gt4": 0,
+          "holdout_after_mean": 1.1123507990703723,
+          "holdout_after_median": 0.9304833598639073,
+          "holdout_before_gt4": 0,
+          "holdout_before_mean": 0.7820201370976994,
+          "holdout_before_median": 0.567851371394985,
+          "holdout_changed_point": 0,
+          "holdout_count": 173,
+          "holdout_limit": 0.9602221508074693,
+          "other_after_mean": 0.5835378050210094,
+          "other_after_median": 0.35198033096330655,
+          "other_before_mean": 0.7702665147386148,
+          "other_before_median": 0.5328547428330522,
+          "other_count": 7876
+        }
+      ],
+      "same_as_original": {
+        "available": true,
+        "registered_before": 26,
+        "registered_after": 26,
+        "same_images": true,
+        "max_center_difference": 0.0,
+        "max_rotation_difference": 0.0,
+        "cameras_equal": true
+      }
+    }
+  },
+  "eth3d-kicker": {
+    "D": {
+      "acceptance": [
+        {
+          "after_observations": 25330,
+          "before_observations": 21656,
+          "holdout_after_gt4": 0,
+          "holdout_after_mean": 1.012611041035718,
+          "holdout_after_median": 0.697760423016163,
+          "holdout_before_gt4": 0,
+          "holdout_before_mean": 0.6049789521661746,
+          "holdout_before_median": 0.42203772207268286,
+          "holdout_changed_point": 388,
+          "holdout_count": 388,
+          "holdout_limit": 0.7654768473827921,
+          "other_after_mean": 0.5802311008618064,
+          "other_after_median": 0.35743589597606645,
+          "other_before_mean": 0.7252943173096863,
+          "other_before_median": 0.49435623010051416,
+          "other_count": 21167
+        }
+      ],
+      "same_as_original": {
+        "available": true,
+        "registered_before": 30,
+        "registered_after": 30,
+        "same_images": true,
+        "max_center_difference": 0.0,
+        "max_rotation_difference": 0.0,
+        "cameras_equal": true
+      }
+    },
+    "F": {
+      "acceptance": [
+        {
+          "after_observations": 21641,
+          "before_observations": 21656,
+          "holdout_after_gt4": 0,
+          "holdout_after_mean": 0.8735032119778785,
+          "holdout_after_median": 0.6275479304975689,
+          "holdout_before_gt4": 0,
+          "holdout_before_mean": 0.6553279247199358,
+          "holdout_before_median": 0.44422009204746166,
+          "holdout_changed_point": 0,
+          "holdout_count": 413,
+          "holdout_limit": 0.8208607171919294,
+          "other_after_mean": 0.562546387993972,
+          "other_after_median": 0.3434077901854618,
+          "other_before_mean": 0.731203906596999,
+          "other_before_median": 0.4961554743791438,
+          "other_count": 21228
+        }
+      ],
+      "same_as_original": {
+        "available": true,
+        "registered_before": 30,
+        "registered_after": 30,
+        "same_images": true,
+        "max_center_difference": 0.0,
+        "max_rotation_difference": 0.0,
+        "cameras_equal": true
+      }
+    }
+  },
+  "eth3d-courtyard": {
+    "D": {
+      "acceptance": [
+        {
+          "after_observations": 82290,
+          "before_observations": 71584,
+          "holdout_after_gt4": 0,
+          "holdout_after_mean": 0.6457241298223875,
+          "holdout_after_median": 0.39696157088015843,
+          "holdout_before_gt4": 0,
+          "holdout_before_mean": 0.48033062104856433,
+          "holdout_before_median": 0.2822794251362925,
+          "holdout_changed_point": 1387,
+          "holdout_count": 1395,
+          "holdout_limit": 0.6283636831534208,
+          "other_after_mean": 0.34366922288840074,
+          "other_after_median": 0.19434490631916113,
+          "other_before_mean": 0.4863961750466822,
+          "other_before_median": 0.2684381755851035,
+          "other_count": 70088
+        }
+      ],
+      "same_as_original": {
+        "available": true,
+        "registered_before": 38,
+        "registered_after": 38,
+        "same_images": true,
+        "max_center_difference": 0.0,
+        "max_rotation_difference": 0.0,
+        "cameras_equal": true
+      }
+    },
+    "F": {
+      "acceptance": [
+        {
+          "after_observations": 71510,
+          "before_observations": 71584,
+          "holdout_after_gt4": 0,
+          "holdout_after_mean": 0.6520572822428292,
+          "holdout_after_median": 0.38618415062596834,
+          "holdout_before_gt4": 0,
+          "holdout_before_mean": 0.48326919436864124,
+          "holdout_before_median": 0.28507005794842843,
+          "holdout_changed_point": 0,
+          "holdout_count": 1401,
+          "holdout_limit": 0.6315961138055054,
+          "other_after_mean": 0.33599692849367596,
+          "other_after_median": 0.18987217899346012,
+          "other_before_mean": 0.48715258764578423,
+          "other_before_median": 0.26848144856987255,
+          "other_count": 70109
+        }
+      ],
+      "same_as_original": {
+        "available": true,
+        "registered_before": 38,
+        "registered_after": 38,
+        "same_images": true,
+        "max_center_difference": 0.0,
+        "max_rotation_difference": 0.0,
+        "cameras_equal": true
+      }
+    }
+  },
+  "eth3d-facade": {
+    "D": {
+      "acceptance": [
+        {
+          "after_observations": 209014,
+          "before_observations": 185151,
+          "holdout_after_gt4": 0,
+          "holdout_after_mean": 0.7809383064196854,
+          "holdout_after_median": 0.5120794981268741,
+          "holdout_before_gt4": 0,
+          "holdout_before_mean": 0.4455639428453981,
+          "holdout_before_median": 0.27069305102786273,
+          "holdout_changed_point": 3585,
+          "holdout_count": 3592,
+          "holdout_limit": 0.5901203371299379,
+          "other_after_mean": 0.45469800872147736,
+          "other_after_median": 0.2733906513009583,
+          "other_before_mean": 0.4511788358160102,
+          "other_before_median": 0.26471497040969494,
+          "other_count": 181289
+        }
+      ],
+      "same_as_original": {
+        "available": true,
+        "registered_before": 76,
+        "registered_after": 76,
+        "same_images": true,
+        "max_center_difference": 0.0,
+        "max_rotation_difference": 0.0,
+        "cameras_equal": true
+      }
+    },
+    "F": {
+      "acceptance": [
+        {
+          "after_observations": 185060,
+          "before_observations": 185151,
+          "holdout_after_gt4": 0,
+          "holdout_after_mean": 0.6485692421889382,
+          "holdout_after_median": 0.43911198007962293,
+          "holdout_before_gt4": 0,
+          "holdout_before_mean": 0.4496472218576113,
+          "holdout_before_median": 0.27082431511645233,
+          "holdout_changed_point": 0,
+          "holdout_count": 3638,
+          "holdout_limit": 0.5946119440433725,
+          "other_after_mean": 0.4349342760749497,
+          "other_after_median": 0.2643105219007755,
+          "other_before_mean": 0.45230242021405515,
+          "other_before_median": 0.2648411727916998,
+          "other_count": 181422
+        }
+      ],
+      "same_as_original": {
+        "available": true,
+        "registered_before": 76,
+        "registered_after": 76,
+        "same_images": true,
+        "max_center_difference": 0.0,
+        "max_rotation_difference": 0.0,
+        "cameras_equal": true
+      }
+    }
+  },
+  "euroc-v1-01": {
+    "D": {
+      "acceptance": [
+        {
+          "after_observations": 52149,
+          "before_observations": 47527,
+          "holdout_after_gt4": 0,
+          "holdout_after_mean": 0.9292718071987554,
+          "holdout_after_median": 0.6725523013329069,
+          "holdout_before_gt4": 0,
+          "holdout_before_mean": 0.5792656376732579,
+          "holdout_before_median": 0.4050630641413116,
+          "holdout_changed_point": 790,
+          "holdout_count": 798,
+          "holdout_limit": 0.7371922014405837,
+          "other_after_mean": 0.558818314286428,
+          "other_after_median": 0.3958258813577537,
+          "other_before_mean": 0.6648119647005594,
+          "other_before_median": 0.4255376943723142,
+          "other_count": 46067
+        }
+      ],
+      "same_as_original": {
+        "available": true,
+        "registered_before": 120,
+        "registered_after": 120,
+        "same_images": true,
+        "max_center_difference": 0.0,
+        "max_rotation_difference": 0.0,
+        "cameras_equal": true
+      }
+    },
+    "F": {
+      "acceptance": [
+        {
+          "after_observations": 47470,
+          "before_observations": 47527,
+          "holdout_after_gt4": 0,
+          "holdout_after_mean": 0.9264669598522658,
+          "holdout_after_median": 0.6891271017058039,
+          "holdout_before_gt4": 0,
+          "holdout_before_mean": 0.6677553487320648,
+          "holdout_before_median": 0.42777214978634703,
+          "holdout_changed_point": 0,
+          "holdout_count": 890,
+          "holdout_limit": 0.8345308836052713,
+          "other_after_mean": 0.5343469636226793,
+          "other_after_median": 0.3785362978455349,
+          "other_before_mean": 0.6631475741964092,
+          "other_before_median": 0.4217802153248708,
+          "other_count": 46580
+        }
+      ],
+      "same_as_original": {
+        "available": true,
+        "registered_before": 120,
+        "registered_after": 120,
+        "same_images": true,
+        "max_center_difference": 0.0,
+        "max_rotation_difference": 0.0,
+        "cameras_equal": true
+      }
+    }
+  },
+  "euroc-v1-03": {
+    "D": {
+      "acceptance": [
+        {
+          "after_observations": 31076,
+          "before_observations": 26969,
+          "holdout_after_gt4": 0,
+          "holdout_after_mean": 1.0553868141057463,
+          "holdout_after_median": 0.8182245409029959,
+          "holdout_before_gt4": 0,
+          "holdout_before_mean": 0.7526029771359074,
+          "holdout_before_median": 0.57741297826564,
+          "holdout_changed_point": 397,
+          "holdout_count": 403,
+          "holdout_limit": 0.9278632748494982,
+          "other_after_mean": 0.7488168663670172,
+          "other_after_median": 0.5630228498815538,
+          "other_before_mean": 0.871017059272947,
+          "other_before_median": 0.6131684828885726,
+          "other_count": 25817
+        }
+      ],
+      "same_as_original": {
+        "available": true,
+        "registered_before": 97,
+        "registered_after": 97,
+        "same_images": true,
+        "max_center_difference": 0.0,
+        "max_rotation_difference": 0.0,
+        "cameras_equal": true
+      }
+    },
+    "F": {
+      "acceptance": [
+        {
+          "after_observations": 26903,
+          "before_observations": 26969,
+          "holdout_after_gt4": 0,
+          "holdout_after_mean": 1.1269939470091555,
+          "holdout_after_median": 0.8781179919424067,
+          "holdout_before_gt4": 0,
+          "holdout_before_mean": 0.8211760030945697,
+          "holdout_before_median": 0.611949568514411,
+          "holdout_changed_point": 0,
+          "holdout_count": 495,
+          "holdout_limit": 1.0032936034040267,
+          "other_after_mean": 0.7229112984671062,
+          "other_after_median": 0.5343442449500999,
+          "other_before_mean": 0.8654487876071636,
+          "other_before_median": 0.6044823802197267,
+          "other_count": 26408
+        }
+      ],
+      "same_as_original": {
+        "available": true,
+        "registered_before": 97,
+        "registered_after": 97,
+        "same_images": true,
+        "max_center_difference": 0.0,
+        "max_rotation_difference": 0.0,
+        "cameras_equal": true
+      }
+    }
+  }
+}

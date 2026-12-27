@@ -1,0 +1,462 @@
+{
+  "name": "eth3d-courtyard",
+  "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard",
+  "images": 38,
+  "ground_truth_images": 38,
+  "cameras": [
+    {
+      "camera_model": "brown",
+      "parameter_source": "imported",
+      "allow_refinement": false,
+      "fx": 879.1825946817082,
+      "fy": 878.9511584038694,
+      "cx": 803.264464141821,
+      "cy": 532.2858960096735,
+      "width": 1600,
+      "height": 1066,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0
+    },
+    {
+      "camera_model": "brown",
+      "parameter_source": "imported",
+      "allow_refinement": false,
+      "fx": 878.4407216494844,
+      "fy": 878.1741654571844,
+      "cx": 802.7577319587627,
+      "cy": 533.5098693759071,
+      "width": 1600,
+      "height": 1065,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0
+    },
+    {
+      "camera_model": "brown",
+      "parameter_source": "imported",
+      "allow_refinement": false,
+      "fx": 879.3316129032257,
+      "fy": 879.6374842767295,
+      "cx": 803.3109677419354,
+      "cy": 533.1386550556361,
+      "width": 1600,
+      "height": 1067,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0
+    },
+    {
+      "camera_model": "brown",
+      "parameter_source": "imported",
+      "allow_refinement": false,
+      "fx": 880.6505324298162,
+      "fy": 880.3781351416808,
+      "cx": 804.5743788318813,
+      "cy": 532.4888156938727,
+      "width": 1600,
+      "height": 1066,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0
+    }
+  ],
+  "total_images": 38,
+  "sampling": "all",
+  "distortion": "none (undistorted ETH3D images)",
+  "ground_truth": "ETH3D reference camera poses",
+  "files": [
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0286.png",
+      "name": "DSC_0286.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "e0d587e9fa3af69fdcf2ba3dc4f178481d1258ad15f4f709f78eb77a5614304f"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0287.png",
+      "name": "DSC_0287.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "030b291794603715ecc42d3cef862f385f06a4bb35d2950cd631f8fd027add7c"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0288.png",
+      "name": "DSC_0288.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "89928e8a97df0342f004e00f5e3729e21130f81ea5ae79eba66f356fb58794b9"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0289.png",
+      "name": "DSC_0289.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "05367bdad5f4be3be3c03a02cb305a414a24de3752bed0e1a5396a06f5e14524"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0290.png",
+      "name": "DSC_0290.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "9efd02a50699b7af76ccec9e204c8669e0c4ea157d2fa1ab42d3c67679f33e7d"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0291.png",
+      "name": "DSC_0291.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "a37efaeb4cdd50b3084d24c6e38874e5f01abf3f177206a2274af30ee33a2407"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0292.png",
+      "name": "DSC_0292.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "e02db8783523e249a3eb7564048a5050667f2a943ed055d2a1c3fbc38742a836"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0293.png",
+      "name": "DSC_0293.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1065
+      ],
+      "sha256": "072c8bacb8ee44b830698285061148ce923818ac45710c4d1ce8724e23b5ba39"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0294.png",
+      "name": "DSC_0294.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1065
+      ],
+      "sha256": "a680b5a36c82244e49d036ce338d6cdfcb8a532d06735875b3fd8645b26e2455"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0295.png",
+      "name": "DSC_0295.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1065
+      ],
+      "sha256": "0ca656c34297a4b3d8028929cab8684b0962904567da1736339f41ac23c666ef"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0296.png",
+      "name": "DSC_0296.png",
+      "camera_index": 2,
+      "size": [
+        1600,
+        1067
+      ],
+      "sha256": "4d0c6f30b44f67418d69ee5d42a0adaa6975d46c5df791f6d61b7d11d861c1a0"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0297.png",
+      "name": "DSC_0297.png",
+      "camera_index": 2,
+      "size": [
+        1600,
+        1067
+      ],
+      "sha256": "f2bd7321d0d6b846f0e34d25b39fb862265789c733cb6a809ec270583f5259f5"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0298.png",
+      "name": "DSC_0298.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1065
+      ],
+      "sha256": "42e130f76117b1036fe8690fbcdb0e9fe2ee80e04545ef8dae743942673898e7"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0299.png",
+      "name": "DSC_0299.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1065
+      ],
+      "sha256": "7d42ad810115ffdc8eadd6b11cfbe221c5c6111b10f1cff0c98eabca9521ac47"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0300.png",
+      "name": "DSC_0300.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1065
+      ],
+      "sha256": "46ee7e35391889e5601b9fdc620bc9aa3f9b282a425f55b32a1a7b8223156702"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0301.png",
+      "name": "DSC_0301.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1065
+      ],
+      "sha256": "b9faed7c298b954f7a199626c460373f9e1bd02304cbd9753c07bef6bc3448a0"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0302.png",
+      "name": "DSC_0302.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "23076a3231ddc2eb9ada670a0b9b65553e0eac4f368302c995d24d9654f4885e"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0303.png",
+      "name": "DSC_0303.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "f22e6de42f72fdf9e1f137d795d18bf33f43dc31a36a76acef3598964d4181e0"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0304.png",
+      "name": "DSC_0304.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "778df1f72ca815fdbaba3bffb907875f605d7dc7ee38b1fb33a69e7b55c598bb"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0305.png",
+      "name": "DSC_0305.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "79d332b78883af74d6e189fe3b9d9c14c8efb0fe90d5c04e08d1debb0726d59b"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0306.png",
+      "name": "DSC_0306.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "a66b313c63d7cb19bc3a491afd5ce05ff27ce8c4e8cfdbf72a6e95b154a3d2c9"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0307.png",
+      "name": "DSC_0307.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "dbcb889ec546176235f8a0fc06010edd8f8f76a11262a2c23de71c5d66f42289"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0308.png",
+      "name": "DSC_0308.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1065
+      ],
+      "sha256": "c8b1185c5bc39bfdd55675ea928b001a37b120a160ee5f4e7d7d0d69d9e0a301"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0309.png",
+      "name": "DSC_0309.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1065
+      ],
+      "sha256": "9808fe78a7d3cfe6000e61648b683edfb89fbab6b45a245f6d13de26d020a113"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0310.png",
+      "name": "DSC_0310.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "cc70e819efd3298bf7dc3b4e6078e53d065fd2838bbf51ea9ce83bcead262488"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0311.png",
+      "name": "DSC_0311.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "57b505ebfb42494af741dca33a344d16c18b287aab96648e6fb8620d51384897"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0312.png",
+      "name": "DSC_0312.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "010c545d3a204ebf7a7e5c220d6095b13242891d0225535229c36a21cef3a060"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0313.png",
+      "name": "DSC_0313.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "dfdeb322555e8aae67641da0a4dd1257955656b14c0606a8020615e81596442b"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0314.png",
+      "name": "DSC_0314.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "d4b38e1059f7da57926e27c136a27dc018bee88adf3dc37dc4ed3ace2bcb0a55"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0315.png",
+      "name": "DSC_0315.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "2df09f11e562e0b372e7f89ae36928990156b3bfc6be1ca96bb31e202ecf9b18"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0316.png",
+      "name": "DSC_0316.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1065
+      ],
+      "sha256": "360d5ed38a7f8189cefecfffc35162dd6b471ae59659107da9ec9f4a29cda589"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0317.png",
+      "name": "DSC_0317.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1065
+      ],
+      "sha256": "407fa7adafd1bcce3ed083bb17680e3160ab4b25385ee17886acddf0ff3570bd"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0318.png",
+      "name": "DSC_0318.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1065
+      ],
+      "sha256": "8d0c86a8de39062924d354bf5689e8da9f7068fec4ec04ef6662fbfbca7f8249"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0319.png",
+      "name": "DSC_0319.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "3f14ef6b14dd9d353278204836fbf541ae1018512b03bfc3e0c6e8ca3de73ad2"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0320.png",
+      "name": "DSC_0320.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "97eac28c7fb7b4ea1fbdbc3e69fdf877fe7d247efc8f7f7b5cb16bb735722394"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0321.png",
+      "name": "DSC_0321.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "76f5b8e2a3d1d55d939a745ffbc7e41d79c3de4db4ea67983f56c34a1acdeb70"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0322.png",
+      "name": "DSC_0322.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "c447e4cc21155d62fc04408e9d11cfb5c4ef5bb4e5239356e4bd2a5fb2c4d105"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/courtyard/images/DSC_0323.png",
+      "name": "DSC_0323.png",
+      "camera_index": 3,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "d3d9be4c59dde3c216dffb05536baa0351a26211807d050990758286e503e44f"
+    }
+  ]
+}
