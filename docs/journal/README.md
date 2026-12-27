@@ -42,6 +42,7 @@
 | 2026-12-26 | [room2 直接匹配复测](2026-12-26-room2-direct-match-retest.md) |
 | 2026-12-26 | [最终 BA 重投影误差更正](2026-12-26-final-ba-rmse-correction.md) |
 | 2026-12-27 | [鱼眼预建轨迹与按需三角化对比](2026-12-27-fisheye-dual-track-modes.md) |
+| 2026-12-27 | [room2 预建轨迹 BA 采样对照实验](2026-12-27-room2-sub-ba-ablation.md) |
 
 ## 历史记录
 
