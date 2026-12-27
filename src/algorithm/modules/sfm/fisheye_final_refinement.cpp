@@ -1023,9 +1023,19 @@ public:
     o.ransac.seed = static_cast<unsigned long>(std::max(0, sfm_random_seed()) + im);
     o.bundle.max_iterations = 50;
     poselib::Image image;
-    image.camera =
-        poselib::Camera(poselib::CameraModelId::OPENCV_FISHEYE,
-                        {k.fx, k.fy, k.cx, k.cy, k.k1, k.k2, k.k3, k.k4}, k.width, k.height);
+    if (k.model == camera::CameraModelType::kBrownConrady) {
+      if (k.has_distortion())
+        image.camera =
+            poselib::Camera(poselib::CameraModelId::OPENCV,
+                            {k.fx, k.fy, k.cx, k.cy, k.k1, k.k2, k.p2, k.p1}, k.width, k.height);
+      else
+        image.camera = poselib::Camera(poselib::CameraModelId::PINHOLE, {k.fx, k.fy, k.cx, k.cy},
+                                       k.width, k.height);
+    } else {
+      image.camera =
+          poselib::Camera(poselib::CameraModelId::OPENCV_FISHEYE,
+                          {k.fx, k.fy, k.cx, k.cy, k.k1, k.k2, k.k3, k.k4}, k.width, k.height);
+    }
     std::vector<char> mask;
     poselib::estimate_absolute_pose(p2, p3, o, &image, &mask);
     M3 rr = image.pose.R();
@@ -2161,9 +2171,13 @@ public:
           coords.insert(coords.end(), {a.u, a.v, b.u, b.v});
         }
         CalibratedFisheyeRelativePose rel;
-        if (!estimate_calibrated_fisheye_relative_pose(coords, static_cast<int>(coords.size() / 4),
-                                                       K(c.a), K(c.b),
-                                                       static_cast<float>(threshold), 200, &rel))
+        const auto estimate_relative =
+            K(c.a).model == camera::CameraModelType::kBrownConrady &&
+                    K(c.b).model == camera::CameraModelType::kBrownConrady
+                ? estimate_calibrated_model_relative_pose
+                : estimate_calibrated_fisheye_relative_pose;
+        if (!estimate_relative(coords, static_cast<int>(coords.size() / 4), K(c.a), K(c.b),
+                               static_cast<float>(threshold), 200, &rel))
           return;
         const M3 R = m.R[static_cast<size_t>(c.b)] * m.R[static_cast<size_t>(c.a)].transpose();
         const V3 t = m.R[static_cast<size_t>(c.b)] *
@@ -3261,7 +3275,7 @@ public:
 } // namespace
 
 bool check_fisheye_final_refinement(const std::vector<camera::Intrinsics>& cameras, bool prebuilt,
-                                    std::string* error) {
+                                    std::string* error, bool allow_pinhole) {
   auto fail = [&](const char* s) {
     if (error)
       *error = s;
@@ -3272,6 +3286,12 @@ bool check_fisheye_final_refinement(const std::vector<camera::Intrinsics>& camer
   if (cameras.empty())
     return fail("Final fisheye refinement requires fisheye cameras");
   for (const auto& c : cameras) {
+    if (allow_pinhole) {
+      if (c.model != camera::CameraModelType::kBrownConrady || !c.is_valid())
+        return fail(
+            "--pinhole-direct-match requires a project with only valid pinhole/Brown cameras");
+      continue;
+    }
     if (!c.is_fisheye() || c.is_equirectangular())
       return fail("Final fisheye refinement requires a project with only fisheye cameras");
   }

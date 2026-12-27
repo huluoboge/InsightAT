@@ -702,6 +702,9 @@ int main(int argc, char* argv[]) {
   cmd.add(
       make_switch(0, "logical-tracks")
           .doc("Experimental fisheye split/merge after global BA (requires hierarchical tracks)"));
+  cmd.add(make_switch(0, "pinhole-direct-match")
+              .doc("Experimental: direct-match prebuilt tracks and final refinement for "
+                   "pinhole/Brown cameras."));
   std::string verified_matches_path;
   cmd.add(make_option(0, verified_matches_path, "verified-matches")
               .doc("Fisheye verified-match graph (.isat_cg). Default: sibling of the tracks file."));
@@ -948,6 +951,7 @@ int main(int argc, char* argv[]) {
     LOG(INFO) << "Ceres BA num_threads=" << ba_threads;
   }
   opts.refine_logical_tracks = cmd.used("logical-tracks");
+  opts.pinhole_direct_match = cmd.used("pinhole-direct-match");
   opts.verified_matches_path = verified_matches_path;
   {
     auto& mode = opts.track_mode;
@@ -1018,7 +1022,7 @@ int main(int argc, char* argv[]) {
     }
     mode.save_initial_poses_path = save_initial_poses_path;
     mode.pose_snapshot_path = pose_snapshots;
-    bool record = false;
+    bool record = opts.pinhole_direct_match;
     for (const char* name : {"track-mode", "initial-pair", "initial-poses", "save-initial-poses",
                              "random-seed", "pose-snapshots", "track-mode-config",
                              "weak-image-recovery"})

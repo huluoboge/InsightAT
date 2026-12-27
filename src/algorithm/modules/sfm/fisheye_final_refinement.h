@@ -96,7 +96,7 @@ struct FisheyeRefinementContext {
 
 /// Validate camera and track-mode restrictions.
 bool check_fisheye_final_refinement(const std::vector<camera::Intrinsics>& cameras, bool prebuilt,
-                                    std::string* error);
+                                    std::string* error, bool allow_pinhole = false);
 
 bool save_fisheye_refinement_checkpoint(const std::string& path, FisheyeRefinementContext& ctx);
 /// Load a checkpoint written above, or a previous output directory containing poses.json and

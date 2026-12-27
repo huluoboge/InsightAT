@@ -6190,6 +6190,13 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     }
   }
   const bool incremental_mode = opts.track_mode.mode == TrackMode::kIncremental;
+  if (opts.pinhole_direct_match) {
+    std::string reason;
+    if (!check_fisheye_final_refinement(*cameras, !incremental_mode, &reason, true)) {
+      LOG(ERROR) << reason;
+      return false;
+    }
+  }
 
   BASnapshotSession snapshot_session;
   if (!opts.global_ba.ba_snapshot_dir.empty()) {
@@ -6282,8 +6289,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
 
   if (final_refinement_enabled) {
     std::string reason;
-    if (!check_fisheye_final_refinement(
-            *cameras, opts.track_mode.mode == TrackMode::kPrebuilt, &reason)) {
+    if (!check_fisheye_final_refinement(*cameras, opts.track_mode.mode == TrackMode::kPrebuilt,
+                                        &reason, opts.pinhole_direct_match)) {
       LOG(ERROR) << reason;
       return false;
     }
@@ -6336,6 +6343,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         nlohmann::json j;
         j["track_mode"] = "prebuilt";
         j["logical_tracks"] = opts.refine_logical_tracks;
+        if (opts.pinhole_direct_match)
+          j["pinhole_direct_match"] = true;
         j["tracks"] = tracks_idc_path;
         j["pairs"] = pairs_json_path;
         j["geo"] = geo_dir;
@@ -6365,11 +6374,10 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   const bool strategy_fisheye =
       std::any_of(cameras->begin(), cameras->end(),
                   [](const camera::Intrinsics& K) { return camera::is_fisheye(K.model); });
-  if (strategy_fisheye) {
+  if (strategy_fisheye || opts.pinhole_direct_match) {
     track_strategy = std::make_unique<PrebuiltTrackStrategy>(
-        &direct_support, &refiner,
-        opts.refine_logical_tracks && store_out->has_components(), opts.triangulation.min_angle_deg,
-        opts.triangulation.commit_reproj_px);
+        &direct_support, &refiner, opts.refine_logical_tracks && store_out->has_components(),
+        opts.triangulation.min_angle_deg, opts.triangulation.commit_reproj_px);
   }
   IncrementalTrackStrategy* incremental_strategy = nullptr;
   if (incremental_mode) {
@@ -6487,6 +6495,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       j["track_mode"] =
           opts.track_mode.mode == TrackMode::kIncremental ? "incremental" : "prebuilt";
       j["logical_tracks"] = opts.refine_logical_tracks;
+      if (opts.pinhole_direct_match)
+        j["pinhole_direct_match"] = true;
       j["tracks"] = tracks_idc_path;
       j["pairs"] = pairs_json_path;
       j["geo"] = geo_dir;
@@ -6625,7 +6635,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   // Local BA (e.g. kColmap) still expects a single new camera per iteration.
   constexpr int kResectionCandidateListMax = 40; ///< max ranked candidates to try per iteration
   const int resection_max_candidates = kResectionCandidateListMax;
-  bool project_has_fisheye = false;
+  bool project_has_fisheye = opts.pinhole_direct_match;
   for (const auto& K : *cameras) {
     if (camera::is_fisheye(K.model)) {
       project_has_fisheye = true;

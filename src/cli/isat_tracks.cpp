@@ -752,6 +752,9 @@ int main(int argc, char* argv[]) {
               .doc("Number of threads for parallel I/O pre-load. Default=0 (all cores)."));
   cmd.add(make_switch(0, "hierarchical-uf")
               .doc("Fisheye: merge high-consensus E inliers first and persist component IDs"));
+  cmd.add(make_switch(0, "pinhole-direct-match")
+              .doc("Experimental: build hierarchical tracks for pinhole/Brown cameras "
+                   "(use with --hierarchical-uf)"));
   cmd.add(make_switch(0, "stats").doc("Only load existing IDC and print stats to stderr"));
   std::string log_level;
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
@@ -854,6 +857,23 @@ int main(int argc, char* argv[]) {
       if (c >= 0 && c < proj.num_cameras() && proj.cameras[static_cast<size_t>(c)].is_fisheye())
         image_is_fisheye[static_cast<size_t>(i)] = 1;
     }
+  }
+
+  const bool pinhole_direct_match = cmd.used("pinhole-direct-match");
+  if (pinhole_direct_match) {
+    bool valid = insight::tools::load_project_data(image_list, &proj) &&
+                 proj.num_images() == n_images && proj.num_cameras() > 0;
+    for (int c = 0; valid && c < proj.num_cameras(); ++c)
+      valid = proj.cameras[static_cast<size_t>(c)].model ==
+                  insight::camera::CameraModelType::kBrownConrady &&
+              proj.cameras[static_cast<size_t>(c)].is_valid();
+    if (!valid || !cmd.used("hierarchical-uf")) {
+      LOG(ERROR) << "--pinhole-direct-match requires --hierarchical-uf and a project with only "
+                    "valid pinhole/Brown cameras";
+      return 1;
+    }
+    // Use the same calibrated-E masks and hierarchical construction as fisheye tracks.
+    std::fill(image_is_fisheye.begin(), image_is_fisheye.end(), 1);
   }
 
   // ── Phase 0+1 combined: block-interleaved I/O + Union-Find ────────────────
