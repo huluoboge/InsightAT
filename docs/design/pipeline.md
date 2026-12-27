@@ -7,6 +7,8 @@ create, extract, match, tracks, seed_eval, incremental_sfm
 ```
 
 可选阶段是 `undistort`。`-s/--steps` 可指定子集；`--existing-task` 复用已有 `images_all.json` 续跑。
+独立后处理使用 `--steps final_refinement`。`--camera`、`--strategy` 和 `--refine` 见
+[重建策略与已知内参输入](pipeline-strategies.md)。以下默认流程描述不使用这些选项时的行为。
 
 ![isat_sfm CLI 流水线](../assets/pipeline/isat_sfm_pipeline.svg)
 
@@ -91,6 +93,8 @@ Brown-only 项目继续走 CUDA `isat_geo_cuda` 和 `focal_from_geo`。全鱼眼
 ├── project.iat
 ├── images_all.json
 ├── camera_estimate_meta.json
+├── pipeline_config.json   # 使用新策略选项时保存
+├── result.json            # 本次运行的结果清单
 ├── feat/
 ├── feat_retrieval/
 ├── match/

@@ -8,6 +8,7 @@
 |------|------|
 | [overview.md](overview.md) | 目标、分层、当前边界 |
 | [pipeline.md](pipeline.md) | 端到端流水线、CLI、工作目录 |
+| [pipeline-strategies.md](pipeline-strategies.md) | 默认与已知内参重建策略、相机输入、后处理和结果清单 |
 | [data.md](data.md) | 项目、任务快照、IDC、身份契约 |
 | [sfm.md](sfm.md) | 增量 SfM、Track、内参、BA |
 | [fisheye-track-modes.md](fisheye-track-modes.md) | 鱼眼预建轨迹与按需三角化模式 |

@@ -20,6 +20,8 @@
 | 针孔相机使用鱼眼重建策略的评测 | [`report/pinhole-refinement/`](report/pinhole-refinement/README.md) |
 | 已知内参针孔相机的标定几何验证 | [`report/pinhole-calibrated-geometry/`](report/pinhole-calibrated-geometry/README.md) |
 | CUDA 基于三维视线的本质矩阵估计 | [`report/cuda-bearing-ransac/`](report/cuda-bearing-ransac/README.md) |
+| 统一已知内参重建流程 | [`report/calibrated-sfm-pipeline/`](report/calibrated-sfm-pipeline/README.md) |
+| 重建策略与已知内参输入 | [`design/pipeline-strategies.md`](design/pipeline-strategies.md) |
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
 | Technical status (English) | [`TECHNICAL_STATUS_EN.md`](TECHNICAL_STATUS_EN.md) |

@@ -55,6 +55,7 @@
 | 2026-12-27 | [针孔相机使用鱼眼重建策略的耗时和精度对比](2026-12-27-pinhole-refinement-evaluation.md) |
 | 2026-12-27 | [已知内参针孔相机的标定几何验证](2026-12-27-pinhole-calibrated-geometry.md) |
 | 2026-12-27 | [CUDA 基于三维视线的本质矩阵估计](2026-12-27-cuda-bearing-ransac.md) |
+| 2026-12-27 | [统一已知内参重建流程](2026-12-27-calibrated-sfm-pipeline.md) |
 
 ## 历史记录
 

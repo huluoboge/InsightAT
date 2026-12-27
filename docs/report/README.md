@@ -10,5 +10,6 @@
 | [针孔相机使用鱼眼重建策略的评测](pinhole-refinement/README.md) | 针孔相机使用鱼眼重建策略的耗时和精度对比 |
 | [已知内参针孔相机的标定几何验证](pinhole-calibrated-geometry/README.md) | 已知内参和畸变时，针孔相机去畸变并估计本质矩阵 |
 | [CUDA 基于三维视线的本质矩阵估计](cuda-bearing-ransac/README.md) | 针孔和鱼眼相机共用的 CUDA 三维视线本质矩阵估计及对比实验 |
+| [统一已知内参重建流程](calibrated-sfm-pipeline/README.md) | 默认针孔、已知内参针孔、鱼眼和混合相机的统一流程及后处理实验 |
 
 [返回文档索引](../README.md)。
