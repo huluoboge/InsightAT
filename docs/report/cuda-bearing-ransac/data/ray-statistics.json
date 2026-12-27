@@ -1,0 +1,38 @@
+{
+  "euroc-v1-01": {
+    "matches": 342331,
+    "valid_matches": 342331,
+    "valid_matches_with_rear_ray": 0,
+    "valid_matches_both_rear": 0
+  },
+  "euroc-v1-03": {
+    "matches": 196189,
+    "valid_matches": 196189,
+    "valid_matches_with_rear_ray": 0,
+    "valid_matches_both_rear": 0
+  },
+  "tumvi-room1": {
+    "matches": 502318,
+    "valid_matches": 502318,
+    "valid_matches_with_rear_ray": 0,
+    "valid_matches_both_rear": 0
+  },
+  "tumvi-room1-wide": {
+    "matches": 502318,
+    "valid_matches": 502318,
+    "valid_matches_with_rear_ray": 0,
+    "valid_matches_both_rear": 0
+  },
+  "tumvi-room4-wide": {
+    "matches": 198360,
+    "valid_matches": 198360,
+    "valid_matches_with_rear_ray": 0,
+    "valid_matches_both_rear": 0
+  },
+  "tumvi-room1-rear": {
+    "matches": 628159,
+    "valid_matches": 628159,
+    "valid_matches_with_rear_ray": 10715,
+    "valid_matches_both_rear": 4223
+  }
+}
