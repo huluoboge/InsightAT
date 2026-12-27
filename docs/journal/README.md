@@ -51,6 +51,7 @@
 | 2026-12-27 | [鱼眼最终重新注册与高精度优化实现](2026-12-27-fisheye-final-refinement.md) |
 | 2026-12-27 | [TUM-VI room4 和 room6 鱼眼对比测试](2026-12-27-fisheye-room4-room6-tests.md) |
 | 2026-12-27 | [针孔相机使用鱼眼重建策略的耗时和精度对比](2026-12-27-pinhole-refinement-evaluation.md) |
+| 2026-12-27 | [已知内参针孔相机的标定几何验证](2026-12-27-pinhole-calibrated-geometry.md) |
 
 ## 历史记录
 

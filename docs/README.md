@@ -16,6 +16,7 @@
 | 鱼眼最终重新注册与高精度优化实验 | [`report/fisheye-room2/fisheye-final-refinement-experiments.md`](report/fisheye-room2/fisheye-final-refinement-experiments.md) |
 | room4 和 room6 鱼眼重新注册与高精度优化测试 | [`report/fisheye-room4-room6/`](report/fisheye-room4-room6/README.md) |
 | 针孔相机使用鱼眼重建策略的评测 | [`report/pinhole-refinement/`](report/pinhole-refinement/README.md) |
+| 已知内参针孔相机的标定几何验证 | [`report/pinhole-calibrated-geometry/`](report/pinhole-calibrated-geometry/README.md) |
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
 | Technical status (English) | [`TECHNICAL_STATUS_EN.md`](TECHNICAL_STATUS_EN.md) |
