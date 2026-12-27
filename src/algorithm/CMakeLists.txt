@@ -114,6 +114,9 @@ set(ALGORITHM_SOURCES
     modules/sfm/calibrated_fisheye_geometry.cpp
     modules/sfm/verified_matches.h
     modules/sfm/verified_matches.cpp
+    modules/sfm/fisheye_final_refinement.h
+    modules/sfm/fisheye_final_refinement_options.h
+    modules/sfm/fisheye_final_refinement.cpp
     modules/sfm/direct_match_support.h
     modules/sfm/direct_match_support.cpp
     modules/sfm/track_mode.h
@@ -268,10 +271,12 @@ separate_arguments(INSIGHTAT_SFM_OPENMP_OPTIONS NATIVE_COMMAND "${OpenMP_CXX_FLA
 set_property(SOURCE
     modules/sfm/incremental_sfm_pipeline.cpp
     modules/sfm/incremental_triangulation.cpp
+    modules/sfm/fisheye_final_refinement.cpp
     APPEND PROPERTY COMPILE_OPTIONS ${INSIGHTAT_SFM_OPENMP_OPTIONS})
 set_property(SOURCE
     modules/sfm/incremental_sfm_pipeline.cpp
     modules/sfm/incremental_triangulation.cpp
+    modules/sfm/fisheye_final_refinement.cpp
     APPEND PROPERTY INCLUDE_DIRECTORIES ${OpenMP_CXX_INCLUDE_DIRS})
 
 # Project-native IDC container implementation. Keep it independent from the
@@ -521,6 +526,22 @@ target_include_directories(test_resection_candidate_cache
 set_property(TARGET test_resection_candidate_cache PROPERTY FOLDER InsightAT/Tests)
 if(BUILD_TESTING)
   add_test(NAME ResectionCandidateCacheTests COMMAND test_resection_candidate_cache)
+endif()
+
+add_executable(test_fisheye_final_refinement modules/sfm/test_fisheye_final_refinement.cpp)
+target_link_libraries(test_fisheye_final_refinement
+    PRIVATE
+        InsightATAlgorithm
+        glog::glog
+)
+target_include_directories(test_fisheye_final_refinement
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/..
+        ${CMAKE_SOURCE_DIR}/third_party
+)
+set_property(TARGET test_fisheye_final_refinement PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME FisheyeFinalRefinementTests COMMAND test_fisheye_final_refinement)
 endif()
 
 add_executable(test_direct_match_support modules/sfm/test_direct_match_support.cpp)

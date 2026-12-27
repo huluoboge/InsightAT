@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -50,6 +51,28 @@ private:
   std::vector<std::vector<uint32_t>> buffers_; // packed feature, other_image, other_feature
 };
 
+/// Read-only view of one image in a memory-mapped graph. Valid while the index stays open.
+struct VerifiedMatchImageView {
+  const char* offsets = nullptr;
+  const char* edges = nullptr;
+  uint32_t feature_slots = 0;
+  uint32_t edge_count = 0;
+
+  uint32_t offset(uint32_t f) const {
+    uint32_t v;
+    std::memcpy(&v, offsets + static_cast<size_t>(f) * 4u, 4);
+    return v;
+  }
+  uint32_t begin(uint32_t f) const { return f < feature_slots ? offset(f) : 0; }
+  uint32_t end(uint32_t f) const { return f < feature_slots ? offset(f + 1) : 0; }
+  VerifiedMatchEdge edge(uint32_t i) const {
+    VerifiedMatchEdge e;
+    std::memcpy(&e.other_image, edges + static_cast<size_t>(i) * 8u, 4);
+    std::memcpy(&e.other_feature, edges + static_cast<size_t>(i) * 8u + 4u, 4);
+    return e;
+  }
+};
+
 /// Random-access reader. Keeps only a small LRU of per-image blocks in memory.
 struct VerifiedMatchStats {
   uint64_t reads = 0;
@@ -88,6 +111,8 @@ public:
   /// Resident mapped pages are limited by the configured cache size.
   bool enable_mapped_reads();
   VerifiedMatchStats stats() const;
+  /// Direct access for parallel scans. Requires enable_mapped_reads().
+  bool image_view(uint32_t image, VerifiedMatchImageView* out) const;
   bool load_image(uint32_t image, std::vector<std::vector<VerifiedMatchEdge>>* features_out) const;
 
 private:
@@ -130,6 +155,12 @@ private:
   mutable std::unordered_map<uint32_t, size_t> cache_index_;
   mutable VerifiedMatchStats stats_;
 };
+
+/// Write a filtered copy of a mapped graph, one directed image block at a time.
+/// The predicate must be symmetric so that both directions retain the same edges.
+bool write_filtered_verified_matches(
+    const VerifiedMatchIndex& source, const std::string& path,
+    const std::function<bool(uint32_t, uint32_t, const VerifiedMatchEdge&)>& keep);
 
 std::string verified_matches_path_from_tracks(const std::string& tracks_path);
 

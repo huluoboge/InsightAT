@@ -45,6 +45,7 @@
 #include "algorithm/io/track_store_idc.h"
 #include "algorithm/modules/camera/camera_utils.h"
 #include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
+#include "algorithm/modules/sfm/fisheye_final_refinement_options.h"
 #include "algorithm/modules/sfm/incremental_sfm_pipeline.h"
 #include "algorithm/modules/sfm/track_store.h"
 #include "algorithm/modules/sfm/incremental_track_strategy.h"
@@ -726,6 +727,13 @@ int main(int argc, char* argv[]) {
               .doc("JSON configuration for incremental track mode."));
   cmd.add(make_option(0, weak_image_recovery, "weak-image-recovery")
               .doc("Fisheye image deregistration: off, colmap or weak."));
+  const auto& refinement_cli = insight::sfm::fisheye_refinement_cli_options();
+  std::vector<std::string> refinement_values;
+  for (const auto& option : refinement_cli)
+    refinement_values.emplace_back(option.default_value);
+  for (size_t i = 0; i < refinement_cli.size(); ++i)
+    cmd.add(make_option(0, refinement_values[i], refinement_cli[i].name)
+                .doc(refinement_cli[i].doc));
   cmd.add(make_switch(0, "fix-intrinsics")
               .doc("Keep camera intrinsics fixed (do not optimize in BA). "));
   int flag_skip_2deg = 1;
@@ -1015,6 +1023,22 @@ int main(int argc, char* argv[]) {
                              "random-seed", "pose-snapshots", "track-mode-config",
                              "weak-image-recovery"})
       record = record || cmd.used(name);
+    for (size_t i = 0; i < refinement_cli.size(); ++i) {
+      if (!cmd.used(refinement_cli[i].name))
+        continue;
+      std::string refinement_error;
+      if (!insight::sfm::set_fisheye_refinement_option(
+              &opts.final_refinement, refinement_cli[i].name, refinement_values[i],
+              &refinement_error)) {
+        std::cerr << "Error: " << refinement_error << "\n";
+        return 1;
+      }
+    }
+    if (opts.final_refinement.enabled()) {
+      opts.final_refinement.output_dir =
+          (std::filesystem::path(output_dir) / "final_refinement").string();
+      record = true;
+    }
     if (record) {
       std::filesystem::create_directories(output_dir);
       mode.run_config_path = (std::filesystem::path(output_dir) / "run_config.json").string();

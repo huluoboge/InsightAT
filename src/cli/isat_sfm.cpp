@@ -67,6 +67,7 @@
 #include "project_loader.h"
 #include "seed_eval_common.h"
 
+#include "algorithm/modules/sfm/fisheye_final_refinement_options.h"
 #include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
 
 namespace fs = std::filesystem;
@@ -984,6 +985,13 @@ int main(int argc, char* argv[]) {
               .doc("JSON configuration for incremental track mode."));
   cmd.add(make_option(0, weak_image_recovery, "weak-image-recovery")
               .doc("Fisheye image deregistration: off, colmap or weak."));
+  const auto& refinement_cli = insight::sfm::fisheye_refinement_cli_options();
+  std::vector<std::string> refinement_values;
+  for (const auto& option : refinement_cli)
+    refinement_values.emplace_back(option.default_value);
+  for (size_t i = 0; i < refinement_cli.size(); ++i)
+    cmd.add(make_option(0, refinement_values[i], refinement_cli[i].name)
+                .doc(refinement_cli[i].doc));
   cmd.add(make_option(0, random_seed, "random-seed").doc("Nonnegative random seed."));
   cmd.add(make_switch(0, "ba-snapshot")
               .doc("Write BA problems/results under a unique run below <work-dir>/ba_snapshot/"));
@@ -1340,6 +1348,10 @@ int main(int argc, char* argv[]) {
     for (const auto& option : track_mode_options)
       if (cmd.used(option.first))
         command->insert(command->end(), {"--" + option.first, option.second});
+    for (size_t i = 0; i < refinement_cli.size(); ++i)
+      if (cmd.used(std::string(refinement_cli[i].name)))
+        command->insert(command->end(),
+                        {std::string("--") + refinement_cli[i].name, refinement_values[i]});
   };
 
   // ── Run log directory (console / detail / events) ───────────────────────

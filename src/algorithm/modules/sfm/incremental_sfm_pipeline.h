@@ -9,6 +9,7 @@
 #pragma once
 
 #include "../camera/camera_types.h"
+#include "fisheye_final_refinement_options.h"
 #include "incremental_triangulation.h"
 #include "resection.h"
 #include "resection_batch.h"
@@ -545,6 +546,7 @@ struct DebugOptions {
 struct IncrementalSfMOptions {
   TrackModeOptions track_mode;
   bool refine_logical_tracks = false;
+  FisheyeFinalRefinementOptions final_refinement;
   /// Fisheye verified-match graph. Empty uses the sibling .isat_cg of the tracks file.
   std::string verified_matches_path;
   InitPairOptions init;

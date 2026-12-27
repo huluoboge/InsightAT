@@ -4,6 +4,9 @@
  */
 
 #include "incremental_sfm_pipeline.h"
+#include "fisheye_final_refinement.h"
+#include <bitset>
+#include <filesystem>
 #include "ba_snapshot.h"
 
 #include "../../io/idc_reader.h"
@@ -4110,6 +4113,8 @@ bool run_local_ba(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
   snapshot_metadata.reference_is_ceres = true;
   snapshot_metadata.tags["backend"] = "ceres";
   snapshot_metadata.tags["strategy"] = "window";
+  if (auto* history = fisheye_support_history())
+    history->before_solve(*store, ba_in, ba_image_index_to_global, false);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
   capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
                                   snapshot_metadata);
@@ -4120,6 +4125,8 @@ bool run_local_ba(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
   LOG(INFO) << "run_local_ba: RMSE=" << ba_out.rmse_px << " px";
   write_ba_result_back(ba_out, ba_image_index_to_global, point_index_to_track_id, store, poses_R,
                        poses_C, nullptr);
+  if (auto* history = fisheye_support_history())
+    history->after_solve(*store, ba_in, ba_image_index_to_global, false);
   // Intrinsics are fixed in local BA, but log current values for tracking.
   log_cameras(cameras, "run_local_ba");
   if (rmse_px_out)
@@ -4444,6 +4451,8 @@ bool run_local_ba_colmap(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_
   snapshot_metadata.reference_is_ceres = true;
   snapshot_metadata.tags["backend"] = "ceres";
   snapshot_metadata.tags["strategy"] = "colmap";
+  if (auto* history = fisheye_support_history())
+    history->before_solve(*store, ba_in, ba_image_index_to_global, false);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
   capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
                                   snapshot_metadata);
@@ -4454,6 +4463,8 @@ bool run_local_ba_colmap(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_
   LOG(INFO) << "run_local_ba_colmap: RMSE=" << ba_out.rmse_px << " px";
   write_ba_result_back(ba_out, ba_image_index_to_global, point_index_to_track_id, store, poses_R,
                        poses_C, nullptr);
+  if (auto* history = fisheye_support_history())
+    history->after_solve(*store, ba_in, ba_image_index_to_global, false);
   // Outlier rejection on the local window using updated poses/points.
   // Only variable 3D points (newly triangulated, fix_point=false) are subject to deletion
   // for historical cameras.  Constant (old established) tracks are left for global BA.
@@ -4814,6 +4825,8 @@ bool run_local_ba_batch_neighbor(
   snapshot_metadata.tags["backend"] = "ceres";
   snapshot_metadata.tags["strategy"] = "batch_neighbor";
   const auto t_solve0 = Clock::now();
+  if (auto* history = fisheye_support_history())
+    history->before_solve(*store, ba_in, ba_image_index_to_global, false);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
   const auto t_solve1 = Clock::now();
   capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
@@ -4826,6 +4839,8 @@ bool run_local_ba_batch_neighbor(
   const auto t_write0 = Clock::now();
   write_ba_result_back(ba_out, ba_image_index_to_global, point_index_to_track_id, store, poses_R,
                        poses_C, nullptr);
+  if (auto* history = fisheye_support_history())
+    history->after_solve(*store, ba_in, ba_image_index_to_global, false);
   const auto t_write1 = Clock::now();
 
   // Outlier rejection: batch cameras — MAD tight thresh on all tracks; constant cameras — optional
@@ -4859,7 +4874,7 @@ bool run_local_ba_batch_neighbor(
   return true;
 }
 
-bool run_local_ba_dispatch(const LocalBAOptions& opts, int anchor_image, int scene_num_registered,
+static bool run_local_ba_dispatch_impl(const LocalBAOptions& opts, int anchor_image, int scene_num_registered,
                            TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
                            std::vector<Eigen::Vector3d>* poses_C,
                            const std::vector<bool>& registered,
@@ -4897,6 +4912,22 @@ bool run_local_ba_dispatch(const LocalBAOptions& opts, int anchor_image, int sce
     LOG(ERROR) << "run_local_ba_dispatch: unknown LocalBAStrategy";
     return false;
   }
+}
+
+bool run_local_ba_dispatch(const LocalBAOptions& opts, int anchor_image, int scene_num_registered,
+                           TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
+                           std::vector<Eigen::Vector3d>* poses_C,
+                           const std::vector<bool>& registered,
+                           const std::vector<int>& image_to_camera_index,
+                           const std::vector<camera::Intrinsics>& cameras,
+                           const std::vector<int>& batch, const std::vector<int>& new_track_ids,
+                           const BASolverOverrides& ov, double* rmse_px_out) {
+  const bool ok = run_local_ba_dispatch_impl(opts, anchor_image, scene_num_registered, store,
+                                             poses_R, poses_C, registered, image_to_camera_index,
+                                             cameras, batch, new_track_ids, ov, rmse_px_out);
+  if (auto* history = fisheye_support_history())
+    history->finish_local(*store);
+  return ok;
 }
 
 // ── Track structure diagnostics (called on BA failure to understand JtJ degeneracy) ──────────
@@ -5607,6 +5638,8 @@ static bool run_ba_with_outlier_detection_impl(TrackStore* store, std::vector<Ei
       snapshot_problem = make_ba_problem(ba);
     const auto t_ceres0 = Clock::now();
     BAResult ba_out;
+    if (auto* history = fisheye_support_history())
+      history->before_solve(*store, ba, gba_cache.ba_image_index_to_global, true);
     const bool step_ok = global_bundle_analytic(ba, &ba_out, opts.global_ba.max_iterations);
     // Includes graph conversion, transfers and solver work; not GPU-kernel-only time.
     timing.solve_call += BAPhaseTimings::elapsed_ms(t_ceres0);
@@ -5653,6 +5686,8 @@ static bool run_ba_with_outlier_detection_impl(TrackStore* store, std::vector<Ei
       // Write results back to the external state (store XYZ, poses_R/C, cameras).
       write_ba_result_back(ba_out, gba_cache.ba_image_index_to_global,
                            gba_cache.point_index_to_track_id, store, poses_R, poses_C, cameras);
+      if (auto* history = fisheye_support_history())
+        history->after_solve(*store, ba, gba_cache.ba_image_index_to_global, true);
       timing.writeback += BAPhaseTimings::elapsed_ms(t_writeback);
       log_cameras(*cameras, "run_global_ba");
       rmse = ba_out.rmse_px;
@@ -6029,6 +6064,8 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
   if (g_pipeline_before_ba && *g_pipeline_before_ba)
     (*g_pipeline_before_ba)();
   const bool ok = run_ba_with_outlier_detection_impl(store, poses_R, poses_C, registered, image_to_camera_index, cameras, anchor_image, num_registered, opts, rmse_px_out, initial_pair_im1_global, snapshot_session, gpu_filter, verify_gpu_filter);
+  if (auto* history = fisheye_support_history())
+    history->finish_global(*store, registered);
   if (g_pipeline_ba_hook)
     (*g_pipeline_ba_hook)(true, ok);
   return ok;
@@ -6184,6 +6221,141 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   uint32_t local_im0 = 0, local_im1 = 0;
   uint32_t* im0_ptr = &local_im0;
   uint32_t* im1_ptr = &local_im1;
+  const bool final_refinement_enabled = opts.final_refinement.enabled();
+  FisheyeInitialTracks refinement_initial_tracks;
+  FisheyeSupportHistory refinement_history;
+  FisheyeRefinementContext refinement_ctx;
+  struct RefinementHistoryScope {
+    FisheyeSupportHistory* previous = fisheye_support_history();
+    bool active = false;
+    ~RefinementHistoryScope() {
+      if (active)
+        set_fisheye_support_history(previous);
+    }
+  } refinement_scope;
+  auto finish_refinement = [&]() -> bool {
+    if (!final_refinement_enabled)
+      return true;
+    const auto& options = opts.final_refinement;
+    if (options.resume_checkpoint.empty()) {
+      refinement_ctx.initial0 = static_cast<int>(local_im0);
+      refinement_ctx.initial1 = static_cast<int>(local_im1);
+    }
+    std::string checkpoint = options.save_checkpoint;
+    if (checkpoint.empty() && options.resume_checkpoint.empty() && !options.output_dir.empty())
+      checkpoint = (std::filesystem::path(options.output_dir) / "checkpoint").string();
+    if (!checkpoint.empty() && !save_fisheye_refinement_checkpoint(checkpoint, refinement_ctx)) {
+      LOG(ERROR) << "Failed to save final refinement checkpoint to " << checkpoint;
+      return false;
+    }
+    if (options.stop_after_checkpoint) {
+      LOG(INFO) << "Stopped after saving final refinement checkpoint " << checkpoint;
+      return true;
+    }
+    if (options.reregistration == "off" && options.high_precision == "off" && !options.ba_only)
+      return true;
+    return run_fisheye_final_refinement(options, refinement_ctx);
+  };
+  auto record_refinement_support = [&](int im) {
+    auto& h = refinement_history.images[static_cast<size_t>(im)];
+    const auto& k = (*cameras)[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
+    std::unordered_set<int> points;
+    std::bitset<64> cells;
+    h.committed = 0;
+    for (int o : store_out->image_all_obs_ids_view(im)) {
+      const int t = store_out->obs_track_id(o);
+      if (!store_out->is_obs_valid(o) || !store_out->is_track_valid(t) ||
+          !store_out->track_has_triangulated_xyz(t))
+        continue;
+      ++h.committed;
+      points.insert(t);
+      const double w = k.width > 0 ? k.width : std::max(1.0, 2.0 * k.cx);
+      const double ht = k.height > 0 ? k.height : std::max(1.0, 2.0 * k.cy);
+      const int x = std::clamp(static_cast<int>(store_out->obs_u(o) / w * 8), 0, 7);
+      const int y = std::clamp(static_cast<int>(store_out->obs_v(o) / ht * 8), 0, 7);
+      cells.set(static_cast<size_t>(y * 8 + x));
+    }
+    h.committed_points = static_cast<int>(points.size());
+    h.committed_cells = static_cast<int>(cells.count());
+    h.max_observations = h.committed;
+  };
+
+  if (final_refinement_enabled) {
+    std::string reason;
+    if (!check_fisheye_final_refinement(
+            *cameras, opts.track_mode.mode == TrackMode::kPrebuilt, &reason)) {
+      LOG(ERROR) << reason;
+      return false;
+    }
+    const auto& fo = opts.final_refinement;
+    if (fo.ba_only && (fo.reregistration == "on" || fo.high_precision == "on")) {
+      LOG(ERROR) << "--final-refinement-ba-only cannot be combined with re-registration or "
+                    "high-precision refinement";
+      return false;
+    }
+    if (fo.stop_after_checkpoint && fo.save_checkpoint.empty() &&
+        (fo.output_dir.empty() || !fo.resume_checkpoint.empty())) {
+      LOG(ERROR) << "--final-refinement-stop-after-save requires a checkpoint directory";
+      return false;
+    }
+    refinement_ctx.matches_path = opts.verified_matches_path.empty()
+                                      ? verified_matches_path_from_tracks(tracks_idc_path)
+                                      : opts.verified_matches_path;
+    if (!std::filesystem::exists(refinement_ctx.matches_path)) {
+      LOG(ERROR) << "Final fisheye refinement requires verified matches at "
+                 << refinement_ctx.matches_path;
+      return false;
+    }
+    refinement_initial_tracks.capture(*store_out);
+    refinement_history.init(n_images);
+    refinement_ctx.store = store_out;
+    refinement_ctx.R = poses_R_out;
+    refinement_ctx.C = poses_C_out;
+    refinement_ctx.registered = registered_out;
+    refinement_ctx.cameras = cameras;
+    refinement_ctx.image_to_camera = &image_to_camera_index;
+    refinement_ctx.view_graph = &view_graph;
+    refinement_ctx.geo_dir = geo_dir;
+    refinement_ctx.threads = opts.omp_num_threads > 0 ? opts.omp_num_threads : omp_get_max_threads();
+    refinement_ctx.ba_threads = opts.global_ba.solver_overrides.num_threads;
+    refinement_ctx.max_observations_per_track = opts.global_ba.max_observations_per_track;
+    refinement_ctx.grid_subset = opts.global_ba.ba_grid_subset;
+    refinement_ctx.grid_target = opts.global_ba.ba_grid_target_per_image;
+    refinement_ctx.skip_2degree = opts.global_ba.skip_2degree_tracks;
+    refinement_ctx.optimize_intrinsics = opts.global_ba.optimize_intrinsics;
+    refinement_ctx.max_registered_images = opts.max_registered_images;
+    refinement_ctx.initial_tracks = &refinement_initial_tracks;
+    refinement_ctx.history = &refinement_history;
+    refinement_scope.active = true;
+    set_fisheye_support_history(&refinement_history);
+    if (!fo.resume_checkpoint.empty()) {
+      if (!load_fisheye_refinement_checkpoint(fo.resume_checkpoint, refinement_ctx))
+        return false;
+      set_fisheye_support_history(nullptr);
+      if (!opts.track_mode.run_config_path.empty()) {
+        nlohmann::json j;
+        j["track_mode"] = "prebuilt";
+        j["logical_tracks"] = opts.refine_logical_tracks;
+        j["tracks"] = tracks_idc_path;
+        j["pairs"] = pairs_json_path;
+        j["geo"] = geo_dir;
+        j["verified_matches"] = refinement_ctx.matches_path;
+        j["initial_pair"] = {refinement_ctx.initial0, refinement_ctx.initial1};
+        j["random_seed"] = opts.track_mode.random_seed;
+        j["optimize_intrinsics"] = opts.global_ba.optimize_intrinsics;
+        j["final_refinement"] = fisheye_refinement_options_json(fo);
+        std::ofstream out(opts.track_mode.run_config_path);
+        out << j.dump(2) << "\n";
+        if (!out)
+          return false;
+      }
+      const bool ok = finish_refinement();
+      if (ok)
+        pipeline_hooks.write("final");
+      return ok;
+    }
+  }
+
   TrackContext track_ctx{store_out, poses_R_out, poses_C_out, registered_out, cameras,
                          &image_to_camera_index};
   VerifiedMatchIndex verified_matches;
@@ -6347,6 +6519,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                             {"commit_reproj_px", opts.triangulation.commit_reproj_px},
                             {"restore_reproj_px", opts.triangulation.restore_reproj_px}};
       j["outlier_threshold_px"] = opts.outlier.threshold_px;
+      if (final_refinement_enabled)
+        j["final_refinement"] = fisheye_refinement_options_json(opts.final_refinement);
       j["global_ba"] = {{"max_iterations", opts.global_ba.max_iterations},
                         {"skip_2degree_tracks", opts.global_ba.skip_2degree_tracks},
                         {"ba_grid_subset", opts.global_ba.ba_grid_subset},
@@ -6374,6 +6548,12 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         LOG(ERROR) << "Failed to write " << opts.track_mode.run_config_path;
         return false;
       }
+    }
+  }
+  if (final_refinement_enabled) {
+    for (uint32_t im : {local_im0, local_im1}) {
+      refinement_history.images[im].initial_pair = true;
+      record_refinement_support(static_cast<int>(im));
     }
   }
   pipeline_hooks.write("initial", static_cast<int>(local_im1));
@@ -7246,6 +7426,19 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                 ++total_relocalizations;
             }
           }
+          if (final_refinement_enabled) {
+            auto& h = refinement_history.images[static_cast<size_t>(best_im)];
+            h = FisheyeImageHistory{};
+            h.pnp_correspondences = best.n_3d2d;
+            h.pnp_inliers = best.inliers;
+            h.pnp_ratio = best.ratio;
+            h.pnp_rmse = best.rmse_px;
+            const auto& cs = best.pose_trial.correspondences;
+            for (size_t c = 0; c < cs.size() && c < best.pose_trial.inlier_mask.size(); ++c)
+              if (best.pose_trial.inlier_mask[c])
+                h.inlier_features.push_back(cs[c].key.feature);
+            record_refinement_support(best_im);
+          }
           pipeline_hooks.write("registration", new_registered_image_indices.back());
         }
       }
@@ -7931,6 +8124,13 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
               << " completion_s=" << st.completion_s << " merge_s=" << st.merge_s
               << " match_reads=" << ms.reads << " match_cache_hits=" << ms.hits
               << " match_bytes_read=" << ms.bytes_read;
+  }
+  if (final_refinement_enabled) {
+    set_fisheye_support_history(nullptr);
+    if (!finish_refinement()) {
+      LOG(ERROR) << "Final fisheye refinement failed";
+      return false;
+    }
   }
   pipeline_hooks.write("final");
 

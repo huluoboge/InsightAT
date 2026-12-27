@@ -640,6 +640,97 @@ void VerifiedMatchIndex::neighbors(uint32_t image, uint32_t feature,
   *out = std::move(features[feature]);
 }
 
+bool VerifiedMatchIndex::image_view(uint32_t image, VerifiedMatchImageView* out) const {
+  if (!out || !mapped_ || image >= images_.size() || !mapped_image_valid(image))
+    return false;
+  *out = VerifiedMatchImageView{};
+  const ImageMeta& m = images_[image];
+  if (m.n_edges == 0 || m.nbytes == 0)
+    return true;
+  out->offsets = mapped_ + m.offset;
+  out->feature_slots = m.max_feature + 1;
+  out->edges = mapped_ + m.offset + (static_cast<uint64_t>(m.max_feature) + 2) * sizeof(uint32_t);
+  out->edge_count = m.n_edges;
+  return true;
+}
+
+bool write_filtered_verified_matches(
+    const VerifiedMatchIndex& source, const std::string& path,
+    const std::function<bool(uint32_t, uint32_t, const VerifiedMatchEdge&)>& keep) {
+  if (!source.is_open() || source.num_images() <= 0)
+    return false;
+  std::error_code ec;
+  if (std::filesystem::exists(path, ec) && std::filesystem::equivalent(path, source.path(), ec)) {
+    LOG(ERROR) << "Filtered matches must be written to a separate file: " << path;
+    return false;
+  }
+  const std::string tmp = path + ".tmp";
+  FILE* out = std::fopen(tmp.c_str(), "wb");
+  if (!out)
+    return false;
+  bool ok = true;
+  FileHeader header{};
+  std::memcpy(header.magic, kMagic, 8);
+  header.version = kVersion;
+  header.n_images = static_cast<uint32_t>(source.num_images());
+  std::vector<ImageRecord> table(static_cast<size_t>(source.num_images()));
+  ok = std::fwrite(&header, sizeof(header), 1, out) == 1 &&
+       std::fwrite(table.data(), sizeof(ImageRecord), table.size(), out) == table.size();
+  std::vector<uint32_t> offsets;
+  std::vector<DiskEdge> kept;
+  for (int im = 0; ok && im < source.num_images(); ++im) {
+    VerifiedMatchImageView view;
+    if (!source.image_view(static_cast<uint32_t>(im), &view)) {
+      ok = false;
+      break;
+    }
+    offsets.assign(static_cast<size_t>(view.feature_slots) + 1, 0);
+    kept.clear();
+    uint32_t last_feature = 0;
+    for (uint32_t f = 0; f < view.feature_slots && ok; ++f) {
+      const uint32_t b = view.begin(f), e = view.end(f);
+      if (b > e || e > view.edge_count) {
+        ok = false;
+        break;
+      }
+      for (uint32_t k = b; k < e; ++k) {
+        const auto edge = view.edge(k);
+        if (keep(static_cast<uint32_t>(im), f, edge)) {
+          kept.push_back({edge.other_image, edge.other_feature});
+          last_feature = f;
+        }
+      }
+      offsets[static_cast<size_t>(f) + 1] = static_cast<uint32_t>(kept.size());
+    }
+    ImageRecord rec{};
+    rec.offset = static_cast<uint64_t>(::ftello(out));
+    if (ok && !kept.empty()) {
+      offsets.resize(static_cast<size_t>(last_feature) + 2);
+      rec.max_feature = last_feature;
+      rec.n_edges = static_cast<uint32_t>(kept.size());
+      rec.nbytes = static_cast<uint32_t>(offsets.size() * sizeof(uint32_t) +
+                                         kept.size() * sizeof(DiskEdge));
+      ok = std::fwrite(offsets.data(), sizeof(uint32_t), offsets.size(), out) == offsets.size() &&
+           std::fwrite(kept.data(), sizeof(DiskEdge), kept.size(), out) == kept.size();
+      header.directed_edges += kept.size();
+    }
+    table[static_cast<size_t>(im)] = rec;
+  }
+  if (ok)
+    ok = std::fseek(out, 0, SEEK_SET) == 0 &&
+         std::fwrite(&header, sizeof(header), 1, out) == 1 &&
+         std::fwrite(table.data(), sizeof(ImageRecord), table.size(), out) == table.size();
+  if (std::fclose(out) != 0)
+    ok = false;
+  if (ok) {
+    std::filesystem::rename(tmp, path, ec);
+    ok = !ec;
+  }
+  if (!ok)
+    std::filesystem::remove(tmp, ec);
+  return ok;
+}
+
 bool VerifiedMatchIndex::load_image(
     uint32_t image, std::vector<std::vector<VerifiedMatchEdge>>* features_out) const {
   if (!features_out)
