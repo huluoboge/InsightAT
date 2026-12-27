@@ -47,7 +47,12 @@ if [[ ! -f "${APP_DIR}/AppRun.gui" ]]; then
   mv "${APP_DIR}/AppRun" "${APP_DIR}/AppRun.gui"
 fi
 cp -a "$APPRUN_SRC" "${APP_DIR}/AppRun"
-chmod +x "${APP_DIR}/AppRun" "${APP_DIR}/AppRun.gui"
+# --appimage-extract can leave directories as 0700. Direct launches still work
+# for the mounting user, but a non-owner launcher such as Firejail then fails
+# with Permission denied on AppRun. Keep AppImage directories world-traversable.
+chmod -R a+rX "${APP_DIR}"
+find "${APP_DIR}" -type d -exec chmod 755 {} +
+chmod 755 "${APP_DIR}/AppRun" "${APP_DIR}/AppRun.gui"
 
 mksquashfs "$APP_DIR" "${TMP_DIR}/new.squashfs" \
   -root-owned -noappend -comp "$COMP" >/dev/null

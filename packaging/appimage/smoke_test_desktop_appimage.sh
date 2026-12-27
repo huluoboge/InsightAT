@@ -30,6 +30,23 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 (cd "$TMP_DIR" && "$APPIMAGE" --appimage-extract >/dev/null)
 APP_DIR="${TMP_DIR}/squashfs-root"
 
+# Extracted trees can pick up the host umask, so check the SquashFS modes that
+# Firejail and other non-owner launchers actually see.
+if ! command -v unsquashfs >/dev/null 2>&1; then
+  echo "unsquashfs is required to verify AppImage directory permissions" >&2
+  exit 1
+fi
+OFFSET="$("$APPIMAGE" --appimage-offset)"
+bad_modes="$(unsquashfs -ll -o "$OFFSET" "$APPIMAGE" | awk '
+  $1 ~ /^d/ && $1 != "drwxr-xr-x" { print }
+  $NF ~ /\/AppRun(\.gui)?$/ && $1 != "-rwxr-xr-x" { print }
+')"
+if [[ -n "$bad_modes" ]]; then
+  echo "AppImage directories must be 755 and AppRun must be 755:" >&2
+  printf '%s\n' "$bad_modes" >&2
+  exit 1
+fi
+
 desktop_count="$(find "$APP_DIR" -maxdepth 1 -type f -name '*.desktop' | wc -l)"
 if [[ "$desktop_count" -ne 1 ]]; then
   echo "Expected exactly one desktop entry, found ${desktop_count}" >&2
@@ -105,4 +122,4 @@ if [[ "${APPIMAGE_EXTRACT_AND_RUN:-}" != "1" ]] && "$APPIMAGE" ls >/dev/null 2>&
   fi
   "$APPIMAGE" isat_sfm -h >/dev/null
 fi
-echo "[appimage-smoke] OK: desktop entry, Electron runtime, and AppImage command entry"
+echo "[appimage-smoke] OK: desktop entry, permissions, Electron runtime, and AppImage command entry"

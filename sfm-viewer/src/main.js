@@ -293,7 +293,29 @@ ipcMain.handle('gallery:publish', async (_event, payload) => {
 
 ipcMain.handle('gallery:getTrack', async () => lastGalleryTrack);
 
+function printViewerHelp() {
+  const text = [
+    'InsightAT SfM Viewer',
+    '',
+    'Usage:',
+    '  isat_sfm_viewer [--help] [sparse-dir]',
+    '',
+    'Open a COLMAP sparse reconstruction for human viewing.',
+    'sparse-dir should contain cameras/images/points3D as .bin or .txt.',
+    '',
+    'This window is for people. Agents should query reconstruction results with',
+    'isat inspect-result --work DIR instead of opening the Viewer.',
+    ''
+  ].join('\n');
+  process.stdout.write(text);
+}
+
 app.whenReady().then(() => {
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    printViewerHelp();
+    app.exit(0);
+    return;
+  }
   Menu.setApplicationMenu(null);
   initialPath = parseArgvPath();
   createWindow();

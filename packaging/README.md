@@ -32,8 +32,8 @@ version. CMake reads it for the CLI project version. Packaging runs
 `packaging/electron/sync_electron_version.js` so `sfm-gui` and `sfm-viewer`
 `package.json` / lockfile versions match `VERSION`.
 
-Use `MAJOR.MINOR.PATCH` in `VERSION`, for example `0.3.2`. Prefix the Git
-tag with `v`, for example `v0.3.2`. Before tagging, run:
+Use `MAJOR.MINOR.PATCH` in `VERSION`, for example `0.3.3`. Prefix the Git
+tag with `v`, for example `v0.3.3`. Before tagging, run:
 
 ```bash
 python3 scripts/check_release_versions.py
@@ -90,7 +90,7 @@ GitHub Actions:
 
 CI runs the packaging steps for validation only and does not store AppImage or zip binaries as Actions artifacts. Release and pre-release assets are uploaded to the GitHub Release instead.
 
-**Draft releases do not trigger workflows.** Publish the release (the pre-release checkbox is valid), or run each workflow with `workflow_dispatch` and set `tag` (for example `v0.3.2`) to attach assets to an existing release.
+**Draft releases do not trigger workflows.** Publish the release (the pre-release checkbox is valid), or run each workflow with `workflow_dispatch` and set `tag` (for example `v0.3.3`) to attach assets to an existing release.
 
 Release compile steps:
 

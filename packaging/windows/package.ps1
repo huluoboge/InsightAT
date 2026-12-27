@@ -68,7 +68,7 @@ Copy-Item (Join-Path $gui_unpacked "*") $package_root -Recurse -Force
 
 $bin_dir = Join-Path $package_root "bin"
 New-Item -ItemType Directory -Path $bin_dir | Out-Null
-Get-ChildItem -Path $release_dir -Filter "isat_*.exe" -File |
+Get-ChildItem -Path $release_dir -Filter "isat*.exe" -File |
   Copy-Item -Destination $bin_dir -Force
 if (Test-Path (Join-Path $release_dir "data")) {
   Copy-Item (Join-Path $release_dir "data") (Join-Path $bin_dir "data") -Recurse -Force

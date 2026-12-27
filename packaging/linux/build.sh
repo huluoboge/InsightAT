@@ -142,7 +142,7 @@ cmake --build "${BUILD_DIR}" -j"$(nproc)"
 
 echo "[InsightAT] CLI binaries:"
 shopt -s nullglob
-bins=( "${BUILD_DIR}"/isat_* )
+bins=( "${BUILD_DIR}"/isat "${BUILD_DIR}"/isat_* )
 shopt -u nullglob
 if [[ ${#bins[@]} -eq 0 ]]; then
   echo "  (none found — build may have failed)" >&2

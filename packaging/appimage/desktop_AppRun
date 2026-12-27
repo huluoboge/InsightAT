@@ -116,7 +116,7 @@ list_commands() {
 
     if [[ -n "$cli_dir" ]]; then
       shopt -s nullglob
-      for tool in "${cli_dir}"/isat_*; do
+      for tool in "${cli_dir}"/isat "${cli_dir}"/isat_*; do
         [[ -f "$tool" && -x "$tool" ]] || continue
         case "$(basename "$tool")" in
           isat_sfm_gui|isat_sfm_viewer) continue ;;
@@ -176,7 +176,7 @@ case "$1" in
   isat_sfm_viewer)
     launch_viewer "${@:2}"
     ;;
-  isat_*)
+  isat|isat_*)
     if [[ "$1" == */* ]]; then
       launch_gui "$@"
     fi

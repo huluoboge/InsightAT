@@ -44,6 +44,7 @@
 #include "algorithm/export/point_color_utils.h"
 #include "algorithm/io/track_store_idc.h"
 #include "algorithm/modules/camera/camera_utils.h"
+#include "cli_events.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
 #include "task_queue/task_queue.hpp"
@@ -1080,5 +1081,8 @@ int main(int argc, char* argv[]) {
   LOG(INFO) << "Done. Output:";
   LOG(INFO) << "  COLMAP sparse:      " << sparse_dir.string() << "/";
 
+  insight::tools::print_event(insight::tools::make_event(
+      "undistort.complete", true,
+      {{"sparse_dir", sparse_dir.string()}, {"images_written", wrote}}));
   return 0;
 }

@@ -33,7 +33,7 @@ fi
 if [[ -n "$BIN_SRC" && -d "$BIN_SRC" ]]; then
   echo "[build_sfm_gui] staging CLI from $BIN_SRC"
   shopt -s nullglob
-  for f in "$BIN_SRC"/isat_*; do
+  for f in "$BIN_SRC"/isat "$BIN_SRC"/isat_*; do
     case "$(basename "$f")" in
       isat_sfm_gui|isat_sfm_viewer) continue ;;
     esac

@@ -35,9 +35,10 @@
 
 #include "algorithm/modules/camera/camera_types.h"
 #include "algorithm/modules/camera/camera_utils.h"
-#include "database/database_types.h"
+#include "cli_events.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
+#include "database/database_types.h"
 
 #include <opencv2/imgcodecs.hpp>
 
@@ -45,13 +46,7 @@ namespace fs = std::filesystem;
 using json = nlohmann::json;
 using namespace insight::database;
 
-static constexpr const char* kEventPrefix = "ISAT_EVENT ";
-
-static void printEvent(const json& j) {
-  // Machine-readable, single-line JSON on stdout.
-  std::cout << kEventPrefix << j.dump() << "\n";
-  std::cout.flush();
-}
+static void printEvent(const json& j) { insight::tools::print_event(j); }
 
 static std::string generateUUIDv4() {
   // Minimal UUIDv4 generator (no Boost dependency in algorithm tools).
@@ -105,7 +100,7 @@ static bool saveProjectToFile(const std::string& filepath, const Project& projec
 }
 
 static void printTopLevelHelp(const char* argv0) {
-  std::cerr
+  std::cout
       << "InsightAT Project Tool\n\n"
       << "Usage:\n"
       << "  " << argv0 << " create     [options]\n"
@@ -125,7 +120,7 @@ static void printTopLevelHelp(const char* argv0) {
       << "  add-images     Import images into a group (prints counts)\n"
       << "  set-camera     Set group camera intrinsics / resolution\n"
       << "  set-cs         Set project input coordinate system\n"
-      << "  inspect        Print project/task JSON to stdout\n"
+      << "  inspect        Emit project/task JSON as an ISAT_EVENT\n"
       << "  ls             List all AT tasks (task_id / uuid / name)\n"
       << "  create-at-task Create an AT task (snapshot of current project; supports nesting)\n"
       << "  delete-at-task Delete an AT task by task_id\n"
@@ -520,8 +515,8 @@ static int runAddImages(int argc, char* argv[]) {
   return 0;
 }
 
-static bool resolveGroupImageSize(const ImageGroup& group, uint32_t* width_out, uint32_t* height_out,
-                                  std::string* source_out) {
+static bool resolveGroupImageSize(const ImageGroup& group, uint32_t* width_out,
+                                  uint32_t* height_out, std::string* source_out) {
   if (!width_out || !height_out)
     return false;
 
@@ -840,9 +835,8 @@ static int runSetCamera(int argc, char* argv[]) {
     } else {
       printEvent({{"type", "project.set_camera"},
                   {"ok", false},
-                  {"error",
-                   "could not read image width/height from group; add images or pass "
-                   "debug --width/--height"}});
+                  {"error", "could not read image width/height from group; add images or pass "
+                            "debug --width/--height"}});
       return 1;
     }
   } else if (width_override > 0 || height_override > 0) {
@@ -1101,7 +1095,7 @@ static int runInspect(int argc, char* argv[]) {
   } catch (const std::string& s) {
     std::cerr << "Error: " << s << "\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
 
   if (cmd.checkHelp(argv[0]))
@@ -1109,14 +1103,18 @@ static int runInspect(int argc, char* argv[]) {
   if (project_file.empty()) {
     std::cerr << "Error: -p/--project is required\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
 
   insight::tools::apply_log_level(cmd.used('v'), cmd.used('q'), log_level);
 
   Project project;
-  if (!loadProjectFromFile(project_file, project))
+  if (!loadProjectFromFile(project_file, project)) {
+    printEvent(insight::tools::make_event("project.inspect", false,
+                                          {{"project_path", project_file}},
+                                          "failed to load project", "load_failed"));
     return 1;
+  }
 
   json out;
   out["project"]["name"] = project.name;
@@ -1128,6 +1126,9 @@ static int runInspect(int argc, char* argv[]) {
     const ATTask* task = findTaskById(project, task_id);
     if (!task) {
       LOG(ERROR) << "ATTask not found, task_id=" << task_id;
+      printEvent(insight::tools::make_event("project.inspect", false,
+                                            {{"project_path", project_file}, {"task_id", task_id}},
+                                            "task not found", "task_not_found"));
       return 1;
     }
 
@@ -1144,9 +1145,23 @@ static int runInspect(int argc, char* argv[]) {
     for (const auto& task : project.at_tasks) {
       out["tasks"].push_back(taskToSummaryJson(task));
     }
+    out["groups"] = json::array();
+    for (const auto& group : project.image_groups) {
+      json g = {{"group_id", group.group_id},
+                {"group_name", group.group_name},
+                {"images", group.images.size()}};
+      if (!group.images.empty())
+        g["first_image"] = group.images.front().filename;
+      if (group.group_camera.has_value()) {
+        g["width"] = group.group_camera->width;
+        g["height"] = group.group_camera->height;
+        g["fx"] = group.group_camera->focal_length;
+      }
+      out["groups"].push_back(std::move(g));
+    }
   }
 
-  std::cout << out.dump(2) << std::endl;
+  printEvent(insight::tools::make_event("project.inspect", true, out));
   return 0;
 }
 
@@ -1166,7 +1181,7 @@ static int runLs(int argc, char* argv[]) {
   } catch (const std::string& s) {
     std::cerr << "Error: " << s << "\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
 
   if (cmd.checkHelp(argv[0]))
@@ -1174,14 +1189,17 @@ static int runLs(int argc, char* argv[]) {
   if (project_file.empty()) {
     std::cerr << "Error: -p/--project is required\n\n";
     cmd.printHelp(std::cerr, argv[0]);
-    return 1;
+    return 2;
   }
 
   insight::tools::apply_log_level(cmd.used('v'), cmd.used('q'), log_level);
 
   Project project;
-  if (!loadProjectFromFile(project_file, project))
+  if (!loadProjectFromFile(project_file, project)) {
+    printEvent(insight::tools::make_event("project.ls", false, {{"project_path", project_file}},
+                                          "failed to load project", "load_failed"));
     return 1;
+  }
 
   json out;
   out["project_name"] = project.name;
@@ -1190,7 +1208,7 @@ static int runLs(int argc, char* argv[]) {
     out["tasks"].push_back(taskToSummaryJson(task));
   }
 
-  std::cout << out.dump(2) << std::endl;
+  printEvent(insight::tools::make_event("project.ls", true, out));
   return 0;
 }
 
@@ -1839,8 +1857,7 @@ static int runIntrinsics(int argc, char* argv[]) {
             << " cx=" << cx << " cy=" << cy;
   return 0;
 }
-#endif//0
-
+#endif // 0
 
 int main(int argc, char* argv[]) {
   google::InitGoogleLogging(argv[0]);
@@ -1849,10 +1866,14 @@ int main(int argc, char* argv[]) {
 
   if (argc < 2) {
     printTopLevelHelp(argv[0]);
-    return 1;
+    return 2;
   }
 
   const std::string command = argv[1];
+  if (command == "-h" || command == "--help" || command == "help") {
+    printTopLevelHelp(argv[0]);
+    return 0;
+  }
 
   if (command == "create") {
     return runCreate(argc - 1, argv + 1);
@@ -1894,5 +1915,5 @@ int main(int argc, char* argv[]) {
 
   std::cerr << "Error: unknown command: " << command << "\n\n";
   printTopLevelHelp(argv[0]);
-  return 1;
+  return 2;
 }

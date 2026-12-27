@@ -124,7 +124,7 @@ jobs:
           test -n "${appimage}"
           test "$(find "${OUTPUT_DIR}" -maxdepth 1 -type f -name '*.AppImage' | wc -l)" -eq 1
           sudo apt-get update
-          sudo apt-get install -y libfuse2t64
+          sudo apt-get install -y libfuse2t64 squashfs-tools
           bash packaging/appimage/smoke_test_desktop_appimage.sh "${appimage}"
           find "${OUTPUT_DIR}" -maxdepth 1 -type f -print
 
