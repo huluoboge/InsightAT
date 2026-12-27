@@ -76,6 +76,9 @@ private:
 bool calibrated_pinhole_cameras_ready(const std::vector<camera::Intrinsics>& cameras,
                                       std::string* reason);
 
+/// True when every image has valid pinhole/Brown or OpenCV fisheye intrinsics.
+bool bearing_cameras_ready(const std::vector<camera::Intrinsics>& cameras, std::string* reason);
+
 CalibratedFeatureRay map_calibrated_feature(const camera::Intrinsics& K,
                                             const Eigen::Vector2d& pixel);
 

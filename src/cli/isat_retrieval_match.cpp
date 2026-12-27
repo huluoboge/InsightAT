@@ -228,6 +228,8 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
   cmd.add(make_switch(0, "calibrated-pinhole")
               .doc("Use trusted pinhole intrinsics and distortion; verify pairs by calibrated E"));
+  cmd.add(make_switch(0, "bearing-cuda")
+              .doc("Verify calibrated pinhole/fisheye pairs with CUDA bearing-vector E"));
   cmd.add(make_switch('v', "verbose").doc("Verbose (INFO)"));
   cmd.add(make_switch('q', "quiet").doc("Quiet (ERROR only)"));
   cmd.add(make_switch('h', "help").doc("Show help"));
@@ -382,9 +384,15 @@ int main(int argc, char* argv[]) {
                 "--vis"};
       if (cmd.used("calibrated-pinhole"))
         calibrated_cmd.push_back("--calibrated-pinhole");
+      if (cmd.used("bearing-cuda"))
+        calibrated_cmd.push_back("--bearing-cuda");
       run_or_die("geo", calibrated_cmd);
     }
   } else {
+    if (cmd.used("bearing-cuda")) {
+      LOG(ERROR) << "--bearing-cuda requires isat_geo_cuda";
+      return 1;
+    }
     LOG(WARNING) << "Geometry backend downgrade: requested cuda, but isat_geo_cuda not found at "
                  << geo_cuda_bin << "; falling back to isat_geo --backend gpu-gl";
     LOG(INFO) << "Geometry backend resolved: gpu-gl (isat_geo)";

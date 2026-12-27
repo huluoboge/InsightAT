@@ -240,6 +240,25 @@ bool calibrated_pinhole_cameras_ready(const std::vector<camera::Intrinsics>& cam
   return true;
 }
 
+bool bearing_cameras_ready(const std::vector<camera::Intrinsics>& cameras, std::string* reason) {
+  if (cameras.empty()) {
+    if (reason)
+      *reason = "--bearing-cuda requires an image list with camera intrinsics";
+    return false;
+  }
+  for (size_t i = 0; i < cameras.size(); ++i) {
+    const auto& K = cameras[i];
+    if (!K.is_valid() || (K.model != camera::CameraModelType::kBrownConrady &&
+                          K.model != camera::CameraModelType::kOpenCVFisheye)) {
+      if (reason)
+        *reason = "--bearing-cuda requires valid pinhole/Brown or fisheye intrinsics for every "
+                  "image; image " + std::to_string(i) + " is invalid or uses another camera model";
+      return false;
+    }
+  }
+  return true;
+}
+
 CalibratedFeatureRay map_calibrated_feature(const camera::Intrinsics& K,
                                             const Eigen::Vector2d& pixel) {
   CalibratedFeatureRay out;

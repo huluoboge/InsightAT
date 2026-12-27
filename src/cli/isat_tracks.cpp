@@ -759,6 +759,8 @@ int main(int argc, char* argv[]) {
   cmd.add(
       make_switch(0, "calibrated-pinhole")
           .doc("Build pinhole/Brown tracks only from calibrated E inliers; never fall back to F"));
+  cmd.add(make_switch(0, "bearing-cuda")
+              .doc("Build calibrated pinhole/fisheye tracks only from E inliers"));
   cmd.add(make_switch(0, "stats").doc("Only load existing IDC and print stats to stderr"));
   std::string log_level;
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
@@ -880,7 +882,11 @@ int main(int argc, char* argv[]) {
     std::fill(image_is_fisheye.begin(), image_is_fisheye.end(), 1);
   }
 
-  if (cmd.used("calibrated-pinhole")) {
+  if (cmd.used("calibrated-pinhole") && cmd.used("bearing-cuda")) {
+    LOG(ERROR) << "--bearing-cuda and --calibrated-pinhole are mutually exclusive";
+    return 1;
+  }
+  if (cmd.used("calibrated-pinhole") || cmd.used("bearing-cuda")) {
     std::vector<insight::camera::Intrinsics> cameras;
     if (insight::tools::load_project_data(image_list, &proj) && proj.num_images() == n_images) {
       for (int i = 0; i < n_images; ++i) {
@@ -890,7 +896,9 @@ int main(int argc, char* argv[]) {
       }
     }
     std::string reason;
-    if (!calibrated_pinhole_cameras_ready(cameras, &reason)) {
+    const bool ready = cmd.used("bearing-cuda") ? bearing_cameras_ready(cameras, &reason)
+                                                : calibrated_pinhole_cameras_ready(cameras, &reason);
+    if (!ready) {
       LOG(ERROR) << reason;
       return 1;
     }

@@ -649,6 +649,16 @@ if(TARGET cuda_geo_ransac)
   message(STATUS "InsightATAlgorithm: INSIGHTAT_HAS_CUDA_GEO=1 (global)")
 endif()
 
+if(TARGET cuda_geo_ransac AND TARGET GTest::gtest_main)
+  add_executable(test_cuda_bearing_ransac modules/sfm/cuda_bearing_ransac_test.cpp)
+  target_link_libraries(test_cuda_bearing_ransac
+      PRIVATE InsightATAlgorithm cuda_geo_ransac PoseLib GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_cuda_bearing_ransac
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME CudaBearingRansacTests COMMAND test_cuda_bearing_ransac)
+  set_property(TARGET test_cuda_bearing_ransac PROPERTY FOLDER InsightAT/Tests)
+endif()
+
 # ─────────────────────────────────────────────────────────────
 # SfM module – two-view reconstruction (CPU/Eigen)
 # ─────────────────────────────────────────────────────────────

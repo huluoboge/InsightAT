@@ -929,6 +929,8 @@ int main(int argc, char* argv[]) {
   cmd.add(make_switch(0, "calibrated-pinhole")
               .doc("Use trusted user/imported pinhole intrinsics and distortion for E-based "
                    "geometry verification and tracks"));
+  cmd.add(make_switch(0, "bearing-cuda")
+              .doc("Use CUDA bearing-vector RANSAC for trusted pinhole/Brown and fisheye cameras"));
   cmd.add(make_option(0, geo_backend, "geo-backend")
               .doc("Geometry backend: cuda (default, runs isat_geo_cuda), gpu (runs legacy "
                    "isat_geo --backend gpu-gl), or poselib (runs legacy isat_geo --backend "
@@ -1413,7 +1415,11 @@ int main(int argc, char* argv[]) {
       LOG(ERROR) << "Default SfM camera contract failed: " << reason;
       return 1;
     }
-    if (cmd.used("calibrated-pinhole")) {
+    if (cmd.used("bearing-cuda") && cmd.used("calibrated-pinhole")) {
+      LOG(ERROR) << "--bearing-cuda and --calibrated-pinhole are mutually exclusive";
+      return 1;
+    }
+    if (cmd.used("calibrated-pinhole") || cmd.used("bearing-cuda")) {
       std::vector<insight::camera::Intrinsics> cameras;
       for (int i = 0; i < project.num_images(); ++i) {
         const int c = project.image_to_camera_index[static_cast<size_t>(i)];
@@ -1421,14 +1427,18 @@ int main(int argc, char* argv[]) {
                               ? project.cameras[static_cast<size_t>(c)]
                               : insight::camera::Intrinsics{});
       }
-      if (!insight::sfm::calibrated_pinhole_cameras_ready(cameras, &reason)) {
+      const bool bearing = cmd.used("bearing-cuda");
+      const bool ready = bearing ? insight::sfm::bearing_cameras_ready(cameras, &reason)
+                                 : insight::sfm::calibrated_pinhole_cameras_ready(cameras, &reason);
+      if (!ready) {
         LOG(ERROR) << reason;
         return 1;
       }
       for (const auto& camera : cameras) {
         if (camera.source != insight::camera::IntrinsicsSource::kUser &&
             camera.source != insight::camera::IntrinsicsSource::kImported) {
-          LOG(ERROR) << "--calibrated-pinhole requires user or imported camera intrinsics";
+          LOG(ERROR) << (bearing ? "--bearing-cuda" : "--calibrated-pinhole")
+                     << " requires user or imported camera intrinsics";
           return 1;
         }
       }
@@ -1436,7 +1446,19 @@ int main(int argc, char* argv[]) {
     has_fisheye_camera = found_fisheye;
     has_brown_camera = found_brown;
     has_spherical_camera = found_equirect;
-    if (found_fisheye && !found_brown) {
+    if (cmd.used("bearing-cuda")) {
+      if (geo_backend != "cuda") {
+        LOG(ERROR) << "--bearing-cuda requires --geo-backend cuda";
+        return 1;
+      }
+      if (!sibling_tool_exists("isat_geo_cuda")) {
+        LOG(ERROR) << "--bearing-cuda requires isat_geo_cuda";
+        return 1;
+      }
+    }
+    if (cmd.used("bearing-cuda")) {
+      LOG(INFO) << "Calibrated project uses CUDA bearing-vector geometry, skip focal_from_geo";
+    } else if (found_fisheye && !found_brown) {
       LOG(INFO) << "All-fisheye project with user initials: CPU model geometry, "
                    "skip focal_from_geo, Ceres BA";
     } else if (found_fisheye && found_brown) {
@@ -1769,6 +1791,8 @@ int main(int argc, char* argv[]) {
                                      cascade_cpu_preset};
         if (cmd.used("calibrated-pinhole"))
           calibrated_cmd.push_back("--calibrated-pinhole");
+        if (cmd.used("bearing-cuda"))
+          calibrated_cmd.push_back("--bearing-cuda");
         run_or_die("retrieval-match", calibrated_cmd);
       }
 
@@ -1838,8 +1862,8 @@ int main(int argc, char* argv[]) {
     const bool mixed_brown_fisheye = has_fisheye_camera && has_brown_camera;
     const bool abandon_cuda_geo = has_spherical_camera || (has_fisheye_camera && !has_brown_camera);
     const fs::path geo_cuda_bin = fs::path(tool_path("isat_geo_cuda"));
-    if (!abandon_cuda_geo && !mixed_brown_fisheye && geo_backend == "cuda" &&
-        sibling_tool_exists("isat_geo_cuda")) {
+    if ((cmd.used("bearing-cuda") || (!abandon_cuda_geo && !mixed_brown_fisheye)) &&
+        geo_backend == "cuda" && sibling_tool_exists("isat_geo_cuda")) {
       LOG(INFO) << "Geometry backend resolved: cuda (isat_geo_cuda)";
       {
         std::vector<std::string> calibrated_cmd = {tool_path("isat_geo_cuda"), "-i", pairs_matched.string(), "-m",
@@ -1848,6 +1872,8 @@ int main(int argc, char* argv[]) {
                   std::to_string(io_threads), "--vis"};
         if (cmd.used("calibrated-pinhole"))
           calibrated_cmd.push_back("--calibrated-pinhole");
+        if (cmd.used("bearing-cuda"))
+          calibrated_cmd.push_back("--bearing-cuda");
         run_or_die("geo", calibrated_cmd);
       }
     } else {
@@ -1904,7 +1930,8 @@ int main(int argc, char* argv[]) {
       if (all_fisheye_camera) {
         LOG(INFO) << "Skipping focal_from_geo for fisheye project; keeping user initials";
       }
-      const bool do_focal = !cmd.used("calibrated-pinhole") && !has_spherical_camera &&
+      const bool do_focal = !cmd.used("calibrated-pinhole") && !cmd.used("bearing-cuda") &&
+                            !has_spherical_camera &&
                             !all_fisheye_camera &&
                             should_run_focal_from_geo(focal_from_geo, cam_meta, images_all);
       if (do_focal) {
@@ -1982,6 +2009,8 @@ int main(int argc, char* argv[]) {
                 "--min-track-length", "2"};
       if (cmd.used("calibrated-pinhole"))
         calibrated_cmd.push_back("--calibrated-pinhole");
+      if (cmd.used("bearing-cuda"))
+        calibrated_cmd.push_back("--bearing-cuda");
       run_or_die("tracks", calibrated_cmd);
     }
     end_pipeline_step("tracks", true);

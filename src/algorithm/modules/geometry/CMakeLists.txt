@@ -61,7 +61,8 @@ set_property(TARGET geo_ransac PROPERTY FOLDER "InsightAT/Modules")
 
 # ── CUDA two-view RANSAC (F / E / H) – same numerics as gpu_geo_ransac shaders ─
 if(CUDAToolkit_FOUND)
-  add_library(cuda_geo_ransac STATIC cuda_geo_ransac.cu cuda_geo_ransac.h)
+  add_library(cuda_geo_ransac STATIC cuda_geo_ransac.cu cuda_geo_ransac.h
+    cuda_bearing_ransac.cu cuda_bearing_ransac.h)
   target_link_libraries(cuda_geo_ransac PUBLIC CUDA::cudart)
   target_include_directories(cuda_geo_ransac PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
   set_target_properties(cuda_geo_ransac PROPERTIES CUDA_SEPARABLE_COMPILATION OFF)
