@@ -1,5 +1,7 @@
 # 鱼眼最终重新注册与高精度优化实验
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../fisheye-2026-12-27/README.md) · [fisheye-final-refinement-20261227.tar.xz](../fisheye-2026-12-27/data/fisheye-final-refinement-20261227.tar.xz) · [精度评估口径与动捕一致性](../fisheye-2026-12-27/evaluation.md)。运行配置中记录的代码版本与构建提交的对应关系见[代码版本](../fisheye-2026-12-27/overview.md#代码版本)。
+
 日期：2026-12-27。[返回报告索引](README.md)。设计和使用方法见 [鱼眼最终重新注册与高精度优化](../../design/fisheye-final-refinement.md)，开发过程见 [开发日记](../../journal/2026-12-27-fisheye-final-refinement.md)。
 
 ## 1. 结论

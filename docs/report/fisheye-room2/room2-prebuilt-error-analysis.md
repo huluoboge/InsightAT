@@ -1,5 +1,7 @@
 # room2 预建轨迹重建：大误差、观测删除与 BA 采样
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../fisheye-2026-12-27/README.md) · [room2-prebuilt-diag-20261227.tar.xz](../fisheye-2026-12-27/data/room2-prebuilt-diag-20261227.tar.xz) · [精度评估口径与动捕一致性](../fisheye-2026-12-27/evaluation.md)。
+
 > 2026-12-27 补录完整报告。正文保留原报告内容，较早报告中的推测和建议以之后的实验结论为准。相关开发日记：[sub BA 采样对照实验](../../journal/2026-12-27-room2-sub-ba-ablation.md)。[返回报告索引](README.md)。
 
 日期：2026-12-27。分析对象是原有的鱼眼直接匹配、预建轨迹模式（`--track-mode prebuilt --logical-tracks`）。完整重建使用 `dual-track-out-20261226/room2-full-A`，程序版本为 `8c6f77c`；当前分支 `cursor/dual-track-modes-ef3f` 的 `d1bdc48` 与该版本只有文档差异。动捕只用于事后评估。

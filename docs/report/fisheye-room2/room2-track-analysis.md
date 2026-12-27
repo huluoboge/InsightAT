@@ -1,5 +1,7 @@
 # room2 初始轨迹合并问题与 COLMAP 增量重建对比
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../fisheye-2026-12-27/README.md) · [previous-day.tar.xz](../fisheye-2026-12-27/data/previous-day.tar.xz) · [精度评估口径与动捕一致性](../fisheye-2026-12-27/evaluation.md)。
+
 > 2026-12-27 补录完整报告。正文保留原报告内容，较早报告中的推测和建议以之后的实验结论为准。相关开发日记：[鱼眼预建轨迹与按需三角化对比](../../journal/2026-12-27-fisheye-dual-track-modes.md)。[返回报告索引](README.md)。
 
 日期：2026-12-26。基于 `feature/fisheye` 的 `7d1c1d50`，以及已有的 room1、room2 直接匹配重建结果。COLMAP 部分只阅读了 recon 上已有的源码 `/home/recon/Git/03github/colmap`（`3.12.0-443-g25416161`）。动捕只用于事后评估。

@@ -1,5 +1,7 @@
 # 2026-12-27 room2 大误差原因、几何验证阈值与重新注册实验
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../report/fisheye-2026-12-27/README.md) · [room2-error-cause-20261227.tar.xz](../report/fisheye-2026-12-27/data/room2-error-cause-20261227.tar.xz) · [精度评估口径与动捕一致性](../report/fisheye-2026-12-27/evaluation.md)。
+
 ## 目标
 
 记录 TUM-VI room2 鱼眼直接匹配、预建轨迹模式下的大误差原因实验，作为后续对比的 baseline。本次检查了初始几何验证的 16 px 阈值、各阶段观测分布，以及删除影像后重新注册的效果。诊断修改放在仓库外，正式实现未改动。

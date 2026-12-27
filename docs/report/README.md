@@ -1,0 +1,14 @@
+# InsightAT 技术报告
+
+| 报告 | 内容 |
+|---|---|
+| [InsightAT 技术报告（中文）](report.md) | InsightAT 系统总体设计与算法 |
+| [InsightAT technical report (English)](report-en.md) | 系统总体技术报告英文版 |
+| [2026-12-27 鱼眼重建技术报告](fisheye-2026-12-27/README.md) | 当天全部鱼眼实验、评估口径、原始数据、运行命令和可视化 |
+| [room2 鱼眼重建分析报告](fisheye-room2/README.md) | room2 精度分析、大误差原因、低置信度判断条件，以及 room1、room2 最终优化实验 |
+| [room4 和 room6 鱼眼重建测试报告](fisheye-room4-room6/README.md) | 在另外两段 TUM-VI 序列上验证最终重新注册与高精度优化 |
+| [针孔相机使用鱼眼重建策略的评测](pinhole-refinement/README.md) | 针孔相机使用鱼眼重建策略的耗时和精度对比 |
+| [已知内参针孔相机的标定几何验证](pinhole-calibrated-geometry/README.md) | 已知内参和畸变时，针孔相机去畸变并估计本质矩阵 |
+| [CUDA 基于三维视线的本质矩阵估计](cuda-bearing-ransac/README.md) | 针孔和鱼眼相机共用的 CUDA 三维视线本质矩阵估计及对比实验 |
+
+[返回文档索引](../README.md)。

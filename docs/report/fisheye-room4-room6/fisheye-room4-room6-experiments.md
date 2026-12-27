@@ -1,5 +1,7 @@
 # TUM-VI room4 和 room6 鱼眼重新注册与高精度优化测试
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../fisheye-2026-12-27/README.md) · [fisheye-generalization-20261227.tar.xz](../fisheye-2026-12-27/data/fisheye-generalization-20261227.tar.xz) · [精度评估口径与动捕一致性](../fisheye-2026-12-27/evaluation.md)。运行配置中记录的代码版本与构建提交的对应关系见[代码版本](../fisheye-2026-12-27/overview.md#代码版本)。
+
 日期：2026-12-27。[返回报告索引](README.md)。此前 room1 和 room2 的结果见 [鱼眼最终重新注册与高精度优化实验](../fisheye-room2/fisheye-final-refinement-experiments.md)，对比数据见 [开发日记](../../journal/2026-12-27-fisheye-room4-room6-tests.md)。
 
 ## 1. 结论

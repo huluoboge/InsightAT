@@ -1,5 +1,7 @@
 # 鱼眼轨迹模式
 
+> 2026-12-27 归档：[2026-12-27 鱼眼重建技术报告](../report/fisheye-2026-12-27/README.md) · [dual-track-out-20261226.tar.xz](../report/fisheye-2026-12-27/data/dual-track-out-20261226.tar.xz) · [精度评估口径与动捕一致性](../report/fisheye-2026-12-27/evaluation.md)。
+
 鱼眼增量重建通过 `--track-mode prebuilt|incremental` 选择轨迹模式。默认是 `prebuilt`。两种模式共用鱼眼相机模型、PnP、BA、`TrackStore` 和输出格式。透视、混合相机和全景项目使用原有流程，显式指定 `incremental` 会报错。
 
 ## 命令

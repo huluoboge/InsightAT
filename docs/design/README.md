@@ -24,6 +24,8 @@
 相关文档：
 
 - 成体系技术报告：[`../report/report.md`](../report/report.md)
+- 技术报告索引：[`../report/README.md`](../report/README.md)
+- 2026-12-27 鱼眼重建技术报告：[`../report/fisheye-2026-12-27/README.md`](../report/fisheye-2026-12-27/README.md)
 - 现状看板：[`../TECHNICAL_STATUS.md`](../TECHNICAL_STATUS.md)
 - 开发日记：[`../journal/`](../journal/README.md)
 
