@@ -6,13 +6,54 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <glog/logging.h>
-#include <sys/mman.h>
+#include <limits>
 #include <sys/stat.h>
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <io.h>
+#include <process.h>
+#include <share.h>
+#include <windows.h>
+#else
+#include <sys/mman.h>
 #include <unistd.h>
+#endif
 
 namespace insight {
 namespace sfm {
 namespace {
+
+int file_process_id() {
+#if defined(_WIN32)
+  return _getpid();
+#else
+  return static_cast<int>(::getpid());
+#endif
+}
+
+int open_read_only(const std::string& path) {
+#if defined(_WIN32)
+  int fd = -1;
+  if (_sopen_s(&fd, path.c_str(), _O_RDONLY | _O_BINARY, _SH_DENYNO, 0) != 0)
+    return -1;
+  return fd;
+#else
+  return ::open(path.c_str(), O_RDONLY);
+#endif
+}
+
+void close_file(int fd) {
+#if defined(_WIN32)
+  _close(fd);
+#else
+  ::close(fd);
+#endif
+}
 
 constexpr char kMagic[8] = {'I', 'S', 'A', 'T', 'C', 'G', '0', '1'};
 constexpr uint32_t kVersion = 1;
@@ -63,10 +104,10 @@ std::string verified_matches_path_from_tracks(const std::string& tracks_path) {
 VerifiedMatchWriter::VerifiedMatchWriter(int n_images) : n_images_(n_images) {
   if (n_images_ <= 0)
     return;
-  spill_dir_ =
-      (std::filesystem::temp_directory_path() / ("isat-cg-" + std::to_string(::getpid()) + "-" +
-                                                 std::to_string(reinterpret_cast<uintptr_t>(this))))
-          .string();
+  spill_dir_ = (std::filesystem::temp_directory_path() /
+                ("isat-cg-" + std::to_string(file_process_id()) + "-" +
+                 std::to_string(reinterpret_cast<uintptr_t>(this))))
+                   .string();
   std::error_code ec;
   std::filesystem::create_directories(spill_dir_, ec);
   if (ec) {
@@ -241,8 +282,13 @@ bool VerifiedMatchWriter::finish(const std::string& path) {
 }
 
 void VerifiedMatchIndex::unmap_locked() const {
-  if (mapped_)
+  if (mapped_) {
+#if defined(_WIN32)
+    UnmapViewOfFile(mapped_);
+#else
     ::munmap(const_cast<char*>(mapped_), mapped_size_);
+#endif
+  }
   mapped_ = nullptr;
   mapped_size_ = 0;
   mapped_state_.clear();
@@ -253,7 +299,7 @@ void VerifiedMatchIndex::unmap_locked() const {
 VerifiedMatchIndex::~VerifiedMatchIndex() {
   unmap_locked();
   if (fd_ >= 0)
-    ::close(fd_);
+    close_file(fd_);
 }
 
 bool VerifiedMatchIndex::enable_mapped_reads() {
@@ -262,21 +308,45 @@ bool VerifiedMatchIndex::enable_mapped_reads() {
     return true;
   if (fd_ < 0)
     return false;
+#if defined(_WIN32)
+  struct _stat64 st {};
+  if (_fstat64(fd_, &st) != 0 || st.st_size <= 0)
+    return false;
+#else
   struct stat st {};
   if (::fstat(fd_, &st) != 0 || st.st_size <= 0)
     return false;
+#endif
   const uint64_t size = static_cast<uint64_t>(st.st_size);
+  if (size > std::numeric_limits<size_t>::max())
+    return false;
   for (const auto& m : images_) {
     if (m.offset > size || m.nbytes > size - m.offset)
       return false;
   }
+#if defined(_WIN32)
+  const intptr_t os_handle = _get_osfhandle(fd_);
+  if (os_handle == -1 || os_handle == -2)
+    return false;
+  HANDLE mapping = CreateFileMappingW(reinterpret_cast<HANDLE>(os_handle), nullptr, PAGE_READONLY,
+                                      0, 0, nullptr);
+  if (!mapping)
+    return false;
+  void* p = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, static_cast<size_t>(size));
+  CloseHandle(mapping);
+  if (!p)
+    return false;
+#else
   void* p = ::mmap(nullptr, static_cast<size_t>(size), PROT_READ, MAP_PRIVATE, fd_, 0);
   if (p == MAP_FAILED)
     return false;
+#endif
   mapped_ = static_cast<const char*>(p);
   mapped_size_ = static_cast<size_t>(size);
   mapped_state_.assign((mapped_size_ + kMappedChunk - 1) / kMappedChunk, 0);
+#if !defined(_WIN32)
   ::madvise(p, mapped_size_, MADV_RANDOM);
+#endif
   return true;
 }
 
@@ -324,8 +394,13 @@ void VerifiedMatchIndex::touch_mapped_locked(uint64_t begin, uint64_t end) const
       continue;
     }
     const size_t off = c * kMappedChunk;
+#if defined(_WIN32)
+    // These pages are not locked. VirtualUnlock removes unlocked pages from the working set.
+    VirtualUnlock(const_cast<char*>(mapped_ + off), std::min(kMappedChunk, mapped_size_ - off));
+#else
     ::madvise(const_cast<char*>(mapped_ + off), std::min(kMappedChunk, mapped_size_ - off),
               MADV_DONTNEED);
+#endif
     mapped_state_[c] = 0;
     --mapped_resident_;
   }
@@ -334,8 +409,19 @@ void VerifiedMatchIndex::touch_mapped_locked(uint64_t begin, uint64_t end) const
 bool VerifiedMatchIndex::read_exact(uint64_t offset, void* dst, size_t n) const {
   auto* p = static_cast<char*>(dst);
   size_t got = 0;
+#if defined(_WIN32)
+  std::lock_guard<std::mutex> lock(read_mu_);
+#endif
   while (got < n) {
+#if defined(_WIN32)
+    if (_lseeki64(fd_, static_cast<__int64>(offset + got), SEEK_SET) < 0)
+      return false;
+    const unsigned int chunk = static_cast<unsigned int>(
+        std::min<size_t>(n - got, static_cast<size_t>(std::numeric_limits<int>::max())));
+    const int r = _read(fd_, p + got, chunk);
+#else
     const ssize_t r = ::pread(fd_, p + got, n - got, static_cast<off_t>(offset + got));
+#endif
     if (r <= 0)
       return false;
     got += static_cast<size_t>(r);
@@ -346,11 +432,11 @@ bool VerifiedMatchIndex::read_exact(uint64_t offset, void* dst, size_t n) const 
 bool VerifiedMatchIndex::open(const std::string& path) {
   unmap_locked();
   if (fd_ >= 0) {
-    ::close(fd_);
+    close_file(fd_);
     fd_ = -1;
   }
   path_ = path;
-  fd_ = ::open(path.c_str(), O_RDONLY);
+  fd_ = open_read_only(path);
   if (fd_ < 0) {
     LOG(ERROR) << "VerifiedMatchIndex: cannot open " << path;
     return false;
@@ -359,7 +445,7 @@ bool VerifiedMatchIndex::open(const std::string& path) {
   if (!read_exact(0, &header, sizeof(header)) || std::memcmp(header.magic, kMagic, 8) != 0 ||
       header.version != kVersion) {
     LOG(ERROR) << "VerifiedMatchIndex: bad header in " << path;
-    ::close(fd_);
+    close_file(fd_);
     fd_ = -1;
     return false;
   }
@@ -369,7 +455,7 @@ bool VerifiedMatchIndex::open(const std::string& path) {
   if (n_images_ > 0 &&
       !read_exact(sizeof(header), table.data(), table.size() * sizeof(ImageRecord))) {
     LOG(ERROR) << "VerifiedMatchIndex: truncated image table in " << path;
-    ::close(fd_);
+    close_file(fd_);
     fd_ = -1;
     return false;
   }
@@ -703,13 +789,17 @@ bool write_filtered_verified_matches(
       offsets[static_cast<size_t>(f) + 1] = static_cast<uint32_t>(kept.size());
     }
     ImageRecord rec{};
+#if defined(_WIN32)
+    rec.offset = static_cast<uint64_t>(_ftelli64(out));
+#else
     rec.offset = static_cast<uint64_t>(::ftello(out));
+#endif
     if (ok && !kept.empty()) {
       offsets.resize(static_cast<size_t>(last_feature) + 2);
       rec.max_feature = last_feature;
       rec.n_edges = static_cast<uint32_t>(kept.size());
-      rec.nbytes = static_cast<uint32_t>(offsets.size() * sizeof(uint32_t) +
-                                         kept.size() * sizeof(DiskEdge));
+      rec.nbytes =
+          static_cast<uint32_t>(offsets.size() * sizeof(uint32_t) + kept.size() * sizeof(DiskEdge));
       ok = std::fwrite(offsets.data(), sizeof(uint32_t), offsets.size(), out) == offsets.size() &&
            std::fwrite(kept.data(), sizeof(DiskEdge), kept.size(), out) == kept.size();
       header.directed_edges += kept.size();
@@ -717,8 +807,7 @@ bool write_filtered_verified_matches(
     table[static_cast<size_t>(im)] = rec;
   }
   if (ok)
-    ok = std::fseek(out, 0, SEEK_SET) == 0 &&
-         std::fwrite(&header, sizeof(header), 1, out) == 1 &&
+    ok = std::fseek(out, 0, SEEK_SET) == 0 && std::fwrite(&header, sizeof(header), 1, out) == 1 &&
          std::fwrite(table.data(), sizeof(ImageRecord), table.size(), out) == table.size();
   if (std::fclose(out) != 0)
     ok = false;

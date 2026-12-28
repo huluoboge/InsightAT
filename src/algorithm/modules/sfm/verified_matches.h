@@ -148,6 +148,9 @@ private:
   uint64_t directed_edges_ = 0;
   std::vector<ImageMeta> images_;
   mutable std::mutex mu_;
+#if defined(_WIN32)
+  mutable std::mutex read_mu_;
+#endif
   mutable std::vector<ImageBlock> cache_;
   uint64_t cache_bytes_limit_ = 0;
   mutable uint64_t cache_bytes_ = 0;

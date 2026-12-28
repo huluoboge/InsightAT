@@ -18,13 +18,25 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#if defined(_WIN32)
+#include <process.h>
+#else
 #include <unistd.h>
+#endif
 #include <vector>
 
 using namespace insight;
 using namespace insight::sfm;
 
 namespace {
+
+int test_process_id() {
+#if defined(_WIN32)
+  return _getpid();
+#else
+  return static_cast<int>(getpid());
+#endif
+}
 
 camera::Intrinsics brown_camera() {
   camera::Intrinsics K;
@@ -93,7 +105,7 @@ public:
   SnapshotDir() {
     static int counter = 0;
     path = std::filesystem::temp_directory_path() /
-           ("isat_ba_resection_regression_" + std::to_string(getpid()) + "_" +
+           ("isat_ba_resection_regression_" + std::to_string(test_process_id()) + "_" +
             std::to_string(counter++));
     std::filesystem::remove_all(path);
     std::filesystem::create_directories(path);

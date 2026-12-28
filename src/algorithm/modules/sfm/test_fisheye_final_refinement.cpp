@@ -10,7 +10,6 @@
 #include <random>
 #include <stdexcept>
 #include <string>
-#include <unistd.h>
 #include <vector>
 
 using namespace insight;
@@ -37,12 +36,16 @@ struct Scene {
   int points = 100;
 
   explicit Scene(bool split_sources = false) {
-    std::string pattern =
-        (std::filesystem::temp_directory_path() / "isat-final-refinement-XXXXXX").string();
-    std::vector<char> name(pattern.begin(), pattern.end());
-    name.push_back('\0');
-    require(mkdtemp(name.data()) != nullptr, "cannot create temporary directory");
-    dir = name.data();
+    std::random_device random;
+    bool created = false;
+    for (int attempt = 0; attempt < 100 && !created; ++attempt) {
+      dir = std::filesystem::temp_directory_path() /
+            ("isat-final-refinement-" + std::to_string(random()) + "-" + std::to_string(random()));
+      std::error_code ec;
+      created = std::filesystem::create_directory(dir, ec);
+      require(!ec, "cannot create temporary directory");
+    }
+    require(created, "cannot create temporary directory");
 
     camera::Intrinsics k;
     k.model = camera::CameraModelType::kOpenCVFisheye;

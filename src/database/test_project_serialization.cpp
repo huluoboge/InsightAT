@@ -7,6 +7,7 @@
 #include "database/database_types.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -447,7 +448,8 @@ TEST(ProjectSerialization, ImagesAllJsonRoundTripKeepsThreeCameraModels) {
         {{"camera_index", static_cast<int>(i)}, {"path", "image_" + std::to_string(i) + ".jpg"}});
   }
 
-  const std::string path = "/tmp/insightat_images_all_roundtrip.json";
+  const std::string path =
+      (std::filesystem::temp_directory_path() / "insightat_images_all_roundtrip.json").string();
   {
     std::ofstream ofs(path);
     ASSERT_TRUE(ofs.is_open());

@@ -5,10 +5,15 @@
 #include <gtest/gtest.h>
 
 #include <cstdio>
+#include <filesystem>
 #include <string>
 #include <vector>
 
 namespace {
+
+std::string temp_path(const std::string& name) {
+  return (std::filesystem::temp_directory_path() / name).string();
+}
 
 insight::sfm::TrackStore MakeOneTrackStore() {
   insight::sfm::TrackStore store;
@@ -48,7 +53,7 @@ TEST(TrackStoreIdc, RoundTripsBrownFisheyeAndEquirectangularPoseMetadata) {
     options.sfm_pose = &pose;
 
     const std::string path =
-        "/tmp/insightat_track_store_model_" + std::to_string(models[i]) + ".isat_tracks";
+        temp_path("insightat_track_store_model_" + std::to_string(models[i]) + ".isat_tracks");
     ASSERT_TRUE(insight::sfm::save_track_store_to_idc(store, {0}, path, nullptr, &options));
 
     insight::sfm::TrackStore restored;
@@ -76,7 +81,7 @@ TEST(TrackStoreIdc, MissingOptionalBlobsDefaultToBrownAndZeroK4) {
   options.num_registered_images = 1;
   options.sfm_pose = &pose;
 
-  const std::string path = "/tmp/insightat_track_store_legacy_pose.isat_tracks";
+  const std::string path = temp_path("insightat_track_store_legacy_pose.isat_tracks");
   ASSERT_TRUE(insight::sfm::save_track_store_to_idc(store, {0}, path, nullptr, &options));
 
   insight::sfm::TrackStore restored;
@@ -94,7 +99,7 @@ TEST(TrackStoreIdc, MissingOptionalBlobsDefaultToBrownAndZeroK4) {
 
 TEST(TrackStoreIdc, TracksWithoutPoseDataRemainReadable) {
   insight::sfm::TrackStore store = MakeOneTrackStore();
-  const std::string path = "/tmp/insightat_track_store_no_pose.isat_tracks";
+  const std::string path = temp_path("insightat_track_store_no_pose.isat_tracks");
   ASSERT_TRUE(insight::sfm::save_track_store_to_idc(store, {0}, path, nullptr, nullptr));
 
   insight::sfm::TrackStore restored;
@@ -113,7 +118,7 @@ TEST(TrackStoreIdc, StrongLabelsFollowLiveObservationsAcrossExport) {
   store.add_observation(0, 2, 43, 3, 4);
   store.set_components({0, 195, 451});
   store.mark_observation_deleted_restorable(1);
-  const std::string path = "/tmp/insightat_strong_labels.isat_tracks";
+  const std::string path = temp_path("insightat_strong_labels.isat_tracks");
   ASSERT_TRUE(insight::sfm::save_track_store_to_idc(store, {0, 1, 2}, path, nullptr, nullptr));
   insight::sfm::TrackStore restored;
   ASSERT_TRUE(insight::sfm::load_track_store_from_idc(path, &restored, nullptr, nullptr));
