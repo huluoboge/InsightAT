@@ -42,7 +42,7 @@ int add_obs(TrackStore* store, int tid, int image, uint32_t feat, float u, float
 
 } // namespace
 
-int test_direct_match_ignores_union_find_track() {
+static int test_direct_match_ignores_union_find_track_impl(const std::string& path) {
   std::cout << "[test] direct match uses registered logical track, not UF track\n";
   TrackStore store;
   store.set_num_images(3);
@@ -56,7 +56,6 @@ int test_direct_match_ignores_union_find_track() {
   add_obs(&store, wrong, 2, 9, 30, 30);
   store.set_track_xyz(wrong, 9, 9, 9);
 
-  const auto path = (std::filesystem::temp_directory_path() / "isat-direct-match-test.isat_cg").string();
   VerifiedMatchWriter writer(3);
   writer.add_match(0, 1, 1, 7); // registered feature 1 matches unregistered feature 7
   if (!writer.finish(path))
@@ -86,9 +85,21 @@ int test_direct_match_ignores_union_find_track() {
   if (support.visible_count(store, 1) != 0)
     return fail("culling the registered observation must drop unregistered support");
 
-  std::filesystem::remove(path);
-  std::cout << "  PASS\n";
   return 0;
+}
+
+int test_direct_match_ignores_union_find_track() {
+  const auto path =
+      (std::filesystem::temp_directory_path() / "isat-direct-match-test.isat_cg").string();
+  const int result = test_direct_match_ignores_union_find_track_impl(path);
+  // The index is destroyed when the test body returns. Windows cannot delete an open file.
+  std::error_code ec;
+  std::filesystem::remove(path, ec);
+  if (ec && result == 0)
+    return fail("failed to remove match graph: " + ec.message());
+  if (result == 0)
+    std::cout << "  PASS\n";
+  return result;
 }
 
 int test_attach_after_pnp() {
@@ -108,7 +119,7 @@ int test_attach_after_pnp() {
   return 0;
 }
 
-int test_chooser_uses_direct_support() {
+static int test_chooser_uses_direct_support_impl(const std::string& path) {
   std::cout << "[test] fisheye chooser ranks by direct-match support\n";
   TrackStore store;
   store.set_num_images(3);
@@ -125,8 +136,6 @@ int test_chooser_uses_direct_support() {
     store.set_track_xyz(tid, static_cast<float>(fid), 2.f, 6.f);
   }
 
-  const auto path =
-      (std::filesystem::temp_directory_path() / "isat-direct-match-chooser.isat_cg").string();
   VerifiedMatchWriter writer(3);
   for (uint32_t fid = 0; fid < 5; ++fid)
     writer.add_match(0, fid, 1, fid + 100);
@@ -149,9 +158,21 @@ int test_chooser_uses_direct_support() {
       store, support, registered, cameras, image_to_camera, 4, 10, 0.0f, 4);
   if (picked.size() != 1 || picked[0].image_index != 1 || picked[0].num_3d2d != 5)
     return fail("direct-match chooser must keep only the image with verified matches");
-  std::filesystem::remove(path);
-  std::cout << "  PASS\n";
   return 0;
+}
+
+int test_chooser_uses_direct_support() {
+  const auto path =
+      (std::filesystem::temp_directory_path() / "isat-direct-match-chooser.isat_cg").string();
+  const int result = test_chooser_uses_direct_support_impl(path);
+  // The index is destroyed when the test body returns. Windows cannot delete an open file.
+  std::error_code ec;
+  std::filesystem::remove(path, ec);
+  if (ec && result == 0)
+    return fail("failed to remove match graph: " + ec.message());
+  if (result == 0)
+    std::cout << "  PASS\n";
+  return result;
 }
 
 int main() {

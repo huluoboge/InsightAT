@@ -441,7 +441,7 @@ static int test_jacobian_weighted() {
 // Test 7 – OpenCV fisheye residual/Jacobian and staged intrinsics
 // ─────────────────────────────────────────────────────────────────────────────
 
-static int test_fisheye_projection_and_ba() {
+static int test_fisheye_projection_and_ba(uint32_t seed = 17) {
   std::cout << "[Test 7] OpenCV fisheye pixel residual/Jacobian + staged BA\n";
 
   Intrinsics K_gt;
@@ -508,7 +508,7 @@ static int test_fisheye_projection_and_ba() {
     poses_C[i] = centers[i];
   }
 
-  std::mt19937 rng(17);
+  std::mt19937 rng(seed);
   std::uniform_real_distribution<double> dxy(-4.0, 4.0);
   std::uniform_real_distribution<double> dz(2.0, 8.0);
   std::normal_distribution<double> noise(0.0, 0.2);
@@ -568,6 +568,11 @@ static int test_fisheye_projection_and_ba() {
   }
   if (std::abs(result.cameras[0].p1) > 1e-12 || std::abs(result.cameras[0].p2) > 1e-12) {
     std::cerr << "  FAIL: fisheye tangential terms were not fixed\n";
+    return 1;
+  }
+  if (!insight::camera::is_valid_fisheye_domain(result.cameras[0]) ||
+      !result.excluded_observation_indices.empty()) {
+    std::cerr << "  FAIL: fisheye BA must retain all observations and a valid camera domain\n";
     return 1;
   }
   std::cout << "  PASS: RMSE=" << result.rmse_px << " fx=" << result.cameras[0].fx
@@ -1330,6 +1335,9 @@ int main() {
   failures += test_zero_noise_residual_with_scale();
   failures += test_jacobian_weighted();
   failures += test_fisheye_projection_and_ba();
+  // Additional samples cover cases where central observations leave k2 weakly constrained.
+  for (uint32_t seed : {4u, 37u})
+    failures += test_fisheye_projection_and_ba(seed);
   failures += test_spherical_reprojection();
   failures += test_user_intrinsics_are_fixed();
   failures += test_user_intrinsics_can_refine();

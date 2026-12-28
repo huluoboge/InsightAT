@@ -936,6 +936,43 @@ bool TikhonovIntrCost::Evaluate(double const* const* params, double* residuals,
 
 namespace {
 
+// Penalize fisheye distortion that stops increasing over the camera's angular domain.
+// Used only when an otherwise converged solve leaves that domain.
+class FisheyeMonotonicityCost : public ceres::SizedCostFunction<64, kAnalyticIntrCount> {
+public:
+  FisheyeMonotonicityCost(double theta_max, double margin, double weight)
+      : theta_max_(theta_max), margin_(margin), weight_(weight) {}
+
+  bool Evaluate(double const* const* params, double* residuals, double** jacobians) const override {
+    const double* intr = params[0];
+    if (jacobians && jacobians[0])
+      std::fill_n(jacobians[0], 64 * kAnalyticIntrCount, 0.0);
+    for (int i = 0; i < 64; ++i) {
+      const double theta = theta_max_ * static_cast<double>(i + 1) / 64.0;
+      const double t2 = theta * theta;
+      const double basis[4] = {3.0 * t2, 5.0 * t2 * t2, 7.0 * t2 * t2 * t2,
+                               9.0 * t2 * t2 * t2 * t2};
+      const double derivative = 1.0 + intr[kK1] * basis[0] + intr[kK2] * basis[1] +
+                                intr[kK3] * basis[2] + intr[kK4] * basis[3];
+      residuals[i] = 0.0;
+      if (derivative < margin_) {
+        residuals[i] = weight_ * (margin_ - derivative);
+        if (jacobians && jacobians[0]) {
+          const int indices[4] = {kK1, kK2, kK3, kK4};
+          for (int j = 0; j < 4; ++j)
+            jacobians[0][i * kAnalyticIntrCount + indices[j]] = -weight_ * basis[j];
+        }
+      }
+    }
+    return true;
+  }
+
+private:
+  double theta_max_;
+  double margin_;
+  double weight_;
+};
+
 // Ceres 2.3+ exposes CUDA_SPARSE (cuDSS / cuSPARSE) for SPARSE_SCHUR / SPARSE_NORMAL_CHOLESKY.
 #if CERES_VERSION_MAJOR > 2 || (CERES_VERSION_MAJOR == 2 && CERES_VERSION_MINOR >= 3)
 #define INSIGHTAT_CERES_HAS_CUDA_SPARSE 1
@@ -1432,9 +1469,9 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
   LOG(INFO) << summary.FullReport();
 
   const bool camera_aware = ba_uses_camera_aware_result(input.result_mode, input.cameras);
-  const double solver_cost_rmse = (summary.num_residuals > 0)
-                                      ? std::sqrt(summary.final_cost * 2.0 / summary.num_residuals)
-                                      : 0.0;
+  double solver_cost_rmse = (summary.num_residuals > 0)
+                                ? std::sqrt(summary.final_cost * 2.0 / summary.num_residuals)
+                                : 0.0;
   double result_rmse = solver_cost_rmse;
   if (camera_aware) {
     bool finite_solution = std::isfinite(summary.initial_cost) &&
@@ -1455,8 +1492,139 @@ bool global_bundle_ceres(const BAInput& input, BAResult* result, int max_iterati
       return false;
     }
 
-    const RawReprojectionStats raw_stats =
+    RawReprojectionStats raw_stats =
         compute_raw_reprojection_stats(input, intr_params, poses_data, result->points3d);
+
+    // Weakly observed distortion coefficients can fit the observations while folding the
+    // fisheye mapping near the edge of its angular domain. Retry with a monotonicity penalty,
+    // retaining every observation and the original validation.
+    if (input.optimize_intrinsics && raw_stats.invalid_observations > 0) {
+      std::vector<int> folded_cameras;
+      for (int c = 0; c < n_distinct; ++c) {
+        const camera::Intrinsics& initial = input.cameras[static_cast<size_t>(c)];
+        if (!initial.is_fisheye() || !camera::is_valid_fisheye_domain(initial))
+          continue;
+        const double* ip = intr_params.data() + static_cast<size_t>(c) * kAnalyticIntrCount;
+        if (!problem.HasParameterBlock(ip) || problem.IsParameterBlockConstant(ip))
+          continue;
+        camera::Intrinsics solved = initial;
+        solved.fx = ip[kFx];
+        solved.fy = ip[kSigma] * ip[kFx];
+        solved.cx = ip[kCx];
+        solved.cy = ip[kCy];
+        solved.k1 = ip[kK1];
+        solved.k2 = ip[kK2];
+        solved.k3 = ip[kK3];
+        solved.k4 = ip[kK4];
+        if (!solved.is_valid() || camera::is_valid_fisheye_domain(solved))
+          continue;
+        bool distortion_variable = false;
+        for (int index : {kK1, kK2, kK3, kK4}) {
+          uint32_t flags = (input.fix_intrinsics_flags.size() > static_cast<size_t>(c))
+                               ? input.fix_intrinsics_flags[static_cast<size_t>(c)]
+                               : 0u;
+          flags |= model_inactive_intrinsics_mask(initial) | explicit_intrinsics_fix_mask(initial);
+          if (((flags >> index) & 1u) == 0u)
+            distortion_variable = true;
+        }
+        if (distortion_variable)
+          folded_cameras.push_back(c);
+      }
+
+      if (!folded_cameras.empty()) {
+        const std::vector<double> first_intrinsics = intr_params;
+        const std::vector<double> first_poses = poses_data;
+        const std::vector<Eigen::Vector3d> first_points = result->points3d;
+        const ceres::Solver::Summary first_summary = summary;
+        const RawReprojectionStats first_stats = raw_stats;
+        bool recovered = false;
+        std::vector<ceres::ResidualBlockId> penalty_blocks;
+        for (double weight : {1000.0, 10000.0}) {
+          for (ceres::ResidualBlockId id : penalty_blocks)
+            problem.RemoveResidualBlock(id);
+          penalty_blocks.clear();
+          for (int c : folded_cameras) {
+            const camera::Intrinsics& initial = input.cameras[static_cast<size_t>(c)];
+            const double theta_max = camera::fisheye_effective_theta_max(initial);
+            // Keep the initial camera feasible even when it is already close to the boundary.
+            double margin = 0.01;
+            for (int i = 1; i <= 64; ++i) {
+              const double theta = theta_max * static_cast<double>(i) / 64.0;
+              const double t2 = theta * theta;
+              const double derivative = 1.0 + 3.0 * initial.k1 * t2 + 5.0 * initial.k2 * t2 * t2 +
+                                        7.0 * initial.k3 * t2 * t2 * t2 +
+                                        9.0 * initial.k4 * t2 * t2 * t2 * t2;
+              margin = std::min(margin, 0.5 * derivative);
+            }
+            double* ip = intr_params.data() + static_cast<size_t>(c) * kAnalyticIntrCount;
+            penalty_blocks.push_back(problem.AddResidualBlock(
+                new FisheyeMonotonicityCost(theta_max, margin, weight), nullptr, ip));
+          }
+          LOG(WARNING) << "global_bundle_analytic: fisheye domain is not monotonic; "
+                          "retrying with a distortion constraint";
+          ceres::Solve(options, &problem, &summary);
+          if (!summary.IsSolutionUsable())
+            break;
+          bool finite_retry = std::isfinite(summary.final_cost) && summary.final_cost >= 0.0;
+          for (double value : intr_params)
+            finite_retry = finite_retry && std::isfinite(value);
+          for (double value : poses_data)
+            finite_retry = finite_retry && std::isfinite(value);
+          for (const Eigen::Vector3d& point : result->points3d)
+            finite_retry = finite_retry && point.allFinite();
+          if (!finite_retry)
+            break;
+          RawReprojectionStats retry_stats =
+              compute_raw_reprojection_stats(input, intr_params, poses_data, result->points3d);
+          bool domains_valid = true;
+          for (int c : folded_cameras) {
+            const double* ip = intr_params.data() + static_cast<size_t>(c) * kAnalyticIntrCount;
+            camera::Intrinsics solved = input.cameras[static_cast<size_t>(c)];
+            solved.fx = ip[kFx];
+            solved.fy = ip[kSigma] * ip[kFx];
+            solved.cx = ip[kCx];
+            solved.cy = ip[kCy];
+            solved.k1 = ip[kK1];
+            solved.k2 = ip[kK2];
+            solved.k3 = ip[kK3];
+            solved.k4 = ip[kK4];
+            domains_valid = domains_valid && camera::is_valid_fisheye_domain(solved);
+          }
+          if (domains_valid) {
+            raw_stats = std::move(retry_stats);
+            recovered = true;
+            break;
+          }
+        }
+        if (recovered) {
+          // Report the cost of the original problem, excluding the recovery penalty.
+          for (ceres::ResidualBlockId id : penalty_blocks)
+            problem.RemoveResidualBlock(id);
+          penalty_blocks.clear();
+          double original_cost = 0.0;
+          if (!problem.Evaluate(ceres::Problem::EvaluateOptions(), &original_cost, nullptr, nullptr,
+                                nullptr) ||
+              !std::isfinite(original_cost)) {
+            recovered = false;
+          } else {
+            summary.initial_cost = first_summary.initial_cost;
+            summary.final_cost = original_cost;
+            summary.num_residuals = first_summary.num_residuals;
+            summary.num_residual_blocks = first_summary.num_residual_blocks;
+            solver_cost_rmse = (summary.num_residuals > 0)
+                                   ? std::sqrt(summary.final_cost * 2.0 / summary.num_residuals)
+                                   : 0.0;
+          }
+        }
+        if (!recovered) {
+          intr_params = first_intrinsics;
+          poses_data = first_poses;
+          result->points3d = first_points;
+          summary = first_summary;
+          raw_stats = first_stats;
+        }
+      }
+    }
     if (raw_stats.observations <= 0 || raw_stats.invalid_observations > 0 ||
         !std::isfinite(raw_stats.rmse_px)) {
       result->invalid_observation_indices = raw_stats.invalid_observation_indices;
