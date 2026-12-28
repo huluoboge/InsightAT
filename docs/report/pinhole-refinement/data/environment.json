@@ -1,0 +1,46 @@
+{
+  "base_commit": "0fff14845ba354fb3440b46b23dd9a0d726c4eb8",
+  "adaptation_commit": "fff80bb4fd139661e0d3ef23fdc14be22f22e78f",
+  "branch": "cursor/pinhole-refinement-eval-b235",
+  "cpu": "Intel(R) Core(TM) i9-10900X CPU @ 3.70GHz",
+  "logical_cpus": 20,
+  "gpu": "NVIDIA GeForce RTX 3090, 24576 MiB",
+  "platform": "Linux-6.8.0-124-generic-x86_64-with-glibc2.35",
+  "threads": 4,
+  "nice": 10,
+  "binaries": {
+    "baseline": {
+      "isat_ba_replay": "cf78102c8a482de46d3c95d2f704dd3e240dc965fc92215f1e27bbca5948c416",
+      "isat_camera_estimator": "bf782331810830816afb59e1996bba56fce18e8f7fe41e21efdaaafde44909e5",
+      "isat_cpu_cascade_hashing_match": "19ea3965b2683642d062edb514ebddfd990165c64185b7804f9148e8ef3081b6",
+      "isat_export_pinhole_tiles": "ab9d40f997c78170bdee32f328ffd10d638bc081136a698edc55344458cca74f",
+      "isat_extract": "343fdac733836bf960a006d5d96c4935abaa503e0b5d909f0e90bf6912be4aec",
+      "isat_focal_from_geo": "6728b5f6533020eb68efb97d3cc17d5bd9ebc3395dc568bc74459fc0c68ce13e",
+      "isat_geo": "12e4521255dd9feb030b4e95c722c6d2b10804be5e5ec347a95dd6cf33eb43c0",
+      "isat_geo_cuda": "f2e18d49d3cf429931fdec4aaf9c7b631b879ecc8defecf7bb89ccaa3f899799",
+      "isat_gpu_cascade_hashing_match": "39fff8249940322aaf3ed57df54591f59c9c189e8352480c4cb1eec084a3402a",
+      "isat_incremental_sfm": "2feec879bd878c624726d6f86ac6d73d54c026bee3cb7c9dbc08ebf5c2d7d9b2",
+      "isat_match": "cc9a2cccd321ea1bb36e982afc5fb73bc1642e8f5da92ca63dd6ef1f9d8bd01d",
+      "isat_project": "621715ec8f79c847f93b733b7300d5020138ac7c8b84ef52bd1602160b198627",
+      "isat_retrieval_match": "98c9df41e7b4ef208fd3887f1eb207acfacbf4ef7c7023c5ad8a7184e0075968",
+      "isat_retrieve": "8c109b2eddd0278868d7a21e82d934f123593934f58f822f6d55d7c62a4efffe",
+      "isat_seed_eval": "3d5fc80558157ef14c180be11410cf15bffaa8e145768ab0790d02bcf88ca3e2",
+      "isat_sfm": "cfbaa535dc7886be1e50c580cc0da324b542aac52e7d7f60d1099564c0c10240",
+      "isat_tracks": "8f53478564b10c05d487bb2ca1d14e612a7dd5669168d4d818daab7227d04da9",
+      "isat_train_vlad": "0994aee90338187743c5ac743b33b1c84f37f39e582c50ac6304a80cd2e9d4ca",
+      "isat_undistort": "693fb8a3b648a3fb9b5d1bd1051966c75898c94deb4f98d12d3839c2c7daf319"
+    },
+    "adapted": {
+      "isat_incremental_sfm": "b08a263e14cad56137f1994996aeedb323a794d1759ad830a3e6a61f38595135",
+      "isat_incremental_sfm.compile.log": "0e191c4134502dd027a7384d50d6e211e502125caa8b4a9d5cda6072db40a468",
+      "isat_incremental_sfm.o": "0a6238d114f6e81abd5a94d088f844ecfbb8f0df637783fdd653b6b0a07b47bc",
+      "isat_tracks": "b3fbe8daf001c34d01845c189280b721ad9bf70cc2b903bed7a4fc7b0c771497",
+      "isat_tracks.compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "isat_tracks.o": "e4de72479e9a50c2a082724e4c9675310f4d1a81443a2e3dce617e4825e5aeeb",
+      "test_fisheye_final_refinement": "8da192b573301ced038044beeb9974308a6e8a0355b1f224d55e55ee6923d7cb"
+    },
+    "diagnostic": {
+      "isat_incremental_sfm": "bdbeaf9d0e01f844ddd4fe0d83b249235b02d18f403e341753a7fab3d2467f27"
+    }
+  }
+}

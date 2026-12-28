@@ -1,15 +1,15 @@
 #include "cuda_ba_backend.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <sstream>
 #include <utility>
 
-#include <glog/logging.h>
 #include <cuda_runtime_api.h>
+#include <glog/logging.h>
 
 namespace insight {
 namespace sfm {
@@ -30,8 +30,7 @@ bool finite_block(const BAFactorGraph::IntrinsicsBlock& block) {
 
 } // namespace
 
-bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
-                          std::string* error) {
+bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem, std::string* error) {
   if (!problem)
     return fail(error, "null cuda-ba problem output");
   const size_t n_intrinsics = graph.intrinsics.size();
@@ -45,6 +44,10 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
       graph.pose_camera.size() != n_poses || graph.pose_fixed.size() != n_poses ||
       graph.point_fixed.size() != n_points || graph.reprojection.empty())
     return fail(error, "invalid BA factor-graph array sizes");
+  for (uint8_t model : graph.intrinsics_camera_model) {
+    if (model != static_cast<uint8_t>(camera::CameraModelType::kBrownConrady))
+      return fail(error, "cuda-ba currently supports Brown cameras only");
+  }
 
   auto& converted = *problem;
   converted.observations.clear();
@@ -59,7 +62,10 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
   for (size_t i = 0; i < n_intrinsics; ++i) {
     if (!finite_block(graph.intrinsics[i]))
       return fail(error, "non-finite intrinsic value");
-    if (graph.intrinsics_fixed_mask[i] & ~0x1ffu)
+    // cuda-ba still uses the 9-parameter Brown layout. InsightAT's 10th bit
+    // only freezes k4, which Brown keeps inactive, so it is dropped here.
+    constexpr uint32_t kCudaBaIntrMask = 0x1ffu;
+    if (graph.intrinsics_fixed_mask[i] & ~static_cast<uint32_t>(kFixIntrAll))
       return fail(error, "invalid intrinsic fixed mask");
     auto& calibration = converted.calibrations[i];
     for (int k = 0; k < 9; ++k) {
@@ -71,7 +77,13 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
           converted.calibration_bounds[i].lower[k] > converted.calibration_bounds[i].upper[k])
         return fail(error, "invalid intrinsic bounds");
     }
-    calibration.fixed = graph.intrinsics_fixed_mask[i];
+    uint32_t fixed = graph.intrinsics_fixed_mask[i];
+    if (!graph.original_cameras.empty()) {
+      if (graph.original_cameras.size() != n_intrinsics)
+        return fail(error, "invalid original camera array size");
+      fixed |= explicit_intrinsics_fix_mask(graph.original_cameras[i]);
+    }
+    calibration.fixed = fixed & kCudaBaIntrMask;
   }
 
   converted.poses.resize(n_poses);
@@ -104,8 +116,8 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
         factor.pose < 0 || static_cast<size_t>(factor.pose) >= n_poses || factor.point < 0 ||
         static_cast<size_t>(factor.point) >= n_points ||
         graph.pose_camera[static_cast<size_t>(factor.pose)] != factor.intrinsics ||
-        !std::isfinite(factor.u) || !std::isfinite(factor.v) ||
-        !(factor.sigma_px > 0.0) || !std::isfinite(factor.sigma_px))
+        !std::isfinite(factor.u) || !std::isfinite(factor.v) || !(factor.sigma_px > 0.0) ||
+        !std::isfinite(factor.sigma_px))
       return fail(error, "invalid reprojection factor");
     converted.observations.push_back({static_cast<uint32_t>(factor.pose),
                                       static_cast<uint32_t>(factor.point), factor.u, factor.v,
@@ -119,16 +131,18 @@ bool make_cuda_ba_problem(const BAFactorGraph& graph, cba::Problem* problem,
         !std::isfinite(factor.target_fx) || !(factor.weight >= 0.0) ||
         !std::isfinite(factor.weight))
       return fail(error, "invalid focal prior");
-    converted.focal_priors.push_back({static_cast<uint32_t>(factor.intrinsics),
-                                      factor.target_fx, factor.weight});
+    double weight = 0.0;
+    if (!ba_focal_prior_pixel_weight(graph, factor, &weight))
+      return fail(error, "invalid focal prior");
+    converted.focal_priors.push_back(
+        {static_cast<uint32_t>(factor.intrinsics), factor.target_fx, weight});
   }
   converted.center_distance_priors.reserve(graph.center_distance_priors.size());
   for (const auto& factor : graph.center_distance_priors) {
     if (factor.pose_a < 0 || factor.pose_b < 0 || factor.pose_a == factor.pose_b ||
         static_cast<size_t>(factor.pose_a) >= n_poses ||
         static_cast<size_t>(factor.pose_b) >= n_poses || !(factor.distance > 0.0) ||
-        !std::isfinite(factor.distance) || !(factor.weight >= 0.0) ||
-        !std::isfinite(factor.weight))
+        !std::isfinite(factor.distance) || !(factor.weight >= 0.0) || !std::isfinite(factor.weight))
       return fail(error, "invalid center-distance prior");
     converted.center_distance_priors.push_back({static_cast<uint32_t>(factor.pose_a),
                                                 static_cast<uint32_t>(factor.pose_b),
@@ -180,8 +194,8 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
         cudaMemGetInfo(&free_bytes, &total_bytes) == cudaSuccess) {
       uint64_t release_threshold =
           std::min<uint64_t>(uint64_t{4} << 30, static_cast<uint64_t>(total_bytes) / 4);
-      pool_ready = cudaMemPoolSetAttribute(
-                       pool, cudaMemPoolAttrReleaseThreshold, &release_threshold) == cudaSuccess;
+      pool_ready = cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold,
+                                           &release_threshold) == cudaSuccess;
     }
     if (!pool_ready)
       LOG(WARNING) << "CUDA BA memory pool unavailable; using synchronous allocation";
@@ -199,8 +213,8 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
   options.linear_solver = cba::LinearSolver::SchurPCG;
   options.linear_precision = cba::LinearPrecision::Float32;
   options.execution_mode = cba::ExecutionMode::AsyncStream;
-  options.allocation_mode = pool_ready ? cba::AllocationMode::CudaAsyncPool
-                                       : cba::AllocationMode::Synchronous;
+  options.allocation_mode =
+      pool_ready ? cba::AllocationMode::CudaAsyncPool : cba::AllocationMode::Synchronous;
   options.cg_control = cba::CgControl::DeviceGraph;
   options.huber_pixels = graph.huber_delta;
 
@@ -233,35 +247,31 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
   for (const auto& point : solved.points3d)
     if (!point.allFinite())
       return fail(error, "cuda-ba returned non-finite point values");
-  solved.cameras.resize(problem.calibrations.size());
+  std::vector<BAFactorGraph::IntrinsicsBlock> solved_intrinsics(problem.calibrations.size());
   for (size_t i = 0; i < problem.calibrations.size(); ++i) {
     const double* values = problem.calibrations[i].values;
-    auto& camera = solved.cameras[i];
-    camera.fx = values[cba::Fx];
-    camera.fy = values[cba::Aspect] * values[cba::Fx];
-    camera.cx = values[cba::Cx];
-    camera.cy = values[cba::Cy];
-    camera.k1 = values[cba::K1];
-    camera.k2 = values[cba::K2];
-    camera.k3 = values[cba::K3];
-    camera.p1 = values[cba::P1];
-    camera.p2 = values[cba::P2];
-    camera.width = graph.intrinsics_image_size[i][0];
-    camera.height = graph.intrinsics_image_size[i][1];
-    if (!std::isfinite(camera.fx) || !std::isfinite(camera.fy) || !std::isfinite(camera.cx) ||
-        !std::isfinite(camera.cy) || !std::isfinite(camera.k1) || !std::isfinite(camera.k2) ||
-        !std::isfinite(camera.k3) || !std::isfinite(camera.p1) || !std::isfinite(camera.p2))
-      return fail(error, "cuda-ba returned non-finite calibration values");
+    auto& block = solved_intrinsics[i];
+    block[kFx] = values[cba::Fx];
+    block[kSigma] = values[cba::Aspect];
+    block[kCx] = values[cba::Cx];
+    block[kCy] = values[cba::Cy];
+    block[kK1] = values[cba::K1];
+    block[kK2] = values[cba::K2];
+    block[kK3] = values[cba::K3];
+    block[kP1] = values[cba::P1];
+    block[kP2] = values[cba::P2];
+    block[kK4] = graph.intrinsics[i][kK4];
   }
+  if (!ba_factor_graph_result_cameras(graph, solved_intrinsics, &solved.cameras, error))
+    return false;
 
   const size_t residual_dimensions = graph.reprojection.size() * 2 + graph.focal_priors.size() +
-                                    graph.center_distance_priors.size() +
-                                    graph.tikhonov_poses.size() * 7 +
-                                    graph.tikhonov_intrinsics.size() * 9;
+                                     graph.center_distance_priors.size() +
+                                     graph.tikhonov_poses.size() * 7 +
+                                     graph.tikhonov_intrinsics.size() * 9;
   solved.num_residuals = static_cast<int>(residual_dimensions);
-  solved.rmse_px = residual_dimensions
-                       ? std::sqrt(2.0 * summary.final_cost / residual_dimensions)
-                       : 0.0;
+  solved.rmse_px =
+      residual_dimensions ? std::sqrt(2.0 * summary.final_cost / residual_dimensions) : 0.0;
   if (!std::isfinite(solved.rmse_px))
     return fail(error, "cuda-ba returned non-finite RMSE");
   solved.success = true;
@@ -276,9 +286,9 @@ bool solve_cuda_ba(const BAFactorGraph& graph, BAResult* result, int max_iterati
             << std::chrono::duration<double, std::milli>(writeback_start - solve_start).count()
             << " writeback="
             << std::chrono::duration<double, std::milli>(finish - writeback_start).count();
-  LOG(INFO) << "global_bundle_analytic: cuda-ba FP32 + CUDA Graph; cost "
-            << summary.initial_cost << " -> " << summary.final_cost << ", accepted steps="
-            << summary.accepted_steps << ", CG iterations=" << summary.cg_iterations;
+  LOG(INFO) << "global_bundle_analytic: cuda-ba FP32 + CUDA Graph; cost " << summary.initial_cost
+            << " -> " << summary.final_cost << ", accepted steps=" << summary.accepted_steps
+            << ", CG iterations=" << summary.cg_iterations;
   return true;
 }
 

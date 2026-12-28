@@ -1,0 +1,1263 @@
+{
+  "name": "euroc-v1-01",
+  "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0",
+  "images": 120,
+  "ground_truth_images": 118,
+  "cameras": [
+    {
+      "camera_model": "brown",
+      "parameter_source": "imported",
+      "allow_refinement": false,
+      "fx": 458.654,
+      "fy": 457.296,
+      "cx": 367.215,
+      "cy": 248.375,
+      "width": 752,
+      "height": 480,
+      "k1": -0.28340811,
+      "k2": 0.07395907,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 1.76187114e-05,
+      "p2": 0.00019359
+    }
+  ],
+  "total_images": 2912,
+  "sampling": "uniform over full sequence",
+  "distortion": "OpenCV radial-tangential",
+  "opencv_distortion": [
+    -0.28340811,
+    0.07395907,
+    0.00019359,
+    1.76187114e-05
+  ],
+  "T_BS": [
+    [
+      0.0148655429818,
+      -0.999880929698,
+      0.00414029679422,
+      -0.0216401454975
+    ],
+    [
+      0.999557249008,
+      0.0149672133247,
+      0.025715529948,
+      -0.064676986768
+    ],
+    [
+      -0.0257744366974,
+      0.00375618835797,
+      0.999660727178,
+      0.00981073058949
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "ground_truth": "EuRoC state_groundtruth_estimate0, transformed to cam0",
+  "files": [
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715273262142976.png",
+      "name": "1403715273262142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "8a80752ff2241b3fed1b10fdab1f354371767bf6786f81a5a8a1e9d66ca6b539"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715274462142976.png",
+      "name": "1403715274462142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "9a72eedd8c44d7bbeb765619c33ba121b9f3c8ac5099da295c9428fcec121f70"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715275712143104.png",
+      "name": "1403715275712143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "ec7dc8b4c8e74e9045273b839d93f20eb78853fa22d1259678a354af9fb2ad00"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715276912143104.png",
+      "name": "1403715276912143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "53d544aa2c1a358109beed9e2b153c0b35c51e4b42507490fce55c2c56bae685"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715278162142976.png",
+      "name": "1403715278162142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "4b1f72ab048843360b77d7904a91d65eb72beba86ebfe4e597a50b3421dfc0b8"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715279362142976.png",
+      "name": "1403715279362142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "e1251dc859c9aab58ee49e3c36c3f87b4377dc8ce04770e67c42d7ab85937fec"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715280612143104.png",
+      "name": "1403715280612143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "ddb62a850543a2825290c418fd0b70b9cc0fd171d3616a75a3a75cf63d7f9887"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715281812143104.png",
+      "name": "1403715281812143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "030fd603f010f84cd0e59ac1fe872960e5cdef18e4d9776d993540f71e636084"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715283062142976.png",
+      "name": "1403715283062142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "667e78abbe70474069436a6da6b0995a209460285393d28700f58752b6f5878b"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715284262142976.png",
+      "name": "1403715284262142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "8317bcff202754a0aa50c03c8cb35041a11c8e8821fc5ee6356d5542f350194b"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715285512143104.png",
+      "name": "1403715285512143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "3c4d8260eec464c3c892562ca1f48a3ef178ca56c6d5cd140404c9662eda9b95"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715286712143104.png",
+      "name": "1403715286712143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "3badf6f3a162bfa6a21f5afc416194d3be392871ca62c2a8ee13eb96f213134b"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715287962142976.png",
+      "name": "1403715287962142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "bcd1a124922128d6aeb54a422e6bdcb986ddd6719479d6284298e4f7721b1ead"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715289162142976.png",
+      "name": "1403715289162142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "3ced58bf02cd37e4c6c3027bd1727d82874a835b4fdcd9d733e01b6ee72395a5"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715290362142976.png",
+      "name": "1403715290362142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "98e3a837e64b95cf16bcfaeeb853b31300a85aae9ea4815ae0ededa4d638f2d7"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715291612143104.png",
+      "name": "1403715291612143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "90c241be89101ae4490a09242992a895b97c601c105e6f63657b64abc4789713"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715292812143104.png",
+      "name": "1403715292812143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "f44de338955fef3191f124334fc96cf305abb8328a88952fa37e1c2084b0e021"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715294062142976.png",
+      "name": "1403715294062142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "e8b70f66b9c80143d88eb3a359699c8680559ce913411580f1c3f25efcb45e50"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715295262142976.png",
+      "name": "1403715295262142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "8aa0076bf3db0d1e5ceeb4e7e06e3d2bc1c8cadcbe0cdf849a3a05d5f429e274"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715296512143104.png",
+      "name": "1403715296512143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "8d762834cb501b43d2008e9c084424be64ac808dda450b3b5cacf5a805807f8b"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715297712143104.png",
+      "name": "1403715297712143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "b9ff91cb7ea5a70f1068817f0a1fb8c734f2e3c5940de4aa8dcbec686ebc8f1b"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715298962142976.png",
+      "name": "1403715298962142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "36eae7e4fa9b2de774c7ee7f283b190de459e23e8c8ac70b17a2aeb64875f7e3"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715300162142976.png",
+      "name": "1403715300162142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "1e9efa6c6e0b82b7a3a99839d439750daf80cebe6a50d2a9f46fea9ebdc2c9bb"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715301412143104.png",
+      "name": "1403715301412143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "63b7928bbb7edf1670a357437d5ecd8f62f10621682014ec2b55617ba5b7782e"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715302612143104.png",
+      "name": "1403715302612143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "3015d0344f5591f8dcb64cec3dbfde96770c9237075d99e74d064853401baa80"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715303862142976.png",
+      "name": "1403715303862142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "f0d4dead79e70c8c999a219868b9da8f0a1f1c49d5825c367f50557e3c288041"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715305062142976.png",
+      "name": "1403715305062142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "61ca432b01a4d8a0264d3723e7c4e7c761c7d4d5ff55f1fad4d40128a10336ec"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715306262142976.png",
+      "name": "1403715306262142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "79698df12ba9df2942652d451ca5e6f06373e596121ccf5df3fcd47b516401fb"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715307512143104.png",
+      "name": "1403715307512143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "a8c3edf1b0712e2b09b0c3a086e415d9fefcba9513846242e842bdcbde408ebe"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715308712143104.png",
+      "name": "1403715308712143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "f304a9fb62c6f5217add65d8edd8fb2102cc3c4fec9895e5f339b7c21c03c71c"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715309962142976.png",
+      "name": "1403715309962142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "914d5cddc91a3ef5c5f769504444a290d56d4505bcde347425744506e051f74f"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715311162142976.png",
+      "name": "1403715311162142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "2a83defff3f267c1f98e6cf7504423b4d5e85691113cda2edebf55f6b4c2a66a"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715312412143104.png",
+      "name": "1403715312412143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "808b3cc0676f17893f312cbd374c13d312370ca7a909e8a4b6e4bef47215bbbd"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715313612143104.png",
+      "name": "1403715313612143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "7db17c84304d25df34c2465ac4ad8a78975ac4ad2dcabb5b93739d42eef4f3ca"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715314862142976.png",
+      "name": "1403715314862142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "24cb5ab141c35d0b3a8e9be7eed828e039f0b810ab1822381c53a76764ac0b2d"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715316062142976.png",
+      "name": "1403715316062142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "796acc7b57f78eabb2e4b56079358cd49f41efebf141f9bdffdbb7b1fe4b2cef"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715317312143104.png",
+      "name": "1403715317312143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "7a68fea6d4fe79f73e960dca64e002b3754e401417e7cc160334b97ee7bcbe9a"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715318512143104.png",
+      "name": "1403715318512143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "5ce2443c787057347419c6b71c7c1803def990899a5adc5f1beb596d0f413ca6"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715319762142976.png",
+      "name": "1403715319762142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "a86287989d1b125c98225fedec32b76f0c0077c67eb4fc3523e6725e899a0d7a"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715320962142976.png",
+      "name": "1403715320962142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "6bee71f5e1da7adebd4f1a682cc9a7a0a0a408d19fa70cedfa9e26f0bf51b075"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715322162142976.png",
+      "name": "1403715322162142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "4181e87809d182d56afd1f28ef2ba5b9ceac900a793f9454129d027b45753e02"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715323412143104.png",
+      "name": "1403715323412143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "43fb50ee60562297341ee18c31333527be8c94af3a5434ede924247c94ec0e3a"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715324612143104.png",
+      "name": "1403715324612143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "64c61aaa7880b50c7e7e2cee2b642f8a05ebe643abc183da9005bf421d638414"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715325862142976.png",
+      "name": "1403715325862142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "5703eace131e7bcf3a14f3f8dc1f30748246e4963da1a69966d53c9f4b8d3360"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715327062142976.png",
+      "name": "1403715327062142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "01f5ccbf3d1c7250f79f888656f47103a0f6c099683ea225925df9569774e8a5"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715328312143104.png",
+      "name": "1403715328312143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "b61ea48d60defca807ed1440c5a0a13817ad17154c213e8cc5b0272ed0d8288f"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715329512143104.png",
+      "name": "1403715329512143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "5eca564aa60f74c1185c0211e1a3acc8e945b5d51163246f20b439ca72af33a7"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715330762142976.png",
+      "name": "1403715330762142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "8ceb50870cd6e8789aa27a5218b735a7800ecdbddf2336c12eea8b23b7700472"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715331962142976.png",
+      "name": "1403715331962142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "edcf1ba48fbb4d3908e68e040ce2ba6ce99dacd8e4d57368185e9d82d4357f3e"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715333212143104.png",
+      "name": "1403715333212143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "2740dde5620030a7003f79f17ac2b0cd7bf02e53215a44e36e97830e40ab60c5"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715334412143104.png",
+      "name": "1403715334412143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "cbf5e56af642f5a1ed0ad96dda2408d41653df36469066002914b534bef11554"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715335662142976.png",
+      "name": "1403715335662142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "45ecb75f6293e9177fc6155dd4ce9e8530139053e0803cbe7c4f03f304b8da99"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715336862142976.png",
+      "name": "1403715336862142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "056cba5f428d72e309e689c7c472c4ff587067028f3f7847ebc8e87ccc0e86fb"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715338062142976.png",
+      "name": "1403715338062142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "8087fcfb4dc6648d72c9f79e70a9f11ab81be6cb70557624e717cfc2a7c10407"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715339312143104.png",
+      "name": "1403715339312143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "22c7653553a082dbc9115c4ea4b003695698653e9bcaa073da2eca1e9b457f37"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715340512143104.png",
+      "name": "1403715340512143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "b7cdebe98a6989e04042b5c9a69f0635748dada761073fb70786682b01c47ae2"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715341762142976.png",
+      "name": "1403715341762142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "0055505c3603e293da3044432a6ac077da8fed6f0da83e4cc8e852ad8c89f60d"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715342962142976.png",
+      "name": "1403715342962142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "c4eed0ae6989d798c0065b60f959dfdfb40f03b25f171cea0f49fd49a8ef88bb"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715344212143104.png",
+      "name": "1403715344212143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "e7b889fbdaaf4ec0330fd1ede8074a54a3b97ec2f8a375134c94e511ba41a516"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715345412143104.png",
+      "name": "1403715345412143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "2be0550d4f233ad747ad3f473c2f1ad344af9d5b14668738353d12bf9eefbf68"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715346662142976.png",
+      "name": "1403715346662142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "4372b2c0b3d68463a60cd3ad442c625ac24a7e3b157de067e5495cb59654c504"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715347862142976.png",
+      "name": "1403715347862142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "ad8c2d71a1d62dbe8707a9303efe03cffeb9f61775df8e6515229091aa0579a2"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715349112143104.png",
+      "name": "1403715349112143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "72741b6b24d8e7f96919d18cc026dfb2cf2f1e9759728f53d8676ec3512cb5b6"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715350312143104.png",
+      "name": "1403715350312143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "33d88b2475d019659e62b40eab621846b517999f8df9c56165561962c4e731b7"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715351562142976.png",
+      "name": "1403715351562142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "56be8a0351ebd7437d0955b13b41d4a9323a8ade6d8ab5d05ec3ac194b6712bc"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715352762142976.png",
+      "name": "1403715352762142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "ea6069ebec480bd183da6215f0968fc941e6739fb87bb718bf38a06ae41ad0c6"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715354012143104.png",
+      "name": "1403715354012143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "b4a4103cbaec6adcc7190ce02f34b3f4223a13113d87da4ad82328aedefcabc0"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715355212143104.png",
+      "name": "1403715355212143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "1e99c927bc8411c02d3a7834d6c6b0531279be092d58b219553df9874401e306"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715356412143104.png",
+      "name": "1403715356412143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "f9e14b6694f492f6dc913a9f121b03c071afbfcbf6b283d7a8f4cc32b67a191e"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715357662142976.png",
+      "name": "1403715357662142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "7b90e2b68d3564111995a74f69377f5d767d24207075f4f1d437be9991c6f1fe"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715358862142976.png",
+      "name": "1403715358862142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "16f62c20db2f9fbb51d8986868b4a76f9b387cd43933f359e8b93c9267e88abb"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715360112143104.png",
+      "name": "1403715360112143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "096708db4760f4549e33f875b7ae7f5bee05f15c213bb9dce234274b0cd483a5"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715361312143104.png",
+      "name": "1403715361312143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "4c4c97a1fd5b0f5cbefba0a485354d00854b5ae73ad070567712d5c0bcf017d0"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715362562142976.png",
+      "name": "1403715362562142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "1b80d797d4b7c87497e1e32ac82fd9ea21604d85f8965855f09178fb6474224f"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715363762142976.png",
+      "name": "1403715363762142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "04ad0542fefba6fe645a6d0065d351792c57a1f515644fa11e71b2712cc4a058"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715365012143104.png",
+      "name": "1403715365012143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "c9dd34aa7d51782390c00f9e1de7ba94a6b74affa04fcd2dde488ebf683acc55"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715366212143104.png",
+      "name": "1403715366212143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "d0cb1f669a3382cf4e114d9b2636d1d539feeb2f8e05fbaedaf5330f041dedb3"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715367462142976.png",
+      "name": "1403715367462142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "ef58af32d923542aa646c99b28cf031a333611e0c960e09e38cf73f42a6983af"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715368662142976.png",
+      "name": "1403715368662142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "6a27a659bbe1a8e538a2cb9e55d14a46b501f4df6f45c6a1a476a3fcde1f744a"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715369912143104.png",
+      "name": "1403715369912143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "f6b7899786562264e15db3ec8474159f4f7dc2c7e50121e2b64261a5981bc692"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715371112143104.png",
+      "name": "1403715371112143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "865a698ebb7cc937ae4be1c549652e2acfdb0d1250098b58aeac855d6542d5e6"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715372312143104.png",
+      "name": "1403715372312143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "caef3be7c8eda966ca44e1ede289dce85f49053e8416f3b0b5f920d4ea9f843a"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715373562142976.png",
+      "name": "1403715373562142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "d4b3b947a2fcdca0bce45241fe0d32aefc8b67cec54110a72141025292ca2492"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715374762142976.png",
+      "name": "1403715374762142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "cd443c1123b3fc1b5f0d3f5cfcfecd7e269f591b8de498f0de2d78c34f0bc517"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715376012143104.png",
+      "name": "1403715376012143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "de47f4cdae65d8627dba43eff83d1bd846364f7e3d45b34ddcb81fbec1e8c340"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715377212143104.png",
+      "name": "1403715377212143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "e7be1fdfd69937856841e06183fa65f9b02c2d9f2eddb04357831fe04a41408b"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715378462142976.png",
+      "name": "1403715378462142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "98370c1c8ce47b2401bff6b5d4844876de5c31e54676614d9daf35da69fe7971"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715379662142976.png",
+      "name": "1403715379662142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "4bc4ac0d1a749ff896e608750ed2ad036bef3c06b93c17656812f5f444c4d934"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715380912143104.png",
+      "name": "1403715380912143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "b5f739b74b86bdf1659af8c627715055258ab549e3e791b7322cef5087aab3df"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715382112143104.png",
+      "name": "1403715382112143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "599dcaab64d24c08542d241bdd781e622a67e3086a28d488b54113d786b8b938"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715383362142976.png",
+      "name": "1403715383362142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "4d31c788cb5f9279d17d39bd865d0d6df397c328feaa481c96e0fad795df05a0"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715384562142976.png",
+      "name": "1403715384562142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "d4ab1cc69676637a054d03a7c3cd5ee1bfe652dec25325b7305329f6196ae0d3"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715385812143104.png",
+      "name": "1403715385812143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "a1b8e76ac0298c52c56e600b86371264ae71cc8d07746847e9c7b561557959f1"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715387012143104.png",
+      "name": "1403715387012143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "01ef8fd767704137c41a59904d343f727ae0c8bf2a2ebe1bd517d2b766b898b0"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715388212143104.png",
+      "name": "1403715388212143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "de52f15098469e400cf29a30a6cc2ffb84688dff8c900040997e78afd12febb9"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715389462142976.png",
+      "name": "1403715389462142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "31dc8eeadb0524bd8ec7999bcf6470c60f83933f923d333010ddddfd66328281"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715390662142976.png",
+      "name": "1403715390662142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "40c9d5e8a3de99cdd4573d851f1881724eba0c9064a3afd9c994276d49b1d041"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715391912143104.png",
+      "name": "1403715391912143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "04e1616c434a96242a4c365ce25870f8b8e3fa227a076fe83a577283a825bcf5"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715393112143104.png",
+      "name": "1403715393112143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "f6cc83fd7871e48c144b9465ae14308d907b868007d36dc128490b550209db46"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715394362142976.png",
+      "name": "1403715394362142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "ce56a9e5578300f0f7cdcc02f47a91963e160e4fd9971498e7aef9be136433f0"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715395562142976.png",
+      "name": "1403715395562142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "e4876b514a68097f2cb091fbaf4149ea49867f2e0a4647b35282c5efdfac6374"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715396812143104.png",
+      "name": "1403715396812143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "0c0f65c94fde14b1720e6272eb090b02b3eee972a2735bea3f93dcf0cd3b242d"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715398012143104.png",
+      "name": "1403715398012143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "a091f0a07b4e31e2f2f3143ca55a92255d10fcdc15a241e241ce72526c1d4f33"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715399262142976.png",
+      "name": "1403715399262142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "8d0e91c1aceb412859a0af2bc336d0d96723fa49812d5a1f561b510dcb8d264e"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715400462142976.png",
+      "name": "1403715400462142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "91b15095e788dea84398355856c7ecd0994e5fecc32208b4b1dd1993de02f8ac"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715401712143104.png",
+      "name": "1403715401712143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "89e2b22338be8e8f833b323911bb60e52126816dec0ca47afb4c42ece10fb7c2"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715402912143104.png",
+      "name": "1403715402912143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "7127a13f81e0552de60045fd8414e81311bd5801d9b54d57ee176bb385c9139d"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715404112143104.png",
+      "name": "1403715404112143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "0774c9f2d5dd37c9790f034e87a5eeca28d91265778ad1c2215dff7021c0a9ef"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715405362142976.png",
+      "name": "1403715405362142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "6ff2ac21be1c64d809639104356cb1e6a8936aa97c28240bcc2b59d060b0821c"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715406562142976.png",
+      "name": "1403715406562142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "f0e1ac020fa21fa5877decfe1bb01dbb88b231c78caed7459a0049fe92cc3115"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715407812143104.png",
+      "name": "1403715407812143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "d046cf95bc5a4f009ddd148a8fdfc34241c3c393fe26e8c8b162ee500e958e9e"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715409012143104.png",
+      "name": "1403715409012143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "97a89119b1b1f5d689b1179ecd91a19e2d88b44186ffea41283f0938c02b28be"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715410262142976.png",
+      "name": "1403715410262142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "c70fc665177e763a3965b4f3df62469a96961894897b041cd6041cabd240eee3"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715411462142976.png",
+      "name": "1403715411462142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "d2c7fb91173f25f1b219d9cd685e479b6d02e4ffd045062e292e03f66a3769b6"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715412712143104.png",
+      "name": "1403715412712143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "e4fd3692ba57bd37604887922aa840eab9d47959eec89d8069a9f904750264d9"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715413912143104.png",
+      "name": "1403715413912143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "a94582d110934eb3796011d115a4bd58b223e0a7c74c43a84716936fca375cf2"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715415162142976.png",
+      "name": "1403715415162142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "e3fe81a7601b388c10b49d8f6e34526fad70ad7893f6e8a8ba5f57db86d59f2f"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715416362142976.png",
+      "name": "1403715416362142976.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "f858c6c013b08f18ac823d3c2242602c8e533cee3e093de61303922ac4475929"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715417612143104.png",
+      "name": "1403715417612143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "3fd7eae4197e4a5a73c8dec3a9c1befe5791b5b6176fea2dde726c6e003e131d"
+    },
+    {
+      "source": "/home/recon/vrdata2/000_open_datasets/slam_dataset/EurocDataset/extracted/V1_01_easy/mav0/cam0/data/1403715418812143104.png",
+      "name": "1403715418812143104.png",
+      "camera_index": 0,
+      "size": [
+        752,
+        480
+      ],
+      "sha256": "2ab955f07da0ec29e23875902f6c86dca84ff5ba15938866bc826ea1ca1609c8"
+    }
+  ]
+}

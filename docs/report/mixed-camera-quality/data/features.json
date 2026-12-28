@@ -1,0 +1,345 @@
+{
+  "regenerated_pinhole_max_pixel_difference": 0,
+  "features": {
+    "fisheye/1520530308199447626.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/10.isat_feat",
+      "sha256": "574f6ff0c22b6b1e8fca4410940ae5b9f99ef485cf2af0d17a428bf7c61fde31"
+    },
+    "fisheye/1520530309199582486.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/1.isat_feat",
+      "sha256": "2ac4872a87d75fcb1fe23f23f72335893f311e200cf820d6d2cfaa49d633fca1"
+    },
+    "fisheye/1520530310699634679.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/17.isat_feat",
+      "sha256": "47213aa73f8ff2d9ef86256c0d552dcf2777629993dacbe69d30ade8aa442cdc"
+    },
+    "fisheye/1520530312199725469.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/16.isat_feat",
+      "sha256": "8adf415540a52bd3e1854953a31a00bed714cca6435318237aa53fd84555b9f5"
+    },
+    "fisheye/1520530313699745995.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/0.isat_feat",
+      "sha256": "80d21440e9ab5ade9125238a8cbcc628b6be9792392381a18d068c9eccf9c12b"
+    },
+    "fisheye/1520530317699755433.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/4.isat_feat",
+      "sha256": "e6f3c6f1f09e7d194639dd6c35cf20d2b148ecf722712a6f613b64a8261671e5"
+    },
+    "fisheye/1520530318200769100.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/20.isat_feat",
+      "sha256": "05f48830a86101b31a50bf91076f5760f4cf7cb2c70bf9f12a88b7551b514cbf"
+    },
+    "fisheye/1520530321199745065.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/23.isat_feat",
+      "sha256": "da500efcfb7b814ae17f19405445255333aee6b4db741a1a347aac19d8014ce9"
+    },
+    "fisheye/1520530321699863363.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/7.isat_feat",
+      "sha256": "d51582ff7f1708c7770d1d2c360aa12471ab1eb26fba8fc39223324b3ebdc934"
+    },
+    "fisheye/1520530322700025469.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/9.isat_feat",
+      "sha256": "97c824ede95061ec68e2999b27a5bc52941104126a10e576714a2f15b5f84287"
+    },
+    "fisheye/1520530326200549065.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/18.isat_feat",
+      "sha256": "21accd22150b50ad500df729d3549da0a98da1016fbfdadf5407c94fbfa92cc4"
+    },
+    "fisheye/1520530326700215521.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/37.isat_feat",
+      "sha256": "6c8fb784e4344548ea77c73c62c54a6cfa419d3906a3bd002f6ef1a873c6e3c5"
+    },
+    "fisheye/1520530327200432574.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/34.isat_feat",
+      "sha256": "4432ef178aa6c16f3494f423dc067760d43c5db03b2a2b472177324fba8349f6"
+    },
+    "fisheye/1520530327700094100.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/36.isat_feat",
+      "sha256": "ef325480b5629a037869e77214f993e4ebb6368d5fe805c13a850f07a8ae6967"
+    },
+    "fisheye/1520530328700346591.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/18.isat_feat",
+      "sha256": "f86d05ce1c18b34f50c178f9c85e30941433a55bcfe0c247544936df7d488fad"
+    },
+    "fisheye/1520530331200285767.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/5.isat_feat",
+      "sha256": "af076c0dec414b7fe7835b63129016b56e510caf041d1a087bbde7a655956ab6"
+    },
+    "fisheye/1520530332200392293.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/11.isat_feat",
+      "sha256": "9fb4c7e589cd2f03ec93c328bb3fe01d0489b83a533c0e91642ebeac9e59a5a2"
+    },
+    "fisheye/1520530336200179258.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/15.isat_feat",
+      "sha256": "99852970e79ca85fac3aade680f7de7d85147e13f575d723760eb26942a9fe43"
+    },
+    "fisheye/1520530337700310030.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/13.isat_feat",
+      "sha256": "3d647a3f459e7bd41e51a64f939403afa133f0c475551991d130a01306897c6a"
+    },
+    "fisheye/1520530338200470451.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/13.isat_feat",
+      "sha256": "d3420655d4d278add916e2efdf5650567f70aa518e8ac3787ce05062b852f021"
+    },
+    "fisheye/1520530339701695416.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/14.isat_feat",
+      "sha256": "68dd4fae027aedbf7eb1770e94672a404509d5151db343cfbb9df28e71ad8b4c"
+    },
+    "fisheye/1520530340201067276.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/8.isat_feat",
+      "sha256": "93ddafcdaa53c2e774f5d049c58144b1991a9bda02f8825f1118e80c35b4c027"
+    },
+    "fisheye/1520530341700718697.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/19.isat_feat",
+      "sha256": "4fc4dd4a56ac788c31733003c15480ac76960932671664023a93693c6916afcf"
+    },
+    "fisheye/1520530343201133890.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/6.isat_feat",
+      "sha256": "58600df46999ffcd27656345548e5064735fecc576636c3081f1fb0d3e2029d3"
+    },
+    "fisheye/1520530344201409679.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/2.isat_feat",
+      "sha256": "ac7f4fa722932249c63870c903b5ebe67a049984e795b4583b11654d154f75b4"
+    },
+    "fisheye/1520530345201743486.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/30.isat_feat",
+      "sha256": "126cb5f56fd5c4e3aa7c13614119726d7e8dbccf42a0c996e21a7287c0dd1f78"
+    },
+    "fisheye/1520530345701198697.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/14.isat_feat",
+      "sha256": "44e5d8a9a12668ef9d9495ab5c47818e031a7d0af95d157891c6c657ab9e21ce"
+    },
+    "fisheye/1520530347701221995.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/12.isat_feat",
+      "sha256": "b278f63c2c79ad90b34e933f5318282e1c3f9c6927da520099bdb8a6cf3541d6"
+    },
+    "fisheye/1520530349700936697.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/19.isat_feat",
+      "sha256": "8275ee4e7ea40f327bbd9109cbd8af4a45970d031de25226de35b92f5b405279"
+    },
+    "fisheye/1520530350201381451.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/1.isat_feat",
+      "sha256": "f3fcf45a4a284379716609546a90ca0e3c775364648006456a78cf30a48ad63a"
+    },
+    "fisheye/1520530351701694977.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/16.isat_feat",
+      "sha256": "1ceb645a0555cd7334697202d2816928fe323251800e41269da5deb988b44be4"
+    },
+    "fisheye/1520530353201107100.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/39.isat_feat",
+      "sha256": "4468096cb73bef14fd21bf1e99daf50e456f735fdaf6112f83cff43a8886e742"
+    },
+    "fisheye/1520530355701417469.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/8.isat_feat",
+      "sha256": "7d344b3165f5b38a00213fdfa4e672dcd1cb61452e0aa1f6a8dcf63d195334e0"
+    },
+    "fisheye/1520530357701666890.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/12.isat_feat",
+      "sha256": "c34b2dd8ab2e111d0886e927f4a716cd07b15dab1002864ac442ddf3ab8d256a"
+    },
+    "fisheye/1520530359701875854.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/38.isat_feat",
+      "sha256": "255764d43685187c79498a7d914d1e43f43a868cca37cad2bdf92e0552963a35"
+    },
+    "fisheye/1520530360201835784.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/3.isat_feat",
+      "sha256": "8985b2d9cc96114269e04700f8824d121dc701b65f0cc5f29d436d861a95e9ae"
+    },
+    "fisheye/1520530360700978083.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/21.isat_feat",
+      "sha256": "a9219a34f27bde1db4988562e79e7bb0249d69029623b143712e66cdfff01428"
+    },
+    "fisheye/1520530361201046995.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/29.isat_feat",
+      "sha256": "f7e8e46ad9f76f4ba6190c9484dbf5e4e7f5f47ce7d1a7970b0ef3cf3cba452a"
+    },
+    "fisheye/1520530363201650749.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/7.isat_feat",
+      "sha256": "e4a9138a529e0d540b6380351bd4a4d470eb7b57447c87a3d82b8dc3696cf28c"
+    },
+    "fisheye/1520530366201913451.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-room1-wide/feat/10.isat_feat",
+      "sha256": "2313b97dca768dc460afeed8c14bd76d6c04d9d7cb31f1cd38ba7350cf6a7c13"
+    },
+    "pinhole/1520530309199582486.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/20.isat_feat",
+      "sha256": "2842b5eb3fff759dd19ab3b59b0ddd5b6cef7f25a89ebf4c87fd6efa35a0a00b"
+    },
+    "pinhole/1520530318200769100.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/30.isat_feat",
+      "sha256": "d13c83f4c83bc2984d15f9d262873a2f4861f93c1ea9b4a614160db15f958176"
+    },
+    "pinhole/1520530321199745065.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/32.isat_feat",
+      "sha256": "74a947b2c92a018f60cc75f08e0dc48bc414cd302d743bc86cd196071935fe0c"
+    },
+    "pinhole/1520530326200549065.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/28.isat_feat",
+      "sha256": "3a4e3e708e07b1d599b96c899e1974735e7f014053ab71971f1e6b870e81a965"
+    },
+    "pinhole/1520530326700215521.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/37.isat_feat",
+      "sha256": "74206d69f5dae68f54fcd8979989f86f7daeac5b06164c85965d5c854bde4c0e"
+    },
+    "pinhole/1520530327200432574.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/35.isat_feat",
+      "sha256": "96cffc7067d8721a7eeb0ee9d6b5990268b6ad0a3a8a0ca41f9a31e1a451266f"
+    },
+    "pinhole/1520530327700094100.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/36.isat_feat",
+      "sha256": "11e4a27bf715cada8015378105d9f6811608bc24cc05ccd17244ab688ea9dc1c"
+    },
+    "pinhole/1520530338200470451.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/25.isat_feat",
+      "sha256": "93a95e569cc62edf08b716e8bc8356aa5aa870b019e4a48b5700df01b12bc634"
+    },
+    "pinhole/1520530340201067276.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/22.isat_feat",
+      "sha256": "bf1783cae0d3fc15231546968349f49402946bfc6697832dafd3c1a977361f2c"
+    },
+    "pinhole/1520530341700718697.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/29.isat_feat",
+      "sha256": "1bd4b13ced57454c233e843f8fc1522e76c21e439fb1ba22f9b45f6083597171"
+    },
+    "pinhole/1520530345201743486.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/34.isat_feat",
+      "sha256": "d7687b21759c6f4bb37e7817b03a8ff99e47fdc9e6a4dcccc7bc1d231fd054b6"
+    },
+    "pinhole/1520530345701198697.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/26.isat_feat",
+      "sha256": "316db77150084ece221e0b6518b204cbe3c3f953121f47c7c6260795b6fa27a9"
+    },
+    "pinhole/1520530351701694977.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/27.isat_feat",
+      "sha256": "34a091ea9718818e88a6c92c779f5f92f6edd44132805729b595f38071038700"
+    },
+    "pinhole/1520530353201107100.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/39.isat_feat",
+      "sha256": "62bbda41c7d16b07d29d230ee82be2837acdfdae7c8ae5eb87d5df0a33feda68"
+    },
+    "pinhole/1520530357701666890.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/24.isat_feat",
+      "sha256": "39a022c06e287fcc3bb3f3a284db3247a3e602996d419f21e488a1a41821b177"
+    },
+    "pinhole/1520530359701875854.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/38.isat_feat",
+      "sha256": "96e4c37c65440fe230e73a4b9db5ca12af504e8ebcfa1b1f6081165d292753ec"
+    },
+    "pinhole/1520530360700978083.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/31.isat_feat",
+      "sha256": "44e52f29ee5f9f716467d9ecfc6b7f1928a33a98eea68f8e4a1b6cfc3a0dc3ff"
+    },
+    "pinhole/1520530361201046995.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/33.isat_feat",
+      "sha256": "b6ce37ba4ee8312577fdc83e04c4d658e57c0361e5cc3dc09007a5b1a67ec420"
+    },
+    "pinhole/1520530363201650749.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/21.isat_feat",
+      "sha256": "366d78260bc4696c6a81dadebb66406a0cc7aac67e387aa3f6cc912f245f870a"
+    },
+    "pinhole/1520530366201913451.png": {
+      "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/review-fixes-20261228/features/tumvi-mixed/feat/23.isat_feat",
+      "sha256": "ae37391249c330131b2cbcfecb894964f29c70c8fd5a1af3f0fecf63eea1b7a5"
+    },
+    "pinhole/1520530308199447626.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/0.isat_feat",
+      "sha256": "ce232fecfb3ec6088311166dadf6c07bf156befabbe9a3166a938738dbe3fdb6",
+      "newly_extracted": true
+    },
+    "pinhole/1520530310699634679.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/1.isat_feat",
+      "sha256": "462f73885fc577418ece0681a4701419fba75b1ef34cda01952a2c47b7d75265",
+      "newly_extracted": true
+    },
+    "pinhole/1520530312199725469.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/2.isat_feat",
+      "sha256": "533dbcbbf615422e7a8057a2046df30b549d8d6e33a77ada31c5f589954b8212",
+      "newly_extracted": true
+    },
+    "pinhole/1520530313699745995.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/3.isat_feat",
+      "sha256": "a8dac0db4700aa48a2091ebd8af61863093512f4f7b124bfbc7878c008ca917c",
+      "newly_extracted": true
+    },
+    "pinhole/1520530317699755433.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/4.isat_feat",
+      "sha256": "fd816f70106be7d3bc9ce743c9f8bd7407fbf7956f32be8262d74e4101870f7f",
+      "newly_extracted": true
+    },
+    "pinhole/1520530321699863363.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/5.isat_feat",
+      "sha256": "7bbc853ded3f0ba369417971fea6acde7c1489f58e7adfc7442df8057835384b",
+      "newly_extracted": true
+    },
+    "pinhole/1520530322700025469.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/6.isat_feat",
+      "sha256": "cb406c83ea01e52cca5efefdceea70907b02b6ed34ed744c4483abc208e723a7",
+      "newly_extracted": true
+    },
+    "pinhole/1520530328700346591.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/7.isat_feat",
+      "sha256": "477361a3e56c4bde1fc4a4642c919fe76c92137a2796c5a81624226cced754b1",
+      "newly_extracted": true
+    },
+    "pinhole/1520530331200285767.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/8.isat_feat",
+      "sha256": "4dd4bb408a7ac56405d20cd997509bffc5427a1987f535b061a16865d43f70ff",
+      "newly_extracted": true
+    },
+    "pinhole/1520530332200392293.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/9.isat_feat",
+      "sha256": "fdaad16d05de3344d00d2d5548a6be5b56cfbf6b39b73a4e1318e3a02b1d1714",
+      "newly_extracted": true
+    },
+    "pinhole/1520530336200179258.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/10.isat_feat",
+      "sha256": "1a34f6abc5c4e232e34944a17653ab09757e66bdc86a1a3e3678b0d443401134",
+      "newly_extracted": true
+    },
+    "pinhole/1520530337700310030.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/11.isat_feat",
+      "sha256": "2ff3bc801f012e574c5073ee9cd825e4660a52d6794b1415eb6fdb7c156bed1b",
+      "newly_extracted": true
+    },
+    "pinhole/1520530339701695416.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/12.isat_feat",
+      "sha256": "47554276213d2fb1b26ae540a153ca3f666be1569f4a610d9daf973a0909e2ae",
+      "newly_extracted": true
+    },
+    "pinhole/1520530343201133890.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/13.isat_feat",
+      "sha256": "df95e0b26606db42cc648c7e170cb8745c7f8083a68cd4fc5d4be8be9e597882",
+      "newly_extracted": true
+    },
+    "pinhole/1520530344201409679.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/14.isat_feat",
+      "sha256": "d3463b27bbff08ac91fb51a80d8b88b5686c0dc8de3255d550f2de390e19e6f8",
+      "newly_extracted": true
+    },
+    "pinhole/1520530347701221995.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/15.isat_feat",
+      "sha256": "49845a2e563f1c47b4247dd6fa3e742371cf7ecae9107f80571fda33c7558b0c",
+      "newly_extracted": true
+    },
+    "pinhole/1520530349700936697.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/16.isat_feat",
+      "sha256": "efba16bbe3924aba88e04b9e409635a5867cd17c6dc94c331ab1242aeb2e363b",
+      "newly_extracted": true
+    },
+    "pinhole/1520530350201381451.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/17.isat_feat",
+      "sha256": "d700114c9eea542adbe57c83e61830c1a97f7f922f261fed67b7e4117be50258",
+      "newly_extracted": true
+    },
+    "pinhole/1520530355701417469.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/18.isat_feat",
+      "sha256": "cfdca1e515fc2e0f2695fdbbab694b8050cc16c32090796d8abc8497689ed2dc",
+      "newly_extracted": true
+    },
+    "pinhole/1520530360201835784.png": {
+      "source": "/tmp/mixed-camera-analysis-f8d9/extract-missing/feat/19.isat_feat",
+      "sha256": "e5f764eddc99d3699a364b3046f1ce6d105bbfff7446f5d577cd6aa7f30cde76",
+      "newly_extracted": true
+    }
+  }
+}

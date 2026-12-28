@@ -23,6 +23,7 @@
 
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
+#include "pipeline_strategy.h"
 #include "seed_eval_common.h"
 
 namespace fs = std::filesystem;
@@ -174,6 +175,9 @@ int main(int argc, char* argv[]) {
   std::string strategy_name;
   std::string log_level;
   std::string isat_incremental_sfm_bin = "isat_incremental_sfm";
+  std::string track_mode = "prebuilt";
+  std::string initial_pair, initial_poses, track_mode_config, weak_image_recovery;
+  int random_seed = -1;
   std::string ba_snapshot_dir;
   int ba_snapshot_max_cases = 0;
   int ba_snapshot_capture_failures = 0;
@@ -191,6 +195,24 @@ int main(int argc, char* argv[]) {
               .doc("Early-stop registration cap for each strategy (default: 6)"));
   cmd.add(make_option(0, isat_incremental_sfm_bin, "incremental-sfm-bin")
               .doc("Path to isat_incremental_sfm binary (default: isat_incremental_sfm in PATH)"));
+  cmd.add(make_option(0, track_mode, "track-mode")
+              .doc("Fisheye track mode: prebuilt (default) or incremental."));
+  cmd.add(make_switch(0, "calibrated-tracks")
+              .doc("Forward calibrated direct-match selection to incremental SfM."));
+  cmd.add(
+      make_switch(0, "logical-tracks").doc("Forward logical track refinement to incremental SfM."));
+  cmd.add(make_switch(0, "pinhole-direct-match")
+              .doc("Forward pinhole direct-match selection to incremental SfM."));
+  std::string verified_matches_path;
+  cmd.add(make_option(0, verified_matches_path, "verified-matches")
+              .doc("Verified-match graph (.isat_cg) forwarded to incremental SfM."));
+  cmd.add(make_option(0, initial_pair, "initial-pair").doc("Ordered initial image pair i,j."));
+  cmd.add(make_option(0, initial_poses, "initial-poses").doc("Shared initial pose JSON."));
+  cmd.add(make_option(0, track_mode_config, "track-mode-config")
+              .doc("JSON configuration for incremental track mode."));
+  cmd.add(make_option(0, weak_image_recovery, "weak-image-recovery")
+              .doc("Fisheye image deregistration: off, colmap or weak."));
+  cmd.add(make_option(0, random_seed, "random-seed").doc("Nonnegative random seed."));
   cmd.add(make_switch(0, "ba-snapshot")
               .doc("Write each strategy's BA problems/results under unique run directories."));
   cmd.add(make_option(0, ba_snapshot_dir, "ba-snapshot-dir")
@@ -218,6 +240,14 @@ int main(int argc, char* argv[]) {
       output_dir.empty()) {
     std::cerr << "Error: -t, -p, -m, -g, -o are required\n\n";
     cmd.printHelp(std::cerr, argv[0]);
+    return 2;
+  }
+  if (track_mode != "prebuilt" && track_mode != "incremental") {
+    std::cerr << "Error: --track-mode must be prebuilt or incremental\n";
+    return 2;
+  }
+  if (cmd.used("random-seed") && random_seed < 0) {
+    std::cerr << "Error: --random-seed must be >= 0\n";
     return 2;
   }
   if (max_eval_images < 2) {
@@ -258,6 +288,22 @@ int main(int argc, char* argv[]) {
 
   fs::create_directories(output_dir);
 
+  // Fisheye and mixed reconstructions export COLMAP without a Bundler file.
+  bool prefer_colmap = cmd.used("calibrated-tracks");
+  {
+    const json project = insight::tools::read_json_optional(project_path);
+    if (project.is_object() && project.contains("cameras") && project["cameras"].is_array()) {
+      for (const auto& camera : project["cameras"]) {
+        if (!camera.is_object())
+          continue;
+        const auto model = camera.find("camera_model");
+        if (model != camera.end() && model->is_string() &&
+            (*model == "opencv_fisheye" || *model == "fisheye" || *model == "equirectangular"))
+          prefer_colmap = true;
+      }
+    }
+  }
+
   const std::string resolved_incremental_sfm_bin =
       resolve_incremental_sfm_bin(isat_incremental_sfm_bin, fs::absolute(argv[0]));
   LOG(INFO) << "Resolved incremental_sfm binary: " << resolved_incremental_sfm_bin;
@@ -293,6 +339,20 @@ int main(int argc, char* argv[]) {
         "--init-min-median-angle-deg", std::to_string(p.init_min_median_angle_deg),
         "--resection-min-inliers", std::to_string(p.resection_min_inliers),
         "--fix-intrinsics"};
+    const std::vector<std::pair<std::string, std::string>> forwarded = {
+        {"track-mode", track_mode},
+        {"initial-pair", initial_pair},
+        {"initial-poses", initial_poses},
+        {"track-mode-config", track_mode_config},
+        {"weak-image-recovery", weak_image_recovery},
+        {"random-seed", std::to_string(random_seed)},
+        {"verified-matches", verified_matches_path}};
+    for (const auto& option : forwarded)
+      if (cmd.used(option.first))
+        eval_cmd.insert(eval_cmd.end(), {"--" + option.first, option.second});
+    for (const char* flag : {"calibrated-tracks", "logical-tracks", "pinhole-direct-match"})
+      if (cmd.used(flag))
+        eval_cmd.push_back(std::string("--") + flag);
     if (!ba_snapshot_dir.empty()) {
       const fs::path strategy_snapshot_dir =
           fs::path(ba_snapshot_dir) / ("strategy_" + p.id);
@@ -319,7 +379,16 @@ int main(int argc, char* argv[]) {
 
     const auto reg = read_registered_images_from_poses(row.out_dir / "poses.json");
     const fs::path bundle_path = row.out_dir / "bundler" / "bundle.out";
-    const auto tri = read_triangulated_points_from_bundle(bundle_path);
+    std::optional<int> tri;
+    if (prefer_colmap) {
+      tri = insight::tools::read_colmap_point_count(row.out_dir);
+      if (!tri)
+        tri = read_triangulated_points_from_bundle(bundle_path);
+    } else {
+      tri = read_triangulated_points_from_bundle(bundle_path);
+      if (!tri)
+        tri = insight::tools::read_colmap_point_count(row.out_dir);
+    }
     row.metrics.registered_images = reg.value_or(0);
     row.metrics.triangulated_points = tri.value_or(0);
     row.metrics.points_per_image = row.metrics.registered_images > 0

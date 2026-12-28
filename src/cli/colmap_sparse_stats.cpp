@@ -40,6 +40,8 @@ int camera_model_num_params(int model_id) {
     return 5; // RADIAL_FISHEYE
   case 10:
     return 12; // THIN_PRISM_FISHEYE
+  case 17:
+    return 2; // EQUIRECTANGULAR
   default:
     return -1;
   }

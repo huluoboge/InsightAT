@@ -87,6 +87,7 @@ if(GTest_FOUND)
         PRIVATE
             GTest::gtest_main
             GTest::gtest
+            InsightATDatabase
     )
     
     add_test(NAME SerializationTests COMMAND test_serialization_comprehensive)
@@ -100,6 +101,7 @@ if(GTest_FOUND)
         PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}
             ${CMAKE_CURRENT_SOURCE_DIR}/..
+            ${CMAKE_SOURCE_DIR}/third_party
     )
     
     target_compile_features(test_project_serialization PRIVATE cxx_std_17)
@@ -108,6 +110,7 @@ if(GTest_FOUND)
         PRIVATE
             GTest::gtest_main
             GTest::gtest
+            InsightATDatabase
     )
     
     add_test(NAME ProjectSerializationTests COMMAND test_project_serialization)

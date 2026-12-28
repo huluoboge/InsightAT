@@ -32,6 +32,7 @@
 #include "algorithm/modules/sfm/bundle_adjustment_analytic.h"
 #include "algorithm/modules/sfm/gcp_alignment.h"
 #include "algorithm/modules/sfm/incremental_triangulation.h"
+#include "algorithm/modules/sfm/observation_depth.h"
 
 #include <nlohmann/json.hpp>
 
@@ -187,6 +188,34 @@ struct EditObservation {
   double v = 0.0;
 };
 
+double pixel_reproj_error(const camera::Intrinsics& K, double pred_u, double pred_v, double u,
+                          double v) {
+  return std::hypot(camera::horizontal_pixel_residual(K, u, pred_u), pred_v - v);
+}
+
+bool pixel_inside_image(const camera::Intrinsics& K, double u, double v, double margin) {
+  if (K.width <= 0 || K.height <= 0)
+    return true;
+  if (v < -margin * K.height || v > (1.0 + margin) * K.height)
+    return false;
+  if (K.is_equirectangular())
+    return true;
+  return u >= -margin * K.width && u <= (1.0 + margin) * K.width;
+}
+
+bool observation_world_ray(const camera::Intrinsics& K, const ColmapImage& image, double u,
+                           double v, Eigen::Vector3d* ray) {
+  Eigen::Vector3d bearing;
+  if (!camera::pixel_to_bearing(K, Eigen::Vector2d(u, v), &bearing) || !bearing.allFinite())
+    return false;
+  *ray = image.R.transpose() * bearing;
+  const double norm = ray->norm();
+  if (!std::isfinite(norm) || norm <= 1e-12)
+    return false;
+  *ray /= norm;
+  return ray->allFinite();
+}
+
 bool project_world(const ColmapSparseModel& model, const ColmapImage& image,
                    const Eigen::Vector3d& xyz, double* u, double* v, double* depth) {
   auto cam_it = model.cameras.find(image.camera_id);
@@ -194,15 +223,20 @@ bool project_world(const ColmapSparseModel& model, const ColmapImage& image,
     return false;
   const camera::Intrinsics& K = cam_it->second.K;
   const Eigen::Vector3d xc = image.R * (xyz - image.C);
-  if (!(xc.z() > 1e-9))
+  Eigen::Vector2d pixel;
+  if (!camera::project_camera_point(K, xc, &pixel))
     return false;
-  double xd = 0.0, yd = 0.0;
-  camera::apply_distortion(xc.x() / xc.z(), xc.y() / xc.z(), K, &xd, &yd);
-  *u = K.fx * xd + K.cx;
-  *v = K.fy * yd + K.cy;
-  if (depth)
-    *depth = xc.z();
-  return std::isfinite(*u) && std::isfinite(*v);
+  *u = pixel.x();
+  *v = pixel.y();
+  if (depth) {
+    if (K.is_fisheye() || K.is_equirectangular()) {
+      if (!observation_signed_depth(K, image.R, image.C, xyz, *u, *v, depth))
+        return false;
+    } else {
+      *depth = xc.z();
+    }
+  }
+  return true;
 }
 
 bool estimate_depth_xyz(const ColmapSparseModel& model, int image_id, double u, double v,
@@ -223,13 +257,18 @@ bool estimate_depth_xyz(const ColmapSparseModel& model, int image_id, double u, 
     double pu = 0.0, pv = 0.0, depth = 0.0;
     if (!project_world(model, *image, model.points[i].xyz, &pu, &pv, &depth))
       continue;
-    if (pu < 0 || pv < 0 || pu > K.width || pv > K.height)
+    if (!pixel_inside_image(K, pu, pv, 0.0))
       continue;
-    depths.push_back(depth);
-    const double d = std::hypot(pu - u, pv - v);
+    double obs_depth = depth;
+    if (K.is_fisheye() || K.is_equirectangular()) {
+      if (!observation_signed_depth(K, image->R, image->C, model.points[i].xyz, u, v, &obs_depth))
+        continue;
+    }
+    depths.push_back(obs_depth);
+    const double d = pixel_reproj_error(K, pu, pv, u, v);
     if (d < best_score) {
       best_score = d;
-      best_depth = depth;
+      best_depth = obs_depth;
     }
   }
   if (best_depth <= 0.0 || best_score > 40.0) {
@@ -238,11 +277,18 @@ bool estimate_depth_xyz(const ColmapSparseModel& model, int image_id, double u, 
     std::nth_element(depths.begin(), depths.begin() + depths.size() / 2, depths.end());
     best_depth = depths[depths.size() / 2];
   }
-  double u_undist = u, v_undist = v;
-  if (K.has_distortion())
-    camera::undistort_point(K, u, v, &u_undist, &v_undist);
-  const Eigen::Vector3d ray_c((u_undist - K.cx) / K.fx, (v_undist - K.cy) / K.fy, 1.0);
-  *xyz = image->C + image->R.transpose() * (ray_c * best_depth);
+  if (K.is_fisheye() || K.is_equirectangular()) {
+    Eigen::Vector3d ray;
+    if (!observation_world_ray(K, *image, u, v, &ray))
+      return false;
+    *xyz = image->C + ray * best_depth;
+  } else {
+    double u_undist = u, v_undist = v;
+    if (K.has_distortion())
+      camera::undistort_point(K, u, v, &u_undist, &v_undist);
+    const Eigen::Vector3d ray_c((u_undist - K.cx) / K.fx, (v_undist - K.cy) / K.fy, 1.0);
+    *xyz = image->C + image->R.transpose() * (ray_c * best_depth);
+  }
   if (pixel_error)
     *pixel_error = best_score;
   return xyz->allFinite();
@@ -260,7 +306,7 @@ json candidate_images_json(const ColmapSparseModel& model, const Eigen::Vector3d
     if (cam_it == model.cameras.end())
       continue;
     const auto& K = cam_it->second.K;
-    if (u < -0.05 * K.width || v < -0.05 * K.height || u > 1.05 * K.width || v > 1.05 * K.height)
+    if (!pixel_inside_image(K, u, v, 0.05))
       continue;
     double angle = 0.0;
     if (current) {
@@ -289,12 +335,13 @@ json candidate_images_json(const ColmapSparseModel& model, const Eigen::Vector3d
   return arr;
 }
 
-bool triangulate_observations(const ColmapSparseModel& model,
-                              const std::vector<EditObservation>& obs, Eigen::Vector3d* xyz) {
+bool triangulate_from_bearings(const ColmapSparseModel& model,
+                               const std::vector<EditObservation>& obs, Eigen::Vector3d* xyz) {
   std::vector<Eigen::Matrix3d> R_list;
   std::vector<Eigen::Vector3d> C_list;
-  std::vector<Eigen::Vector2d> rays;
+  std::vector<Eigen::Vector3d> directions;
   std::vector<camera::Intrinsics> Ks;
+  std::vector<const ColmapImage*> images;
   std::vector<double> us, vs;
   for (const auto& o : obs) {
     const ColmapImage* image = find_image(model, o.image_id);
@@ -303,19 +350,119 @@ bool triangulate_observations(const ColmapSparseModel& model,
     auto cam_it = model.cameras.find(image->camera_id);
     if (cam_it == model.cameras.end())
       continue;
+    Eigen::Vector3d ray;
+    if (!observation_world_ray(cam_it->second.K, *image, o.u, o.v, &ray))
+      continue;
+    R_list.push_back(image->R);
+    C_list.push_back(image->C);
+    directions.push_back(ray);
+    Ks.push_back(cam_it->second.K);
+    images.push_back(image);
+    us.push_back(o.u);
+    vs.push_back(o.v);
+  }
+  const size_t n = R_list.size();
+  if (n < 2)
+    return false;
+
+  int best_count = 0;
+  double best_error = 1e300;
+  Eigen::Vector3d best_X = Eigen::Vector3d::Zero();
+  std::vector<bool> best_mask(n, false);
+  for (size_t a = 0; a < n; ++a) {
+    for (size_t b = a + 1; b < n; ++b) {
+      const double cosine = directions[a].dot(directions[b]);
+      const double denom = 1.0 - cosine * cosine;
+      if (denom <= 1e-8)
+        continue;
+      const Eigen::Vector3d baseline = C_list[b] - C_list[a];
+      const double c1 = directions[a].dot(baseline);
+      const double c2 = directions[b].dot(baseline);
+      const double l1 = (c1 - cosine * c2) / denom;
+      const double l2 = (cosine * c1 - c2) / denom;
+      if (l1 <= 1e-9 || l2 <= 1e-9)
+        continue;
+      const Eigen::Vector3d X =
+          0.5 * (C_list[a] + l1 * directions[a] + C_list[b] + l2 * directions[b]);
+      std::vector<bool> mask(n, false);
+      int count = 0;
+      double error = 0.0;
+      for (size_t i = 0; i < n; ++i) {
+        if ((X - C_list[i]).dot(directions[i]) <= 0.0)
+          continue;
+        double pred_u = 0.0, pred_v = 0.0, depth = 0.0;
+        if (!images[i] || !project_world(model, *images[i], X, &pred_u, &pred_v, &depth))
+          continue;
+        const double e = pixel_reproj_error(Ks[i], pred_u, pred_v, us[i], vs[i]);
+        if (e <= 8.0) {
+          mask[i] = true;
+          ++count;
+          error += e;
+        }
+      }
+      if (count > best_count || (count == best_count && error < best_error)) {
+        best_count = count;
+        best_error = error;
+        best_X = X;
+        best_mask = std::move(mask);
+      }
+    }
+  }
+  if (best_count < 2)
+    return false;
+
+  Eigen::Matrix3d normal = Eigen::Matrix3d::Zero();
+  Eigen::Vector3d rhs = Eigen::Vector3d::Zero();
+  for (size_t i = 0; i < n; ++i) {
+    if (!best_mask[i])
+      continue;
+    const Eigen::Matrix3d projector =
+        Eigen::Matrix3d::Identity() - directions[i] * directions[i].transpose();
+    normal += projector;
+    rhs += projector * C_list[i];
+  }
+  if (normal.fullPivLu().isInvertible()) {
+    const Eigen::Vector3d refined = normal.fullPivLu().solve(rhs);
+    if (refined.allFinite())
+      best_X = refined;
+  }
+  *xyz = best_X;
+  return xyz->allFinite();
+}
+
+bool triangulate_observations(const ColmapSparseModel& model,
+                              const std::vector<EditObservation>& obs, Eigen::Vector3d* xyz) {
+  std::vector<Eigen::Matrix3d> R_list;
+  std::vector<Eigen::Vector3d> C_list;
+  std::vector<Eigen::Vector2d> rays;
+  std::vector<camera::Intrinsics> Ks;
+  std::vector<double> us, vs;
+  bool has_bearing_model = false;
+  for (const auto& o : obs) {
+    const ColmapImage* image = find_image(model, o.image_id);
+    if (!image)
+      continue;
+    auto cam_it = model.cameras.find(image->camera_id);
+    if (cam_it == model.cameras.end())
+      continue;
     const camera::Intrinsics& K = cam_it->second.K;
+    if (K.is_fisheye() || K.is_equirectangular())
+      has_bearing_model = true;
     double u_undist = o.u, v_undist = o.v;
-    if (K.has_distortion())
+    if (K.has_distortion() && !K.is_fisheye() && !K.is_equirectangular())
       camera::undistort_point(K, o.u, o.v, &u_undist, &v_undist);
     R_list.push_back(image->R);
     C_list.push_back(image->C);
-    rays.emplace_back((u_undist - K.cx) / K.fx, (v_undist - K.cy) / K.fy);
+    rays.emplace_back((u_undist - K.cx) / std::max(K.fx, 1e-12),
+                      (v_undist - K.cy) / std::max(K.fy, 1e-12));
     Ks.push_back(K);
     us.push_back(o.u);
     vs.push_back(o.v);
   }
   if (R_list.size() < 2)
     return false;
+  if (has_bearing_model)
+    return triangulate_from_bearings(model, obs, xyz);
   RobustTriangulationOptions opt;
   RobustTriangulationResult result;
   if (!robust_triangulate_point_multiview(R_list, C_list, rays, Ks, us, vs, opt, &result) ||

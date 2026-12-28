@@ -10,6 +10,7 @@
 #include "../camera/camera_types.h"
 #include "track_store.h"
 #include <Eigen/Core>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
@@ -94,6 +95,44 @@ std::vector<ResectionCandidate> choose_resection_candidates(
     size_t visibility_pyramid_levels = 6, ResectionScoreCache* score_cache = nullptr);
 
 /**
+ * Collect alive triangulated observations on \p image_index whose track also has an
+ * alive registered observation in the same strong component or on a twoview_ok neighbor.
+ * \p twoview_neighbors[i] lists images with a twoview_ok edge to image i.
+ * Image-level support does not imply a direct match between these features.
+ */
+int collect_twoview_supported_observations(
+    const TrackStore& store, int image_index, const std::vector<bool>& registered,
+    const std::vector<std::vector<uint32_t>>& twoview_neighbors, std::vector<int>* obs_ids_out);
+
+/**
+ * Fisheye next-image selection.  Eligibility, coverage, and ranking use only
+ * supported observations from collect_twoview_supported_observations().
+ * Thresholds and the candidate cap match choose_resection_candidates().
+ * Perspective callers must keep using choose_resection_candidates().
+ */
+std::vector<ResectionCandidate> choose_fisheye_twoview_resection_candidates(
+    TrackStore& store, const std::vector<bool>& registered,
+    const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
+    const std::vector<std::vector<uint32_t>>& twoview_neighbors, int min_3d2d_count,
+    int max_candidates, float min_coverage_good = 0.02f, size_t visibility_pyramid_levels = 6);
+
+/// Shared fisheye candidate scoring from pixel coordinates of visible features.
+ResectionCandidate score_fisheye_feature_candidate(
+    int image, const std::vector<Eigen::Vector2f>& pixels, const camera::Intrinsics& K,
+    size_t visibility_pyramid_levels);
+void rank_fisheye_candidates(std::vector<ResectionCandidate>* candidates, int num_registered,
+                             int max_candidates, float min_coverage_good);
+
+class DirectMatchSupport;
+
+/// Fisheye next-image selection from verified direct matches to registered 3D observations.
+std::vector<ResectionCandidate> choose_fisheye_direct_match_resection_candidates(
+    TrackStore& store, DirectMatchSupport& support, const std::vector<bool>& registered,
+    const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
+    int min_3d2d_count, int max_candidates, float min_coverage_good = 0.02f,
+    size_t visibility_pyramid_levels = 6);
+
+/**
  * Run resection for each image in the batch; intrinsics = cameras[image_to_camera_index[im]].
  * Updates poses_R, poses_C, registered for each successful resection.
  * @return Number of images newly registered.
@@ -103,10 +142,9 @@ int run_batch_resection(TrackStore& store, const std::vector<int>& image_indices
                         const std::vector<int>& image_to_camera_index,
                         std::vector<Eigen::Matrix3d>* poses_R,
                         std::vector<Eigen::Vector3d>* poses_C, std::vector<bool>* registered,
-                        int min_inliers = 15,
-                        std::vector<int>* registered_images_out = nullptr,
+                        int min_inliers = 15, std::vector<int>* registered_images_out = nullptr,
                         double min_inlier_ratio = 0.02,
-                        double post_resection_reproj_thresh_px = 0.0);
+                        double post_resection_reproj_thresh_px = 0.0, bool camera_aware = false);
 
 } // namespace sfm
 } // namespace insight

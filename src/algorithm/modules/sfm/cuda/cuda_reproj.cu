@@ -37,7 +37,9 @@
 #include <device_launch_parameters.h>
 #include <glog/logging.h>
 
+#include <algorithm>
 #include <cstring>
+#include <vector>
 
 namespace insight {
 namespace cuda {
@@ -73,6 +75,29 @@ void kernel_reproj_errors(
     d_errors_sq[i] = dev_reproj_sq_f(d_obs_R + i*9, d_obs_C + i*3, K,
                                       Xw, Yw, Zw,
                                       d_obs_u[i], d_obs_v[i]);
+}
+
+__global__
+void kernel_reproj_errors_model(
+    int n_obs,
+    const float* __restrict__ d_track_xyz,
+    const int* __restrict__ d_obs_track_id,
+    const float* __restrict__ d_obs_u,
+    const float* __restrict__ d_obs_v,
+    const float* __restrict__ d_obs_R,
+    const float* __restrict__ d_obs_C,
+    const float* __restrict__ d_obs_K10,
+    const uint8_t* __restrict__ d_obs_model,
+    float* d_errors_sq) {
+    const int i = blockIdx.x * kReprojBlock + threadIdx.x;
+    if (i >= n_obs) return;
+    const int tid = d_obs_track_id[i];
+    const GpuIntrinsics K =
+        GpuIntrinsics::from_array10(d_obs_K10 + i * 10, d_obs_model[i]);
+    d_errors_sq[i] = dev_reproj_sq_f(
+        d_obs_R + i * 9, d_obs_C + i * 3, K,
+        d_track_xyz[tid * 3 + 0], d_track_xyz[tid * 3 + 1],
+        d_track_xyz[tid * 3 + 2], d_obs_u[i], d_obs_v[i]);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -140,6 +165,8 @@ GpuReprojContext* gpu_reproj_ctx_create(int max_obs, int max_tracks) {
     cudaMalloc(&ctx->d_obs_R,        static_cast<size_t>(max_obs) * 9   * sizeof(float));
     cudaMalloc(&ctx->d_obs_C,        static_cast<size_t>(max_obs) * 3   * sizeof(float));
     cudaMalloc(&ctx->d_obs_K,        static_cast<size_t>(max_obs) * 9   * sizeof(float));
+    cudaMalloc(&ctx->d_obs_K10,      static_cast<size_t>(max_obs) * 10  * sizeof(float));
+    cudaMalloc(&ctx->d_obs_model,    static_cast<size_t>(max_obs)       * sizeof(uint8_t));
     cudaMalloc(&ctx->d_errors_sq,    static_cast<size_t>(max_obs)       * sizeof(float));
     cudaMalloc(&ctx->d_inlier_flags, static_cast<size_t>(max_obs)       * sizeof(uint8_t));
 
@@ -155,6 +182,8 @@ void gpu_reproj_ctx_free(GpuReprojContext* ctx) {
     cudaFree(ctx->d_obs_R);
     cudaFree(ctx->d_obs_C);
     cudaFree(ctx->d_obs_K);
+    cudaFree(ctx->d_obs_K10);
+    cudaFree(ctx->d_obs_model);
     cudaFree(ctx->d_errors_sq);
     cudaFree(ctx->d_inlier_flags);
     delete ctx;
@@ -197,6 +226,44 @@ void gpu_reproj_compute(GpuReprojContext* ctx,
     const cudaError_t err = cudaGetLastError();
     if (err != cudaSuccess)
         LOG(ERROR) << "[gpu_reproj] kernel_reproj_errors: " << cudaGetErrorString(err);
+}
+
+void gpu_reproj_compute_model(GpuReprojContext* ctx,
+                              int n_obs, int n_tracks,
+                              const float* track_xyz,
+                              const int* obs_track_id,
+                              const float* obs_u, const float* obs_v,
+                              const float* obs_R, const float* obs_C,
+                              const float* obs_K10,
+                              const uint8_t* obs_model) {
+    DCHECK(ctx);
+    DCHECK_LE(n_obs, ctx->max_obs);
+    DCHECK_LE(n_tracks, ctx->max_tracks);
+    const size_t no = static_cast<size_t>(n_obs);
+    cudaMemcpy(ctx->d_track_xyz, track_xyz,
+               static_cast<size_t>(n_tracks) * 3 * sizeof(float),
+               cudaMemcpyHostToDevice);
+    cudaMemcpy(ctx->d_obs_track_id, obs_track_id, no * sizeof(int),
+               cudaMemcpyHostToDevice);
+    cudaMemcpy(ctx->d_obs_u, obs_u, no * sizeof(float), cudaMemcpyHostToDevice);
+    cudaMemcpy(ctx->d_obs_v, obs_v, no * sizeof(float), cudaMemcpyHostToDevice);
+    cudaMemcpy(ctx->d_obs_R, obs_R, no * 9 * sizeof(float),
+               cudaMemcpyHostToDevice);
+    cudaMemcpy(ctx->d_obs_C, obs_C, no * 3 * sizeof(float),
+               cudaMemcpyHostToDevice);
+    cudaMemcpy(ctx->d_obs_K10, obs_K10, no * 10 * sizeof(float),
+               cudaMemcpyHostToDevice);
+    cudaMemcpy(ctx->d_obs_model, obs_model, no * sizeof(uint8_t),
+               cudaMemcpyHostToDevice);
+    const int grid = (n_obs + kReprojBlock - 1) / kReprojBlock;
+    kernel_reproj_errors_model<<<grid, kReprojBlock>>>(
+        n_obs, ctx->d_track_xyz, ctx->d_obs_track_id,
+        ctx->d_obs_u, ctx->d_obs_v, ctx->d_obs_R, ctx->d_obs_C,
+        ctx->d_obs_K10, ctx->d_obs_model, ctx->d_errors_sq);
+    const cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess)
+        LOG(ERROR) << "[gpu_reproj] kernel_reproj_errors_model: "
+                   << cudaGetErrorString(err);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -275,6 +342,34 @@ void gpu_reproj_single_image(GpuReprojContext* ctx,
     cudaFree(d_R);
     cudaFree(d_C);
     cudaFree(d_K_ptr);
+}
+
+void gpu_reproj_single_image_model(GpuReprojContext* ctx,
+                                   const float* R, const float* C,
+                                   const float* K10, int camera_model,
+                                   const float* pts3d,
+                                   const float* pts2d_u, const float* pts2d_v,
+                                   int n_pts, float threshold_px,
+                                   uint8_t* out_flags_host) {
+    DCHECK(ctx);
+    DCHECK_LE(n_pts, ctx->max_obs);
+    const size_t np = static_cast<size_t>(n_pts);
+    std::vector<float> rotations(np * 9u);
+    std::vector<float> centers(np * 3u);
+    std::vector<float> intrinsics(np * 10u);
+    std::vector<int> track_ids(np);
+    std::vector<uint8_t> models(np, static_cast<uint8_t>(camera_model));
+    for (int i = 0; i < n_pts; ++i) {
+        std::copy(R, R + 9, rotations.begin() + static_cast<size_t>(i) * 9u);
+        std::copy(C, C + 3, centers.begin() + static_cast<size_t>(i) * 3u);
+        std::copy(K10, K10 + 10,
+                  intrinsics.begin() + static_cast<size_t>(i) * 10u);
+        track_ids[static_cast<size_t>(i)] = i;
+    }
+    gpu_reproj_compute_model(ctx, n_pts, n_pts, pts3d, track_ids.data(),
+                             pts2d_u, pts2d_v, rotations.data(), centers.data(),
+                             intrinsics.data(), models.data());
+    gpu_reproj_filter(ctx, threshold_px, n_pts, out_flags_host);
 }
 
 }  // namespace cuda

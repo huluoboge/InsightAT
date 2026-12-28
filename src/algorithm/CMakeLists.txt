@@ -52,6 +52,8 @@ set(ALGORITHM_SOURCES
     # Export
     export/ColmapExporter.h
     export/ColmapExporter.cpp
+    export/colmap_camera_model.h
+    export/colmap_camera_model.cpp
     export/point_color_utils.h
     export/point_color_utils.cpp
     
@@ -68,10 +70,14 @@ set(ALGORITHM_SOURCES
     # Modules - Feature Extraction
     modules/extraction/sift_gpu_extractor.h
     modules/extraction/sift_gpu_extractor.cpp
+    modules/extraction/sift_input_image.h
+    modules/extraction/sift_input_image.cpp
     modules/extraction/feature_distribution.h
     modules/extraction/feature_distribution.cpp
     modules/extraction/key_points_node.h
     modules/extraction/key_points_node.cpp
+    modules/extraction/fisheye_feature_mask.h
+    modules/extraction/fisheye_feature_mask.cpp
     
     # Modules - Feature Matching
     modules/matching/sift_matcher.h
@@ -92,6 +98,8 @@ set(ALGORITHM_SOURCES
     modules/retrieval/pca_whitening.cpp
     modules/sfm/view_graph_loader.h
     modules/sfm/view_graph_loader.cpp
+    modules/sfm/intrinsics_bootstrap.h
+    modules/sfm/intrinsics_bootstrap.cpp
     modules/sfm/resection.h
     modules/sfm/resection.cpp
     modules/sfm/incremental_sfm_pipeline.h
@@ -102,6 +110,26 @@ set(ALGORITHM_SOURCES
     modules/sfm/visibility_pyramid.cpp
     modules/sfm/incremental_triangulation.h
     modules/sfm/incremental_triangulation.cpp
+    modules/sfm/calibrated_fisheye_geometry.h
+    modules/sfm/calibrated_fisheye_geometry.cpp
+    modules/sfm/calibrated_pinhole_geometry.h
+    modules/sfm/calibrated_pinhole_geometry.cpp
+    modules/sfm/verified_matches.h
+    modules/sfm/verified_matches.cpp
+    modules/sfm/fisheye_final_refinement.h
+    modules/sfm/fisheye_final_refinement_options.h
+    modules/sfm/fisheye_final_refinement.cpp
+    modules/sfm/direct_match_support.h
+    modules/sfm/direct_match_support.cpp
+    modules/sfm/track_mode.h
+    modules/sfm/track_mode.cpp
+    modules/sfm/track_strategy.h
+    modules/sfm/prebuilt_track_strategy.h
+    modules/sfm/prebuilt_track_strategy.cpp
+    modules/sfm/feature_catalog.h
+    modules/sfm/feature_catalog.cpp
+    modules/sfm/incremental_track_strategy.h
+    modules/sfm/incremental_track_strategy.cpp
     # Incremental SfM excluded from build (files kept); to be re-integrated after stepwise implementation
     # modules/sfm/incremental_sfm.h
     # modules/sfm/incremental_sfm.cpp
@@ -119,6 +147,8 @@ add_library(algorithm_camera STATIC
     modules/camera/camera_types.h
     modules/camera/camera_utils.h
     modules/camera/camera_utils.cpp
+    modules/camera/pinhole_tiles.h
+    modules/camera/pinhole_tiles.cpp
 )
 target_include_directories(algorithm_camera
     PUBLIC
@@ -128,6 +158,75 @@ target_include_directories(algorithm_camera
 )
 target_link_libraries(algorithm_camera PUBLIC Eigen3::Eigen)
 set_property(TARGET algorithm_camera PROPERTY FOLDER InsightAT/Modules)
+
+# Camera projection contract tests are deliberately independent of the full
+# SfM pipeline. They are the first gate for Brown/fisheye model correctness.
+find_package(GTest QUIET)
+if(GTest_FOUND)
+  add_executable(test_camera_utils
+      modules/camera/camera_utils_test.cpp
+      modules/camera/equirectangular_camera_test.cpp)
+  target_link_libraries(test_camera_utils
+      PRIVATE
+          algorithm_camera
+          GTest::gtest_main
+          Eigen3::Eigen
+          ${OpenCV_LIBS}
+  )
+  target_include_directories(test_camera_utils
+      PRIVATE
+          ${CMAKE_CURRENT_SOURCE_DIR}/..
+  )
+  add_test(NAME CameraProjectionTests COMMAND test_camera_utils)
+  set_property(TARGET test_camera_utils PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_pinhole_tiles
+      modules/camera/pinhole_tiles_test.cpp)
+  target_link_libraries(test_pinhole_tiles
+      PRIVATE
+          algorithm_camera
+          GTest::gtest_main
+          Eigen3::Eigen
+  )
+  target_include_directories(test_pinhole_tiles
+      PRIVATE
+          ${CMAKE_CURRENT_SOURCE_DIR}/..
+  )
+  add_test(NAME PinholeTileTests COMMAND test_pinhole_tiles)
+  set_property(TARGET test_pinhole_tiles PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_fisheye_feature_mask
+      modules/extraction/fisheye_feature_mask_test.cpp
+      modules/extraction/fisheye_feature_mask.cpp)
+  target_link_libraries(test_fisheye_feature_mask
+      PRIVATE
+          algorithm_camera
+          GTest::gtest_main
+          Eigen3::Eigen
+  )
+  target_include_directories(test_fisheye_feature_mask
+      PRIVATE
+          ${CMAKE_CURRENT_SOURCE_DIR}/..
+          ${CMAKE_SOURCE_DIR}/third_party
+  )
+  add_test(NAME FisheyeFeatureMaskTests COMMAND test_fisheye_feature_mask)
+  set_property(TARGET test_fisheye_feature_mask PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_sift_input_image
+      modules/extraction/sift_input_image_test.cpp
+      modules/extraction/sift_input_image.cpp)
+  target_link_libraries(test_sift_input_image
+      PRIVATE
+          GTest::gtest_main
+          ${OpenCV_LIBS}
+  )
+  target_include_directories(test_sift_input_image
+      PRIVATE
+          ${CMAKE_CURRENT_SOURCE_DIR}/..
+  )
+  add_test(NAME SiftInputImageTests COMMAND test_sift_input_image)
+  set_property(TARGET test_sift_input_image PROPERTY FOLDER InsightAT/Tests)
+endif()
 
 # Add CUDA PCA source when CUDA toolkit is available
 if(INSIGHTAT_USE_CUDA_PCA)
@@ -174,10 +273,12 @@ separate_arguments(INSIGHTAT_SFM_OPENMP_OPTIONS NATIVE_COMMAND "${OpenMP_CXX_FLA
 set_property(SOURCE
     modules/sfm/incremental_sfm_pipeline.cpp
     modules/sfm/incremental_triangulation.cpp
+    modules/sfm/fisheye_final_refinement.cpp
     APPEND PROPERTY COMPILE_OPTIONS ${INSIGHTAT_SFM_OPENMP_OPTIONS})
 set_property(SOURCE
     modules/sfm/incremental_sfm_pipeline.cpp
     modules/sfm/incremental_triangulation.cpp
+    modules/sfm/fisheye_final_refinement.cpp
     APPEND PROPERTY INCLUDE_DIRECTORIES ${OpenMP_CXX_INCLUDE_DIRS})
 
 # Project-native IDC container implementation. Keep it independent from the
@@ -274,6 +375,9 @@ target_include_directories(test_incremental_triangulation
         ${CMAKE_SOURCE_DIR}/third_party
 )
 set_property(TARGET test_incremental_triangulation PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME IncrementalTriangulationTests COMMAND test_incremental_triangulation)
+endif()
 
 # ── SfM diagnosis tool: analyze unregistered images after a SfM run ─────────
 add_executable(test_sfm_diagnosis modules/sfm/test_sfm_diagnosis.cpp)
@@ -305,6 +409,127 @@ target_include_directories(test_sfm_diag2
 )
 set_property(TARGET test_sfm_diag2 PROPERTY FOLDER InsightAT/Tests)
 
+# ── Unit tests: camera-model storage and geometry ──────────────────────────
+if(GTest_FOUND)
+  add_executable(test_intrinsics_bootstrap
+      modules/sfm/intrinsics_bootstrap_test.cpp)
+  target_link_libraries(test_intrinsics_bootstrap
+      PRIVATE InsightATAlgorithm GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_intrinsics_bootstrap
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME IntrinsicsBootstrapTests COMMAND test_intrinsics_bootstrap)
+  set_property(TARGET test_intrinsics_bootstrap PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_intrinsics_schedule
+      modules/sfm/intrinsics_schedule_test.cpp)
+  target_link_libraries(test_intrinsics_schedule
+      PRIVATE InsightATAlgorithm GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_intrinsics_schedule
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME IntrinsicsScheduleTests COMMAND test_intrinsics_schedule)
+  set_property(TARGET test_intrinsics_schedule PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_radial_f_synthetic
+      modules/sfm/radial_f_synthetic_test.cpp)
+  target_link_libraries(test_radial_f_synthetic
+      PRIVATE InsightATAlgorithm PoseLib GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_radial_f_synthetic
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME RadialFSyntheticTests COMMAND test_radial_f_synthetic)
+  set_property(TARGET test_radial_f_synthetic PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_ba_resection_regression
+      modules/sfm/ba_resection_regression_test.cpp)
+  target_link_libraries(test_ba_resection_regression
+      PRIVATE InsightATAlgorithm PoseLib GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_ba_resection_regression
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME BAResectionRegressionTests COMMAND test_ba_resection_regression)
+  set_property(TARGET test_ba_resection_regression PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_resection_fisheye
+      modules/sfm/resection_fisheye_test.cpp)
+  target_link_libraries(test_resection_fisheye
+      PRIVATE InsightATAlgorithm GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_resection_fisheye
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME FisheyeResectionTests COMMAND test_resection_fisheye)
+  set_property(TARGET test_resection_fisheye PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_view_graph_loader
+      modules/sfm/view_graph_loader_test.cpp)
+  target_link_libraries(test_view_graph_loader
+      PRIVATE InsightATAlgorithm GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_view_graph_loader
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME ViewGraphGeometryTests COMMAND test_view_graph_loader)
+  set_property(TARGET test_view_graph_loader PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_calibrated_fisheye_geometry
+      modules/sfm/calibrated_fisheye_geometry_test.cpp)
+  target_link_libraries(test_calibrated_fisheye_geometry
+      PRIVATE InsightATAlgorithm PoseLib GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_calibrated_fisheye_geometry
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME CalibratedFisheyeGeometryTests COMMAND test_calibrated_fisheye_geometry)
+  set_property(TARGET test_calibrated_fisheye_geometry PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_calibrated_pinhole_geometry
+      modules/sfm/calibrated_pinhole_geometry_test.cpp)
+  target_link_libraries(test_calibrated_pinhole_geometry
+      PRIVATE InsightATAlgorithm PoseLib GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_calibrated_pinhole_geometry
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME CalibratedPinholeGeometryTests COMMAND test_calibrated_pinhole_geometry)
+  set_property(TARGET test_calibrated_pinhole_geometry PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_track_store_idc
+      io/track_store_idc_test.cpp)
+  target_link_libraries(test_track_store_idc
+      PRIVATE
+          InsightATAlgorithm
+          GTest::gtest_main
+          Eigen3::Eigen
+          glog::glog)
+  target_include_directories(test_track_store_idc
+      PRIVATE
+          ${CMAKE_CURRENT_SOURCE_DIR}/..
+          ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME TrackStoreIdcTests COMMAND test_track_store_idc)
+  set_property(TARGET test_track_store_idc PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_colmap_exporter
+      export/colmap_exporter_test.cpp)
+  target_link_libraries(test_colmap_exporter
+      PRIVATE
+          InsightATAlgorithm
+          GTest::gtest_main
+          Eigen3::Eigen
+          glog::glog)
+  target_include_directories(test_colmap_exporter
+      PRIVATE
+          ${CMAKE_CURRENT_SOURCE_DIR}/..
+          ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME ColmapExporterTests COMMAND test_colmap_exporter)
+  set_property(TARGET test_colmap_exporter PROPERTY FOLDER InsightAT/Tests)
+
+  add_executable(test_incremental_triangulation_fisheye
+      modules/sfm/incremental_triangulation_fisheye_test.cpp)
+  target_link_libraries(test_incremental_triangulation_fisheye
+      PRIVATE
+          InsightATAlgorithm
+          GTest::gtest_main
+          Eigen3::Eigen
+          glog::glog)
+  target_include_directories(test_incremental_triangulation_fisheye
+      PRIVATE
+          ${CMAKE_CURRENT_SOURCE_DIR}/..
+          ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME FisheyeIncrementalTriangulationTests
+           COMMAND test_incremental_triangulation_fisheye)
+  set_property(TARGET test_incremental_triangulation_fisheye PROPERTY FOLDER InsightAT/Tests)
+endif()
+
 # ── Resection candidate cache unit test ────────────────────────────────────
 add_executable(test_resection_candidate_cache modules/sfm/test_resection_candidate_cache.cpp)
 target_link_libraries(test_resection_candidate_cache
@@ -319,6 +544,41 @@ target_include_directories(test_resection_candidate_cache
         ${CMAKE_SOURCE_DIR}/third_party
 )
 set_property(TARGET test_resection_candidate_cache PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME ResectionCandidateCacheTests COMMAND test_resection_candidate_cache)
+endif()
+
+add_executable(test_fisheye_final_refinement modules/sfm/test_fisheye_final_refinement.cpp)
+target_link_libraries(test_fisheye_final_refinement
+    PRIVATE
+        InsightATAlgorithm
+        glog::glog
+)
+target_include_directories(test_fisheye_final_refinement
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/..
+        ${CMAKE_SOURCE_DIR}/third_party
+)
+set_property(TARGET test_fisheye_final_refinement PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME FisheyeFinalRefinementTests COMMAND test_fisheye_final_refinement)
+endif()
+
+add_executable(test_direct_match_support modules/sfm/test_direct_match_support.cpp)
+target_link_libraries(test_direct_match_support
+    PRIVATE
+        InsightATAlgorithm
+        glog::glog
+)
+target_include_directories(test_direct_match_support
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/..
+        ${CMAKE_SOURCE_DIR}/third_party
+)
+set_property(TARGET test_direct_match_support PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME DirectMatchSupportTests COMMAND test_direct_match_support)
+endif()
 
 if(BUILD_TESTING)
     add_executable(test_poselib_parallel_resection modules/sfm/test_poselib_parallel_resection.cpp)
@@ -354,6 +614,9 @@ target_include_directories(test_cpu_cascade_hash
         ${CMAKE_SOURCE_DIR}/third_party
 )
 set_property(TARGET test_cpu_cascade_hash PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME CpuCascadeHashTests COMMAND test_cpu_cascade_hash)
+endif()
 
 # CLI tools live in src/cli/ (added from src/CMakeLists.txt after this directory).
 
@@ -395,6 +658,16 @@ if(TARGET cuda_geo_ransac)
   message(STATUS "InsightATAlgorithm: INSIGHTAT_HAS_CUDA_GEO=1 (global)")
 endif()
 
+if(TARGET cuda_geo_ransac AND TARGET GTest::gtest_main)
+  add_executable(test_cuda_bearing_ransac modules/sfm/cuda_bearing_ransac_test.cpp)
+  target_link_libraries(test_cuda_bearing_ransac
+      PRIVATE InsightATAlgorithm cuda_geo_ransac PoseLib GTest::gtest_main Eigen3::Eigen glog::glog)
+  target_include_directories(test_cuda_bearing_ransac
+      PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+  add_test(NAME CudaBearingRansacTests COMMAND test_cuda_bearing_ransac)
+  set_property(TARGET test_cuda_bearing_ransac PROPERTY FOLDER InsightAT/Tests)
+endif()
+
 # ─────────────────────────────────────────────────────────────
 # SfM module – two-view reconstruction (CPU/Eigen)
 # ─────────────────────────────────────────────────────────────
@@ -405,3 +678,19 @@ target_link_libraries(InsightATAlgorithm
     PUBLIC
         sfm_module
 )
+
+add_executable(test_feature_catalog modules/sfm/test_feature_catalog.cpp)
+target_link_libraries(test_feature_catalog PRIVATE InsightATAlgorithm glog::glog)
+target_include_directories(test_feature_catalog PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+set_property(TARGET test_feature_catalog PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME FeatureCatalogTests COMMAND test_feature_catalog)
+endif()
+
+add_executable(test_incremental_track_strategy modules/sfm/test_incremental_track_strategy.cpp)
+target_link_libraries(test_incremental_track_strategy PRIVATE InsightATAlgorithm glog::glog)
+target_include_directories(test_incremental_track_strategy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/third_party)
+set_property(TARGET test_incremental_track_strategy PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME IncrementalTrackStrategyTests COMMAND test_incremental_track_strategy)
+endif()

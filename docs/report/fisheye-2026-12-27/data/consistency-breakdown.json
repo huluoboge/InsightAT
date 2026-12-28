@@ -1,0 +1,706 @@
+{
+  "room1-before": {
+    "total": 910348,
+    "evaluated": 893570,
+    "excluded": 16778,
+    "primary": {
+      "count": 873898,
+      "fraction": 0.9779849368264377,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 873898,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 873896,
+      "sfm_reproj_gt4": 2,
+      "sfm_reproj_median": 0.7815017427938518
+    },
+    "secondary": {
+      "count": 7762,
+      "fraction": 0.00868650469465179,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 7762,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 7727,
+      "sfm_reproj_gt4": 35,
+      "sfm_reproj_median": 3.0815183561596418
+    },
+    "low_parallax": {
+      "count": 202,
+      "fraction": 0.00022605951408395536,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 202,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 202,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.8701618033256042
+    },
+    "unexplained": {
+      "count": 11708,
+      "fraction": 0.013102498964826483,
+      "mocap_track_lt3": 7640,
+      "mocap_track_ge3": 4068,
+      "final_track_2": 7453,
+      "sfm_reproj_le4": 11706,
+      "sfm_reproj_gt4": 2,
+      "sfm_reproj_median": 0.6285446762421617
+    },
+    "by_final_track_length": {
+      "two_view": {
+        "total": 7453,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 7453
+      },
+      "three_or_more": {
+        "total": 886117,
+        "primary": 873898,
+        "secondary": 7762,
+        "low_parallax": 202,
+        "unexplained": 4255
+      },
+      "one": {
+        "total": 0,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 0
+      }
+    },
+    "mocap_track_ge3": {
+      "total": 885930,
+      "primary": 873898,
+      "unexplained": 4068
+    }
+  },
+  "room1-after": {
+    "total": 1529050,
+    "evaluated": 1500282,
+    "excluded": 28768,
+    "primary": {
+      "count": 1418475,
+      "fraction": 0.9454722512167713,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 1418475,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 1418475,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.8369954519972966
+    },
+    "secondary": {
+      "count": 10150,
+      "fraction": 0.0067653947724494465,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 10150,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 10150,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 2.855728925970152
+    },
+    "low_parallax": {
+      "count": 238,
+      "fraction": 0.00015863684294019391,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 238,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 238,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 1.101191288108737
+    },
+    "unexplained": {
+      "count": 71419,
+      "fraction": 0.047603717167839114,
+      "mocap_track_lt3": 59827,
+      "mocap_track_ge3": 11592,
+      "final_track_2": 58478,
+      "sfm_reproj_le4": 71419,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.9059474703083633
+    },
+    "by_final_track_length": {
+      "two_view": {
+        "total": 58478,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 58478
+      },
+      "three_or_more": {
+        "total": 1441804,
+        "primary": 1418475,
+        "secondary": 10150,
+        "low_parallax": 238,
+        "unexplained": 12941
+      },
+      "one": {
+        "total": 0,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 0
+      }
+    },
+    "mocap_track_ge3": {
+      "total": 1440455,
+      "primary": 1418475,
+      "unexplained": 11592
+    }
+  },
+  "room1-transitions": {
+    "common_before": {
+      "total": 890285,
+      "primary": 871564,
+      "secondary": 7303,
+      "low_parallax": 193,
+      "unexplained": 11225
+    },
+    "common_after": {
+      "total": 890285,
+      "primary": 874979,
+      "secondary": 5377,
+      "low_parallax": 168,
+      "unexplained": 9761
+    },
+    "new": {
+      "total": 609997,
+      "primary": 543496,
+      "secondary": 4773,
+      "low_parallax": 70,
+      "unexplained": 61658
+    },
+    "removed": {
+      "total": 3246,
+      "primary": 2295,
+      "secondary": 459,
+      "low_parallax": 9,
+      "unexplained": 483
+    }
+  },
+  "room2-before": {
+    "total": 871514,
+    "evaluated": 821936,
+    "excluded": 49578,
+    "primary": {
+      "count": 795222,
+      "fraction": 0.9674986860290825,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 795222,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 795149,
+      "sfm_reproj_gt4": 73,
+      "sfm_reproj_median": 1.0124362275149825
+    },
+    "secondary": {
+      "count": 12897,
+      "fraction": 0.015691002705806777,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 12897,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 12786,
+      "sfm_reproj_gt4": 111,
+      "sfm_reproj_median": 2.217337522219209
+    },
+    "low_parallax": {
+      "count": 296,
+      "fraction": 0.00036012536255864206,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 296,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 296,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 1.4628157839722014
+    },
+    "unexplained": {
+      "count": 13521,
+      "fraction": 0.016450185902552022,
+      "mocap_track_lt3": 6869,
+      "mocap_track_ge3": 6652,
+      "final_track_2": 6498,
+      "sfm_reproj_le4": 13513,
+      "sfm_reproj_gt4": 8,
+      "sfm_reproj_median": 0.7967258898721908
+    },
+    "by_final_track_length": {
+      "two_view": {
+        "total": 6498,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 6498
+      },
+      "three_or_more": {
+        "total": 815438,
+        "primary": 795222,
+        "secondary": 12897,
+        "low_parallax": 296,
+        "unexplained": 7023
+      },
+      "one": {
+        "total": 0,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 0
+      }
+    },
+    "mocap_track_ge3": {
+      "total": 815067,
+      "primary": 795222,
+      "unexplained": 6652
+    }
+  },
+  "room2-after": {
+    "total": 1530355,
+    "evaluated": 1416837,
+    "excluded": 113518,
+    "primary": {
+      "count": 1338323,
+      "fraction": 0.9445850157781029,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 1338323,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 1338322,
+      "sfm_reproj_gt4": 1,
+      "sfm_reproj_median": 0.7735409608719273
+    },
+    "secondary": {
+      "count": 21228,
+      "fraction": 0.014982669142604266,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 21228,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 21228,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 1.6158813042250546
+    },
+    "low_parallax": {
+      "count": 231,
+      "fraction": 0.00016303922046078694,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 231,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 231,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.8502750220347578
+    },
+    "unexplained": {
+      "count": 57055,
+      "fraction": 0.040269275858832033,
+      "mocap_track_lt3": 40661,
+      "mocap_track_ge3": 16394,
+      "final_track_2": 36873,
+      "sfm_reproj_le4": 57055,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.9701730218043003
+    },
+    "by_final_track_length": {
+      "two_view": {
+        "total": 36873,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 36873
+      },
+      "three_or_more": {
+        "total": 1379964,
+        "primary": 1338323,
+        "secondary": 21228,
+        "low_parallax": 231,
+        "unexplained": 20182
+      },
+      "one": {
+        "total": 0,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 0
+      }
+    },
+    "mocap_track_ge3": {
+      "total": 1376176,
+      "primary": 1338323,
+      "unexplained": 16394
+    }
+  },
+  "room2-transitions": {
+    "common_before": {
+      "total": 818336,
+      "primary": 792650,
+      "secondary": 12442,
+      "low_parallax": 284,
+      "unexplained": 12960
+    },
+    "common_after": {
+      "total": 818336,
+      "primary": 796492,
+      "secondary": 10754,
+      "low_parallax": 112,
+      "unexplained": 10978
+    },
+    "new": {
+      "total": 598501,
+      "primary": 541831,
+      "secondary": 10474,
+      "low_parallax": 119,
+      "unexplained": 46077
+    },
+    "removed": {
+      "total": 3408,
+      "primary": 2386,
+      "secondary": 452,
+      "low_parallax": 12,
+      "unexplained": 558
+    }
+  },
+  "room4-before": {
+    "total": 338543,
+    "evaluated": 329700,
+    "excluded": 8843,
+    "primary": {
+      "count": 312052,
+      "fraction": 0.946472550803761,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 312052,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 312052,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.7298456765677652
+    },
+    "secondary": {
+      "count": 2380,
+      "fraction": 0.007218683651804671,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 2380,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 2316,
+      "sfm_reproj_gt4": 64,
+      "sfm_reproj_median": 2.866149433486802
+    },
+    "low_parallax": {
+      "count": 216,
+      "fraction": 0.0006551410373066424,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 216,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 216,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.7956749560162366
+    },
+    "unexplained": {
+      "count": 15052,
+      "fraction": 0.04565362450712769,
+      "mocap_track_lt3": 11963,
+      "mocap_track_ge3": 3089,
+      "final_track_2": 11581,
+      "sfm_reproj_le4": 15050,
+      "sfm_reproj_gt4": 2,
+      "sfm_reproj_median": 0.3937407477147402
+    },
+    "by_final_track_length": {
+      "two_view": {
+        "total": 11581,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 11581
+      },
+      "three_or_more": {
+        "total": 318119,
+        "primary": 312052,
+        "secondary": 2380,
+        "low_parallax": 216,
+        "unexplained": 3471
+      },
+      "one": {
+        "total": 0,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 0
+      }
+    },
+    "mocap_track_ge3": {
+      "total": 317737,
+      "primary": 312052,
+      "unexplained": 3089
+    }
+  },
+  "room4-after": {
+    "total": 527903,
+    "evaluated": 514918,
+    "excluded": 12985,
+    "primary": {
+      "count": 473537,
+      "fraction": 0.9196357478278094,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 473537,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 473537,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.7273961794271488
+    },
+    "secondary": {
+      "count": 2591,
+      "fraction": 0.005031869151981481,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 2591,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 2591,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 2.6264558243714777
+    },
+    "low_parallax": {
+      "count": 201,
+      "fraction": 0.00039035341549528273,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 201,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 201,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.5011552277290051
+    },
+    "unexplained": {
+      "count": 38589,
+      "fraction": 0.07494202960471376,
+      "mocap_track_lt3": 32506,
+      "mocap_track_ge3": 6083,
+      "final_track_2": 31590,
+      "sfm_reproj_le4": 38586,
+      "sfm_reproj_gt4": 3,
+      "sfm_reproj_median": 0.6020689788914915
+    },
+    "by_final_track_length": {
+      "two_view": {
+        "total": 31590,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 31590
+      },
+      "three_or_more": {
+        "total": 483328,
+        "primary": 473537,
+        "secondary": 2591,
+        "low_parallax": 201,
+        "unexplained": 6999
+      },
+      "one": {
+        "total": 0,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 0
+      }
+    },
+    "mocap_track_ge3": {
+      "total": 482412,
+      "primary": 473537,
+      "unexplained": 6083
+    }
+  },
+  "room4-transitions": {
+    "common_before": {
+      "total": 327613,
+      "primary": 310591,
+      "secondary": 2282,
+      "low_parallax": 205,
+      "unexplained": 14535
+    },
+    "common_after": {
+      "total": 327613,
+      "primary": 312429,
+      "secondary": 1563,
+      "low_parallax": 140,
+      "unexplained": 13481
+    },
+    "new": {
+      "total": 187305,
+      "primary": 161108,
+      "secondary": 1028,
+      "low_parallax": 61,
+      "unexplained": 25108
+    },
+    "removed": {
+      "total": 2021,
+      "primary": 1398,
+      "secondary": 95,
+      "low_parallax": 11,
+      "unexplained": 517
+    }
+  },
+  "room6-before": {
+    "total": 404375,
+    "evaluated": 390805,
+    "excluded": 13570,
+    "primary": {
+      "count": 377206,
+      "fraction": 0.9652025946443878,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 377206,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 377206,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.7840650203499548
+    },
+    "secondary": {
+      "count": 3893,
+      "fraction": 0.009961489745525262,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 3893,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 3890,
+      "sfm_reproj_gt4": 3,
+      "sfm_reproj_median": 2.6751965855350113
+    },
+    "low_parallax": {
+      "count": 86,
+      "fraction": 0.0002200585969985031,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 86,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 86,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.5378136593838292
+    },
+    "unexplained": {
+      "count": 9620,
+      "fraction": 0.02461585701308837,
+      "mocap_track_lt3": 7085,
+      "mocap_track_ge3": 2535,
+      "final_track_2": 6815,
+      "sfm_reproj_le4": 9620,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.5332310192078411
+    },
+    "by_final_track_length": {
+      "two_view": {
+        "total": 6815,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 6815
+      },
+      "three_or_more": {
+        "total": 383990,
+        "primary": 377206,
+        "secondary": 3893,
+        "low_parallax": 86,
+        "unexplained": 2805
+      },
+      "one": {
+        "total": 0,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 0
+      }
+    },
+    "mocap_track_ge3": {
+      "total": 383720,
+      "primary": 377206,
+      "unexplained": 2535
+    }
+  },
+  "room6-after": {
+    "total": 644487,
+    "evaluated": 619405,
+    "excluded": 25082,
+    "primary": {
+      "count": 577997,
+      "fraction": 0.9331487475884115,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 577997,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 577997,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.7930924394046193
+    },
+    "secondary": {
+      "count": 6062,
+      "fraction": 0.009786811536878133,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 6062,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 6062,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 2.335705310279123
+    },
+    "low_parallax": {
+      "count": 160,
+      "fraction": 0.00025831241271865744,
+      "mocap_track_lt3": 0,
+      "mocap_track_ge3": 160,
+      "final_track_2": 0,
+      "sfm_reproj_le4": 160,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.6653445826218964
+    },
+    "unexplained": {
+      "count": 35186,
+      "fraction": 0.05680612846199175,
+      "mocap_track_lt3": 28861,
+      "mocap_track_ge3": 6325,
+      "final_track_2": 27917,
+      "sfm_reproj_le4": 35186,
+      "sfm_reproj_gt4": 0,
+      "sfm_reproj_median": 0.7864804759295678
+    },
+    "by_final_track_length": {
+      "two_view": {
+        "total": 27917,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 27917
+      },
+      "three_or_more": {
+        "total": 591488,
+        "primary": 577997,
+        "secondary": 6062,
+        "low_parallax": 160,
+        "unexplained": 7269
+      },
+      "one": {
+        "total": 0,
+        "primary": 0,
+        "secondary": 0,
+        "low_parallax": 0,
+        "unexplained": 0
+      }
+    },
+    "mocap_track_ge3": {
+      "total": 590544,
+      "primary": 577997,
+      "unexplained": 6325
+    }
+  },
+  "room6-transitions": {
+    "common_before": {
+      "total": 389305,
+      "primary": 376148,
+      "secondary": 3729,
+      "low_parallax": 84,
+      "unexplained": 9344
+    },
+    "common_after": {
+      "total": 389305,
+      "primary": 377668,
+      "secondary": 3331,
+      "low_parallax": 67,
+      "unexplained": 8239
+    },
+    "new": {
+      "total": 230100,
+      "primary": 200329,
+      "secondary": 2731,
+      "low_parallax": 93,
+      "unexplained": 26947
+    },
+    "removed": {
+      "total": 1497,
+      "primary": 1055,
+      "secondary": 164,
+      "low_parallax": 2,
+      "unexplained": 276
+    }
+  }
+}

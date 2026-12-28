@@ -12,9 +12,14 @@ IDCWriter::IDCWriter(const std::string& filepath) : filepath_(filepath) {
 IDCWriter::~IDCWriter() = default;
 
 void IDCWriter::set_metadata(const nlohmann::json& metadata) {
+  // Blob descriptors are accumulated by add_blob().  Preserve them when
+  // metadata is finalized after the payload has been assembled; otherwise a
+  // late set_metadata() call would make the payload unreachable to readers.
+  const nlohmann::json existing_blobs =
+      metadata_.value("blobs", nlohmann::json::array());
   metadata_ = metadata;
-  if (!metadata_.contains("blobs")) {
-    metadata_["blobs"] = nlohmann::json::array();
+  if (!metadata_.contains("blobs") || metadata_["blobs"].empty()) {
+    metadata_["blobs"] = existing_blobs;
   }
 }
 
@@ -31,8 +36,10 @@ void IDCWriter::add_blob(const std::string& name, const void* data, size_t size,
   metadata_["blobs"].push_back(blob_desc);
 
   // Append data to payload
-  const uint8_t* byte_data = static_cast<const uint8_t*>(data);
-  payload_.insert(payload_.end(), byte_data, byte_data + size);
+  if (size > 0) {
+    const uint8_t* byte_data = static_cast<const uint8_t*>(data);
+    payload_.insert(payload_.end(), byte_data, byte_data + size);
+  }
 }
 
 bool IDCWriter::write() {

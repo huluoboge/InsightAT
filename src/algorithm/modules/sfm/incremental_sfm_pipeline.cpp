@@ -4,32 +4,48 @@
  */
 
 #include "incremental_sfm_pipeline.h"
+#include "fisheye_final_refinement.h"
+#include <bitset>
+#include <filesystem>
 #include "ba_snapshot.h"
 
 #include "../../io/idc_reader.h"
 #include "../../io/track_store_idc.h"
 #include "../camera/camera_utils.h"
+#include "../camera/equirectangular_camera.h"
 #include "../geometry/gpu_geo_ransac.h"
 #include "bundle_adjustment_analytic.h"
+#include "calibrated_fisheye_geometry.h"
 #include "cuda/ba_outlier_filter.h"
+#include "intrinsics_bootstrap.h"
+#include "observation_depth.h"
+#include "direct_match_support.h"
 #include "resection.h"
 #include "scene_normalization.h"
-#include "sfm_cpu_postprocess.h"
+#include "verified_matches.h"
 #include "sfm_ba_input.h"
+#include "sfm_cpu_postprocess.h"
+#include "track_mode.h"
+#include "incremental_track_strategy.h"
+#include "prebuilt_track_strategy.h"
 #include "track_store.h"
+#include "track_strategy.h"
 #include "two_view_reconstruction.h"
 #include "view_graph.h"
 #include "view_graph_loader.h"
 #include "visibility_pyramid.h"
 
 #include <Eigen/Dense>
+#include <Eigen/Geometry>
+#include <Eigen/QR>
+#include "poselib_camera.h"
 #include <PoseLib/robust.h>
+#include <PoseLib/robust/ransac.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <memory>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -37,6 +53,8 @@
 #include <iomanip>
 #include <limits>
 #include <map>
+#include <memory>
+#include <nlohmann/json.hpp>
 #include <numeric>
 #include <omp.h>
 #include <optional>
@@ -64,12 +82,19 @@ uint32_t IntrinsicsSchedule::fix_mask_for(int n_registered) const {
   // Phase 1 [phase1_min, phase2_min): fx + k1; fix sigma, principal point, k2+, tangential
   if (n_registered < phase2_min_images)
     return static_cast<uint32_t>(M::kFixIntrSigma | M::kFixIntrCx | M::kFixIntrCy | M::kFixIntrK2 |
-                                 M::kFixIntrK3 | M::kFixIntrP1 | M::kFixIntrP2);
+                                 M::kFixIntrK3 | M::kFixIntrP1 | M::kFixIntrP2 | M::kFixIntrK4);
   // Phase 2 [phase2_min, phase3_min): fx + k1 + k2
   if (n_registered < phase3_min_images)
     return static_cast<uint32_t>(M::kFixIntrSigma | M::kFixIntrCx | M::kFixIntrCy | M::kFixIntrK3 |
-                                 M::kFixIntrP1 | M::kFixIntrP2);
-  // Phase 3: all intrinsics free
+                                 M::kFixIntrP1 | M::kFixIntrP2 | M::kFixIntrK4);
+  // Phase 3 [phase3_min, phase4_min): unlock only the third radial term.
+  // k4 is the weakest fisheye coefficient and is intentionally delayed until
+  // the camera has broad multi-view/edge support.
+  if (n_registered < phase4_min_images)
+    return static_cast<uint32_t>(M::kFixIntrSigma | M::kFixIntrCx | M::kFixIntrCy | M::kFixIntrP1 |
+                                 M::kFixIntrP2 | M::kFixIntrK4);
+  // Phase 4: all model-active intrinsics are eligible; BA adds the inactive
+  // model mask and user-fixed mask internally.
   return 0u;
 }
 
@@ -91,6 +116,324 @@ IntrinsicsSchedule::fix_masks_per_camera(const std::vector<bool>& registered,
   }
   for (int c = 0; c < n_cameras; ++c) {
     masks[static_cast<size_t>(c)] = fix_mask_for(cam_registered_count[static_cast<size_t>(c)]);
+  }
+  return masks;
+}
+
+namespace {
+
+constexpr int kObsMinTrain = 20;
+constexpr int kObsMinHoldout = 8;
+constexpr double kObsHoldoutRmseCx = 4.0;
+constexpr double kObsHoldoutRmseHigh = 3.0;
+constexpr double kObsEdgeFraction = 0.12;
+constexpr double kObsMaxCorr = 0.92;
+
+struct ObsSample {
+  int image = 0;
+  Eigen::Vector3d xyz = Eigen::Vector3d::Zero();
+  double u = 0.0;
+  double v = 0.0;
+  double radius = 0.0;
+  double theta = 0.0;
+};
+
+bool project_sample(const camera::Intrinsics& K, const Eigen::Matrix3d& R, const Eigen::Vector3d& C,
+                    const Eigen::Vector3d& X, Eigen::Vector2d* uv) {
+  return camera::project_camera_point(K, R * (X - C), uv) && uv->allFinite();
+}
+
+camera::Intrinsics perturb_intrinsics(const camera::Intrinsics& K, int index, double delta) {
+  camera::Intrinsics out = K;
+  switch (index) {
+  case camera::kFx:
+    out.fx += delta;
+    out.fy = K.fy / std::max(K.fx, 1e-12) * out.fx;
+    break;
+  case camera::kSigma: {
+    const double sigma = K.fx != 0.0 ? K.fy / K.fx : 1.0;
+    out.fy = (sigma + delta) * out.fx;
+    break;
+  }
+  case camera::kCx:
+    out.cx += delta;
+    break;
+  case camera::kCy:
+    out.cy += delta;
+    break;
+  case camera::kK1:
+    out.k1 += delta;
+    break;
+  case camera::kK2:
+    out.k2 += delta;
+    break;
+  case camera::kK3:
+    out.k3 += delta;
+    break;
+  case camera::kK4:
+    out.k4 += delta;
+    break;
+  default:
+    break;
+  }
+  return out;
+}
+
+double fd_step(int index) {
+  if (index == camera::kFx || index == camera::kCx || index == camera::kCy)
+    return 0.5;
+  if (index == camera::kSigma)
+    return 1e-3;
+  if (index == camera::kK4)
+    return 1e-4;
+  return 1e-3;
+}
+
+bool sample_jacobian(const camera::Intrinsics& K, const Eigen::Matrix3d& R,
+                     const Eigen::Vector3d& C, const ObsSample& sample, int index,
+                     Eigen::Vector2d* jac) {
+  Eigen::Vector2d uv0, uvp, uvm;
+  if (!project_sample(K, R, C, sample.xyz, &uv0))
+    return false;
+  const double step = fd_step(index);
+  if (!project_sample(perturb_intrinsics(K, index, step), R, C, sample.xyz, &uvp) ||
+      !project_sample(perturb_intrinsics(K, index, -step), R, C, sample.xyz, &uvm))
+    return false;
+  *jac = (uvp - uvm) / (2.0 * step);
+  return jac->allFinite();
+}
+
+double column_corr(const std::vector<Eigen::Vector2d>& a, const std::vector<Eigen::Vector2d>& b) {
+  if (a.size() != b.size() || a.empty())
+    return 1.0;
+  double dot = 0.0, na = 0.0, nb = 0.0;
+  for (size_t i = 0; i < a.size(); ++i) {
+    dot += a[i].dot(b[i]);
+    na += a[i].squaredNorm();
+    nb += b[i].squaredNorm();
+  }
+  if (na < 1e-16 || nb < 1e-16)
+    return 1.0;
+  return std::abs(dot) / std::sqrt(na * nb);
+}
+
+double residual_information(const std::vector<Eigen::Vector2d>& j_param,
+                            const std::vector<Eigen::Vector2d>* jfx,
+                            const std::vector<Eigen::Vector2d>* jk1,
+                            const std::vector<Eigen::Vector2d>* jk2) {
+  const int n = static_cast<int>(j_param.size());
+  if (n <= 0)
+    return 0.0;
+  Eigen::VectorXd col(2 * n);
+  for (int i = 0; i < n; ++i) {
+    col(2 * i) = j_param[static_cast<size_t>(i)].x();
+    col(2 * i + 1) = j_param[static_cast<size_t>(i)].y();
+  }
+  if (jfx && jk1 && jk2 && jfx->size() == j_param.size() && jk1->size() == j_param.size() &&
+      jk2->size() == j_param.size()) {
+    Eigen::MatrixXd basis(2 * n, 3);
+    for (int i = 0; i < n; ++i) {
+      basis(2 * i, 0) = (*jfx)[static_cast<size_t>(i)].x();
+      basis(2 * i + 1, 0) = (*jfx)[static_cast<size_t>(i)].y();
+      basis(2 * i, 1) = (*jk1)[static_cast<size_t>(i)].x();
+      basis(2 * i + 1, 1) = (*jk1)[static_cast<size_t>(i)].y();
+      basis(2 * i, 2) = (*jk2)[static_cast<size_t>(i)].x();
+      basis(2 * i + 1, 2) = (*jk2)[static_cast<size_t>(i)].y();
+    }
+    Eigen::ColPivHouseholderQR<Eigen::MatrixXd> qr(basis);
+    col -= basis * qr.solve(col);
+  }
+  return col.squaredNorm() / static_cast<double>(n);
+}
+
+double info_threshold(int index) {
+  if (index == camera::kCx || index == camera::kCy)
+    return 0.02;
+  if (index == camera::kSigma)
+    return 0.5;
+  if (index == camera::kK3)
+    return 5.0;
+  return 20.0;
+}
+
+uint32_t mask_bit(int index) { return 1u << static_cast<uint32_t>(index); }
+
+bool parameter_observable(int index, const camera::Intrinsics& K,
+                          const std::vector<ObsSample>& train,
+                          const std::vector<ObsSample>& holdout,
+                          const std::vector<Eigen::Matrix3d>& poses_R,
+                          const std::vector<Eigen::Vector3d>& poses_C, double holdout_rmse,
+                          double edge_fraction) {
+  if (static_cast<int>(train.size()) < kObsMinTrain ||
+      static_cast<int>(holdout.size()) < kObsMinHoldout)
+    return false;
+  const double rmse_limit =
+      (index == camera::kK3 || index == camera::kK4) ? kObsHoldoutRmseHigh : kObsHoldoutRmseCx;
+  if (!(holdout_rmse <= rmse_limit))
+    return false;
+  if ((index == camera::kK3 || index == camera::kK4) && edge_fraction < kObsEdgeFraction)
+    return false;
+
+  auto collect = [&](const std::vector<ObsSample>& samples, std::vector<Eigen::Vector2d>* jp,
+                     std::vector<Eigen::Vector2d>* jfx, std::vector<Eigen::Vector2d>* jk1,
+                     std::vector<Eigen::Vector2d>* jk2) {
+    jp->clear();
+    if (jfx) {
+      jfx->clear();
+      jk1->clear();
+      jk2->clear();
+    }
+    for (const ObsSample& sample : samples) {
+      if (sample.image < 0 || sample.image >= static_cast<int>(poses_R.size()))
+        continue;
+      Eigen::Vector2d jac;
+      if (!sample_jacobian(K, poses_R[static_cast<size_t>(sample.image)],
+                           poses_C[static_cast<size_t>(sample.image)], sample, index, &jac))
+        continue;
+      jp->push_back(jac);
+      if (jfx) {
+        Eigen::Vector2d fx, k1, k2;
+        if (sample_jacobian(K, poses_R[static_cast<size_t>(sample.image)],
+                            poses_C[static_cast<size_t>(sample.image)], sample, camera::kFx, &fx) &&
+            sample_jacobian(K, poses_R[static_cast<size_t>(sample.image)],
+                            poses_C[static_cast<size_t>(sample.image)], sample, camera::kK1, &k1) &&
+            sample_jacobian(K, poses_R[static_cast<size_t>(sample.image)],
+                            poses_C[static_cast<size_t>(sample.image)], sample, camera::kK2, &k2)) {
+          jfx->push_back(fx);
+          jk1->push_back(k1);
+          jk2->push_back(k2);
+        }
+      }
+    }
+  };
+
+  std::vector<Eigen::Vector2d> train_j, train_fx, train_k1, train_k2, hold_j, hold_fx, hold_k1,
+      hold_k2;
+  collect(train, &train_j, &train_fx, &train_k1, &train_k2);
+  collect(holdout, &hold_j, &hold_fx, &hold_k1, &hold_k2);
+  if (static_cast<int>(train_j.size()) < kObsMinTrain ||
+      static_cast<int>(hold_j.size()) < kObsMinHoldout)
+    return false;
+  if (residual_information(train_j, &train_fx, &train_k1, &train_k2) < info_threshold(index) ||
+      residual_information(hold_j, &hold_fx, &hold_k1, &hold_k2) < 0.25 * info_threshold(index))
+    return false;
+  if (train_fx.size() == train_j.size() && (column_corr(train_j, train_fx) > kObsMaxCorr ||
+                                            column_corr(train_j, train_k1) > kObsMaxCorr ||
+                                            column_corr(train_j, train_k2) > kObsMaxCorr))
+    return false;
+  return true;
+}
+
+uint32_t apply_observability_gate(uint32_t candidate, const camera::Intrinsics& K, int cam_idx,
+                                  const std::vector<bool>& registered,
+                                  const std::vector<int>& image_to_camera_index,
+                                  const TrackStore& store,
+                                  const std::vector<Eigen::Matrix3d>& poses_R,
+                                  const std::vector<Eigen::Vector3d>& poses_C) {
+  const int gated[] = {camera::kSigma, camera::kCx, camera::kCy, camera::kK3, camera::kK4};
+  bool any_candidate = false;
+  for (int index : gated) {
+    if ((candidate & mask_bit(index)) == 0)
+      any_candidate = true;
+  }
+  if (!any_candidate)
+    return candidate;
+
+  std::vector<ObsSample> samples;
+  const int n_tracks = static_cast<int>(store.num_tracks());
+  for (int track_id = 0; track_id < n_tracks; ++track_id) {
+    if (!store.is_track_valid(track_id) || !store.track_has_triangulated_xyz(track_id))
+      continue;
+    float x = 0.f, y = 0.f, z = 0.f;
+    store.get_track_xyz(track_id, &x, &y, &z);
+    const Eigen::Vector3d xyz(x, y, z);
+    const auto& obs_ids = store.track_all_obs_ids_view(track_id);
+    for (int obs_id : obs_ids) {
+      if (!store.is_obs_valid(obs_id))
+        continue;
+      const int image = static_cast<int>(store.obs_image_index(obs_id));
+      if (image < 0 || image >= static_cast<int>(registered.size()) || !registered[image])
+        continue;
+      if (image >= static_cast<int>(image_to_camera_index.size()) ||
+          image_to_camera_index[static_cast<size_t>(image)] != cam_idx)
+        continue;
+      if (image >= static_cast<int>(poses_R.size()) || image >= static_cast<int>(poses_C.size()))
+        continue;
+      ObsSample sample;
+      sample.image = image;
+      sample.xyz = xyz;
+      sample.u = store.obs_u(obs_id);
+      sample.v = store.obs_v(obs_id);
+      sample.radius = std::hypot(sample.u - K.cx, sample.v - K.cy);
+      const Eigen::Vector3d pc =
+          poses_R[static_cast<size_t>(image)] * (xyz - poses_C[static_cast<size_t>(image)]);
+      sample.theta = std::atan2(std::hypot(pc.x(), pc.y()), pc.z());
+      samples.push_back(sample);
+    }
+  }
+
+  std::vector<ObsSample> train, holdout;
+  for (size_t i = 0; i < samples.size(); ++i) {
+    if ((i % 2u) == 0u)
+      train.push_back(samples[i]);
+    else
+      holdout.push_back(samples[i]);
+  }
+
+  double holdout_sse = 0.0;
+  int holdout_n = 0;
+  for (const ObsSample& sample : holdout) {
+    Eigen::Vector2d uv;
+    if (!project_sample(K, poses_R[static_cast<size_t>(sample.image)],
+                        poses_C[static_cast<size_t>(sample.image)], sample.xyz, &uv))
+      continue;
+    holdout_sse +=
+        (uv.x() - sample.u) * (uv.x() - sample.u) + (uv.y() - sample.v) * (uv.y() - sample.v);
+    ++holdout_n;
+  }
+  const double holdout_rmse = holdout_n > 0
+                                  ? std::sqrt(holdout_sse / static_cast<double>(holdout_n))
+                                  : std::numeric_limits<double>::infinity();
+
+  double max_radius = 1.0;
+  for (const ObsSample& sample : samples)
+    max_radius = std::max(max_radius, sample.radius);
+  int edge_n = 0;
+  for (const ObsSample& sample : samples) {
+    const double theta_max = camera::fisheye_effective_theta_max(K);
+    const bool edge =
+        K.is_fisheye() ? sample.theta >= 0.6 * theta_max : sample.radius >= 0.55 * max_radius;
+    if (edge)
+      ++edge_n;
+  }
+  const double edge_fraction =
+      samples.empty() ? 0.0 : static_cast<double>(edge_n) / static_cast<double>(samples.size());
+
+  uint32_t mask = candidate;
+  for (int index : gated) {
+    if ((candidate & mask_bit(index)) != 0)
+      continue;
+    if (!parameter_observable(index, K, train, holdout, poses_R, poses_C, holdout_rmse,
+                              edge_fraction))
+      mask |= mask_bit(index);
+  }
+  return mask;
+}
+
+} // namespace
+
+std::vector<uint32_t> IntrinsicsSchedule::fix_masks_per_camera(
+    const std::vector<bool>& registered, const std::vector<int>& image_to_camera_index,
+    int n_cameras, const TrackStore& store, const std::vector<camera::Intrinsics>& cameras,
+    const std::vector<Eigen::Matrix3d>& poses_R,
+    const std::vector<Eigen::Vector3d>& poses_C) const {
+  std::vector<uint32_t> masks = fix_masks_per_camera(registered, image_to_camera_index, n_cameras);
+  if (n_cameras <= 0 || cameras.size() < static_cast<size_t>(n_cameras))
+    return masks;
+  for (int c = 0; c < n_cameras; ++c) {
+    masks[static_cast<size_t>(c)] =
+        apply_observability_gate(masks[static_cast<size_t>(c)], cameras[static_cast<size_t>(c)], c,
+                                 registered, image_to_camera_index, store, poses_R, poses_C);
   }
   return masks;
 }
@@ -191,8 +534,8 @@ public:
     has_cross_group_support_ |= cross_group;
     LOG(INFO) << "[ba_group_support] n=" << n << " image=" << image << " own_group=" << own_group
               << " sampled_tracks=" << track_ids_.size() << " supported_tracks=" << supported_tracks
-              << " cross_group=" << cross_group << " min_votes=" << min_votes << " votes="
-              << votes.str();
+              << " cross_group=" << cross_group << " min_votes=" << min_votes
+              << " votes=" << votes.str();
   }
 
   int unsettled_group() const {
@@ -268,14 +611,14 @@ struct BAPhaseTimings {
     const double accounted = stability + subset + input_build + input_cache + solve_call +
                              writeback + collect + statistics + reject_reproj + reject_angle +
                              reject_depth + skipped;
-    LOG(INFO) << "[ba_outlier][detail_ms] wall=" << wall
-              << " stability=" << stability << " subset=" << subset
-              << " input_build=" << input_build << " input_cache=" << input_cache
-              << " solve_call=" << solve_call << " writeback=" << writeback
-              << " collect_reproj=" << collect << " statistics=" << statistics
-              << " reject_reproj=" << reject_reproj << " reject_angle=" << reject_angle
-              << " reject_depth=" << reject_depth << " skipped_tracks=" << skipped
-              << " other=" << std::max(0.0, wall - accounted) << " ba_calls=" << ba_calls;
+    LOG(INFO) << "[ba_outlier][detail_ms] wall=" << wall << " stability=" << stability
+              << " subset=" << subset << " input_build=" << input_build
+              << " input_cache=" << input_cache << " solve_call=" << solve_call
+              << " writeback=" << writeback << " collect_reproj=" << collect
+              << " statistics=" << statistics << " reject_reproj=" << reject_reproj
+              << " reject_angle=" << reject_angle << " reject_depth=" << reject_depth
+              << " skipped_tracks=" << skipped << " other=" << std::max(0.0, wall - accounted)
+              << " ba_calls=" << ba_calls;
   }
 };
 
@@ -293,6 +636,57 @@ void capture_ba_snapshot_after_solve(BASnapshotSession* session, const BAInput& 
     return;
   if (!write_ba_snapshot(directory, input, solve_ok ? result : nullptr, metadata))
     LOG(WARNING) << "BA snapshot write failed: " << directory.string();
+}
+
+static poselib::Camera poselib_camera_from_intrinsics(const camera::Intrinsics& K) {
+  return to_poselib_camera(K);
+}
+
+struct PipelineCameraMode {
+  bool camera_aware = false;
+  BAFocalPriorMode focal_prior_mode = BAFocalPriorMode::kPixels;
+};
+thread_local const PipelineCameraMode* g_pipeline_camera_mode = nullptr;
+
+class PipelineCameraModeScope {
+public:
+  PipelineCameraModeScope(const IncrementalSfMOptions& opts,
+                          const std::vector<camera::Intrinsics>& cameras)
+      : previous_(g_pipeline_camera_mode) {
+    mode_.camera_aware =
+        opts.calibrated_tracks || opts.pinhole_direct_match ||
+        std::any_of(cameras.begin(), cameras.end(), [](const camera::Intrinsics& K) {
+          return K.is_fisheye() || K.is_equirectangular();
+        });
+    mode_.focal_prior_mode = opts.intrinsics.focal_prior_mode;
+    g_pipeline_camera_mode = &mode_;
+  }
+  ~PipelineCameraModeScope() { g_pipeline_camera_mode = previous_; }
+  PipelineCameraModeScope(const PipelineCameraModeScope&) = delete;
+  PipelineCameraModeScope& operator=(const PipelineCameraModeScope&) = delete;
+
+private:
+  PipelineCameraMode mode_;
+  const PipelineCameraMode* previous_;
+};
+
+void configure_pipeline_ba(BAInput* input, const BASolverOverrides* overrides = nullptr) {
+  if (g_pipeline_camera_mode) {
+    input->result_mode =
+        g_pipeline_camera_mode->camera_aware ? BAResultMode::kCameraAware : BAResultMode::kLegacy;
+    input->focal_prior_mode = g_pipeline_camera_mode->focal_prior_mode;
+  } else {
+    input->result_mode = ba_uses_camera_aware_result(BAResultMode::kAuto, input->cameras)
+                             ? BAResultMode::kCameraAware
+                             : BAResultMode::kLegacy;
+    input->focal_prior_mode = BAFocalPriorMode::kPixels;
+  }
+  if (overrides) {
+    if (overrides->result_mode)
+      input->result_mode = *overrides->result_mode;
+    if (overrides->focal_prior_mode)
+      input->focal_prior_mode = *overrides->focal_prior_mode;
+  }
 }
 
 GeoLoadStatus load_pair_geo_ex(const std::string& geo_path, Eigen::Matrix3d* R,
@@ -351,32 +745,24 @@ int reject_outliers_two_view(TrackStore* store, const Eigen::Matrix3d& R, const 
                             static_cast<double>(tz));
     double u_pred, v_pred;
     if (obs.image_index == uim0) {
-      if (X(2) <= 1e-12) {
+      Eigen::Vector2d predicted;
+      if (!camera::project_camera_point(K, X, &predicted)) {
         store->mark_observation_deleted(obs_id);
         ++marked;
         continue;
       }
-      {
-        const double xn = X(0) / X(2), yn = X(1) / X(2);
-        double xd, yd;
-        camera::apply_distortion(xn, yn, K, &xd, &yd);
-        u_pred = K.fx * xd + K.cx;
-        v_pred = K.fy * yd + K.cy;
-      }
+      u_pred = predicted.x();
+      v_pred = predicted.y();
     } else {
       Eigen::Vector3d p = R * (X - C);
-      if (p(2) <= 1e-12) {
+      Eigen::Vector2d predicted;
+      if (!camera::project_camera_point(K, p, &predicted)) {
         store->mark_observation_deleted(obs_id);
         ++marked;
         continue;
       }
-      {
-        const double xn = p(0) / p(2), yn = p(1) / p(2);
-        double xd, yd;
-        camera::apply_distortion(xn, yn, K, &xd, &yd);
-        u_pred = K.fx * xd + K.cx;
-        v_pred = K.fy * yd + K.cy;
-      }
+      u_pred = predicted.x();
+      v_pred = predicted.y();
     }
     const double u_obs = static_cast<double>(obs.u);
     const double v_obs = static_cast<double>(obs.v);
@@ -390,25 +776,29 @@ int reject_outliers_two_view(TrackStore* store, const Eigen::Matrix3d& R, const 
 
 } // namespace
 
-bool ReprojectionEvaluationCache::matches(
-    const TrackStore& store, const std::vector<Eigen::Matrix3d>& R,
-    const std::vector<Eigen::Vector3d>& C, const std::vector<bool>& reg,
-    const std::vector<camera::Intrinsics>& intrinsics, const std::vector<int>& camera_index) const {
+bool ReprojectionEvaluationCache::matches(const TrackStore& store,
+                                          const std::vector<Eigen::Matrix3d>& R,
+                                          const std::vector<Eigen::Vector3d>& C,
+                                          const std::vector<bool>& reg,
+                                          const std::vector<camera::Intrinsics>& intrinsics,
+                                          const std::vector<int>& camera_index) const {
   if (!valid || source != &store || obs_epoch != store.obs_epoch() ||
       xyz_epoch != store.xyz_epoch() || registration_epoch != store.registration_epoch() ||
       tri_status_epoch != store.tri_status_epoch() || poses_R != R || poses_C != C ||
-      registered != reg || image_to_camera_index != camera_index || cameras.size() != intrinsics.size() ||
+      registered != reg || image_to_camera_index != camera_index ||
+      cameras.size() != intrinsics.size() ||
       squared_errors.size() != static_cast<size_t>(store.num_images()))
     return false;
   for (size_t i = 0; i < cameras.size(); ++i) {
-    const auto& a = cameras[i]; const auto& b = intrinsics[i];
-    if (std::tie(a.fx,a.fy,a.cx,a.cy,a.k1,a.k2,a.k3,a.p1,a.p2,a.width,a.height) !=
-        std::tie(b.fx,b.fy,b.cx,b.cy,b.k1,b.k2,b.k3,b.p1,b.p2,b.width,b.height))
+    const auto& a = cameras[i];
+    const auto& b = intrinsics[i];
+    if (std::tie(a.fx, a.fy, a.cx, a.cy, a.k1, a.k2, a.k3, a.p1, a.p2, a.width, a.height) !=
+        std::tie(b.fx, b.fy, b.cx, b.cy, b.k1, b.k2, b.k3, b.p1, b.p2, b.width, b.height))
       return false;
   }
   for (int image = 0; image < store.num_images(); ++image)
-    if (reg[static_cast<size_t>(image)] &&
-        squared_errors[static_cast<size_t>(image)].size() != store.image_all_obs_ids_view(image).size())
+    if (reg[static_cast<size_t>(image)] && squared_errors[static_cast<size_t>(image)].size() !=
+                                               store.image_all_obs_ids_view(image).size())
       return false;
   return true;
 }
@@ -418,7 +808,7 @@ namespace {
 thread_local std::vector<cuda::BAFilterDeletion>* ba_filter_reference = nullptr;
 
 cuda::BAFilterImage make_ba_filter_image(const Eigen::Matrix3d& R, const Eigen::Vector3d& C,
-                                        const camera::Intrinsics& K) {
+                                         const camera::Intrinsics& K) {
   cuda::BAFilterImage image{};
   for (int row = 0; row < 3; ++row) {
     image.center[row] = C[row];
@@ -469,7 +859,7 @@ void record_ba_filter_deletion(int observation, bool restorable) {
 // Depth clears a point only when it loses support across all images. Reprojection
 // and angle use the registered images. Keep these TrackStore changes on the host.
 int apply_ba_filter_deletions(TrackStore& store, const std::vector<bool>& registered,
-                             std::vector<cuda::BAFilterDeletion>* deletions, bool depth) {
+                              std::vector<cuda::BAFilterDeletion>* deletions, bool depth) {
   const auto& images = store.obs_image_id_view();
   std::sort(deletions->begin(), deletions->end(), [&](const auto& a, const auto& b) {
     return std::tie(images[a.observation], a.observation) <
@@ -511,7 +901,9 @@ int apply_scene_filter(TrackStore& store, const std::vector<bool>& registered, c
   cpu_deletions->clear();
   struct ReferenceScope {
     explicit ReferenceScope(std::vector<cuda::BAFilterDeletion>* out)
-        : previous(ba_filter_reference) { ba_filter_reference = out; }
+        : previous(ba_filter_reference) {
+      ba_filter_reference = out;
+    }
     ~ReferenceScope() { ba_filter_reference = previous; }
     std::vector<cuda::BAFilterDeletion>* previous;
   } reference(cpu_deletions);
@@ -521,11 +913,11 @@ int apply_scene_filter(TrackStore& store, const std::vector<bool>& registered, c
   };
   std::sort(cpu_deletions->begin(), cpu_deletions->end(), by_id);
   std::sort(gpu_deletions->begin(), gpu_deletions->end(), by_id);
-  const bool match = std::equal(cpu_deletions->begin(), cpu_deletions->end(),
-                                gpu_deletions->begin(), gpu_deletions->end(),
-      [](const auto& a, const auto& b) {
-        return a.observation == b.observation && a.restorable == b.restorable;
-      });
+  const bool match =
+      std::equal(cpu_deletions->begin(), cpu_deletions->end(), gpu_deletions->begin(),
+                 gpu_deletions->end(), [](const auto& a, const auto& b) {
+                   return a.observation == b.observation && a.restorable == b.restorable;
+                 });
   LOG(INFO) << "[gpu_ba_filter] verify " << stage << " match=" << match
             << " cpu=" << cpu_deletions->size() << " gpu=" << gpu_deletions->size();
   return rejected;
@@ -550,8 +942,8 @@ int reject_outliers_multiview(TrackStore* store, const std::vector<Eigen::Matrix
       static_cast<int>(image_to_camera_index.size()) != n_images)
     return 0;
   const double thresh_sq = threshold_px * threshold_px;
-  const bool reuse_evaluation = cache && cache->matches(
-      *store, poses_R, poses_C, registered, cameras, image_to_camera_index);
+  const bool reuse_evaluation =
+      cache && cache->matches(*store, poses_R, poses_C, registered, cameras, image_to_camera_index);
 
   // ── Parallel phase: collect obs to delete ──────────────────────────────────
   // Each entry: (obs_id, restorable).  TrackStore writes happen in the serial phase.
@@ -592,17 +984,15 @@ int reject_outliers_multiview(TrackStore* store, const std::vector<Eigen::Matrix
       const Eigen::Vector3d X(static_cast<double>(tx), static_cast<double>(ty),
                               static_cast<double>(tz));
       const Eigen::Vector3d p = R * (X - C);
-      if (p(2) <= 1e-12) {
+      Eigen::Vector2d predicted;
+      if (!camera::project_camera_point(K, p, &predicted)) {
         local.emplace_back(obs_id, false); // cheirality → permanent delete
         continue;
       }
-      const double xn = p(0) / p(2), yn = p(1) / p(2);
-      double xd, yd;
-      camera::apply_distortion(xn, yn, K, &xd, &yd);
       Observation obs;
       store->get_obs(obs_id, &obs);
-      const double du = static_cast<double>(obs.u) - (K.fx * xd + K.cx);
-      const double dv = static_cast<double>(obs.v) - (K.fy * yd + K.cy);
+      const double du = camera::horizontal_pixel_residual(K, obs.u, predicted.x());
+      const double dv = static_cast<double>(obs.v) - predicted.y();
       if (du * du + dv * dv > thresh_sq)
         local.emplace_back(obs_id, true); // reproj error → restorable delete
     }
@@ -669,8 +1059,8 @@ int reject_outliers_angle_multiview(TrackStore* store, const std::vector<Eigen::
     return 0;
   const double min_angle_rad = min_angle_deg * (3.141592653589793 / 180.0);
   const double max_angle_rad = max_angle_deg * (3.141592653589793 / 180.0);
-  // Precompute cos thresholds: angle ∈ [min_angle, max_angle] ⇔ dot ∈ [cos(max_angle), cos(min_angle)]
-  // Using dot-product comparison avoids expensive std::acos() entirely.
+  // Precompute cos thresholds: angle ∈ [min_angle, max_angle] ⇔ dot ∈ [cos(max_angle),
+  // cos(min_angle)] Using dot-product comparison avoids expensive std::acos() entirely.
   const double cos_min_angle = std::cos(min_angle_rad);
   const double cos_max_angle = std::cos(max_angle_rad);
   const int n_tracks = static_cast<int>(store->num_tracks());
@@ -771,8 +1161,7 @@ int reject_outliers_angle_multiview(TrackStore* store, const std::vector<Eigen::
     for (int i = 0; i < k; ++i) {
       const int oid = obs_flat[static_cast<size_t>(start + i)];
       const int im = static_cast<int>(obs_img[static_cast<size_t>(oid)]);
-      rays[static_cast<size_t>(i)] =
-          (X - poses_C[static_cast<size_t>(im)]).normalized();
+      rays[static_cast<size_t>(i)] = (X - poses_C[static_cast<size_t>(im)]).normalized();
     }
 
     const int th = omp_get_thread_num();
@@ -785,7 +1174,7 @@ int reject_outliers_angle_multiview(TrackStore* store, const std::vector<Eigen::
         const double dot = r_i.dot(rays[static_cast<size_t>(j)]);
         if (dot >= cos_max_angle && dot <= cos_min_angle) {
           good = true;
-          goto next_obs;  // single-level break into the outer loop
+          goto next_obs; // single-level break into the outer loop
         }
       }
       // j in (i, k): no `j == i` check needed.
@@ -846,7 +1235,9 @@ int reject_outliers_angle_multiview(TrackStore* store, const std::vector<Eigen::
 /// Image-indexed traversal; pass 1 is parallel for fast median computation.
 int reject_outliers_depth(TrackStore* store, const std::vector<Eigen::Matrix3d>& poses_R,
                           const std::vector<Eigen::Vector3d>& poses_C,
-                          const std::vector<bool>& registered, double max_depth_factor) {
+                          const std::vector<bool>& registered, double max_depth_factor,
+                          const std::vector<camera::Intrinsics>* cameras,
+                          const std::vector<int>* image_to_camera_index) {
   if (!store)
     return 0;
   const int n_images = store->num_images();
@@ -854,6 +1245,8 @@ int reject_outliers_depth(TrackStore* store, const std::vector<Eigen::Matrix3d>&
       static_cast<int>(poses_C.size()) != n_images ||
       static_cast<int>(registered.size()) != n_images)
     return 0;
+  const bool use_model_depth = cameras && image_to_camera_index &&
+                               static_cast<int>(image_to_camera_index->size()) == n_images;
 
   // Pass 1 (parallel): collect positive depths from registered images for median computation.
   const int n_threads = omp_get_max_threads();
@@ -873,8 +1266,19 @@ int reject_outliers_depth(TrackStore* store, const std::vector<Eigen::Matrix3d>&
       store->get_track_xyz(tid, &tx, &ty, &tz);
       const Eigen::Vector3d X(static_cast<double>(tx), static_cast<double>(ty),
                               static_cast<double>(tz));
-      const double depth =
-          (poses_R[static_cast<size_t>(im)] * (X - poses_C[static_cast<size_t>(im)]))(2);
+      double depth = (poses_R[static_cast<size_t>(im)] * (X - poses_C[static_cast<size_t>(im)]))(2);
+      if (use_model_depth) {
+        const int cam_ix = (*image_to_camera_index)[static_cast<size_t>(im)];
+        if (cam_ix < 0 || cam_ix >= static_cast<int>(cameras->size()))
+          continue;
+        Observation obs;
+        store->get_obs(obs_id, &obs);
+        if (!observation_signed_depth(
+                (*cameras)[static_cast<size_t>(cam_ix)], poses_R[static_cast<size_t>(im)],
+                poses_C[static_cast<size_t>(im)], X, static_cast<double>(obs.u),
+                static_cast<double>(obs.v), &depth))
+          continue;
+      }
       if (depth > 0.0)
         local.push_back(depth);
     }
@@ -913,9 +1317,21 @@ int reject_outliers_depth(TrackStore* store, const std::vector<Eigen::Matrix3d>&
       store->get_track_xyz(tid, &tx, &ty, &tz);
       const Eigen::Vector3d X(static_cast<double>(tx), static_cast<double>(ty),
                               static_cast<double>(tz));
-      const double depth =
-          (poses_R[static_cast<size_t>(im)] * (X - poses_C[static_cast<size_t>(im)]))(2);
-      if (depth <= 0.0) {
+      double depth = (poses_R[static_cast<size_t>(im)] * (X - poses_C[static_cast<size_t>(im)]))(2);
+      bool in_front = depth > 0.0;
+      if (use_model_depth) {
+        const int cam_ix = (*image_to_camera_index)[static_cast<size_t>(im)];
+        if (cam_ix < 0 || cam_ix >= static_cast<int>(cameras->size()))
+          continue;
+        Observation obs;
+        store->get_obs(obs_id, &obs);
+        in_front = observation_signed_depth(
+                       (*cameras)[static_cast<size_t>(cam_ix)], poses_R[static_cast<size_t>(im)],
+                       poses_C[static_cast<size_t>(im)], X, static_cast<double>(obs.u),
+                       static_cast<double>(obs.v), &depth) &&
+                   depth > 0.0;
+      }
+      if (!in_front) {
 #ifdef HAVE_CUDA
         record_ba_filter_deletion(obs_id, false);
 #endif
@@ -958,14 +1374,15 @@ int reject_outliers_depth(TrackStore* store, const std::vector<Eigen::Matrix3d>&
 /// across registered images.  Image-indexed traversal (skips unregistered images entirely).
 /// Thread-parallel via OpenMP.
 std::vector<double> collect_reproj_errors(const TrackStore& store,
-                                                 const std::vector<Eigen::Matrix3d>& poses_R,
-                                                 const std::vector<Eigen::Vector3d>& poses_C,
-                                                 const std::vector<bool>& registered,
-                                                 const std::vector<camera::Intrinsics>& cameras,
-                                                 const std::vector<int>& image_to_camera_index,
-                                                 ReprojectionEvaluationCache* cache) {
+                                          const std::vector<Eigen::Matrix3d>& poses_R,
+                                          const std::vector<Eigen::Vector3d>& poses_C,
+                                          const std::vector<bool>& registered,
+                                          const std::vector<camera::Intrinsics>& cameras,
+                                          const std::vector<int>& image_to_camera_index,
+                                          ReprojectionEvaluationCache* cache) {
   std::vector<double> errors;
-  if (cache) cache->valid = false;
+  if (cache)
+    cache->valid = false;
   const int n_images = store.num_images();
   if (static_cast<int>(poses_R.size()) != n_images ||
       static_cast<int>(poses_C.size()) != n_images ||
@@ -1000,7 +1417,8 @@ std::vector<double> collect_reproj_errors(const TrackStore& store,
         cameras[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
     const auto& obs_ids = store.image_all_obs_ids_view(im);
     auto* squared = cache ? &cache->squared_errors[static_cast<size_t>(im)] : nullptr;
-    if (squared) squared->assign(obs_ids.size(), -2.0);
+    if (squared)
+      squared->assign(obs_ids.size(), -2.0);
     auto& local = per_thread[static_cast<size_t>(omp_get_thread_num())];
     for (size_t oi = 0; oi < obs_ids.size(); ++oi) {
       const int obs_id = obs_ids[oi];
@@ -1014,19 +1432,19 @@ std::vector<double> collect_reproj_errors(const TrackStore& store,
       const Eigen::Vector3d X(static_cast<double>(tx), static_cast<double>(ty),
                               static_cast<double>(tz));
       const Eigen::Vector3d p = R * (X - C);
-      if (p(2) <= 1e-12) {
-        if (squared) (*squared)[oi] = -1.0;
+      Eigen::Vector2d predicted;
+      if (!camera::project_camera_point(K, p, &predicted)) {
+        if (squared)
+          (*squared)[oi] = -1.0;
         continue;
       }
-      const double xn = p(0) / p(2), yn = p(1) / p(2);
-      double xd, yd;
-      camera::apply_distortion(xn, yn, K, &xd, &yd);
       Observation obs;
       store.get_obs(obs_id, &obs);
-      const double du = static_cast<double>(obs.u) - (K.fx * xd + K.cx);
-      const double dv = static_cast<double>(obs.v) - (K.fy * yd + K.cy);
+      const double du = camera::horizontal_pixel_residual(K, obs.u, predicted.x());
+      const double dv = static_cast<double>(obs.v) - predicted.y();
       const double error_sq = du * du + dv * dv;
-      if (squared) (*squared)[oi] = error_sq;
+      if (squared)
+        (*squared)[oi] = error_sq;
       local.push_back(std::sqrt(error_sq));
     }
   }
@@ -1037,12 +1455,13 @@ std::vector<double> collect_reproj_errors(const TrackStore& store,
   errors.reserve(total);
   for (auto& v : per_thread)
     errors.insert(errors.end(), v.begin(), v.end());
-  if (cache) cache->valid = true;
+  if (cache)
+    cache->valid = true;
   return errors;
 }
 
-ReprojectionErrorStatistics compute_reproj_error_statistics(
-    const std::vector<double>& errors, std::vector<double>* scratch) {
+ReprojectionErrorStatistics compute_reproj_error_statistics(const std::vector<double>& errors,
+                                                            std::vector<double>* scratch) {
   ReprojectionErrorStatistics result;
   result.count = errors.size();
   if (errors.empty())
@@ -1107,9 +1526,9 @@ static std::vector<int> ba_points_in_track_order(const std::vector<int>& point_t
       return point_to_track[a] < point_to_track[b];
     return a > b; // Legacy map used the last point when callers supplied duplicate track IDs.
   });
-  order.erase(std::unique(order.begin(), order.end(), [&](int a, int b) {
-    return point_to_track[a] == point_to_track[b];
-  }), order.end());
+  order.erase(std::unique(order.begin(), order.end(),
+                          [&](int a, int b) { return point_to_track[a] == point_to_track[b]; }),
+              order.end());
   return order;
 }
 
@@ -1183,13 +1602,12 @@ static const std::vector<BAObsCandidate>& select_track_observations_for_ba(
     if (c.camera_index >= 0 && c.camera_index < static_cast<int>(cameras.size())) {
       const Eigen::Vector3d p =
           poses_R[static_cast<size_t>(g)] * (X - poses_C[static_cast<size_t>(g)]);
-      if (p(2) > 1e-12) {
-        const camera::Intrinsics& K = cameras[static_cast<size_t>(c.camera_index)];
-        const double xn = p(0) / p(2), yn = p(1) / p(2);
-        double xd, yd;
-        camera::apply_distortion(xn, yn, K, &xd, &yd);
-        const double du = static_cast<double>(c.obs.u) - (K.fx * xd + K.cx);
-        const double dv = static_cast<double>(c.obs.v) - (K.fy * yd + K.cy);
+      Eigen::Vector2d predicted;
+      if (camera::project_camera_point(cameras[static_cast<size_t>(c.camera_index)], p,
+                                       &predicted)) {
+        const double du = camera::horizontal_pixel_residual(
+            cameras[static_cast<size_t>(c.camera_index)], c.obs.u, predicted.x());
+        const double dv = static_cast<double>(c.obs.v) - predicted.y();
         c.reproj_error_px = std::sqrt(du * du + dv * dv);
       }
     }
@@ -1429,20 +1847,22 @@ static PipelineReprojStats compute_pipeline_reproj_stats(
     const Eigen::Matrix3d& R = poses_R[static_cast<size_t>(im)];
     const Eigen::Vector3d& C = poses_C[static_cast<size_t>(im)];
     Eigen::Vector3d p = R * (X - C);
-    if (p(2) <= 1e-12) {
-      ++s.n_skipped_behind;
-      continue;
-    }
     const int cam_ix = image_to_camera_index[static_cast<size_t>(im)];
     if (cam_ix < 0 || cam_ix >= static_cast<int>(cameras.size()))
       continue;
     const camera::Intrinsics& K = cameras[static_cast<size_t>(cam_ix)];
-    const double xn = p(0) / p(2), yn = p(1) / p(2);
-    double xd, yd;
-    camera::apply_distortion(xn, yn, K, &xd, &yd);
-    const double u_pred = K.fx * xd + K.cx;
-    const double v_pred = K.fy * yd + K.cy;
-    const double du = static_cast<double>(obs.u) - u_pred;
+    if (!observation_in_front(K, R, C, X, static_cast<double>(obs.u), static_cast<double>(obs.v))) {
+      ++s.n_skipped_behind;
+      continue;
+    }
+    Eigen::Vector2d predicted;
+    if (!camera::project_camera_point(K, p, &predicted)) {
+      ++s.n_skipped_behind;
+      continue;
+    }
+    const double u_pred = predicted.x();
+    const double v_pred = predicted.y();
+    const double du = camera::horizontal_pixel_residual(K, obs.u, u_pred);
     const double dv = static_cast<double>(obs.v) - v_pred;
     const double e = std::sqrt(du * du + dv * dv);
     ++s.n_obs;
@@ -1465,20 +1885,6 @@ static void agent_log_pipeline_reproj_step(const char* step, int sfm_iter, int n
             << "  registered=" << num_registered << "  n_obs=" << st.n_obs
             << "  n_behind=" << st.n_skipped_behind << "  mean_e_px=" << mean_e
             << "  rmse_ceres_equiv_px=" << rmse_ceres_equiv << "  max_e_px=" << st.max_euclidean_px;
-  std::ofstream f("/home/jones/Git/01jones/InsightAT/InsightAT/.cursor/debug-2ba246.log",
-                  std::ios::app);
-  if (!f)
-    return;
-  const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                      std::chrono::system_clock::now().time_since_epoch())
-                      .count();
-  f << "{\"sessionId\":\"2ba246\",\"hypothesisId\":\"H_pipeline_step\",\"location\":"
-       "\"incremental_sfm_pipeline.cpp:reproj_diag\",\"message\":\"pipeline_reproj_step\","
-       "\"data\":{\"step\":\""
-    << step << "\",\"sfm_iter\":" << sfm_iter << ",\"num_registered\":" << num_registered
-    << ",\"n_obs\":" << st.n_obs << ",\"n_skipped_behind\":" << st.n_skipped_behind
-    << ",\"mean_euclidean_px\":" << mean_e << ",\"rmse_ceres_equiv_px\":" << rmse_ceres_equiv
-    << ",\"max_euclidean_px\":" << st.max_euclidean_px << "},\"timestamp\":" << ms << "}\n";
 }
 // #endregion
 
@@ -1666,6 +2072,9 @@ struct InitPairTrialResult {
   int n_triangulated = 0;
   std::vector<std::pair<int, Eigen::Vector3d>> track_xyz; ///< inlier track_id -> refined XYZ
   std::unordered_set<int> inlier_track_ids;               ///< set version for O(1) lookup
+  bool has_bootstrap_intrinsics = false;
+  camera::Intrinsics bootstrap_camera0;
+  camera::Intrinsics bootstrap_camera1;
 };
 
 /// Try an initial pair WITHOUT mutating the store. Estimates R/t from shared track
@@ -1674,15 +2083,12 @@ struct InitPairTrialResult {
 InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0, int im1,
                                                const std::vector<camera::Intrinsics>& cameras,
                                                const std::vector<int>& image_to_camera_index,
-                                               int min_tracks_for_intital_pair,
-                                               int min_num_inliers,
-                                               double max_forward_motion,
-                                               double ba_rmse_max,
-                                               double outlier_thresh_px,
-                                               double min_angle_deg,
-                                               double max_angle_deg,
-                                               double min_median_angle_deg,
-                                               BASnapshotSession* snapshot_session) {
+                                               int min_tracks_for_intital_pair, int min_num_inliers,
+                                               double max_forward_motion, double ba_rmse_max,
+                                               double outlier_thresh_px, double min_angle_deg,
+                                               double max_angle_deg, double min_median_angle_deg,
+                                               BASnapshotSession* snapshot_session,
+                                               const InitialPoses* fixed_pose = nullptr) {
 
   const double kPi = 3.141592653589793;
   const double min_angle_rad_q = min_angle_deg * (kPi / 180.0);
@@ -1690,8 +2096,18 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
 
   InitPairTrialResult result;
 
-  const camera::Intrinsics& K0 = cameras[static_cast<size_t>(image_to_camera_index[im0])];
-  const camera::Intrinsics& K1 = cameras[static_cast<size_t>(image_to_camera_index[im1])];
+  if (im0 < 0 || im1 < 0 || im0 >= static_cast<int>(image_to_camera_index.size()) ||
+      im1 >= static_cast<int>(image_to_camera_index.size()))
+    return result;
+  const int cam_index0 = image_to_camera_index[static_cast<size_t>(im0)];
+  const int cam_index1 = image_to_camera_index[static_cast<size_t>(im1)];
+  if (cam_index0 < 0 || cam_index1 < 0 || cam_index0 >= static_cast<int>(cameras.size()) ||
+      cam_index1 >= static_cast<int>(cameras.size()))
+    return result;
+  // Keep trial-local copies.  A successful uncalibrated bootstrap is committed
+  // only after every initial-pair quality gate passes.
+  camera::Intrinsics K0 = cameras[static_cast<size_t>(cam_index0)];
+  camera::Intrinsics K1 = cameras[static_cast<size_t>(cam_index1)];
   const uint32_t uim0 = static_cast<uint32_t>(im0);
   const uint32_t uim1 = static_cast<uint32_t>(im1);
 
@@ -1735,7 +2151,59 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     return result;
   }
 
-  // 2. Estimate relative pose via 5-pt RANSAC with prior K (no geo file needed).
+  // Fisheye pairs must already have checked user initials. Brown may still
+  // recover a missing focal from F. Distortion of 0 is valid when the user
+  // supplied it explicitly.
+  if (K0.is_equirectangular() != K1.is_equirectangular() ||
+      ((K0.is_fisheye() || K1.is_fisheye()) &&
+       (K0.is_equirectangular() || K1.is_equirectangular()))) {
+    LOG(INFO) << "    pair (" << im0 << "," << im1
+              << "): REJECTED (panorama and center cameras cannot share a project)";
+    return result;
+  }
+  if (K0.is_fisheye() || K1.is_fisheye()) {
+    std::string reason0;
+    std::string reason1;
+    if (!model_geometry_camera_ready(K0, &reason0) || !model_geometry_camera_ready(K1, &reason1)) {
+      LOG(INFO) << "    pair (" << im0 << "," << im1
+                << "): REJECTED (fisheye-involving pair needs usable initials: "
+                << (reason0.empty() ? reason1 : reason0) << ")";
+      return result;
+    }
+  }
+  // 2. If calibration is missing, initialize it from the raw pixel matches.
+  // Brown uses F -> focal.
+  const bool needs_bootstrap =
+      !K0.is_fisheye() && !K1.is_fisheye() && (!K0.is_valid() || !K1.is_valid());
+  if (needs_bootstrap) {
+    std::vector<BootstrapMatch> bootstrap_matches;
+    bootstrap_matches.reserve(corrs.size());
+    for (const auto& c : corrs)
+      bootstrap_matches.push_back({c.u0, c.v0, c.u1, c.v1});
+
+    IntrinsicsBootstrapOptions bootstrap_options;
+    bootstrap_options.min_matches = std::max(8, min_num_inliers);
+    bootstrap_options.min_inlier_ratio = 0.45;
+    bootstrap_options.ransac_iterations = 2000;
+    const auto bootstrap = bootstrap_pair_intrinsics(bootstrap_matches, K0, K1, bootstrap_options);
+    if (!bootstrap.ok || !bootstrap.observable) {
+      LOG(INFO) << "    pair (" << im0 << "," << im1
+                << "): REJECTED (intrinsics bootstrap unavailable: "
+                << (bootstrap.failure_reason.empty() ? "unknown" : bootstrap.failure_reason) << ")";
+      return result;
+    }
+    K0 = bootstrap.camera1;
+    K1 = bootstrap.camera2;
+    result.has_bootstrap_intrinsics = true;
+    result.bootstrap_camera0 = K0;
+    result.bootstrap_camera1 = K1;
+  }
+  if (!K0.is_valid() || !K1.is_valid()) {
+    LOG(INFO) << "    pair (" << im0 << "," << im1 << "): REJECTED (invalid camera intrinsics)";
+    return result;
+  }
+
+  // 3. Estimate relative pose via 5-pt RANSAC with the camera model.
   Eigen::Matrix3d R;
   Eigen::Vector3d C1;
   std::vector<int> track_ids;
@@ -1745,12 +2213,28 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     x0_pts.reserve(corrs.size());
     x1_pts.reserve(corrs.size());
     for (const auto& c : corrs) {
-      x0_pts.push_back({c.u0, c.v0});
-      x1_pts.push_back({c.u1, c.v1});
+      const double offset0 = K0.is_equirectangular() ? 0.5 : 0.0;
+      const double offset1 = K1.is_equirectangular() ? 0.5 : 0.0;
+      x0_pts.push_back({c.u0 + offset0, c.v0 + offset0});
+      x1_pts.push_back({c.u1 + offset1, c.v1 + offset1});
     }
 
-    poselib::Camera cam0_pl(poselib::CameraModelId::PINHOLE, {K0.fx, K0.fy, K0.cx, K0.cy});
-    poselib::Camera cam1_pl(poselib::CameraModelId::PINHOLE, {K1.fx, K1.fy, K1.cx, K1.cy});
+    const bool camera_aware =
+        g_pipeline_camera_mode
+            ? g_pipeline_camera_mode->camera_aware
+            : (K0.is_fisheye() || K1.is_fisheye() || K0.is_equirectangular() ||
+               K1.is_equirectangular() ||
+               std::any_of(cameras.begin(), cameras.end(), [](const camera::Intrinsics& K) {
+                 return K.is_fisheye() || K.is_equirectangular();
+               }));
+    poselib::Camera cam0_pl =
+        camera_aware ? poselib_camera_from_intrinsics(K0)
+                     : poselib::Camera(poselib::CameraModelId::PINHOLE,
+                                       {K0.fx, K0.fy, K0.cx, K0.cy});
+    poselib::Camera cam1_pl =
+        camera_aware ? poselib_camera_from_intrinsics(K1)
+                     : poselib::Camera(poselib::CameraModelId::PINHOLE,
+                                       {K1.fx, K1.fy, K1.cx, K1.cy});
     poselib::RelativePoseOptions opt;
     opt.max_error = outlier_thresh_px;
     opt.ransac.max_iterations = 2000;
@@ -1758,19 +2242,49 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     opt.bundle.max_iterations = 250;
     opt.bundle.loss_type = poselib::BundleOptions::CAUCHY;
     opt.bundle.loss_scale = outlier_thresh_px;
+    if (sfm_random_seed() >= 0)
+      opt.ransac.seed = static_cast<unsigned long>(sfm_random_seed());
 
     poselib::CameraPose pose;
     std::vector<char> pl_inliers;
-    const poselib::RansacStats stats =
-        poselib::estimate_relative_pose(x0_pts, x1_pts, cam0_pl, cam1_pl, opt, &pose, &pl_inliers);
+    const bool spherical = K0.is_equirectangular() || K1.is_equirectangular();
+    poselib::RansacStats stats{};
+    if (fixed_pose) {
+      const Eigen::Quaterniond q(fixed_pose->R1);
+      pose.q = Eigen::Vector4d(q.w(), q.x(), q.y(), q.z());
+      pose.t = -fixed_pose->R1 * fixed_pose->C1;
+      pl_inliers.assign(corrs.size(), 0);
+      for (size_t ci = 0; ci < corrs.size(); ++ci) {
+        const auto& c = corrs[ci];
+        Eigen::Vector3d b0, b1, X;
+        Eigen::Vector2d p0, p1;
+        if (!camera::pixel_to_bearing(K0, Eigen::Vector2d(c.u0, c.v0), &b0) ||
+            !camera::pixel_to_bearing(K1, Eigen::Vector2d(c.u1, c.v1), &b1) ||
+            !triangulate_bearings(b0, b1, fixed_pose->R1, pose.t, &X))
+          continue;
+        if (!camera::project_camera_point(K0, X, &p0) ||
+            !camera::project_camera_point(K1, fixed_pose->R1 * (X - fixed_pose->C1), &p1))
+          continue;
+        if ((p0 - Eigen::Vector2d(c.u0, c.v0)).norm() <= outlier_thresh_px &&
+            (p1 - Eigen::Vector2d(c.u1, c.v1)).norm() <= outlier_thresh_px) {
+          pl_inliers[ci] = 1;
+          ++stats.num_inliers;
+        }
+      }
+    } else {
+      stats = spherical
+                  ? poselib::ransac_relpose(x0_pts, x1_pts, cam0_pl, cam1_pl, opt, &pose,
+                                            &pl_inliers)
+                  : poselib::estimate_relative_pose(x0_pts, x1_pts, cam0_pl, cam1_pl, opt, &pose,
+                                                    &pl_inliers);
+    }
 
     LOG(INFO) << "    pair (" << im0 << "," << im1 << "): E-RANSAC inliers=" << stats.num_inliers
               << "/" << corrs.size();
 
     if (static_cast<int>(stats.num_inliers) < min_num_inliers) {
       LOG(INFO) << "    pair (" << im0 << "," << im1
-                << "): REJECTED (E-RANSAC inliers too few, need " << min_num_inliers
-                << ")";
+                << "): REJECTED (E-RANSAC inliers too few, need " << min_num_inliers << ")";
       return result;
     }
 
@@ -1783,7 +2297,7 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
       return result;
     }
     const double forward_motion = std::abs(t01.z()) / t_norm;
-    if (max_forward_motion > 0.0 && forward_motion >= max_forward_motion) {
+    if (!spherical && max_forward_motion > 0.0 && forward_motion >= max_forward_motion) {
       LOG(INFO) << "    pair (" << im0 << "," << im1 << "): REJECTED (forward motion "
                 << forward_motion << " >= " << max_forward_motion << ")";
       return result;
@@ -1800,27 +2314,50 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
 
     R = pose.R();
     C1 = -R.transpose() * pose.t;
+    if (fixed_pose) {
+      R = fixed_pose->R1;
+      C1 = fixed_pose->C1;
+    }
   }
 
-  // 3. Triangulate RANSAC-inlier tracks into LOCAL buffer (no store mutation).
+  // 4. Triangulate RANSAC-inlier tracks into LOCAL buffer (no store mutation).
+  const bool spherical_pair = K0.is_equirectangular() || K1.is_equirectangular();
+  const bool fisheye_pair = K0.is_fisheye() || K1.is_fisheye();
+  const Eigen::Matrix3d R0 = Eigen::Matrix3d::Identity();
+  const Eigen::Vector3d C0 = Eigen::Vector3d::Zero();
   for (const auto& c : corrs) {
-    double u0 = c.u0, v0 = c.v0, u1 = c.u1, v1 = c.v1;
-    if (K0.has_distortion())
-      camera::undistort_point(K0, u0, v0, &u0, &v0);
-    if (K1.has_distortion())
-      camera::undistort_point(K1, u1, v1, &u1, &v1);
-    Eigen::Vector2d n0((u0 - K0.cx) / K0.fx, (v0 - K0.cy) / K0.fy);
-    Eigen::Vector2d n1((u1 - K1.cx) / K1.fx, (v1 - K1.cy) / K1.fy);
+    // Fisheye and panorama triangulate from model bearings so theta > 90 deg
+    // observations are not lost by a virtual-pinhole conversion. Brown keeps
+    // the existing virtual-pinhole two-view triangulation.
     const Eigen::Vector3d t_cam = -R * C1;
-    const Eigen::Vector3d X = triangulate_point(n0, n1, R, t_cam);
+    Eigen::Vector3d X;
+    if (spherical_pair || fisheye_pair) {
+      Eigen::Vector3d b0, b1;
+      if (!camera::pixel_to_bearing(K0, Eigen::Vector2d(c.u0, c.v0), &b0) ||
+          !camera::pixel_to_bearing(K1, Eigen::Vector2d(c.u1, c.v1), &b1) ||
+          !triangulate_bearings(b0, b1, R, t_cam, &X))
+        continue;
+    } else {
+      Eigen::Vector2d n0, n1;
+      if (!camera::pixel_to_virtual_pinhole(K0, Eigen::Vector2d(c.u0, c.v0), &n0) ||
+          !camera::pixel_to_virtual_pinhole(K1, Eigen::Vector2d(c.u1, c.v1), &n1))
+        continue;
+      X = triangulate_point(n0, n1, R, t_cam);
+    }
 
     // ── Pre-BA geometric filters ─────────────────────────────────────────
-    // Cheirality — point must be in front of BOTH cameras.
-    if (X(2) <= 1e-9)
-      continue;
+    // Cheirality — Brown uses camera z; fisheye uses observation-ray depth.
     Eigen::Vector3d X_in_cam1_pre = R * (X - C1);
-    if (X_in_cam1_pre(2) <= 1e-9)
-      continue;
+    if (fisheye_pair) {
+      if (!observation_in_front(K0, R0, C0, X, c.u0, c.v0) ||
+          !observation_in_front(K1, R, C1, X, c.u1, c.v1))
+        continue;
+    } else if (!spherical_pair) {
+      if (X(2) <= 1e-9)
+        continue;
+      if (X_in_cam1_pre(2) <= 1e-9)
+        continue;
+    }
 
     // Triangulation angle must be in [min_angle_deg, max_angle_deg].
     {
@@ -1844,16 +2381,19 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     return result;
   }
 
-  // 4. Two-view BA with local data (no store mutation)
-  int c0 = image_to_camera_index[im0], c1 = image_to_camera_index[im1];
+  // 5. Two-view BA with local data (no store mutation)
+  int c0 = cam_index0, c1 = cam_index1;
   std::vector<camera::Intrinsics> ba_cameras;
   std::vector<int> ba_image_camera_index(2);
   if (c0 == c1) {
-    ba_cameras.push_back(cameras[static_cast<size_t>(c0)]);
+    // Use the trial-local calibration.  In particular, a successful
+    // bootstrap must be evaluated with the same focal/distortion values that
+    // were used by the camera-aware pose and triangulation stages.
+    ba_cameras.push_back(K0);
     ba_image_camera_index[0] = ba_image_camera_index[1] = 0;
   } else {
-    ba_cameras.push_back(cameras[static_cast<size_t>(c0)]);
-    ba_cameras.push_back(cameras[static_cast<size_t>(c1)]);
+    ba_cameras.push_back(K0);
+    ba_cameras.push_back(K1);
     ba_image_camera_index[0] = 0;
     ba_image_camera_index[1] = 1;
   }
@@ -1864,7 +2404,7 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
   ba_in.image_camera_index = ba_image_camera_index;
   ba_in.cameras = ba_cameras;
   ba_in.optimize_intrinsics = false;
-  ba_in.fix_pose = {true, false};
+  ba_in.fix_pose = {true, fixed_pose != nullptr};
   ba_in.fix_point.resize(track_ids.size(), false);
   ba_in.points3d = points3d;
 
@@ -1921,6 +2461,7 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     snapshot_metadata.tags["image_b"] = std::to_string(im1);
     snapshot_metadata.tags["snapshot_tag"] = "";
   }
+  configure_pipeline_ba(&ba_in);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, kIterForInitialBA);
   capture_ba_snapshot_after_solve(snapshot_session, ba_in, &ba_out, ba_ok, snapshot_metadata);
   if (!ba_ok) {
@@ -1930,8 +2471,12 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
   result.rmse_px = ba_out.rmse_px;
   R = ba_out.poses_R[1];
   C1 = ba_out.poses_C[1];
+  if (fixed_pose) {
+    R = fixed_pose->R1;
+    C1 = fixed_pose->C1;
+  }
 
-  // 5. Adaptive inlier selection via MAD-based reprojection threshold.
+  // 6. Adaptive inlier selection via MAD-based reprojection threshold.
   //
   // Using a fixed pixel threshold is unreliable at this stage because the initial
   // focal length estimate may be off by 5-15%, introducing a systematic reproj
@@ -1959,12 +2504,32 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
   for (size_t i = 0; i < ba_out.points3d.size() && i < track_ids.size(); ++i) {
     const Eigen::Vector3d& X = ba_out.points3d[i];
 
-    // Step 1: Cheirality — positive depth in both cameras after BA refinement.
-    if (X(2) <= 1e-9)
-      continue;
+    // Step 1: Cheirality — Brown keeps camera z; fisheye uses ray depth.
     Eigen::Vector3d p1_q = R * (X - C1);
-    if (p1_q(2) <= 1e-9)
-      continue;
+    if (fisheye_pair) {
+      bool front0 = false;
+      bool front1 = false;
+      obs_buf.clear();
+      const auto& track_obs_ids_front = store.track_all_obs_ids_view(track_ids[i]);
+      for (int obs_id : track_obs_ids_front) {
+        if (!store.is_obs_valid(obs_id))
+          continue;
+        const uint32_t image_index = store.obs_image_index(obs_id);
+        const double u = static_cast<double>(store.obs_u(obs_id));
+        const double v = static_cast<double>(store.obs_v(obs_id));
+        if (image_index == uim0)
+          front0 = observation_in_front(K0, R0, C0, X, u, v);
+        else if (image_index == uim1)
+          front1 = observation_in_front(K1, R, C1, X, u, v);
+      }
+      if (!front0 || !front1)
+        continue;
+    } else if (!spherical_pair) {
+      if (X(2) <= 1e-9)
+        continue;
+      if (p1_q(2) <= 1e-9)
+        continue;
+    }
 
     // Step 2: Max angle (<= 60°).  Step 3: Min angle (>= min_angle_deg).
     // Double-check after BA: point positions may shift slightly.
@@ -1978,17 +2543,14 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     }
 
     // Compute reprojection errors for both views.
-    double xn0_q = X(0) / X(2), yn0_q = X(1) / X(2);
-    double xd0_q, yd0_q;
-    camera::apply_distortion(xn0_q, yn0_q, K0, &xd0_q, &yd0_q);
-    const double u0_pred = K0.fx * xd0_q + K0.cx;
-    const double v0_pred = K0.fy * yd0_q + K0.cy;
-
-    double xn1_q = p1_q(0) / p1_q(2), yn1_q = p1_q(1) / p1_q(2);
-    double xd1_q, yd1_q;
-    camera::apply_distortion(xn1_q, yn1_q, K1, &xd1_q, &yd1_q);
-    const double u1_pred = K1.fx * xd1_q + K1.cx;
-    const double v1_pred = K1.fy * yd1_q + K1.cy;
+    Eigen::Vector2d pixel0_q, pixel1_q;
+    if (!camera::project_camera_point(K0, X, &pixel0_q) ||
+        !camera::project_camera_point(K1, p1_q, &pixel1_q))
+      continue;
+    const double u0_pred = pixel0_q.x();
+    const double v0_pred = pixel0_q.y();
+    const double u1_pred = pixel1_q.x();
+    const double v1_pred = pixel1_q.y();
 
     // TODO，这里图像内参应该加上图像的宽高，这样可以剔除外面的点
     obs_buf.clear();
@@ -2016,7 +2578,7 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
         v_pred = v1_pred;
       } else
         continue;
-      double du = static_cast<double>(o.u) - u_pred;
+      double du = camera::horizontal_pixel_residual(o.image_index == uim0 ? K0 : K1, o.u, u_pred);
       double dv = static_cast<double>(o.v) - v_pred;
       max_e = std::max(max_e, std::sqrt(du * du + dv * dv));
     }
@@ -2095,7 +2657,7 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
             << " RMSE=" << ba_out.rmse_px << " px"
             << " mad_thr=" << mad_thr;
 
-  // Step 5: Minimum inlier count and RMSE gate.
+  // Step 7: Minimum inlier count and RMSE gate.
   if (n_inlier < min_tracks_for_intital_pair) {
     LOG(INFO) << "    pair (" << im0 << "," << im1 << "): REJECTED (need "
               << min_tracks_for_intital_pair << " inlier tracks, got " << n_inlier << ")";
@@ -2107,7 +2669,7 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     return result;
   }
 
-  // Step 6: Median triangulation angle gate.
+  // Step 8: Median triangulation angle gate.
   // Rejects near-degenerate forward-motion pairs (e.g. two consecutive nadir frames) whose
   // per-point angles each pass min_angle_deg but whose MEDIAN angle is still very small,
   // indicating poor baseline-to-depth ratio and unstable scale.
@@ -2148,20 +2710,103 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
 
 } // namespace
 
+namespace {
+bool commit_initial_pair_trial(
+    TrackStore* store, int im1, int im2, const InitPairTrialResult& trial,
+    double pass_min_median_angle_deg, const std::vector<int>& image_to_camera_index,
+    uint32_t* initial_im0_out, uint32_t* initial_im1_out,
+    std::vector<Eigen::Matrix3d>* poses_R_out, std::vector<Eigen::Vector3d>* poses_C_out,
+    std::vector<bool>* registered_out, std::vector<camera::Intrinsics>* cameras_in_out) {
+  const int n_images = store->num_images();
+  if (trial.has_bootstrap_intrinsics && cameras_in_out) {
+    const int cam0 = image_to_camera_index[static_cast<size_t>(im1)];
+    const int cam1 = image_to_camera_index[static_cast<size_t>(im2)];
+    if (cam0 >= 0 && cam0 < static_cast<int>(cameras_in_out->size()) && cam1 >= 0 &&
+        cam1 < static_cast<int>(cameras_in_out->size())) {
+      (*cameras_in_out)[static_cast<size_t>(cam0)] = trial.bootstrap_camera0;
+      (*cameras_in_out)[static_cast<size_t>(cam1)] = trial.bootstrap_camera1;
+      LOG(INFO) << "  Initial-pair intrinsics bootstrap committed for cameras " << cam0
+                << " and " << cam1;
+    }
+  }
+
+  // ── Pair accepted! Now commit to store ──
+  LOG(INFO) << "  >> ACCEPTED pair (" << im1 << ", " << im2 << "): " << trial.n_inlier_tracks
+            << " inlier tracks, RMSE=" << trial.rmse_px
+            << " px, reproj_thr=" << trial.reproject_px
+            << " px, min_median_angle_deg=" << pass_min_median_angle_deg;
+
+  // Write refined XYZ for inlier tracks.
+  for (const auto& p : trial.track_xyz) {
+    store->set_track_xyz(p.first, static_cast<float>(p.second(0)),
+                         static_cast<float>(p.second(1)), static_cast<float>(p.second(2)));
+  }
+
+  // Reject observations of NON-inlier tracks in im1/im2 using the per-image reverse index.
+  // get_image_observation_indices() returns only obs for that image (O(obs_in_image)),
+  // so total cost here is O(obs_im1 + obs_im2), not O(num_observations_total).
+  // Observations from OTHER images on the same track are intentionally left intact
+  // so future cameras can still observe those tracks.
+  {
+    int rej_obs = 0;
+    std::vector<int> img_obs_ids;
+    for (int target_im : {im1, im2}) {
+      img_obs_ids.clear();
+      store->get_image_observation_indices(target_im, &img_obs_ids);
+      for (int obs_id : img_obs_ids) {
+        const int tid = store->obs_track_id(obs_id);
+        if (trial.inlier_track_ids.count(tid) == 0) {
+          store->mark_observation_deleted(obs_id);
+          ++rej_obs;
+        }
+      }
+    }
+    int n_valid = count_two_view_valid_tracks(*store, im1, im2);
+    LOG(INFO) << "  After commit: valid_tracks=" << n_valid << ", rejected_obs=" << rej_obs
+              << " (MAD-consistent, image reverse-index)";
+  }
+
+  if (initial_im0_out)
+    *initial_im0_out = static_cast<uint32_t>(im1);
+  if (initial_im1_out)
+    *initial_im1_out = static_cast<uint32_t>(im2);
+  poses_R_out->resize(static_cast<size_t>(n_images));
+  poses_C_out->resize(static_cast<size_t>(n_images));
+  registered_out->resize(static_cast<size_t>(n_images), false);
+  (*poses_R_out)[static_cast<size_t>(im1)] = Eigen::Matrix3d::Identity();
+  (*poses_C_out)[static_cast<size_t>(im1)] = Eigen::Vector3d::Zero();
+  (*poses_R_out)[static_cast<size_t>(im2)] = trial.R1;
+  (*poses_C_out)[static_cast<size_t>(im2)] = trial.C1;
+  (*registered_out)[static_cast<size_t>(im1)] = true;
+  (*registered_out)[static_cast<size_t>(im2)] = true;
+  LOG(INFO) << "================================================================";
+  return true;
+}
+} // namespace
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Initial pair selection: COLMAP-style two-level search from TrackStore
 // ─────────────────────────────────────────────────────────────────────────────
 bool run_initial_pair_loop(
     const ViewGraph& view_graph, TrackStore* store, const std::vector<camera::Intrinsics>& cameras,
-  const std::vector<int>& image_to_camera_index, int min_tracks_for_intital_pair,
-  int min_num_inliers, double max_forward_motion, double min_angle_deg,
-  double min_median_angle_deg, uint32_t* initial_im0_out, uint32_t* initial_im1_out,
+    const std::vector<int>& image_to_camera_index, int min_tracks_for_intital_pair,
+    int min_num_inliers, double max_forward_motion, double min_angle_deg,
+    double min_median_angle_deg, uint32_t* initial_im0_out, uint32_t* initial_im1_out,
     std::vector<Eigen::Matrix3d>* poses_R_out, std::vector<Eigen::Vector3d>* poses_C_out,
-  std::vector<bool>* registered_out, int max_first_images, int max_second_images,
-  BASnapshotSession* snapshot_session) {
-  if (!store || !poses_R_out || !poses_C_out || !registered_out || cameras.empty())
+    std::vector<bool>* registered_out, int max_first_images, int max_second_images,
+    BASnapshotSession* snapshot_session, std::vector<camera::Intrinsics>* cameras_in_out) {
+  const std::vector<camera::Intrinsics>& active_cameras =
+      cameras_in_out ? *cameras_in_out : cameras;
+  if (!store || !poses_R_out || !poses_C_out || !registered_out || active_cameras.empty())
     return false;
   const int n_images = store->num_images();
+
+  std::string camera_contract_reason;
+  if (!check_default_sfm_camera_contract(active_cameras, nullptr, nullptr,
+                                         &camera_contract_reason)) {
+    LOG(ERROR) << "Initial pair: " << camera_contract_reason;
+    return false;
+  }
 
   LOG(INFO) << "================================================================";
   LOG(INFO)
@@ -2170,8 +2815,7 @@ bool run_initial_pair_loop(
             << ", n_obs=" << store->num_observations();
   LOG(INFO) << "  min_tracks_for_intital_pair=" << min_tracks_for_intital_pair
             << ", min_num_inliers=" << min_num_inliers
-            << ", max_forward_motion=" << max_forward_motion
-            << ", min_angle_deg=" << min_angle_deg
+            << ", max_forward_motion=" << max_forward_motion << ", min_angle_deg=" << min_angle_deg
             << ", min_median_angle_deg=" << min_median_angle_deg;
   LOG(INFO) << "  ViewGraph pairs (informational): " << view_graph.num_pairs();
 
@@ -2211,29 +2855,30 @@ bool run_initial_pair_loop(
     for (size_t fi = 0; fi < max_first; ++fi) {
       const int im1 = first_images[fi].first;
 
-    // Phase 2: rank second-image candidates via ViewGraph quality score.
-    // Hard filters (F_ok && !is_degenerate) are applied inside get_second_image_candidates_sorted.
-    // Soft score rewards E_ok, twoview_ok, stable, num_valid_points (w_pt is highest).
-    const std::set<uint32_t> registered_so_far; // empty during initial-pair search
-    auto second_candidates = view_graph.get_second_image_candidates_sorted(
-        static_cast<uint32_t>(im1), registered_so_far);
-    if (second_candidates.empty())
-      continue;
+      // Phase 2: rank second-image candidates via ViewGraph quality score.
+      // ViewGraph accepts calibrated E-only edges, or non-degenerate F edges
+      // when E is unavailable.  The score uses the selected geometry's inlier
+      // count and rewards twoview stability and valid point count.
+      const std::set<uint32_t> registered_so_far; // empty during initial-pair search
+      auto second_candidates = view_graph.get_second_image_candidates_sorted(
+          static_cast<uint32_t>(im1), registered_so_far);
+      if (second_candidates.empty())
+        continue;
 
-    LOG(INFO) << "  --- Trying first image " << im1 << " (corr=" << first_images[fi].second << "), "
-              << second_candidates.size() << " second candidates (ViewGraph-scored) ---";
-    {
-      const size_t show_n = std::min(second_candidates.size(), size_t(5));
-      for (size_t si = 0; si < show_n; ++si) {
-        const auto& sc = second_candidates[si];
-        LOG(INFO) << "    second #" << si << ": image " << sc.image_index
-                  << " score_prelim=" << sc.score_prelim << " F_inliers=" << sc.F_inliers
-                  << " E_ok=" << sc.E_ok << " twoview_ok=" << sc.twoview_ok
-                  << " stable=" << sc.stable << " n_pts=" << sc.num_valid_points;
+      LOG(INFO) << "  --- Trying first image " << im1 << " (corr=" << first_images[fi].second
+                << "), " << second_candidates.size() << " second candidates (ViewGraph-scored) ---";
+      {
+        const size_t show_n = std::min(second_candidates.size(), size_t(5));
+        for (size_t si = 0; si < show_n; ++si) {
+          const auto& sc = second_candidates[si];
+          LOG(INFO) << "    second #" << si << ": image " << sc.image_index
+                    << " score_prelim=" << sc.score_prelim << " F_inliers=" << sc.F_inliers
+                    << " E_ok=" << sc.E_ok << " twoview_ok=" << sc.twoview_ok
+                    << " stable=" << sc.stable << " n_pts=" << sc.num_valid_points;
+        }
+        if (second_candidates.size() > show_n)
+          LOG(INFO) << "    ... (" << second_candidates.size() - show_n << " more)";
       }
-      if (second_candidates.size() > show_n)
-        LOG(INFO) << "    ... (" << second_candidates.size() - show_n << " more)";
-    }
 
       const size_t max_second =
           std::min(second_candidates.size(), static_cast<size_t>(max_second_images));
@@ -2245,69 +2890,20 @@ bool run_initial_pair_loop(
         tried_pairs.insert(pair_key);
         ++total_tried_pairs;
 
-      // Try this pair (NO store mutation)
-      const float ba_rmse_max = 10.0;
-      double outlier_thresh_px = 4.0;
+        // Try this pair (NO store mutation)
+        const float ba_rmse_max = 10.0;
+        double outlier_thresh_px = 4.0;
         double max_angle_deg = 120.0;
         auto trial = try_initial_pair_candidate(
-            *store, im1, im2, cameras, image_to_camera_index,
-            min_tracks_for_intital_pair, min_num_inliers, max_forward_motion,
-            ba_rmse_max, outlier_thresh_px, min_angle_deg, max_angle_deg,
-          pass_min_median_angle_deg, snapshot_session);
+            *store, im1, im2, active_cameras, image_to_camera_index, min_tracks_for_intital_pair,
+            min_num_inliers, max_forward_motion, ba_rmse_max, outlier_thresh_px, min_angle_deg,
+            max_angle_deg, pass_min_median_angle_deg, snapshot_session);
         if (!trial.success)
           continue;
 
-      // ── Pair accepted! Now commit to store ──
-        LOG(INFO) << "  >> ACCEPTED pair (" << im1 << ", " << im2
-            << "): " << trial.n_inlier_tracks << " inlier tracks, RMSE=" << trial.rmse_px
-            << " px, reproj_thr=" << trial.reproject_px
-            << " px, min_median_angle_deg=" << pass_min_median_angle_deg;
-
-      // Write refined XYZ for inlier tracks.
-        for (const auto& p : trial.track_xyz) {
-          store->set_track_xyz(p.first, static_cast<float>(p.second(0)),
-                               static_cast<float>(p.second(1)), static_cast<float>(p.second(2)));
-        }
-
-      // Reject observations of NON-inlier tracks in im1/im2 using the per-image reverse index.
-      // get_image_observation_indices() returns only obs for that image (O(obs_in_image)),
-      // so total cost here is O(obs_im1 + obs_im2), not O(num_observations_total).
-      // Observations from OTHER images on the same track are intentionally left intact
-      // so future cameras can still observe those tracks.
-        {
-          int rej_obs = 0;
-          std::vector<int> img_obs_ids;
-          for (int target_im : {im1, im2}) {
-            img_obs_ids.clear();
-            store->get_image_observation_indices(target_im, &img_obs_ids);
-            for (int obs_id : img_obs_ids) {
-              const int tid = store->obs_track_id(obs_id);
-              if (trial.inlier_track_ids.count(tid) == 0) {
-                store->mark_observation_deleted(obs_id);
-                ++rej_obs;
-              }
-            }
-          }
-          int n_valid = count_two_view_valid_tracks(*store, im1, im2);
-          LOG(INFO) << "  After commit: valid_tracks=" << n_valid << ", rejected_obs=" << rej_obs
-                    << " (MAD-consistent, image reverse-index)";
-        }
-
-        if (initial_im0_out)
-          *initial_im0_out = static_cast<uint32_t>(im1);
-        if (initial_im1_out)
-          *initial_im1_out = static_cast<uint32_t>(im2);
-        poses_R_out->resize(static_cast<size_t>(n_images));
-        poses_C_out->resize(static_cast<size_t>(n_images));
-        registered_out->resize(static_cast<size_t>(n_images), false);
-        (*poses_R_out)[static_cast<size_t>(im1)] = Eigen::Matrix3d::Identity();
-        (*poses_C_out)[static_cast<size_t>(im1)] = Eigen::Vector3d::Zero();
-        (*poses_R_out)[static_cast<size_t>(im2)] = trial.R1;
-        (*poses_C_out)[static_cast<size_t>(im2)] = trial.C1;
-        (*registered_out)[static_cast<size_t>(im1)] = true;
-        (*registered_out)[static_cast<size_t>(im2)] = true;
-        LOG(INFO) << "================================================================";
-        return true;
+        return commit_initial_pair_trial(store, im1, im2, trial, pass_min_median_angle_deg,
+                                         image_to_camera_index, initial_im0_out, initial_im1_out,
+                                         poses_R_out, poses_C_out, registered_out, cameras_in_out);
       }
     }
   }
@@ -2508,7 +3104,7 @@ static void select_ba_subset(const TrackStore& store, const std::vector<Eigen::V
           continue;
         const int tid = store.obs_track_id(obs_id);
         if (store.is_track_valid(tid) && store.track_has_triangulated_xyz(tid) &&
-          track_degree[static_cast<size_t>(tid)] >= 2)
+            track_degree[static_cast<size_t>(tid)] >= 2)
           winners.push_back(tid);
       }
       continue;
@@ -2733,6 +3329,7 @@ static bool retri_skipped_tracks_fixed_pose(
   snapshot_metadata.reference_is_ceres = true;
   snapshot_metadata.tags["backend"] = "ceres";
   snapshot_metadata.tags["only_points_variable"] = "true";
+  configure_pipeline_ba(&ba_in);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
   capture_ba_snapshot_after_solve(snapshot_session, ba_in, &ba_out, ba_ok, snapshot_metadata);
   if (!ba_ok) {
@@ -2762,8 +3359,7 @@ bool build_ba_input_from_store(
     const std::vector<bool>* skip_2deg_image_stable, // nullptr = disabled
     double skip_2deg_min_angle_score, int max_observations_per_track, int* n_skipped_2deg_out,
     int* n_skipped_grid_out, // nullptr = don't report grid-skip count
-    std::vector<int>* observation_id_out,
-    const BARegisteredVisibility* registered_visibility) {
+    std::vector<int>* observation_id_out, const BARegisteredVisibility* registered_visibility) {
   if (!ba_input_out || !point_index_to_track_id_out || !ba_image_index_to_global_out)
     return false;
   const int n_images = store.num_images();
@@ -2834,7 +3430,8 @@ bool build_ba_input_from_store(
   // Per-track BA-window visibility counters. -1 = unseen. Use a flat vector for O(1) access.
   // We also store the first two BA images that see each track (needed for 2-deg check and
   // select_track_observations_for_ba which sorts by view angle).
-  const bool reuse_visibility = registered_visibility && (!image_subset || image_subset->empty()) &&
+  const bool reuse_visibility =
+      registered_visibility && (!image_subset || image_subset->empty()) &&
       registered_visibility->degree.size() == static_cast<size_t>(n_tracks) &&
       registered_visibility->first_image.size() == static_cast<size_t>(n_tracks) &&
       registered_visibility->second_image.size() == static_cast<size_t>(n_tracks);
@@ -2924,19 +3521,18 @@ bool build_ba_input_from_store(
         static_cast<int>((static_cast<int64_t>(n_tracks) * (chunk_index + 1)) / n_chunks);
     // Pass B: process only tracks with BA-window degree >= 2.
     for (int track_id = first_track; track_id < end_track; ++track_id) {
-      const int visible_in_ba = reuse_visibility
-          ? registered_visibility->degree[static_cast<size_t>(track_id)]
-          : static_cast<int>(track_ba_degree[static_cast<size_t>(track_id)]);
-      if (visible_in_ba < 2 ||
-          (reuse_visibility && store.is_track_skip_ba(track_id)))
+      const int visible_in_ba =
+          reuse_visibility ? registered_visibility->degree[static_cast<size_t>(track_id)]
+                           : static_cast<int>(track_ba_degree[static_cast<size_t>(track_id)]);
+      if (visible_in_ba < 2 || (reuse_visibility && store.is_track_skip_ba(track_id)))
         continue;
 
       const int im_a = reuse_visibility
-          ? registered_visibility->first_image[static_cast<size_t>(track_id)]
-          : track_ba_im_a[static_cast<size_t>(track_id)];
+                           ? registered_visibility->first_image[static_cast<size_t>(track_id)]
+                           : track_ba_im_a[static_cast<size_t>(track_id)];
       const int im_b = reuse_visibility
-          ? registered_visibility->second_image[static_cast<size_t>(track_id)]
-          : track_ba_im_b[static_cast<size_t>(track_id)];
+                           ? registered_visibility->second_image[static_cast<size_t>(track_id)]
+                           : track_ba_im_b[static_cast<size_t>(track_id)];
 
       // 2-degree track pruning: only when exactly 2 BA images see the track.
       if (skip_2deg_image_stable && !skip_2deg_image_stable->empty() && visible_in_ba == 2) {
@@ -3073,8 +3669,21 @@ void write_ba_result_back(const BAResult& result, const std::vector<int>& ba_ima
     store->set_track_xyz(track_id, static_cast<float>(p(0)), static_cast<float>(p(1)),
                          static_cast<float>(p(2)));
   }
-  if (cameras_in_out && !result.cameras.empty())
-    *cameras_in_out = result.cameras;
+  if (cameras_in_out && !result.cameras.empty()) {
+    if (cameras_in_out->size() == result.cameras.size()) {
+      for (size_t c = 0; c < result.cameras.size(); ++c) {
+        camera::Intrinsics& current = (*cameras_in_out)[c];
+        if (explicit_intrinsics_fix_mask(current) != 0u)
+          continue;
+        const camera::Intrinsics previous = current;
+        current = result.cameras[c];
+        current.source = previous.source;
+        current.allow_refinement = previous.allow_refinement;
+      }
+    } else {
+      *cameras_in_out = result.cameras;
+    }
+  }
 }
 
 // Log all camera intrinsics at INFO level (called after each global BA)
@@ -3127,7 +3736,8 @@ bool build_ba_input_colmap_local(
     }
   }
   std::sort(seed_track_ids.begin(), seed_track_ids.end());
-  seed_track_ids.erase(std::unique(seed_track_ids.begin(), seed_track_ids.end()), seed_track_ids.end());
+  seed_track_ids.erase(std::unique(seed_track_ids.begin(), seed_track_ids.end()),
+                       seed_track_ids.end());
   if (seed_track_ids.empty())
     return false;
 
@@ -3475,6 +4085,7 @@ bool run_global_ba(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
             << "  build=" << ms_build << "ms  anchor_ba_idx=" << anchor_ba_idx;
   const auto t_ceres0 = Clock::now();
   BAResult ba_out;
+  configure_pipeline_ba(&ba_in, &solver_overrides);
   if (!global_bundle_analytic(ba_in, &ba_out, max_iterations)) {
     LOG(INFO) << "run_global_ba: solver failed";
     return false;
@@ -3566,6 +4177,9 @@ bool run_local_ba(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
   snapshot_metadata.reference_is_ceres = true;
   snapshot_metadata.tags["backend"] = "ceres";
   snapshot_metadata.tags["strategy"] = "window";
+  if (auto* history = fisheye_support_history())
+    history->before_solve(*store, ba_in, ba_image_index_to_global, false);
+  configure_pipeline_ba(&ba_in, &overrides);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
   capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
                                   snapshot_metadata);
@@ -3576,6 +4190,8 @@ bool run_local_ba(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
   LOG(INFO) << "run_local_ba: RMSE=" << ba_out.rmse_px << " px";
   write_ba_result_back(ba_out, ba_image_index_to_global, point_index_to_track_id, store, poses_R,
                        poses_C, nullptr);
+  if (auto* history = fisheye_support_history())
+    history->after_solve(*store, ba_in, ba_image_index_to_global, false);
   // Intrinsics are fixed in local BA, but log current values for tracking.
   log_cameras(cameras, "run_local_ba");
   if (rmse_px_out)
@@ -3644,15 +4260,15 @@ static int reject_outliers_local_colmap(
                             static_cast<double>(tz));
     const Eigen::Vector3d p =
         poses_R[static_cast<size_t>(g)] * (X - poses_C[static_cast<size_t>(g)]);
-    if (p(2) <= 1e-12)
-      return 1e9;
     const int cam_idx = image_to_camera_index[static_cast<size_t>(g)];
+    if (cam_idx < 0 || cam_idx >= static_cast<int>(cameras.size()))
+      return -1.0;
     const camera::Intrinsics& K = cameras[static_cast<size_t>(cam_idx)];
-    const double xn = p(0) / p(2), yn = p(1) / p(2);
-    double xd, yd;
-    camera::apply_distortion(xn, yn, K, &xd, &yd);
-    const double du = static_cast<double>(u_obs) - (K.fx * xd + K.cx);
-    const double dv = static_cast<double>(v_obs) - (K.fy * yd + K.cy);
+    Eigen::Vector2d predicted;
+    if (!camera::project_camera_point(K, p, &predicted))
+      return 1e9;
+    const double du = camera::horizontal_pixel_residual(K, u_obs, predicted.x());
+    const double dv = static_cast<double>(v_obs) - predicted.y();
     return std::sqrt(du * du + dv * dv);
   };
 
@@ -3742,8 +4358,8 @@ static int reject_outliers_local_colmap(
   for (const auto& [g, ba_local] : global_to_ba_local) {
     if (g < 0 || g >= n_global || !registered[static_cast<size_t>(g)])
       continue;
-    const bool is_constant = ba_local < static_cast<int>(fix_pose.size()) &&
-                             fix_pose[static_cast<size_t>(ba_local)];
+    const bool is_constant =
+        ba_local < static_cast<int>(fix_pose.size()) && fix_pose[static_cast<size_t>(ba_local)];
     if (is_constant && !gross_constant)
       continue;
     const bool is_batch = batch_global_set.count(g) > 0;
@@ -3751,13 +4367,14 @@ static int reject_outliers_local_colmap(
     int support = protected_image ? store->image_tri_count(g) : 0;
     if (protected_image && support <= kMinObsProtect)
       continue;
-    const double threshold = is_constant ? constant_cam_gross_outlier_px :
-                             is_batch ? tight_thresh : loose_thresh;
+    const double threshold = is_constant ? constant_cam_gross_outlier_px
+                             : is_batch  ? tight_thresh
+                                         : loose_thresh;
 #ifdef HAVE_CUDA
     const int camera_slot = static_cast<int>(workspace.images.size());
     if (use_gpu) {
-      workspace.images.push_back(make_ba_filter_image(
-          poses_R[g], poses_C[g], cameras[image_to_camera_index[g]]));
+      workspace.images.push_back(
+          make_ba_filter_image(poses_R[g], poses_C[g], cameras[image_to_camera_index[g]]));
       workspace.policies.push_back({g, threshold, is_constant, protected_image, support});
     }
 #endif
@@ -3793,10 +4410,11 @@ static int reject_outliers_local_colmap(
 #ifdef HAVE_CUDA
   if (use_gpu && !workspace.samples.empty()) {
     const auto project_start = std::chrono::steady_clock::now();
-    const bool projected = cuda::project_ba_samples(workspace.samples, workspace.images,
-                                                     &workspace.errors);
-    const double project_ms = std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - project_start).count();
+    const bool projected =
+        cuda::project_ba_samples(workspace.samples, workspace.images, &workspace.errors);
+    const double project_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - project_start)
+            .count();
     size_t mismatches = 0;
     for (size_t i = 0; i < workspace.samples.size(); ++i) {
       const auto& sample = workspace.samples[i];
@@ -3810,8 +4428,8 @@ static int reject_outliers_local_colmap(
       if (!projected || verify_gpu ||
           std::abs(workspace.errors[i] - policy.threshold) <=
               1e-10 * std::max(1.0, std::abs(policy.threshold))) {
-        const bool cpu_reject = is_outlier(compute_error(
-            policy.global_image, sample.u, sample.v, obs.track));
+        const bool cpu_reject =
+            is_outlier(compute_error(policy.global_image, sample.u, sample.v, obs.track));
         if (projected && verify_gpu && cpu_reject != reject)
           ++mismatches;
         reject = cpu_reject;
@@ -3898,6 +4516,9 @@ bool run_local_ba_colmap(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_
   snapshot_metadata.reference_is_ceres = true;
   snapshot_metadata.tags["backend"] = "ceres";
   snapshot_metadata.tags["strategy"] = "colmap";
+  if (auto* history = fisheye_support_history())
+    history->before_solve(*store, ba_in, ba_image_index_to_global, false);
+  configure_pipeline_ba(&ba_in, &overrides);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
   capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
                                   snapshot_metadata);
@@ -3908,6 +4529,8 @@ bool run_local_ba_colmap(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_
   LOG(INFO) << "run_local_ba_colmap: RMSE=" << ba_out.rmse_px << " px";
   write_ba_result_back(ba_out, ba_image_index_to_global, point_index_to_track_id, store, poses_R,
                        poses_C, nullptr);
+  if (auto* history = fisheye_support_history())
+    history->after_solve(*store, ba_in, ba_image_index_to_global, false);
   // Outlier rejection on the local window using updated poses/points.
   // Only variable 3D points (newly triangulated, fix_point=false) are subject to deletion
   // for historical cameras.  Constant (old established) tracks are left for global BA.
@@ -4204,8 +4827,7 @@ bool build_ba_input_batch_neighbor(
   const auto elapsed_ms = [](Clock::time_point t0, Clock::time_point t1) {
     return std::chrono::duration<double, std::milli>(t1 - t0).count();
   };
-  LOG(INFO) << "[timing][local_ba_build] neighbors="
-            << elapsed_ms(t_neighbors0, t_neighbors1)
+  LOG(INFO) << "[timing][local_ba_build] neighbors=" << elapsed_ms(t_neighbors0, t_neighbors1)
             << "ms points=" << elapsed_ms(t_neighbors1, t_points1)
             << "ms observations=" << elapsed_ms(t_points1, t_observations1) << "ms";
   return !ba.observations.empty();
@@ -4269,6 +4891,9 @@ bool run_local_ba_batch_neighbor(
   snapshot_metadata.tags["backend"] = "ceres";
   snapshot_metadata.tags["strategy"] = "batch_neighbor";
   const auto t_solve0 = Clock::now();
+  if (auto* history = fisheye_support_history())
+    history->before_solve(*store, ba_in, ba_image_index_to_global, false);
+  configure_pipeline_ba(&ba_in, &overrides);
   const bool ba_ok = global_bundle_analytic(ba_in, &ba_out, max_iterations);
   const auto t_solve1 = Clock::now();
   capture_ba_snapshot_after_solve(overrides.snapshot_session, ba_in, &ba_out, ba_ok,
@@ -4281,6 +4906,8 @@ bool run_local_ba_batch_neighbor(
   const auto t_write0 = Clock::now();
   write_ba_result_back(ba_out, ba_image_index_to_global, point_index_to_track_id, store, poses_R,
                        poses_C, nullptr);
+  if (auto* history = fisheye_support_history())
+    history->after_solve(*store, ba_in, ba_image_index_to_global, false);
   const auto t_write1 = Clock::now();
 
   // Outlier rejection: batch cameras — MAD tight thresh on all tracks; constant cameras — optional
@@ -4314,7 +4941,7 @@ bool run_local_ba_batch_neighbor(
   return true;
 }
 
-bool run_local_ba_dispatch(const LocalBAOptions& opts, int anchor_image, int scene_num_registered,
+static bool run_local_ba_dispatch_impl(const LocalBAOptions& opts, int anchor_image, int scene_num_registered,
                            TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
                            std::vector<Eigen::Vector3d>* poses_C,
                            const std::vector<bool>& registered,
@@ -4352,6 +4979,22 @@ bool run_local_ba_dispatch(const LocalBAOptions& opts, int anchor_image, int sce
     LOG(ERROR) << "run_local_ba_dispatch: unknown LocalBAStrategy";
     return false;
   }
+}
+
+bool run_local_ba_dispatch(const LocalBAOptions& opts, int anchor_image, int scene_num_registered,
+                           TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
+                           std::vector<Eigen::Vector3d>* poses_C,
+                           const std::vector<bool>& registered,
+                           const std::vector<int>& image_to_camera_index,
+                           const std::vector<camera::Intrinsics>& cameras,
+                           const std::vector<int>& batch, const std::vector<int>& new_track_ids,
+                           const BASolverOverrides& ov, double* rmse_px_out) {
+  const bool ok = run_local_ba_dispatch_impl(opts, anchor_image, scene_num_registered, store,
+                                             poses_R, poses_C, registered, image_to_camera_index,
+                                             cameras, batch, new_track_ids, ov, rmse_px_out);
+  if (auto* history = fisheye_support_history())
+    history->finish_local(*store);
+  return ok;
 }
 
 // ── Track structure diagnostics (called on BA failure to understand JtJ degeneracy) ──────────
@@ -4569,6 +5212,7 @@ static bool run_alternating_ba(
         ba_in.num_threads = ceres_num_threads;
 
       BAResult ba_out;
+      configure_pipeline_ba(&ba_in);
       if (!global_bundle_analytic(ba_in, &ba_out, inner_iters) || !ba_out.success) {
         LOG(WARNING) << "  [alternating_ba] outer=" << outer << " step A failed";
         break;
@@ -4608,6 +5252,7 @@ static bool run_alternating_ba(
         ba_in.num_threads = ceres_num_threads;
 
       BAResult ba_out;
+      configure_pipeline_ba(&ba_in);
       if (!global_bundle_analytic(ba_in, &ba_out, inner_iters) || !ba_out.success) {
         LOG(WARNING) << "  [alternating_ba] outer=" << outer << " step B failed";
         break;
@@ -4639,7 +5284,85 @@ static bool run_alternating_ba(
   return any_success;
 }
 
-bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
+namespace {
+using PipelineBAHook = std::function<void(bool global, bool success)>;
+thread_local PipelineBAHook* g_pipeline_ba_hook = nullptr;
+thread_local std::function<void()>* g_pipeline_before_ba = nullptr;
+
+class PipelineHooks {
+public:
+  PipelineHooks(const IncrementalSfMOptions& opts, TrackStore* store,
+                const std::vector<Eigen::Matrix3d>* R, const std::vector<Eigen::Vector3d>* C,
+                const std::vector<bool>* registered)
+      : store_(store), R_(R), C_(C), registered_(registered), previous_(g_pipeline_ba_hook),
+        previous_seed_(sfm_random_seed()) {
+    set_sfm_random_seed(opts.track_mode.random_seed);
+    if (!opts.track_mode.pose_snapshot_path.empty()) {
+      out_.open(opts.track_mode.pose_snapshot_path);
+      if (!out_)
+        LOG(ERROR) << "Cannot open pose snapshot file " << opts.track_mode.pose_snapshot_path;
+    }
+    callback_ = [this](bool global, bool success) {
+      if (after_ba)
+        after_ba(global, success);
+      if (global)
+        write("global_ba", -1, success);
+    };
+    g_pipeline_ba_hook = &callback_;
+    previous_before_ = g_pipeline_before_ba;
+    g_pipeline_before_ba = &before_ba;
+  }
+  ~PipelineHooks() {
+    g_pipeline_ba_hook = previous_;
+    g_pipeline_before_ba = previous_before_;
+    set_sfm_random_seed(previous_seed_);
+  }
+  void write(const char* event, int image = -1, bool success = true) {
+    if (!out_.is_open())
+      return;
+    nlohmann::json j;
+    j["event"] = event;
+    j["image"] = image;
+    j["success"] = success;
+    j["elapsed_s"] =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - start_).count();
+    j["points"] = store_->num_triangulated_tracks();
+    nlohmann::json images = nlohmann::json::array();
+    for (size_t i = 0; i < registered_->size(); ++i) {
+      if (!(*registered_)[i])
+        continue;
+      std::vector<double> r;
+      for (int a = 0; a < 3; ++a)
+        for (int b = 0; b < 3; ++b)
+          r.push_back((*R_)[i](a, b));
+      images.push_back({{"image", i},
+                        {"R", r},
+                        {"C", {(*C_)[i](0), (*C_)[i](1), (*C_)[i](2)}},
+                        {"observations", store_->image_tri_count(static_cast<int>(i))}});
+    }
+    j["registered"] = images.size();
+    j["images"] = std::move(images);
+    out_ << j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";
+    out_.flush();
+  }
+  PipelineBAHook after_ba;
+  std::function<void()> before_ba;
+
+private:
+  TrackStore* store_;
+  const std::vector<Eigen::Matrix3d>* R_;
+  const std::vector<Eigen::Vector3d>* C_;
+  const std::vector<bool>* registered_;
+  PipelineBAHook* previous_;
+  std::function<void()>* previous_before_ = nullptr;
+  int previous_seed_;
+  PipelineBAHook callback_;
+  std::ofstream out_;
+  std::chrono::steady_clock::time_point start_ = std::chrono::steady_clock::now();
+};
+} // namespace
+
+static bool run_ba_with_outlier_detection_impl(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
                                    std::vector<Eigen::Vector3d>* poses_C,
                                    const std::vector<bool>& registered,
                                    const std::vector<int>& image_to_camera_index,
@@ -4648,6 +5371,9 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
                                    double* rmse_px_out, int initial_pair_im1_global,
                                    BASnapshotSession* snapshot_session,
                                    cuda::BAOutlierFilter* gpu_filter, bool verify_gpu_filter) {
+  std::unique_ptr<PipelineCameraModeScope> standalone_mode;
+  if (!g_pipeline_camera_mode && cameras)
+    standalone_mode = std::make_unique<PipelineCameraModeScope>(opts, *cameras);
   using Clock = std::chrono::steady_clock;
   BAPhaseTimings timing; // Also reports failed/early-return calls.
   double rmse = 0.0;
@@ -4681,10 +5407,14 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
   }
   const std::vector<bool>* p_image_stable_2deg =
       opts.global_ba.skip_2degree_tracks ? &precomputed_image_stable_2deg : nullptr;
-  // Per-camera intrinsics fix-mask only depends on registered/image_to_camera_index/camera count
-  // in this BA call; reuse across all fallback rounds.
-  const std::vector<uint32_t> per_cam_masks = opts.intrinsics.fix_masks_per_camera(
-      registered, image_to_camera_index, static_cast<int>(cameras->size()));
+  // Candidate timing comes from registered-image counts; late parameters also
+  // need information-matrix and holdout support. Reuse across fallback rounds.
+  const std::vector<uint32_t> per_cam_masks =
+      store ? opts.intrinsics.fix_masks_per_camera(registered, image_to_camera_index,
+                                                   static_cast<int>(cameras->size()), *store,
+                                                   *cameras, *poses_R, *poses_C)
+            : opts.intrinsics.fix_masks_per_camera(registered, image_to_camera_index,
+                                                   static_cast<int>(cameras->size()));
 
   // Grid-NMS BA subset selection: recompute every ba_grid_reselect_every_n calls.
   BARegisteredVisibility selected_visibility;
@@ -4743,8 +5473,7 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
   // Synchronize the changed part of a cached BA graph after outlier rejection. This is
   // O(num_cached_points + num_cached_observations), instead of rebuilding from the full store.
   const auto sync_cached_ba_graph = [&]() -> bool {
-    if (!gba_cache.valid ||
-        gba_cache.observation_id.size() != gba_cache.ba_in.observations.size())
+    if (!gba_cache.valid || gba_cache.observation_id.size() != gba_cache.ba_in.observations.size())
       return false;
 
     const size_t n_old_points = gba_cache.point_index_to_track_id.size();
@@ -4821,13 +5550,11 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     const auto t_input = Clock::now();
 
     // Decide rebuild vs. incremental-update.
-    const int cache_obs_before = gba_cache.valid
-                                     ? static_cast<int>(gba_cache.ba_in.observations.size())
-                                     : 0;
-    const float rej_rate =
-        (cache_obs_before > 0)
-            ? static_cast<float>(last_rejected_count) / static_cast<float>(cache_obs_before)
-            : 1.0f;
+    const int cache_obs_before =
+        gba_cache.valid ? static_cast<int>(gba_cache.ba_in.observations.size()) : 0;
+    const float rej_rate = (cache_obs_before > 0) ? static_cast<float>(last_rejected_count) /
+                                                        static_cast<float>(cache_obs_before)
+                                                  : 1.0f;
     bool do_rebuild = force_rebuild || !gba_cache.valid;
     if (!do_rebuild && last_rejected_count > 0) {
       // Prefer compacting the cached graph. If the cache cannot be synchronized safely,
@@ -4845,15 +5572,14 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
       gba_cache.observation_id.clear();
       gba_cache.n_skipped_2deg = 0;
       gba_cache.n_skipped_grid = 0;
-      if (!build_ba_input_from_store(*store, *poses_R, *poses_C, registered, image_to_camera_index,
-                                     *cameras, nullptr, &gba_cache.ba_image_index_to_global,
-                                     &gba_cache.ba_in, &gba_cache.point_index_to_track_id,
-                                     p_image_stable_2deg,
-                                     opts.global_ba.skip_2degree_min_angle_score,
-                                     opts.global_ba.max_observations_per_track,
-                                     &gba_cache.n_skipped_2deg, &gba_cache.n_skipped_grid,
-                                     &gba_cache.observation_id,
-                                     selected_visibility_available ? &selected_visibility : nullptr)) {
+      if (!build_ba_input_from_store(
+              *store, *poses_R, *poses_C, registered, image_to_camera_index, *cameras, nullptr,
+              &gba_cache.ba_image_index_to_global, &gba_cache.ba_in,
+              &gba_cache.point_index_to_track_id, p_image_stable_2deg,
+              opts.global_ba.skip_2degree_min_angle_score,
+              opts.global_ba.max_observations_per_track, &gba_cache.n_skipped_2deg,
+              &gba_cache.n_skipped_grid, &gba_cache.observation_id,
+              selected_visibility_available ? &selected_visibility : nullptr)) {
         CHECK(false) << "Failed to build BA input from store";
         return false;
       }
@@ -4975,22 +5701,61 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
               << " points (" << gba_cache.n_skipped_2deg << " 2deg-skip, "
               << gba_cache.n_skipped_grid << " grid-skip), " << ba.observations.size()
               << " obs, max_iter=" << effective_max_iter << "  anchor_ba_idx=" << anchor_ba_idx;
-    const bool capture_ba_snapshot =
-        snapshot_session && snapshot_session->enabled() &&
-        (snapshot_session->max_cases <= 0 ||
-         snapshot_session->next_case < snapshot_session->max_cases);
+    const bool capture_ba_snapshot = snapshot_session && snapshot_session->enabled() &&
+                                     (snapshot_session->max_cases <= 0 ||
+                                      snapshot_session->next_case < snapshot_session->max_cases);
+    configure_pipeline_ba(&ba, &ov);
     // `ba` is overwritten with the solution below, so the problem must be copied first.
     BAProblem snapshot_problem;
     if (capture_ba_snapshot)
       snapshot_problem = make_ba_problem(ba);
     const auto t_ceres0 = Clock::now();
     BAResult ba_out;
+    if (auto* history = fisheye_support_history())
+      history->before_solve(*store, ba, gba_cache.ba_image_index_to_global, true);
     const bool step_ok = global_bundle_analytic(ba, &ba_out, opts.global_ba.max_iterations);
     // Includes graph conversion, transfers and solver work; not GPU-kernel-only time.
     timing.solve_call += BAPhaseTimings::elapsed_ms(t_ceres0);
     const int ms_ceres = static_cast<int>(
         std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t_ceres0).count());
     LOG(INFO) << "run_global_ba: RMSE=" << ba_out.rmse_px << " px  ceres=" << ms_ceres << "ms";
+
+    // The solver retries camera-aware BA without unprojectable observations. Only delete
+    // observations that are also unprojectable in the state retained by this pipeline:
+    // the restored input after failure, or the accepted solution after a successful retry.
+    const std::vector<int>& reported_invalid =
+        step_ok ? ba_out.excluded_observation_indices : ba_out.invalid_observation_indices;
+    if (!reported_invalid.empty()) {
+      BAInput accepted;
+      const BAInput* retained = &ba;
+      if (step_ok) {
+        accepted.poses_R = ba_out.poses_R;
+        accepted.poses_C = ba_out.poses_C;
+        accepted.points3d = ba_out.points3d;
+        accepted.cameras = ba_out.cameras.empty() ? ba.cameras : ba_out.cameras;
+        accepted.image_camera_index = ba.image_camera_index;
+        accepted.observations = ba.observations;
+        retained = &accepted;
+      }
+      int removed_invalid = 0;
+      for (const int ba_obs_index : reported_invalid) {
+        if (ba_obs_index < 0 ||
+            static_cast<size_t>(ba_obs_index) >= gba_cache.observation_id.size())
+          continue;
+        const int obs_id = gba_cache.observation_id[static_cast<size_t>(ba_obs_index)];
+        if (obs_id < 0 || !store->is_obs_valid(obs_id))
+          continue;
+        if (ba_observation_projectable(*retained, ba_obs_index))
+          continue;
+        store->mark_observation_deleted(obs_id);
+        ++removed_invalid;
+      }
+      if (removed_invalid > 0) {
+        last_rejected_count += removed_invalid;
+        LOG(WARNING) << "run_global_ba: removed " << removed_invalid
+                     << " invalid pixel-domain observations reported by BA";
+      }
+    }
 
     if (step_ok) {
       const auto t_writeback = Clock::now();
@@ -5006,6 +5771,8 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
       // Write results back to the external state (store XYZ, poses_R/C, cameras).
       write_ba_result_back(ba_out, gba_cache.ba_image_index_to_global,
                            gba_cache.point_index_to_track_id, store, poses_R, poses_C, cameras);
+      if (auto* history = fisheye_support_history())
+        history->after_solve(*store, ba, gba_cache.ba_image_index_to_global, true);
       timing.writeback += BAPhaseTimings::elapsed_ms(t_writeback);
       log_cameras(*cameras, "run_global_ba");
       rmse = ba_out.rmse_px;
@@ -5065,11 +5832,15 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
 #ifdef HAVE_CUDA
     cuda::BAFilterStatistics gpu_stats;
     gpu_projection_ready = false;
-    if (gpu_filter && num_registered >= 100) {
+    const bool scene_needs_cpu_depth =
+        cameras && std::any_of(cameras->begin(), cameras->end(), [](const camera::Intrinsics& K) {
+          return K.is_fisheye() || K.is_equirectangular();
+        });
+    if (gpu_filter && num_registered >= 100 && !scene_needs_cpu_depth) {
       const auto t0 = Clock::now();
-      gpu_projection_ready = project_scene_on_gpu(*gpu_filter, *store, *poses_R, *poses_C,
-                                                  registered, image_to_camera_index, *cameras,
-                                                  &filter_images, &gpu_stats);
+      gpu_projection_ready =
+          project_scene_on_gpu(*gpu_filter, *store, *poses_R, *poses_C, registered,
+                               image_to_camera_index, *cameras, &filter_images, &gpu_stats);
       timing.collect += BAPhaseTimings::elapsed_ms(t0);
       add_ms_u(&ms_collect_reproj, t0, Clock::now());
       if (!gpu_projection_ready) {
@@ -5084,8 +5855,8 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
 #endif
     if (use_cpu) {
       const auto t0 = Clock::now();
-      const auto errs = collect_reproj_errors(*store, *poses_R, *poses_C, registered,
-                                             *cameras, image_to_camera_index, cache_out);
+      const auto errs = collect_reproj_errors(*store, *poses_R, *poses_C, registered, *cameras,
+                                              image_to_camera_index, cache_out);
       timing.collect += BAPhaseTimings::elapsed_ms(t0);
       add_ms_u(&ms_collect_reproj, t0, Clock::now());
       const auto t_statistics = Clock::now();
@@ -5094,7 +5865,8 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     }
 #ifdef HAVE_CUDA
     if (gpu_projection_ready && verify_gpu_filter) {
-      LOG(INFO) << "[gpu_ba_filter] verify statistics count_match=" << (stats.count == gpu_stats.count)
+      LOG(INFO) << "[gpu_ba_filter] verify statistics count_match="
+                << (stats.count == gpu_stats.count)
                 << " median_delta=" << (gpu_stats.median - stats.median)
                 << " mad_delta=" << (gpu_stats.mad - stats.mad);
     }
@@ -5104,7 +5876,7 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     if (stats.count > 0) {
       const double sigma = 1.4826 * stats.mad;
       const double delta = std::max(opts.outlier.huber_delta_lo_px,
-                                   std::min(opts.outlier.huber_delta_hi_px, 1.345 * sigma));
+                                    std::min(opts.outlier.huber_delta_hi_px, 1.345 * sigma));
       ov->huber_loss_delta = std::max(delta, 4.0);
       LOG(INFO) << "  [ba_outlier] Huber \xce\xb4=" << ov->huber_loss_delta << " px";
     } else {
@@ -5263,26 +6035,33 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     auto t_r0 = Clock::now();
     const auto cpu_reproject = [&]() {
       return reject_outliers_multiview(store, *poses_R, *poses_C, registered, *cameras,
-                                        image_to_camera_index, outlier_threshold, &reprojection_cache);
+                                       image_to_camera_index, outlier_threshold,
+                                       &reprojection_cache);
     };
 #ifdef HAVE_CUDA
-    rejected += apply_filter("reprojection", gpu_projection_ready &&
-        gpu_filter->reprojection(outlier_threshold, &gpu_deletions), false, cpu_reproject);
+    rejected += apply_filter("reprojection",
+                             gpu_projection_ready &&
+                                 gpu_filter->reprojection(outlier_threshold, &gpu_deletions),
+                             false, cpu_reproject);
 #else
     rejected += cpu_reproject();
 #endif
     auto t_r1 = Clock::now();
     const auto cpu_angle = [&]() {
       return reject_outliers_angle_multiview(store, *poses_R, *poses_C, registered,
-                                             opts.outlier.min_angle_deg, opts.outlier.max_angle_deg);
+                                             opts.outlier.min_angle_deg,
+                                             opts.outlier.max_angle_deg);
     };
 #ifdef HAVE_CUDA
     if (opts.outlier.min_angle_deg > 0) {
       constexpr double radians_per_degree = 3.141592653589793 / 180.0;
-      rejected += apply_filter("angle", gpu_projection_ready &&
-          gpu_filter->angle(*store, std::cos(opts.outlier.min_angle_deg * radians_per_degree),
-                             std::cos(opts.outlier.max_angle_deg * radians_per_degree),
-                             &gpu_deletions), false, cpu_angle);
+      rejected += apply_filter(
+          "angle",
+          gpu_projection_ready &&
+              gpu_filter->angle(*store, std::cos(opts.outlier.min_angle_deg * radians_per_degree),
+                                std::cos(opts.outlier.max_angle_deg * radians_per_degree),
+                                &gpu_deletions),
+          false, cpu_angle);
     }
 #else
     rejected += cpu_angle();
@@ -5290,11 +6069,14 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     auto t_r2 = Clock::now();
     const auto cpu_depth = [&]() {
       return reject_outliers_depth(store, *poses_R, *poses_C, registered,
-                                   opts.outlier.max_depth_factor);
+                                   opts.outlier.max_depth_factor, cameras, &image_to_camera_index);
     };
 #ifdef HAVE_CUDA
-    rejected += apply_filter("depth", gpu_projection_ready &&
-        gpu_filter->depth(*store, opts.outlier.max_depth_factor, &gpu_deletions), true, cpu_depth);
+    rejected +=
+        apply_filter("depth",
+                     gpu_projection_ready &&
+                         gpu_filter->depth(*store, opts.outlier.max_depth_factor, &gpu_deletions),
+                     true, cpu_depth);
 #else
     rejected += cpu_depth();
 #endif
@@ -5320,8 +6102,7 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
     // 3000 imgs (10.5M obs): max(100, 2100) = 2100 → ~2-3 fewer rounds per global BA call.
     last_rejected_count = rejected;
     const int dynamic_min_for_retry =
-        std::max(opts.outlier.min_for_retry,
-                 static_cast<int>(total_valid_obs_before * 0.0002));
+        std::max(opts.outlier.min_for_retry, static_cast<int>(total_valid_obs_before * 0.0002));
     if (rejected < std::max(1, dynamic_min_for_retry))
       break;
   }
@@ -5356,6 +6137,71 @@ bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3
   return ok;
 }
 
+bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
+                                   std::vector<Eigen::Vector3d>* poses_C,
+                                   const std::vector<bool>& registered,
+                                   const std::vector<int>& image_to_camera_index,
+                                   std::vector<camera::Intrinsics>* cameras, int anchor_image,
+                                   int num_registered, const IncrementalSfMOptions& opts,
+                                   double* rmse_px_out, int initial_pair_im1_global,
+                                   BASnapshotSession* snapshot_session,
+                                   cuda::BAOutlierFilter* gpu_filter, bool verify_gpu_filter) {
+  if (g_pipeline_before_ba && *g_pipeline_before_ba)
+    (*g_pipeline_before_ba)();
+  const bool ok = run_ba_with_outlier_detection_impl(store, poses_R, poses_C, registered, image_to_camera_index, cameras, anchor_image, num_registered, opts, rmse_px_out, initial_pair_im1_global, snapshot_session, gpu_filter, verify_gpu_filter);
+  if (auto* history = fisheye_support_history())
+    history->finish_global(*store, registered);
+  if (g_pipeline_ba_hook)
+    (*g_pipeline_ba_hook)(true, ok);
+  return ok;
+}
+
+bool run_ba_with_outlier_detection(TrackStore* store, std::vector<Eigen::Matrix3d>* poses_R,
+                                   std::vector<Eigen::Vector3d>* poses_C,
+                                   const std::vector<bool>& registered,
+                                   const std::vector<int>& image_to_camera_index,
+                                   std::vector<camera::Intrinsics>* cameras, int anchor_image,
+                                   int num_registered, const IncrementalSfMOptions& opts,
+                                   double* rmse_px_out, int initial_pair_im1_global) {
+  return run_ba_with_outlier_detection(store, poses_R, poses_C, registered, image_to_camera_index,
+                                       cameras, anchor_image, num_registered, opts, rmse_px_out,
+                                       initial_pair_im1_global, nullptr, nullptr, false);
+}
+
+namespace {
+bool run_fixed_initial_pair(
+    TrackStore* store, const std::vector<camera::Intrinsics>& cameras,
+    const std::vector<int>& image_to_camera_index, const IncrementalSfMOptions& opts,
+    uint32_t* initial_im0_out, uint32_t* initial_im1_out,
+    std::vector<Eigen::Matrix3d>* poses_R_out, std::vector<Eigen::Vector3d>* poses_C_out,
+    std::vector<bool>* registered_out, BASnapshotSession* snapshot_session,
+    std::vector<camera::Intrinsics>* cameras_in_out) {
+  const auto& mode = opts.track_mode;
+  const int im0 = mode.initial_image0;
+  const int im1 = mode.initial_image1;
+  if (!store || im0 < 0 || im1 < 0 || im0 == im1 || im0 >= store->num_images() ||
+      im1 >= store->num_images()) {
+    LOG(ERROR) << "Invalid specified initial pair (" << im0 << ", " << im1 << ")";
+    return false;
+  }
+  for (double median : build_init_median_angle_schedule(opts.init.min_median_angle_deg)) {
+    auto trial = try_initial_pair_candidate(
+        *store, im0, im1, cameras, image_to_camera_index, opts.init.min_tracks_for_intital_pair,
+        opts.init.min_num_inliers, opts.init.max_forward_motion, 10.0, 4.0,
+        opts.init.min_angle_deg, 120.0, median, snapshot_session,
+        mode.has_initial_poses ? &mode.initial_poses : nullptr);
+    if (trial.success)
+      return commit_initial_pair_trial(store, im0, im1, trial, median, image_to_camera_index,
+                                       initial_im0_out, initial_im1_out, poses_R_out, poses_C_out,
+                                       registered_out, cameras_in_out);
+  }
+  LOG(ERROR) << "Specified initial pair (" << im0 << ", " << im1
+             << ") failed; no other pair will be tried";
+  return false;
+}
+
+} // namespace
+
 bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                                   const std::string& pairs_json_path, const std::string& geo_dir,
                                   std::vector<camera::Intrinsics>* cameras,
@@ -5374,10 +6220,26 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     LOG(INFO) << "run_incremental_sfm_pipeline: omp_num_threads=" << opts.omp_num_threads;
   }
 
+  PipelineHooks pipeline_hooks(opts, store_out, poses_R_out, poses_C_out, registered_out);
   ViewGraph view_graph;
-  if (!load_track_store_from_idc(tracks_idc_path, store_out, nullptr, &view_graph)) {
+  std::vector<uint32_t> input_image_indices;
+  const bool check_image_order = opts.track_mode.mode == TrackMode::kIncremental;
+  if (!load_track_store_from_idc(tracks_idc_path, store_out,
+                                 check_image_order ? &input_image_indices : nullptr, &view_graph)) {
     LOG(ERROR) << "run_incremental_sfm_pipeline: failed to load tracks from " << tracks_idc_path;
     return false;
+  }
+  if (check_image_order) {
+    bool ordered = input_image_indices.empty() ||
+                   static_cast<int>(input_image_indices.size()) == store_out->num_images();
+    for (size_t i = 0; ordered && i < input_image_indices.size(); ++i)
+      ordered = input_image_indices[i] == i;
+    for (int c : image_to_camera_index)
+      ordered = ordered && c >= 0 && static_cast<size_t>(c) < cameras->size();
+    if (!ordered) {
+      LOG(ERROR) << "--track-mode incremental: image order or camera mapping is inconsistent";
+      return false;
+    }
   }
   cuda::BAOutlierFilter* gpu_filter = nullptr;
   bool verify_gpu_filter = false;
@@ -5402,6 +6264,56 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   poses_R_out->resize(static_cast<size_t>(n_images));
   poses_C_out->resize(static_cast<size_t>(n_images));
   registered_out->resize(static_cast<size_t>(n_images), false);
+
+  std::string camera_contract_reason;
+  if (!check_default_sfm_camera_contract(*cameras, nullptr, nullptr, &camera_contract_reason)) {
+    LOG(ERROR) << "run_incremental_sfm_pipeline: " << camera_contract_reason;
+    return false;
+  }
+
+  if (opts.track_mode.mode == TrackMode::kIncremental) {
+    const bool all_fisheye =
+        !cameras->empty() &&
+        std::all_of(cameras->begin(), cameras->end(), [](const camera::Intrinsics& K) {
+          return K.is_fisheye() && !K.is_equirectangular();
+        });
+    if (!all_fisheye) {
+      LOG(ERROR) << "--track-mode incremental requires a project with only fisheye cameras";
+      return false;
+    }
+    if (opts.refine_logical_tracks) {
+      LOG(ERROR) << "--track-mode incremental conflicts with --logical-tracks";
+      return false;
+    }
+  }
+  const bool incremental_mode = opts.track_mode.mode == TrackMode::kIncremental;
+  if (opts.pinhole_direct_match) {
+    std::string reason;
+    if (!check_fisheye_final_refinement(*cameras, !incremental_mode, &reason, true)) {
+      LOG(ERROR) << reason;
+      return false;
+    }
+  }
+  if (opts.calibrated_tracks) {
+    std::string reason;
+    for (const auto& K : *cameras)
+      if (K.is_equirectangular())
+        reason = "--calibrated-tracks does not support equirectangular panoramas";
+    if (reason.empty() && incremental_mode)
+      reason = "--calibrated-tracks requires --track-mode prebuilt";
+    if (reason.empty())
+      check_final_postprocessing(*cameras, true, &reason);
+    if (!reason.empty()) {
+      LOG(ERROR) << reason;
+      return false;
+    }
+  }
+  if (opts.final_refinement.auto_intrinsics &&
+      (opts.pinhole_direct_match || opts.calibrated_tracks)) {
+    LOG(ERROR) << "--final-refinement-auto-intrinsics on is only for default-strategy runs; "
+                  "it conflicts with --pinhole-direct-match and --calibrated-tracks";
+    return false;
+  }
 
   BASnapshotSession snapshot_session;
   if (!opts.global_ba.ba_snapshot_dir.empty()) {
@@ -5429,27 +6341,400 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     LOG(INFO) << "run_incremental_sfm_pipeline: using embedded view graph from tracks IDC ("
               << view_graph.num_pairs() << " pairs)";
   }
+  PipelineCameraModeScope camera_mode_scope(opts, *cameras);
+  const bool camera_aware_project =
+      opts.calibrated_tracks || opts.pinhole_direct_match ||
+      std::any_of(cameras->begin(), cameras->end(), [](const camera::Intrinsics& K) {
+        return K.is_fisheye() || K.is_equirectangular();
+      });
+  const bool non_brown_project =
+      std::any_of(cameras->begin(), cameras->end(), [](const camera::Intrinsics& K) {
+        return K.is_fisheye() || K.is_equirectangular();
+      });
+  view_graph.set_prefer_essential(non_brown_project || opts.calibrated_tracks ||
+                                  opts.pinhole_direct_match);
   // Always capture anchor internally; caller's output pointers may be null.
   uint32_t local_im0 = 0, local_im1 = 0;
   uint32_t* im0_ptr = &local_im0;
   uint32_t* im1_ptr = &local_im1;
-  if (!run_initial_pair_loop(view_graph, store_out, *cameras, image_to_camera_index,
-                             opts.init.min_tracks_for_intital_pair,
-                             opts.init.min_num_inliers,
-                             opts.init.max_forward_motion,
-                             opts.init.min_angle_deg,
-                             opts.init.min_median_angle_deg,
-                             im0_ptr, im1_ptr, poses_R_out, poses_C_out, registered_out,
-                             opts.init.max_first_images, opts.init.max_second_images,
-                             &snapshot_session)) {
+  const bool final_refinement_enabled = opts.final_refinement.enabled();
+  FisheyeInitialTracks refinement_initial_tracks;
+  FisheyeSupportHistory refinement_history;
+  FisheyeRefinementContext refinement_ctx;
+  struct RefinementHistoryScope {
+    FisheyeSupportHistory* previous = fisheye_support_history();
+    bool active = false;
+    ~RefinementHistoryScope() {
+      if (active)
+        set_fisheye_support_history(previous);
+    }
+  } refinement_scope;
+  auto finish_refinement = [&]() -> bool {
+    if (!final_refinement_enabled)
+      return true;
+    const auto& options = opts.final_refinement;
+    if (options.resume_checkpoint.empty()) {
+      refinement_ctx.initial0 = static_cast<int>(local_im0);
+      refinement_ctx.initial1 = static_cast<int>(local_im1);
+    }
+    std::string checkpoint = options.save_checkpoint;
+    if (checkpoint.empty() && options.resume_checkpoint.empty() && !options.output_dir.empty())
+      checkpoint = (std::filesystem::path(options.output_dir) / "checkpoint").string();
+    if (!checkpoint.empty() && !save_fisheye_refinement_checkpoint(checkpoint, refinement_ctx)) {
+      LOG(ERROR) << "Failed to save final refinement checkpoint to " << checkpoint;
+      return false;
+    }
+    if (options.stop_after_checkpoint) {
+      LOG(INFO) << "Stopped after saving final refinement checkpoint " << checkpoint;
+      return true;
+    }
+    if (options.reregistration == "off" && options.high_precision == "off" && !options.ba_only)
+      return true;
+    return run_fisheye_final_refinement(options, refinement_ctx);
+  };
+  auto record_refinement_support = [&](int im) {
+    auto& h = refinement_history.images[static_cast<size_t>(im)];
+    const auto& k = (*cameras)[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
+    std::unordered_set<int> points;
+    std::bitset<64> cells;
+    h.committed = 0;
+    for (int o : store_out->image_all_obs_ids_view(im)) {
+      const int t = store_out->obs_track_id(o);
+      if (!store_out->is_obs_valid(o) || !store_out->is_track_valid(t) ||
+          !store_out->track_has_triangulated_xyz(t))
+        continue;
+      ++h.committed;
+      points.insert(t);
+      const double w = k.width > 0 ? k.width : std::max(1.0, 2.0 * k.cx);
+      const double ht = k.height > 0 ? k.height : std::max(1.0, 2.0 * k.cy);
+      const int x = std::clamp(static_cast<int>(store_out->obs_u(o) / w * 8), 0, 7);
+      const int y = std::clamp(static_cast<int>(store_out->obs_v(o) / ht * 8), 0, 7);
+      cells.set(static_cast<size_t>(y * 8 + x));
+    }
+    h.committed_points = static_cast<int>(points.size());
+    h.committed_cells = static_cast<int>(cells.count());
+    h.max_observations = h.committed;
+  };
+
+  if (final_refinement_enabled) {
+    std::string reason;
+    if (!check_final_postprocessing(*cameras, opts.track_mode.mode == TrackMode::kPrebuilt,
+                                    &reason)) {
+      LOG(ERROR) << reason;
+      return false;
+    }
+    const auto& fo = opts.final_refinement;
+    if (fo.ba_only && (fo.reregistration == "on" || fo.high_precision == "on")) {
+      LOG(ERROR) << "--final-refinement-ba-only cannot be combined with re-registration or "
+                    "high-precision refinement";
+      return false;
+    }
+    if (fo.stop_after_checkpoint && fo.save_checkpoint.empty() &&
+        (fo.output_dir.empty() || !fo.resume_checkpoint.empty())) {
+      LOG(ERROR) << "--final-refinement-stop-after-save requires a checkpoint directory";
+      return false;
+    }
+    refinement_ctx.matches_path = opts.verified_matches_path.empty()
+                                      ? verified_matches_path_from_tracks(tracks_idc_path)
+                                      : opts.verified_matches_path;
+    if (!std::filesystem::exists(refinement_ctx.matches_path)) {
+      LOG(ERROR) << "Final refinement requires verified matches at " << refinement_ctx.matches_path
+                 << "; supply --verified-matches or rebuild the graph with isat_tracks "
+                    "--verified-matches-only";
+      return false;
+    }
+    refinement_initial_tracks.capture(*store_out);
+    refinement_history.init(n_images);
+    refinement_ctx.store = store_out;
+    refinement_ctx.R = poses_R_out;
+    refinement_ctx.C = poses_C_out;
+    refinement_ctx.registered = registered_out;
+    refinement_ctx.cameras = cameras;
+    refinement_ctx.image_to_camera = &image_to_camera_index;
+    refinement_ctx.view_graph = &view_graph;
+    refinement_ctx.geo_dir = geo_dir;
+    refinement_ctx.threads = opts.omp_num_threads > 0 ? opts.omp_num_threads : omp_get_max_threads();
+    refinement_ctx.ba_threads = opts.global_ba.solver_overrides.num_threads;
+    refinement_ctx.max_observations_per_track = opts.global_ba.max_observations_per_track;
+    refinement_ctx.grid_subset = opts.global_ba.ba_grid_subset;
+    refinement_ctx.grid_target = opts.global_ba.ba_grid_target_per_image;
+    refinement_ctx.skip_2degree = opts.global_ba.skip_2degree_tracks;
+    refinement_ctx.optimize_intrinsics = opts.global_ba.optimize_intrinsics;
+    refinement_ctx.max_registered_images = opts.max_registered_images;
+    refinement_ctx.initial_tracks = &refinement_initial_tracks;
+    refinement_ctx.history = &refinement_history;
+    if (fo.auto_intrinsics) {
+      refinement_ctx.focal_prior_weight = opts.intrinsics.focal_prior_weight;
+      const IntrinsicsSchedule schedule = opts.intrinsics;
+      const auto* mapping = &image_to_camera_index;
+      refinement_ctx.intrinsics_schedule =
+          [schedule, mapping](const TrackStore& store, const std::vector<bool>& registered,
+                              const std::vector<camera::Intrinsics>& cams,
+                              const std::vector<Eigen::Matrix3d>& R,
+                              const std::vector<Eigen::Vector3d>& C) {
+            return schedule.fix_masks_per_camera(registered, *mapping,
+                                                 static_cast<int>(cams.size()), store, cams, R, C);
+          };
+    }
+    refinement_scope.active = true;
+    set_fisheye_support_history(&refinement_history);
+    if (!fo.resume_checkpoint.empty()) {
+      const std::vector<camera::Intrinsics> project_cameras = *cameras;
+      if (!load_fisheye_refinement_checkpoint(fo.resume_checkpoint, refinement_ctx))
+        return false;
+      if (fo.auto_intrinsics) {
+        // Respect cameras fixed in the current project without changing saved metadata.
+        refinement_ctx.fixed_intrinsics.assign(cameras->size(), false);
+        for (size_t c = 0; c < cameras->size() && c < project_cameras.size(); ++c) {
+          const auto& current = project_cameras[c];
+          refinement_ctx.fixed_intrinsics[c] =
+              (current.source == camera::IntrinsicsSource::kUser ||
+               current.source == camera::IntrinsicsSource::kImported) &&
+              !current.allow_refinement;
+        }
+      }
+      std::string loaded_reason;
+      if (!check_final_postprocessing(*cameras, true, &loaded_reason)) {
+        LOG(ERROR) << loaded_reason;
+        return false;
+      }
+      set_fisheye_support_history(nullptr);
+      if (!opts.track_mode.run_config_path.empty()) {
+        nlohmann::json j;
+        j["track_mode"] = "prebuilt";
+        j["logical_tracks"] = opts.refine_logical_tracks;
+        if (opts.pinhole_direct_match)
+          j["pinhole_direct_match"] = true;
+        if (opts.calibrated_tracks)
+          j["calibrated_tracks"] = true;
+        j["tracks"] = tracks_idc_path;
+        j["pairs"] = pairs_json_path;
+        j["geo"] = geo_dir;
+        j["verified_matches"] = refinement_ctx.matches_path;
+        j["initial_pair"] = {refinement_ctx.initial0, refinement_ctx.initial1};
+        j["random_seed"] = opts.track_mode.random_seed;
+        j["optimize_intrinsics"] = opts.global_ba.optimize_intrinsics;
+        j["final_refinement"] = fisheye_refinement_options_json(fo);
+        std::ofstream out(opts.track_mode.run_config_path);
+        out << j.dump(2) << "\n";
+        if (!out)
+          return false;
+      }
+      const bool ok = finish_refinement();
+      if (ok)
+        pipeline_hooks.write("final");
+      return ok;
+    }
+  }
+
+  TrackContext track_ctx{store_out, poses_R_out, poses_C_out, registered_out, cameras,
+                         &image_to_camera_index};
+  VerifiedMatchIndex verified_matches;
+  DirectMatchSupport direct_support;
+  LogicalTrackRefiner refiner;
+  std::unique_ptr<TrackStrategy> track_strategy;
+  const bool strategy_fisheye =
+      std::any_of(cameras->begin(), cameras->end(),
+                  [](const camera::Intrinsics& K) { return camera::is_fisheye(K.model); });
+  if (strategy_fisheye || opts.pinhole_direct_match || opts.calibrated_tracks) {
+    track_strategy = std::make_unique<PrebuiltTrackStrategy>(
+        &direct_support, &refiner, opts.refine_logical_tracks && store_out->has_components(),
+        opts.triangulation.min_angle_deg, opts.triangulation.commit_reproj_px);
+  }
+  IncrementalTrackStrategy* incremental_strategy = nullptr;
+  if (incremental_mode) {
+    const std::string match_path = opts.verified_matches_path.empty()
+                                       ? verified_matches_path_from_tracks(tracks_idc_path)
+                                       : opts.verified_matches_path;
+    verified_matches.set_cache_bytes(static_cast<uint64_t>(opts.track_mode.incremental.cache_mb) *
+                                     1024ull * 1024ull);
+    if (!verified_matches.open(match_path) || verified_matches.num_images() != n_images) {
+      LOG(ERROR) << "--track-mode incremental requires a verified match graph with " << n_images
+                 << " images at " << match_path;
+      return false;
+    }
+    if (verified_matches.enable_mapped_reads()) {
+      LOG(INFO) << "Incremental verified matches: using bounded memory-mapped reads";
+    } else {
+      LOG(WARNING) << "Incremental verified matches: memory mapping unavailable, using block cache";
+    }
+    FeatureCatalog catalog;
+    if (!catalog.extract(*store_out)) {
+      LOG(ERROR) << "Failed to extract a consistent feature catalog from " << tracks_idc_path;
+      return false;
+    }
+    const uint64_t missing = catalog.count_missing_match_endpoints(verified_matches);
+    LOG(INFO) << "Feature catalog: features=" << catalog.size()
+              << " directed_match_edges_with_missing_endpoints=" << missing;
+    IncrementalInitializationOptions init;
+    init.min_tracks = opts.init.min_tracks_for_intital_pair;
+    init.min_num_inliers = opts.init.min_num_inliers;
+    init.max_forward_motion = opts.init.max_forward_motion;
+    init.min_angle_deg = opts.init.min_angle_deg;
+    init.min_median_angle_deg = opts.init.min_median_angle_deg;
+    init.median_angle_schedule = build_init_median_angle_schedule(opts.init.min_median_angle_deg);
+    auto strategy = std::make_unique<IncrementalTrackStrategy>(
+        std::move(catalog), &verified_matches, opts.track_mode, init, opts.outlier.threshold_px);
+    incremental_strategy = strategy.get();
+    track_strategy = std::move(strategy);
+    pipeline_hooks.before_ba = [&]() { incremental_strategy->before_ba(track_ctx); };
+    pipeline_hooks.after_ba = [&](bool global, bool success) {
+      incremental_strategy->after_ba(track_ctx, global, success);
+    };
+  }
+  bool initialized = false;
+  if (track_strategy) {
+    InitialState initial_state;
+    initial_state.prebuilt_initialize = [&](InitialState* state) {
+      const bool ok =       opts.track_mode.fixed_initial_pair()
+          ? run_fixed_initial_pair(store_out, *cameras, image_to_camera_index, opts, im0_ptr,
+                                   im1_ptr, poses_R_out, poses_C_out, registered_out,
+                                   &snapshot_session, cameras)
+          : run_initial_pair_loop(view_graph, store_out, *cameras, image_to_camera_index,
+                                  opts.init.min_tracks_for_intital_pair, opts.init.min_num_inliers,
+                                  opts.init.max_forward_motion, opts.init.min_angle_deg,
+                                  opts.init.min_median_angle_deg, im0_ptr, im1_ptr, poses_R_out,
+                                  poses_C_out, registered_out, opts.init.max_first_images,
+                                  opts.init.max_second_images, &snapshot_session, cameras);
+      state->image0 = local_im0;
+      state->image1 = local_im1;
+      return ok;
+    };
+    if (incremental_mode) {
+      initial_state.direct_initialize =
+          [&](const TrackStore& pair_store, int image0, int image1, double median_angle,
+              Eigen::Matrix3d* R1, Eigen::Vector3d* C1,
+              std::vector<std::pair<int, Eigen::Vector3d>>* points) {
+            auto trial = try_initial_pair_candidate(
+                pair_store, image0, image1, *cameras, image_to_camera_index,
+                opts.init.min_tracks_for_intital_pair, opts.init.min_num_inliers,
+                opts.init.max_forward_motion, 10.0, 4.0, opts.init.min_angle_deg, 120.0,
+                median_angle, &snapshot_session,
+                opts.track_mode.has_initial_poses ? &opts.track_mode.initial_poses : nullptr);
+            if (!trial.success)
+              return false;
+            *R1 = trial.R1;
+            *C1 = trial.C1;
+            *points = std::move(trial.track_xyz);
+            return true;
+          };
+    }
+    initialized = track_strategy->initialize(track_ctx, view_graph, &initial_state);
+    if (initialized && incremental_mode) {
+      local_im0 = initial_state.image0;
+      local_im1 = initial_state.image1;
+    }
+  } else {
+    initialized =       opts.track_mode.fixed_initial_pair()
+          ? run_fixed_initial_pair(store_out, *cameras, image_to_camera_index, opts, im0_ptr,
+                                   im1_ptr, poses_R_out, poses_C_out, registered_out,
+                                   &snapshot_session, cameras)
+          : run_initial_pair_loop(view_graph, store_out, *cameras, image_to_camera_index,
+                                  opts.init.min_tracks_for_intital_pair, opts.init.min_num_inliers,
+                                  opts.init.max_forward_motion, opts.init.min_angle_deg,
+                                  opts.init.min_median_angle_deg, im0_ptr, im1_ptr, poses_R_out,
+                                  poses_C_out, registered_out, opts.init.max_first_images,
+                                  opts.init.max_second_images, &snapshot_session, cameras);
+  }
+  if (!initialized) {
     LOG(ERROR) << "run_incremental_sfm_pipeline: no initial pair succeeded";
     return false;
   }
   int num_registered = 2;
+  {
+    InitialPoses initial;
+    initial.image0 = static_cast<int>(local_im0);
+    initial.image1 = static_cast<int>(local_im1);
+    initial.R1 = (*poses_R_out)[local_im1];
+    initial.C1 = (*poses_C_out)[local_im1];
+    if (!opts.track_mode.save_initial_poses_path.empty() &&
+        !save_initial_poses(opts.track_mode.save_initial_poses_path, initial)) {
+      LOG(ERROR) << "Failed to save initial poses to " << opts.track_mode.save_initial_poses_path;
+      return false;
+    }
+    if (!opts.track_mode.run_config_path.empty()) {
+      nlohmann::json j;
+      j["track_mode"] =
+          opts.track_mode.mode == TrackMode::kIncremental ? "incremental" : "prebuilt";
+      j["logical_tracks"] = opts.refine_logical_tracks;
+      if (opts.pinhole_direct_match)
+        j["pinhole_direct_match"] = true;
+      if (opts.calibrated_tracks)
+        j["calibrated_tracks"] = true;
+      j["tracks"] = tracks_idc_path;
+      j["pairs"] = pairs_json_path;
+      j["geo"] = geo_dir;
+      j["verified_matches"] = opts.verified_matches_path.empty()
+                                  ? verified_matches_path_from_tracks(tracks_idc_path)
+                                  : opts.verified_matches_path;
+      j["initial_pair"] = {initial.image0, initial.image1};
+      std::vector<double> r;
+      for (int a = 0; a < 3; ++a)
+        for (int b = 0; b < 3; ++b)
+          r.push_back(initial.R1(a, b));
+      j["initial_R1"] = r;
+      j["initial_C1"] = {initial.C1(0), initial.C1(1), initial.C1(2)};
+      j["shared_initial_poses"] = opts.track_mode.has_initial_poses;
+      j["random_seed"] = opts.track_mode.random_seed;
+      j["max_registered_images"] = opts.max_registered_images;
+      j["optimize_intrinsics"] = opts.global_ba.optimize_intrinsics;
+      j["init"] = {{"min_num_inliers", opts.init.min_num_inliers},
+                   {"min_tracks", opts.init.min_tracks_for_intital_pair},
+                   {"max_forward_motion", opts.init.max_forward_motion},
+                   {"min_angle_deg", opts.init.min_angle_deg},
+                   {"min_median_angle_deg", opts.init.min_median_angle_deg}};
+      j["resection"] = {{"min_inliers", opts.resection.min_inliers},
+                        {"min_inlier_ratio", opts.resection.min_inlier_ratio},
+                        {"ransac_max_error_px", opts.resection.ransac_max_error_px},
+                        {"min_3d2d_count", opts.resection.min_3d2d_count},
+                        {"max_trials_before_accept", opts.resection.max_trials_before_accept}};
+      j["triangulation"] = {{"min_angle_deg", opts.triangulation.min_angle_deg},
+                            {"max_angle_deg", opts.triangulation.max_angle_deg},
+                            {"commit_reproj_px", opts.triangulation.commit_reproj_px},
+                            {"restore_reproj_px", opts.triangulation.restore_reproj_px}};
+      j["outlier_threshold_px"] = opts.outlier.threshold_px;
+      if (final_refinement_enabled)
+        j["final_refinement"] = fisheye_refinement_options_json(opts.final_refinement);
+      j["global_ba"] = {{"max_iterations", opts.global_ba.max_iterations},
+                        {"skip_2degree_tracks", opts.global_ba.skip_2degree_tracks},
+                        {"ba_grid_subset", opts.global_ba.ba_grid_subset},
+                        {"max_observations_per_track", opts.global_ba.max_observations_per_track}};
+      j["local_ba"] = {{"enabled", opts.local_ba.enable},
+                       {"max_iterations", opts.local_ba.max_iterations}};
+      const auto& io = opts.track_mode.incremental;
+      j["incremental"] = {{"create_max_angle_deg", io.create_max_angle_deg},
+                          {"continue_max_angle_deg", io.continue_max_angle_deg},
+                          {"complete_max_reproj_px", io.complete_max_reproj_px},
+                          {"merge_max_reproj_px", io.merge_max_reproj_px},
+                          {"retriangulate_max_angle_deg", io.retriangulate_max_angle_deg},
+                          {"min_tri_angle_deg", io.min_tri_angle_deg},
+                          {"max_tri_angle_deg", io.max_tri_angle_deg},
+                          {"create_max_reproj_px", io.create_max_reproj_px},
+                          {"continue_max_reproj_px", io.continue_max_reproj_px},
+                          {"complete_max_transitivity", io.complete_max_transitivity},
+                          {"max_completion_edges", io.max_completion_edges},
+                          {"ransac_max_pair_samples", io.ransac_max_pair_samples},
+                          {"cache_mb", io.cache_mb},
+                          {"pnp", io.voted_pnp ? "voted" : "multiple"}};
+      std::ofstream out(opts.track_mode.run_config_path);
+      out << j.dump(2) << "\n";
+      if (!out) {
+        LOG(ERROR) << "Failed to write " << opts.track_mode.run_config_path;
+        return false;
+      }
+    }
+  }
+  if (final_refinement_enabled) {
+    for (uint32_t im : {local_im0, local_im1}) {
+      refinement_history.images[im].initial_pair = true;
+      record_refinement_support(static_cast<int>(im));
+    }
+  }
+  pipeline_hooks.write("initial", static_cast<int>(local_im1));
 
   if (opts.max_registered_images > 0 && num_registered >= opts.max_registered_images) {
-    LOG(INFO) << "Early stop: max_registered_images reached at initial pair ("
-              << num_registered << "/" << opts.max_registered_images << ")";
+    LOG(INFO) << "Early stop: max_registered_images reached at initial pair (" << num_registered
+              << "/" << opts.max_registered_images << ")";
     return true;
   }
 
@@ -5485,8 +6770,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   LOG(INFO) << "run_incremental_sfm_pipeline: resection_backend="
             << resection_backend_name(get_resection_backend());
   LOG(INFO) << "run_incremental_sfm_pipeline: resection_gate min_inliers="
-            << opts.resection.min_inliers
-            << " min_ratio=" << opts.resection.min_inlier_ratio
+            << opts.resection.min_inliers << " min_ratio=" << opts.resection.min_inlier_ratio
             << " ransac_max_error=" << opts.resection.ransac_max_error_px
             << " max_pose_rmse=" << opts.resection.max_pose_rmse_px
             << " adaptive=" << (opts.resection.enable_adaptive_acceptance ? 1 : 0)
@@ -5515,7 +6799,53 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   // Local BA (e.g. kColmap) still expects a single new camera per iteration.
   constexpr int kResectionCandidateListMax = 40; ///< max ranked candidates to try per iteration
   const int resection_max_candidates = kResectionCandidateListMax;
+  bool project_has_fisheye = opts.pinhole_direct_match || opts.calibrated_tracks;
+  for (const auto& K : *cameras) {
+    if (camera::is_fisheye(K.model)) {
+      project_has_fisheye = true;
+      break;
+    }
+  }
+  TrackStore::ImageNeighbors edges;
+  if (project_has_fisheye) {
+    LOG(INFO) << "run_incremental_sfm_pipeline: fisheye twoview_ok neighbors stay available "
+                 "for guided triangulation";
+    edges.resize(static_cast<size_t>(n_images));
+    for (size_t pi = 0; pi < view_graph.num_pairs(); ++pi) {
+      const PairGeoInfo& edge = view_graph.pair_at(pi);
+      if (!edge.twoview_ok)
+        continue;
+      if (edge.image1_index >= static_cast<uint32_t>(n_images) ||
+          edge.image2_index >= static_cast<uint32_t>(n_images))
+        continue;
+      edges[edge.image1_index].push_back(edge.image2_index);
+      edges[edge.image2_index].push_back(edge.image1_index);
+    }
+  }
 
+  store_out->set_twoview_neighbors(std::move(edges));
+  const auto& twoview_neighbors = store_out->twoview_neighbors();
+  const bool use_direct_match = project_has_fisheye;
+  if (use_direct_match && !incremental_mode) {
+    std::string match_path = opts.verified_matches_path;
+    if (match_path.empty())
+      match_path = verified_matches_path_from_tracks(tracks_idc_path);
+    if (!verified_matches.open(match_path) || !direct_support.init(*store_out, &verified_matches)) {
+      LOG(ERROR) << "Fisheye resection requires verified matches at " << match_path;
+      return false;
+    }
+    LOG(INFO) << "run_incremental_sfm_pipeline: fisheye resection uses verified direct matches";
+  }
+  const bool logical =
+      project_has_fisheye && opts.refine_logical_tracks && store_out->has_components();
+  if (logical) {
+    store_out->reserve_tracks(store_out->num_tracks() + store_out->num_observations() / 4);
+    for (int im = 0; im < n_images; ++im)
+      if ((*registered_out)[im])
+        refiner.observe(*store_out, im);
+  } else if (opts.refine_logical_tracks) {
+    LOG(WARNING) << "Ignoring --logical-tracks without a fisheye project and component labels";
+  }
   std::vector<ResectionCandidate> resection_candidates;
 
   // Per-image VisibilityPyramid score cache: avoids rebuilding the pyramid when n_tri has not
@@ -5535,8 +6865,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     LOG(INFO) << "[degree_rank] enabled: degree>=3 full weight, degree=2 weight=0.75";
   }
   const bool growth_ba = opts.global_ba.schedule != GlobalBASchedule::kLegacy &&
-                         opts.global_ba.enabled &&
-                         opts.local_ba.enable;
+                         opts.global_ba.enabled && opts.local_ba.enable;
   const int early_end = opts.global_ba.early_phase_global_only_images;
   const int mid_end = opts.local_ba.switch_after_n_images;
   constexpr double kGrowthImageFraction = 0.15;
@@ -5552,8 +6881,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     if (!opts.global_ba.optimize_intrinsics)
       return std::vector<uint32_t>(cameras->size(),
                                    static_cast<uint32_t>(FixIntrinsicsMask::kFixIntrAll));
-    return opts.intrinsics.fix_masks_per_camera(
-        *registered_out, image_to_camera_index, static_cast<int>(cameras->size()));
+    return opts.intrinsics.fix_masks_per_camera(*registered_out, image_to_camera_index,
+                                                static_cast<int>(cameras->size()), *store_out,
+                                                *cameras, *poses_R_out, *poses_C_out);
   };
   std::optional<AdaptiveGlobalBASchedule> adaptive_schedule;
   if (growth_ba && opts.global_ba.schedule == GlobalBASchedule::kAdaptive)
@@ -5618,6 +6948,123 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   constexpr int kMaxNoCandidateRetries = 2;
   int next_periodic_global_registered = -1; ///< Late-phase linear milestone for periodic global BA.
   int next_mid_global_registered = -1; ///< Mid-phase linear milestone for full global BA cadence.
+  const auto retriangulate = [&](const IncrementalRetriangulationOptions& ro,
+                                 bool final_pass = false, bool rescue = false) -> int {
+    if (!track_strategy)
+      return run_retriangulation(store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras,
+                                 image_to_camera_index, ro);
+    RefineRequest request;
+    switch (ro.scope) {
+    case RetriangulationScope::kPendingOnly:
+      request.scope = RefineScope::kPending;
+      break;
+    case RetriangulationScope::kNewImages:
+      request.scope = RefineScope::kNewImages;
+      break;
+    case RetriangulationScope::kFullScan:
+      request.scope = RefineScope::kFullScan;
+      break;
+    }
+    if (final_pass)
+      request.scope = RefineScope::kFinal;
+    request.images = ro.restrict_image_indices;
+    request.min_tri_angle_deg = ro.robust.min_tri_angle_deg;
+    if (incremental_mode)
+      request.min_tri_angle_deg = rescue ? 0.5 : opts.track_mode.incremental.min_tri_angle_deg;
+    request.prebuilt = ro;
+    return track_strategy->refine(track_ctx, request).score;
+  };
+
+  WeakImageRecovery recovery = opts.track_mode.weak_image_recovery;
+  if (recovery == WeakImageRecovery::kDefault)
+    recovery = incremental_mode ? WeakImageRecovery::kColmap : WeakImageRecovery::kOff;
+  if (!track_strategy)
+    recovery = WeakImageRecovery::kOff;
+  std::vector<int> registration_observations(static_cast<size_t>(n_images), 0);
+  std::vector<int> deregistration_counts(static_cast<size_t>(n_images), 0);
+  int total_deregistrations = 0, total_relocalizations = 0;
+
+  const auto recover_images = [&]() {
+    if (recovery == WeakImageRecovery::kOff || num_registered < 20)
+      return;
+    for (int im = 0; im < n_images; ++im) {
+      const size_t i = static_cast<size_t>(im);
+      if (!(*registered_out)[i] || im == static_cast<int>(local_im0) ||
+          im == static_cast<int>(local_im1) || deregistration_counts[i] >= 2)
+        continue;
+      const int count = store_out->image_tri_count(im);
+      bool remove = count == 0;
+      if (recovery == WeakImageRecovery::kWeak) {
+        remove = remove || count < opts.resection.min_inliers ||
+                 2 * count < registration_observations[i];
+      }
+      if (!remove)
+        continue;
+      track_strategy->release_image(track_ctx, im);
+      --num_registered;
+      ++deregistration_counts[i];
+      ++total_deregistrations;
+      LOG(INFO) << "Deregistered image " << im << ": observations=" << count
+                << " at_registration=" << registration_observations[i]
+                << " attempt=" << deregistration_counts[i];
+      if (recovery == WeakImageRecovery::kWeak) {
+        PoseTrial trial;
+        trial.min_inliers = opts.resection.min_inliers;
+        trial.ransac_max_error_px = opts.resection.ransac_max_error_px;
+        trial.post_reproj_thresh_px = opts.resection.post_resection_reproj_thresh_px;
+        bool accepted = track_strategy->trial_pose(track_ctx, im, &trial);
+        if (accepted) {
+          const auto& K = (*cameras)[static_cast<size_t>(image_to_camera_index[i])];
+          const int width = K.width > 0 ? K.width : static_cast<int>(std::ceil(2.0 * K.cx));
+          const int height = K.height > 0 ? K.height : static_cast<int>(std::ceil(2.0 * K.cy));
+          const double ratio = trial.correspondences.empty()
+                                   ? 0.0
+                                   : static_cast<double>(trial.inliers) /
+                                         static_cast<double>(trial.correspondences.size());
+          accepted = trial.inliers >= opts.resection.min_inliers &&
+                     ratio >= opts.resection.min_inlier_ratio &&
+                     trial.rmse_px <= opts.resection.max_pose_rmse_px &&
+                     track_strategy->inlier_grid_coverage(track_ctx, trial, width, height) >=
+                         opts.resection.min_inlier_grid_cells;
+        }
+        TrackUpdate update;
+        if (accepted && track_strategy->commit_pose(track_ctx, im, trial, &update)) {
+          track_strategy->on_registered(track_ctx, im);
+          track_strategy->triangulate(track_ctx, {im});
+          ++num_registered;
+          ++total_relocalizations;
+          registration_observations[i] = store_out->image_tri_count(im);
+          const bool has_brown =
+              std::any_of(cameras->begin(), cameras->end(), [](const camera::Intrinsics& K) {
+                return K.model == camera::CameraModelType::kBrownConrady;
+              });
+          if (final_refinement_enabled && (has_brown || opts.calibrated_tracks)) {
+            auto& h = refinement_history.images[i];
+            h = FisheyeImageHistory{};
+            h.pnp_correspondences = trial.collected;
+            h.pnp_inliers = trial.inliers;
+            h.pnp_ratio = trial.correspondences.empty()
+                              ? 0.0
+                              : static_cast<double>(trial.inliers) /
+                                    static_cast<double>(trial.correspondences.size());
+            h.pnp_rmse = trial.rmse_px;
+            for (size_t c = 0; c < trial.correspondences.size() && c < trial.inlier_mask.size();
+                 ++c) {
+              const int o = trial.correspondences[c].obs_id;
+              if (trial.inlier_mask[c] && o >= 0 &&
+                  static_cast<size_t>(o) < store_out->num_observations() &&
+                  store_out->obs_image_index(o) == static_cast<uint32_t>(im))
+                h.inlier_features.push_back(store_out->obs_feature_id(o));
+            }
+            record_refinement_support(im);
+          }
+          LOG(INFO) << "Relocalized image " << im << ": inliers=" << trial.inliers;
+        }
+      }
+      pipeline_hooks.write("deregistration", im);
+    }
+  };
+
   for (;;) {
     if (opts.max_registered_images > 0 && num_registered >= opts.max_registered_images) {
       LOG(INFO) << "Early stop: max_registered_images reached (" << num_registered << "/"
@@ -5638,11 +7085,23 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
 
     auto t_choose0 = Clock::now();
     std::vector<int> new_registered_image_indices;
-    resection_candidates = choose_resection_candidates(
-        *store_out, *registered_out, *cameras, image_to_camera_index, opts.resection.min_3d2d_count,
-        resection_max_candidates, opts.resection.min_visibility_coverage,
-        static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
-        &resection_score_cache);
+    int resection_candidate_min_3d2d = opts.resection.min_3d2d_count;
+    if (track_strategy) {
+      CandidateOptions co;
+      co.min_3d2d = resection_candidate_min_3d2d;
+      co.max_candidates = resection_max_candidates;
+      co.min_coverage = opts.resection.min_visibility_coverage;
+      co.pyramid_levels =
+          static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels));
+      resection_candidates = track_strategy->choose_candidates(track_ctx, co);
+    } else {
+      resection_candidates = choose_resection_candidates(
+          *store_out, *registered_out, *cameras, image_to_camera_index,
+          resection_candidate_min_3d2d, resection_max_candidates,
+          opts.resection.min_visibility_coverage,
+          static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
+          &resection_score_cache);
+    }
     auto t_choose1 = Clock::now();
     add_ms(&ms_choose_candidates, t_choose0, t_choose1);
     VLOG(1) << "[PERF] choose_resection_candidates: "
@@ -5692,8 +7151,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         fs_retry.full_scan_commit_reproj_px = opts.triangulation.commit_reproj_px;
         fs_retry.restore_strict_reproj_px = opts.triangulation.restore_reproj_px;
         const int n_retry_fs =
-            run_retriangulation(store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras,
-                                image_to_camera_index, fs_retry);
+            retriangulate(fs_retry, false, true);
         LOG(INFO) << "  [no_cand_retry] kFullScan: score=" << n_retry_fs
                   << "  total_tri=" << count_tri_tracks() << "  "
                   << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() -
@@ -5717,11 +7175,21 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         const int relaxed_min =
             std::max(opts.resection.min_inliers, opts.resection.min_3d2d_count / 2);
         if (relaxed_min < opts.resection.min_3d2d_count) {
-          auto relaxed_candidates = choose_resection_candidates(
-              *store_out, *registered_out, *cameras, image_to_camera_index, relaxed_min,
-              resection_max_candidates, opts.resection.min_visibility_coverage,
-              static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
-              &resection_score_cache);
+          auto relaxed_candidates =
+              track_strategy
+                  ? track_strategy->choose_candidates(
+                        track_ctx,
+                        CandidateOptions{
+                            relaxed_min, resection_max_candidates,
+                            opts.resection.min_visibility_coverage,
+                            static_cast<size_t>(
+                                std::max(1, opts.resection.visibility_pyramid_levels)),
+                            nullptr})
+                  : choose_resection_candidates(
+                        *store_out, *registered_out, *cameras, image_to_camera_index, relaxed_min,
+                        resection_max_candidates, opts.resection.min_visibility_coverage,
+                        static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
+                        &resection_score_cache);
           if (!relaxed_candidates.empty()) {
             LOG(INFO) << "  [no_cand_retry] relaxed min_3d2d=" << relaxed_min << " unlocked "
                       << relaxed_candidates.size() << " candidates"
@@ -5729,6 +7197,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                       << " 3d2d=" << relaxed_candidates[0].num_3d2d << ")";
             // Swap into resection_candidates and fall through to normal processing.
             resection_candidates = std::move(relaxed_candidates);
+            resection_candidate_min_3d2d = relaxed_min;
             // Do NOT reset no_candidate_consecutive here: relaxed unlock only lowers the 3D-2D
             // threshold — PnP can still fail every time. Resetting to 0 caused oscillation with
             // the [resection_fail] path (empty → BA → relaxed 1 candidate → fail → counter never
@@ -5786,18 +7255,22 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         DegreeRankRow row;
         row.candidate = cand;
         for (int oid : store_out->image_all_obs_ids_view(im)) {
-          if (!store_out->is_obs_valid(oid)) continue;
+          if (!store_out->is_obs_valid(oid))
+            continue;
           const int tid = store_out->obs_track_id(oid);
-          if (!store_out->is_track_valid(tid) ||
-              !store_out->track_has_triangulated_xyz(tid)) continue;
+          if (!store_out->is_track_valid(tid) || !store_out->track_has_triangulated_xyz(tid))
+            continue;
           const size_t track_index = static_cast<size_t>(tid);
           if (degree_rank_stamp[track_index] != stamp) {
             int support = 0;
             for (int other_oid : store_out->track_all_obs_ids_view(tid)) {
-              if (!store_out->is_obs_valid(other_oid)) continue;
-              const size_t other_im = static_cast<size_t>(obs_image_ids[static_cast<size_t>(other_oid)]);
+              if (!store_out->is_obs_valid(other_oid))
+                continue;
+              const size_t other_im =
+                  static_cast<size_t>(obs_image_ids[static_cast<size_t>(other_oid)]);
               support += other_im < registered_out->size() && (*registered_out)[other_im];
-              if (support >= 3) break;
+              if (support >= 3)
+                break;
             }
             degree_rank_stamp[track_index] = stamp;
             degree_rank_value[track_index] = static_cast<uint8_t>(support);
@@ -5818,14 +7291,14 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         row.score = (row.n3 + 0.75 * row.n2) * (0.5 + 0.5 * coverage);
         ranked.push_back(std::move(row));
       }
-      std::stable_sort(ranked.begin(), ranked.end(), [](const DegreeRankRow& a,
-                                                        const DegreeRankRow& b) {
-        return a.score > b.score;
-      });
+      std::stable_sort(
+          ranked.begin(), ranked.end(),
+          [](const DegreeRankRow& a, const DegreeRankRow& b) { return a.score > b.score; });
       for (size_t i = 0; i < ranked.size(); ++i)
         resection_candidates[i] = ranked[i].candidate;
-      const auto degree_rank_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-          Clock::now() - t_degree_rank).count();
+      const auto degree_rank_ms =
+          std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t_degree_rank)
+              .count();
       LOG(INFO) << "[degree_rank] iter=" << sfm_iter << " cost_ms=" << degree_rank_ms
                 << " best_image=" << ranked.front().candidate.image_index
                 << " n2=" << ranked.front().n2 << " n3=" << ranked.front().n3
@@ -5836,22 +7309,22 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     const bool in_late_phase = opts.local_ba.enable && num_registered >= mid_end;
     const bool in_mid_phase = opts.local_ba.enable && early_end > 0 &&
                               num_registered >= early_end && num_registered < mid_end;
-    bool use_local_ba = growth_ba ? num_registered >= std::max(0, early_end - 1)
-                                  : num_registered > mid_end;
-    if (dynamic_early_ba && opts.local_ba.enable &&
-        num_registered >= early_end && num_registered <= mid_end) {
-      const int max_gap = std::max(2, static_cast<int>(std::ceil(
-          opts.global_ba.mid_global_spacing_a +
-          opts.global_ba.mid_global_spacing_b * num_registered)));
-      use_local_ba = dynamic_stable_ba_count >= 3 &&
-                     num_registered - dynamic_last_global_n < max_gap;
+    bool use_local_ba =
+        growth_ba ? num_registered >= std::max(0, early_end - 1) : num_registered > mid_end;
+    if (dynamic_early_ba && opts.local_ba.enable && num_registered >= early_end &&
+        num_registered <= mid_end) {
+      const int max_gap = std::max(
+          2, static_cast<int>(std::ceil(opts.global_ba.mid_global_spacing_a +
+                                        opts.global_ba.mid_global_spacing_b * num_registered)));
+      use_local_ba =
+          dynamic_stable_ba_count >= 3 && num_registered - dynamic_last_global_n < max_gap;
     }
     VLOG(1) << "  [ba_phase] n_reg=" << num_registered
             << (adaptive_schedule ? " adaptive"
-                : growth_ba   ? " growth"
-                : in_late_phase  ? " late"
-                : in_mid_phase ? " mid"
-                               : " early")
+                : growth_ba       ? " growth"
+                : in_late_phase   ? " late"
+                : in_mid_phase    ? " mid"
+                                  : " early")
             << " use_local=" << use_local_ba;
 
     auto t_resect0 = Clock::now();
@@ -5875,7 +7348,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
       Eigen::Vector3d t = Eigen::Vector3d::Zero();
       std::vector<int> pnp_obs_ids;
+      std::vector<int> pnp_track_ids;
       std::vector<char> inlier_mask;
+      PoseTrial pose_trial;
       bool preferred = false;
       bool adaptive = false;
       bool acceptable = false;
@@ -5891,9 +7366,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       resection_min_inlier_ratio =
           std::max(resection_min_inlier_ratio, opts.resection.min_inlier_ratio_large_scene);
     }
-    const int max_trials = std::max(
-        1, std::min(opts.resection.max_trials_before_accept,
-                    static_cast<int>(resection_candidates.size())));
+    const int max_trials = std::max(1, std::min(opts.resection.max_trials_before_accept,
+                                                static_cast<int>(resection_candidates.size())));
     // Dry runs only read the map. Give each candidate its own result slot; evaluate
     // PoseLib candidates concurrently, then score/select/commit in candidate order.
     // The OpenGL backend has a shared context and must remain serial.
@@ -5913,12 +7387,37 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           (*cameras)[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
       ResectionTrial& tr = trial_results[static_cast<size_t>(ti)];
       tr.image_index = im;
-      tr.n_3d2d = cand.num_3d2d > 0 ? cand.num_3d2d : store_out->image_tri_count(im);
-      tr.solved = resection_single_image(
-          K, *store_out, im, &tr.R, &tr.t, resection_minliers,
-          opts.resection.ransac_max_error_px,
-          &tr.inliers, &tr.rmse_px, /*min_inlier_ratio=*/0.0, /*commit_outliers=*/false,
-          &tr.pnp_obs_ids, &tr.inlier_mask);
+      if (track_strategy) {
+        tr.pose_trial.min_inliers = resection_minliers;
+        tr.pose_trial.ransac_max_error_px = opts.resection.ransac_max_error_px;
+        tr.pose_trial.post_reproj_thresh_px = opts.resection.post_resection_reproj_thresh_px;
+        tr.solved = track_strategy->trial_pose(track_ctx, im, &tr.pose_trial);
+        tr.n_3d2d = tr.pose_trial.collected;
+        tr.R = tr.pose_trial.R;
+        tr.t = tr.pose_trial.t;
+        tr.inliers = tr.pose_trial.inliers;
+        tr.rmse_px = tr.pose_trial.rmse_px;
+        tr.inlier_mask = tr.pose_trial.inlier_mask;
+        for (const auto& c : tr.pose_trial.correspondences) {
+          tr.pnp_obs_ids.push_back(c.obs_id);
+          tr.pnp_track_ids.push_back(c.track_id);
+        }
+      } else {
+        tr.n_3d2d = cand.num_3d2d > 0 ? cand.num_3d2d : store_out->image_tri_count(im);
+        if (camera_aware_project) {
+          tr.solved = resection_single_image_camera_aware(
+              K, *store_out, im, &tr.R, &tr.t, resection_minliers,
+              opts.resection.ransac_max_error_px, &tr.inliers, &tr.rmse_px,
+              /*min_inlier_ratio=*/0.0, /*commit_outliers=*/false, &tr.pnp_obs_ids,
+              &tr.inlier_mask, nullptr);
+        } else {
+          tr.solved = resection_single_image(
+              K, *store_out, im, &tr.R, &tr.t, resection_minliers,
+              opts.resection.ransac_max_error_px, &tr.inliers, &tr.rmse_px,
+              /*min_inlier_ratio=*/0.0, /*commit_outliers=*/false, &tr.pnp_obs_ids,
+              &tr.inlier_mask, nullptr);
+        }
+      }
     };
     const auto evaluate_worker = [&](int worker) {
       for (int ti = worker; ti < max_trials; ti += trial_threads)
@@ -5936,10 +7435,10 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     const auto t_trials1 = Clock::now();
     add_ms(&ms_resection, t_trials0, t_trials1);
     add_ms(&ms_resection_trials, t_trials0, t_trials1);
-    VLOG(1) << "[PERF] resection_trials: "
-            << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t_trials0)
-                   .count()
-            << "ms  candidates=" << max_trials << " workers=" << trial_threads;
+    VLOG(1)
+        << "[PERF] resection_trials: "
+        << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t_trials0).count()
+        << "ms  candidates=" << max_trials << " workers=" << trial_threads;
 
     std::vector<ResectionTrial> trials;
     trials.reserve(static_cast<size_t>(max_trials));
@@ -5950,9 +7449,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         continue;
       if (!tr.solved) {
         LOG(INFO) << "  resection image " << im << ": FAILED (trial, 3D-2D=" << tr.n_3d2d
-                  << ", inliers=" << tr.inliers << ", rmse=" << tr.rmse_px
-                  << ", need " << resection_minliers << ", ratio>=" << resection_min_inlier_ratio
-                  << ")";
+                  << ", inliers=" << tr.inliers << ", rmse=" << tr.rmse_px << ", need "
+                  << resection_minliers << ", ratio>=" << resection_min_inlier_ratio << ")";
         continue;
       }
       const ResectionCandidate& cand = resection_candidates[static_cast<size_t>(ti)];
@@ -5960,23 +7458,23 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           (*cameras)[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
       tr.ratio =
           !tr.pnp_obs_ids.empty()
-              ? static_cast<double>(tr.inliers) /
-                    static_cast<double>(tr.pnp_obs_ids.size())
-              : (tr.n_3d2d > 0
-                     ? static_cast<double>(tr.inliers) / static_cast<double>(tr.n_3d2d)
-                     : 0.0);
+              ? static_cast<double>(tr.inliers) / static_cast<double>(tr.pnp_obs_ids.size())
+              : (tr.n_3d2d > 0 ? static_cast<double>(tr.inliers) / static_cast<double>(tr.n_3d2d)
+                               : 0.0);
       tr.preferred = (tr.inliers >= opts.resection.preferred_min_inliers &&
                       tr.ratio >= opts.resection.preferred_min_inlier_ratio);
-      const int image_width =
-          K.width > 0 ? K.width : static_cast<int>(std::ceil(2.0 * K.cx));
-      const int image_height =
-          K.height > 0 ? K.height : static_cast<int>(std::ceil(2.0 * K.cy));
-      const int inlier_grid_cells = resection_inlier_grid_coverage(
-          *store_out, tr.pnp_obs_ids, tr.inlier_mask, image_width, image_height, 4, 4);
-      const bool strict_ok =
-          tr.inliers >= resection_minliers && tr.ratio >= resection_min_inlier_ratio &&
-          tr.rmse_px <= opts.resection.max_pose_rmse_px &&
-          inlier_grid_cells >= opts.resection.min_inlier_grid_cells;
+      const int image_width = K.width > 0 ? K.width : static_cast<int>(std::ceil(2.0 * K.cx));
+      const int image_height = K.height > 0 ? K.height : static_cast<int>(std::ceil(2.0 * K.cy));
+      const int inlier_grid_cells =
+          track_strategy
+              ? track_strategy->inlier_grid_coverage(track_ctx, tr.pose_trial, image_width,
+                                                     image_height)
+              : resection_inlier_grid_coverage(*store_out, tr.pnp_obs_ids, tr.inlier_mask,
+                                               image_width, image_height, 4, 4);
+      const bool strict_ok = tr.inliers >= resection_minliers &&
+                             tr.ratio >= resection_min_inlier_ratio &&
+                             tr.rmse_px <= opts.resection.max_pose_rmse_px &&
+                             inlier_grid_cells >= opts.resection.min_inlier_grid_cells;
       tr.adaptive =
           opts.resection.enable_adaptive_acceptance &&
           tr.inliers >= std::max(resection_minliers, opts.resection.adaptive_min_inliers) &&
@@ -5993,8 +7491,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       LOG(INFO) << "  resection image " << im << ": TRIAL-OK (3D-2D=" << tr.n_3d2d
                 << ", inliers=" << tr.inliers << ", ratio=" << tr.ratio << ", rmse=" << tr.rmse_px
                 << ", inlier_grid=" << inlier_grid_cells << ", coverage=" << cand.coverage
-                << ", score=" << tr.score
-                << (tr.preferred ? ", preferred" : "")
+                << ", score=" << tr.score << (tr.preferred ? ", preferred" : "")
                 << (tr.adaptive ? ", adaptive" : "")
                 << (tr.acceptable ? ", acceptable" : ", rejected") << ")";
       trials.push_back(std::move(tr));
@@ -6031,35 +7528,50 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       const int best_im = best.image_index;
       const int best_cam_idx = image_to_camera_index[static_cast<size_t>(best_im)];
       const camera::Intrinsics& best_K = (*cameras)[static_cast<size_t>(best_cam_idx)];
-      const bool committed =
-          commit_resection_result(*store_out, best.pnp_obs_ids, best.inlier_mask);
       int n = 0;
-      if (committed) {
-        const Eigen::Vector3d C = -best.R.transpose() * best.t;
-        if (opts.resection.post_resection_reproj_thresh_px > 0.0) {
-          const int n_pr = prune_resection_observations_reprojection(
-              store_out, best_im, best.R, C, best_K,
-              opts.resection.post_resection_reproj_thresh_px);
-          if (n_pr > 0)
-            VLOG(1) << "  post_resection_reproj: image " << best_im << " pruned " << n_pr
-                    << " obs (thr=" << opts.resection.post_resection_reproj_thresh_px << " px)";
+      if (track_strategy) {
+        TrackUpdate update;
+        if (track_strategy->commit_pose(track_ctx, best_im, best.pose_trial, &update)) {
+          if (adaptive_schedule) {
+            adaptive_schedule->observe_registration(
+                num_registered + 1, best_im, *store_out, *registered_out, image_to_camera_index,
+                update.attached_observations, update.attached_mask);
+          }
+          track_strategy->on_registered(track_ctx, best_im);
+          registered_images_buf.push_back(best_im);
+          n = 1;
         }
-        if (static_cast<size_t>(best_im) >= poses_R_out->size())
-          poses_R_out->resize(static_cast<size_t>(best_im) + 1);
-        if (static_cast<size_t>(best_im) >= poses_C_out->size())
-          poses_C_out->resize(static_cast<size_t>(best_im) + 1);
-        if (static_cast<size_t>(best_im) >= registered_out->size())
-          registered_out->resize(static_cast<size_t>(best_im) + 1);
-        (*poses_R_out)[static_cast<size_t>(best_im)] = best.R;
-        (*poses_C_out)[static_cast<size_t>(best_im)] = C;
-        (*registered_out)[static_cast<size_t>(best_im)] = true;
-        if (adaptive_schedule) {
-          adaptive_schedule->observe_registration(
-              num_registered + 1, best_im, *store_out, *registered_out, image_to_camera_index,
-              best.pnp_obs_ids, best.inlier_mask);
+      } else {
+          const bool committed =
+            commit_resection_result(*store_out, best.pnp_obs_ids, best.inlier_mask);
+        if (committed) {
+          const Eigen::Vector3d C = -best.R.transpose() * best.t;
+          if (opts.resection.post_resection_reproj_thresh_px > 0.0) {
+            const int n_pr = prune_resection_observations_reprojection(
+                store_out, best_im, best.R, C, best_K,
+                opts.resection.post_resection_reproj_thresh_px,
+                nullptr);
+            if (n_pr > 0)
+              VLOG(1) << "  post_resection_reproj: image " << best_im << " pruned " << n_pr
+                      << " obs (thr=" << opts.resection.post_resection_reproj_thresh_px << " px)";
+          }
+          if (static_cast<size_t>(best_im) >= poses_R_out->size())
+            poses_R_out->resize(static_cast<size_t>(best_im) + 1);
+          if (static_cast<size_t>(best_im) >= poses_C_out->size())
+            poses_C_out->resize(static_cast<size_t>(best_im) + 1);
+          if (static_cast<size_t>(best_im) >= registered_out->size())
+            registered_out->resize(static_cast<size_t>(best_im) + 1);
+          (*poses_R_out)[static_cast<size_t>(best_im)] = best.R;
+          (*poses_C_out)[static_cast<size_t>(best_im)] = C;
+          (*registered_out)[static_cast<size_t>(best_im)] = true;
+          if (adaptive_schedule) {
+            adaptive_schedule->observe_registration(num_registered + 1, best_im, *store_out,
+                                                    *registered_out, image_to_camera_index,
+                                                    best.pnp_obs_ids, best.inlier_mask);
+          }
+          registered_images_buf.push_back(best_im);
+          n = 1;
         }
-        registered_images_buf.push_back(best_im);
-        n = 1;
       }
       const auto t_resect_commit1 = Clock::now();
       add_ms(&ms_resection, t_resect_commit0, t_resect_commit1);
@@ -6078,19 +7590,26 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                        .count()
                 << "ms  added=" << new_registered_image_indices.size();
         if (VLOG_IS_ON(1)) {
-          const PipelineReprojStats st_re = compute_pipeline_reproj_stats(
-              *store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras,
-              image_to_camera_index);
+          const PipelineReprojStats st_re =
+              compute_pipeline_reproj_stats(*store_out, *poses_R_out, *poses_C_out, *registered_out,
+                                            *cameras, image_to_camera_index);
           agent_log_pipeline_reproj_step("after_resection", sfm_iter, num_registered, st_re);
         }
         if (!new_registered_image_indices.empty()) {
           auto t_tri0 = Clock::now();
           new_track_ids_buf.clear();
           double triangle_error_thresh_px = opts.triangulation.commit_reproj_px;
-          int n_new_tri = run_batch_triangulation(
-              store_out, new_registered_image_indices, *poses_R_out, *poses_C_out, *registered_out,
-              *cameras, image_to_camera_index, opts.triangulation.min_angle_deg, &new_track_ids_buf,
-              triangle_error_thresh_px);
+          int n_new_tri = 0;
+          if (track_strategy) {
+            TrackUpdate update = track_strategy->triangulate(track_ctx, new_registered_image_indices);
+            n_new_tri = update.score;
+            new_track_ids_buf = std::move(update.new_tracks);
+          } else {
+            n_new_tri = run_batch_triangulation(
+                store_out, new_registered_image_indices, *poses_R_out, *poses_C_out,
+                *registered_out, *cameras, image_to_camera_index,
+                opts.triangulation.min_angle_deg, &new_track_ids_buf, triangle_error_thresh_px);
+          }
           add_ms(&ms_triangulation, t_tri0, Clock::now());
           all_new_track_ids.insert(all_new_track_ids.end(), new_track_ids_buf.begin(),
                                    new_track_ids_buf.end());
@@ -6100,13 +7619,50 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                   << "ms  new_tri=" << n_new_tri;
 
           if (VLOG_IS_ON(1)) {
-            const PipelineReprojStats st_tri = compute_pipeline_reproj_stats(
-                *store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras,
-                image_to_camera_index);
+            const PipelineReprojStats st_tri =
+                compute_pipeline_reproj_stats(*store_out, *poses_R_out, *poses_C_out,
+                                              *registered_out, *cameras, image_to_camera_index);
             agent_log_pipeline_reproj_step("after_triangulation", sfm_iter, num_registered, st_tri);
           }
           LOG(INFO) << "  After resection+triangulation: registered=" << num_registered
                     << ", new_tri=" << n_new_tri << ", total_tri=" << count_tri_tracks();
+          if (recovery != WeakImageRecovery::kOff) {
+            for (int idx : new_registered_image_indices) {
+              registration_observations[static_cast<size_t>(idx)] = store_out->image_tri_count(idx);
+              if (deregistration_counts[static_cast<size_t>(idx)] > 0)
+                ++total_relocalizations;
+            }
+          }
+          if (final_refinement_enabled) {
+            auto& h = refinement_history.images[static_cast<size_t>(best_im)];
+            h = FisheyeImageHistory{};
+            h.pnp_correspondences = best.n_3d2d;
+            h.pnp_inliers = best.inliers;
+            h.pnp_ratio = best.ratio;
+            h.pnp_rmse = best.rmse_px;
+            const auto& cs = best.pose_trial.correspondences;
+            const bool all_fisheye =
+                std::all_of(cameras->begin(), cameras->end(), [](const camera::Intrinsics& K) {
+                  return K.is_fisheye() && !K.is_equirectangular();
+                });
+            if (track_strategy && all_fisheye && !opts.calibrated_tracks) {
+              for (size_t c = 0; c < cs.size() && c < best.pose_trial.inlier_mask.size(); ++c)
+                if (best.pose_trial.inlier_mask[c])
+                  h.inlier_features.push_back(cs[c].key.feature);
+            } else {
+              // Read the actual feature from the observation: direct-match trials do not
+              // necessarily fill the correspondence key.
+              for (size_t c = 0; c < best.pnp_obs_ids.size() && c < best.inlier_mask.size(); ++c) {
+                const int o = best.pnp_obs_ids[c];
+                if (best.inlier_mask[c] && o >= 0 &&
+                    static_cast<size_t>(o) < store_out->num_observations() &&
+                    store_out->obs_image_index(o) == static_cast<uint32_t>(best_im))
+                  h.inlier_features.push_back(store_out->obs_feature_id(o));
+              }
+            }
+            record_refinement_support(best_im);
+          }
+          pipeline_hooks.write("registration", new_registered_image_indices.back());
         }
       }
     }
@@ -6155,8 +7711,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         fs_rescue.full_scan_commit_reproj_px = opts.triangulation.commit_reproj_px;
         fs_rescue.restore_strict_reproj_px = opts.triangulation.restore_reproj_px;
         const int n_rescue_fs =
-            run_retriangulation(store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras,
-                                image_to_camera_index, fs_rescue);
+            retriangulate(fs_rescue, false, true);
         LOG(INFO) << "  [resection_fail_retry] kFullScan: score=" << n_rescue_fs
                   << "  total_tri=" << count_tri_tracks() << "  "
                   << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() -
@@ -6176,7 +7731,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     double rmse = 0.0;
     if (dynamic_early_ba && use_local_ba && num_registered <= mid_end) {
       const auto masks = opts.intrinsics.fix_masks_per_camera(
-          *registered_out, image_to_camera_index, static_cast<int>(cameras->size()));
+          *registered_out, image_to_camera_index, static_cast<int>(cameras->size()), *store_out,
+          *cameras, *poses_R_out, *poses_C_out);
       if (masks != dynamic_last_intr_masks) {
         use_local_ba = false;
         LOG(INFO) << "[dynamic_early_ba] n=" << num_registered
@@ -6211,15 +7767,16 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       auto t_ba0 = Clock::now();
       const bool ok_scheduled_global = run_ba_with_outlier_detection(
           store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
-          anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
-          &snapshot_session, gpu_filter, verify_gpu_filter);
+          anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr), &snapshot_session,
+          gpu_filter, verify_gpu_filter);
       global_ba_ok_this_iter = ok_scheduled_global;
       if (!ok_scheduled_global) {
         LOG(ERROR) << "Global BA with outlier detection failed.";
       }
       if (dynamic_early_ba && num_registered <= mid_end) {
         const auto masks = opts.intrinsics.fix_masks_per_camera(
-            *registered_out, image_to_camera_index, static_cast<int>(cameras->size()));
+            *registered_out, image_to_camera_index, static_cast<int>(cameras->size()), *store_out,
+            *cameras, *poses_R_out, *poses_C_out);
         bool stable = ok_scheduled_global && masks == dynamic_last_intr_masks;
         double max_focal_change = 0.0;
         double max_distortion_change = 0.0;
@@ -6227,18 +7784,16 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           const auto& before = ba_cameras_snapshot[c];
           const auto& after = (*cameras)[c];
           if (before.fx > 1.0 && before.fy > 1.0) {
-            max_focal_change = std::max(max_focal_change,
-                std::max(std::abs(after.fx - before.fx) / before.fx,
-                         std::abs(after.fy - before.fy) / before.fy));
+            max_focal_change =
+                std::max(max_focal_change, std::max(std::abs(after.fx - before.fx) / before.fx,
+                                                    std::abs(after.fy - before.fy) / before.fy));
           }
-          max_distortion_change = std::max(max_distortion_change,
-              std::max({std::abs(after.k1 - before.k1),
-                        std::abs(after.k2 - before.k2),
-                        std::abs(after.k3 - before.k3)}));
-          if (std::abs(after.cx - before.cx) > 1.0 ||
-              std::abs(after.cy - before.cy) > 1.0 ||
-              std::abs(after.p1 - before.p1) > 0.0001 ||
-              std::abs(after.p2 - before.p2) > 0.0001)
+          max_distortion_change =
+              std::max(max_distortion_change,
+                       std::max({std::abs(after.k1 - before.k1), std::abs(after.k2 - before.k2),
+                                 std::abs(after.k3 - before.k3)}));
+          if (std::abs(after.cx - before.cx) > 1.0 || std::abs(after.cy - before.cy) > 1.0 ||
+              std::abs(after.p1 - before.p1) > 0.0001 || std::abs(after.p2 - before.p2) > 0.0001)
             stable = false;
         }
         stable = stable && max_focal_change < 0.0005 && max_distortion_change < 0.001;
@@ -6280,23 +7835,29 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       local_ov.function_tolerance = 1e-6;
       local_ov.gradient_tolerance = 1e-10;
       local_ov.parameter_tolerance = 1e-8;
+      if (incremental_strategy)
+        incremental_strategy->before_ba(track_ctx);
       const bool local_ba_ok =
           run_local_ba_dispatch(opts.local_ba, anchor_image, num_registered, store_out, poses_R_out,
                                 poses_C_out, *registered_out, image_to_camera_index, *cameras,
                                 new_registered_image_indices, all_new_track_ids, local_ov, &rmse);
+      if (incremental_strategy)
+        incremental_strategy->after_ba(track_ctx, false, local_ba_ok);
       add_ms(&ms_local_ba, t_lba0, Clock::now());
       if (!local_ba_ok) {
         LOG(WARNING) << "Local BA failed; falling back to global BA";
-        if (dynamic_early_ba) dynamic_stable_ba_count = 0;
-        if (dynamic_late_ba) dynamic_late_stable_count = 0;
+        if (dynamic_early_ba)
+          dynamic_stable_ba_count = 0;
+        if (dynamic_late_ba)
+          dynamic_late_stable_count = 0;
         maybe_normalize();
         if (growth_ba)
           ba_cameras_snapshot = *cameras;
         ran_global_ba_this_iter = true;
         auto t_fallback_gba0 = Clock::now();
         global_ba_ok_this_iter = run_ba_with_outlier_detection(
-            store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index,
-            cameras, anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
+            store_out, poses_R_out, poses_C_out, *registered_out, image_to_camera_index, cameras,
+            anchor_image, num_registered, opts, &rmse, static_cast<int>(*im1_ptr),
             &snapshot_session, gpu_filter, verify_gpu_filter);
         if (!global_ba_ok_this_iter) {
           LOG(ERROR) << "Fallback global BA also failed.";
@@ -6318,8 +7879,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         rni.robust.max_tri_angle_deg = opts.triangulation.max_angle_deg;
         rni.robust.ransac_inlier_px = opts.triangulation.commit_reproj_px;
         rni.restore_strict_reproj_px = opts.triangulation.restore_reproj_px;
-        const int n_rn = run_retriangulation(store_out, *poses_R_out, *poses_C_out, *registered_out,
-                                             *cameras, image_to_camera_index, rni);
+        const int n_rn = retriangulate(rni);
         add_ms(&ms_retriangulation, t_rni, Clock::now());
         VLOG(1)
             << "[PERF] post_local_retri: "
@@ -6349,26 +7909,25 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         } else if (added_images >= image_gap(kGrowthImageFraction)) {
           growth_trigger = "image_growth";
         } else if (added_images >= image_gap(kPointTriggerMinImageFraction) &&
-                   count_tri_tracks() >= (1.0 + kGrowthPointFraction) *
-                                            std::max(1, growth_last_global_points)) {
+                   count_tri_tracks() >=
+                       (1.0 + kGrowthPointFraction) * std::max(1, growth_last_global_points)) {
           growth_trigger = "point_growth";
         }
       }
       const bool periodic_extra = growth_ba ? growth_trigger != nullptr
-          : periodic_global_ba_should_run_after_local(
-                num_registered, in_late_phase, opts.global_ba, mid_end,
-                &next_periodic_global_registered);
+                                            : periodic_global_ba_should_run_after_local(
+                                                  num_registered, in_late_phase, opts.global_ba,
+                                                  mid_end, &next_periodic_global_registered);
       if (periodic_extra) {
         if (growth_trigger) {
           LOG(INFO) << "Running " << (adaptive_schedule ? "adaptive" : "growth")
                     << " global BA (n=" << num_registered << ") trigger=" << growth_trigger
                     << " unsettled_group=" << unsettled_group
-                    << " last_global_n=" << growth_last_global_n
-                    << " points=" << count_tri_tracks()
+                    << " last_global_n=" << growth_last_global_n << " points=" << count_tri_tracks()
                     << " last_global_points=" << growth_last_global_points;
         } else if (opts.global_ba.periodic_global_linear_spacing &&
-            (opts.global_ba.periodic_global_spacing_a > 0.0 ||
-             opts.global_ba.periodic_global_spacing_b > 0.0)) {
+                   (opts.global_ba.periodic_global_spacing_a > 0.0 ||
+                    opts.global_ba.periodic_global_spacing_b > 0.0)) {
           const double raw_lin =
               opts.global_ba.periodic_global_spacing_a +
               opts.global_ba.periodic_global_spacing_b * static_cast<double>(num_registered);
@@ -6389,8 +7948,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           before_ba_R = *poses_R_out;
           before_ba_C = *poses_C_out;
         }
-        const int valid_obs_before_ba = dynamic_late_ba
-                                            ? store_out->num_valid_observations() : 0;
+        const int valid_obs_before_ba = dynamic_late_ba ? store_out->num_valid_observations() : 0;
         ba_cameras_snapshot = *cameras; // snapshot before periodic BA
         auto t_gba0 = Clock::now();
         const bool periodic_ok = run_ba_with_outlier_detection(
@@ -6400,24 +7958,28 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         global_ba_ok_this_iter = periodic_ok;
         if (!periodic_ok) {
           LOG(ERROR) << "Periodic global BA failed.";
-          if (dynamic_late_ba) dynamic_late_stable_count = 0;
+          if (dynamic_late_ba)
+            dynamic_late_stable_count = 0;
         }
         if ((ba_correction_diag || dynamic_late_ba) && periodic_ok) {
           std::vector<double> shifts;
           std::vector<double> angles;
           shifts.reserve(static_cast<size_t>(num_registered));
           angles.reserve(static_cast<size_t>(num_registered));
-          for (size_t i = 0; i < registered_out->size() && i < before_ba_C.size() &&
-                             i < poses_C_out->size() && i < before_ba_R.size() &&
-                             i < poses_R_out->size(); ++i) {
-            if (!(*registered_out)[i]) continue;
+          for (size_t i = 0;
+               i < registered_out->size() && i < before_ba_C.size() && i < poses_C_out->size() &&
+               i < before_ba_R.size() && i < poses_R_out->size();
+               ++i) {
+            if (!(*registered_out)[i])
+              continue;
             shifts.push_back(((*poses_C_out)[i] - before_ba_C[i]).norm());
             const Eigen::Matrix3d delta_R = (*poses_R_out)[i] * before_ba_R[i].transpose();
             const double cos_angle = std::clamp((delta_R.trace() - 1.0) * 0.5, -1.0, 1.0);
             angles.push_back(std::acos(cos_angle) * 180.0 / 3.14159265358979323846);
           }
           auto quantile = [](std::vector<double>* values, double fraction) {
-            if (values->empty()) return 0.0;
+            if (values->empty())
+              return 0.0;
             auto pos = values->begin() + static_cast<size_t>(fraction * (values->size() - 1));
             std::nth_element(values->begin(), pos, values->end());
             return *pos;
@@ -6429,8 +7991,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           if (ba_correction_diag)
             LOG(INFO) << "[ba_correction] n=" << num_registered
                       << " median_center_shift=" << median_shift
-                      << " median_angle_deg=" << median_angle
-                      << " p90_center_shift=" << p90_shift
+                      << " median_angle_deg=" << median_angle << " p90_center_shift=" << p90_shift
                       << " p90_angle_deg=" << p90_angle;
           if (dynamic_late_ba) {
             double max_focal_change = 0.0;
@@ -6440,30 +8001,27 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
               const auto& after = (*cameras)[c];
               if (before.fx > 1.0 && before.fy > 1.0)
                 max_focal_change = std::max(max_focal_change,
-                    std::max(std::abs(after.fx - before.fx) / before.fx,
-                             std::abs(after.fy - before.fy) / before.fy));
-              max_distortion_change = std::max(max_distortion_change,
-                  std::max({std::abs(after.k1 - before.k1),
-                            std::abs(after.k2 - before.k2),
-                            std::abs(after.k3 - before.k3)}));
+                                            std::max(std::abs(after.fx - before.fx) / before.fx,
+                                                     std::abs(after.fy - before.fy) / before.fy));
+              max_distortion_change =
+                  std::max(max_distortion_change,
+                           std::max({std::abs(after.k1 - before.k1), std::abs(after.k2 - before.k2),
+                                     std::abs(after.k3 - before.k3)}));
             }
-            const double rejected_obs_fraction = valid_obs_before_ba > 0
-                ? static_cast<double>(std::max(
-                      0, valid_obs_before_ba - store_out->num_valid_observations())) /
-                      valid_obs_before_ba
-                : 0.0;
+            const double rejected_obs_fraction =
+                valid_obs_before_ba > 0
+                    ? static_cast<double>(
+                          std::max(0, valid_obs_before_ba - store_out->num_valid_observations())) /
+                          valid_obs_before_ba
+                    : 0.0;
             const bool stable = num_registered >= 1000 && median_shift < 0.0001 &&
-                                p90_shift < 0.001 && median_angle < 0.005 &&
-                                p90_angle < 0.05 && max_focal_change < 0.0001 &&
-                                max_distortion_change < 0.001 &&
+                                p90_shift < 0.001 && median_angle < 0.005 && p90_angle < 0.05 &&
+                                max_focal_change < 0.0001 && max_distortion_change < 0.001 &&
                                 rejected_obs_fraction < 0.005;
-            dynamic_late_stable_count = stable
-                                            ? std::min(2, dynamic_late_stable_count + 1)
-                                            : 0;
+            dynamic_late_stable_count = stable ? std::min(2, dynamic_late_stable_count + 1) : 0;
             LOG(INFO) << "[dynamic_late_ba] n=" << num_registered
                       << " stable_count=" << dynamic_late_stable_count
-                      << " median_shift=" << median_shift
-                      << " p90_shift=" << p90_shift
+                      << " median_shift=" << median_shift << " p90_shift=" << p90_shift
                       << " max_focal_delta_pct=" << max_focal_change * 100.0
                       << " max_distortion_delta=" << max_distortion_change
                       << " rejected_obs_pct=" << rejected_obs_fraction * 100.0;
@@ -6483,8 +8041,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
             const int baseline_gap = next_periodic_global_registered - num_registered;
             next_periodic_global_registered =
                 num_registered + static_cast<int>(std::ceil(1.5 * baseline_gap));
-            LOG(INFO) << "[dynamic_late_ba] next_global_n="
-                      << next_periodic_global_registered
+            LOG(INFO) << "[dynamic_late_ba] next_global_n=" << next_periodic_global_registered
                       << " baseline_gap=" << baseline_gap;
           }
         }
@@ -6507,9 +8064,15 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       }
       if (!changed_cams.empty()) {
         auto t_restore0 = Clock::now();
-        const int n_restored = restore_observations_from_cameras(
-            store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras, image_to_camera_index,
-            changed_cams, opts.triangulation.restore_reproj_px);
+        const int n_restored =
+            track_strategy
+                ? track_strategy
+                      ->restore_after_intrinsics_change(track_ctx, changed_cams,
+                                                        opts.triangulation.restore_reproj_px)
+                      .score
+                : restore_observations_from_cameras(
+                      store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras,
+                      image_to_camera_index, changed_cams, opts.triangulation.restore_reproj_px);
         LOG(INFO) << "  Intrinsics-change restore: recovered " << n_restored << " obs from "
                   << changed_cams.size() << " changed camera(s) (thresh="
                   << opts.triangulation.intrinsics_change_restore_threshold * 100.0 << "%)";
@@ -6528,8 +8091,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       fs_opts.robust.max_tri_angle_deg = opts.triangulation.max_angle_deg;
       fs_opts.full_scan_commit_reproj_px = opts.triangulation.commit_reproj_px;
       fs_opts.restore_strict_reproj_px = opts.triangulation.restore_reproj_px;
-      const int n_fs = run_retriangulation(store_out, *poses_R_out, *poses_C_out, *registered_out,
-                                           *cameras, image_to_camera_index, fs_opts);
+      const int n_fs = retriangulate(fs_opts);
       add_ms(&ms_retriangulation, t_pfs, Clock::now());
       LOG(INFO) << "  Post-global-BA retriangulation (full_scan): score=" << n_fs
                 << "  total_tri=" << count_tri_tracks();
@@ -6552,8 +8114,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       retri_opts.robust.max_tri_angle_deg = opts.triangulation.max_angle_deg;
       retri_opts.restore_strict_reproj_px = 4.0;
 
-      int n_retri = run_retriangulation(store_out, *poses_R_out, *poses_C_out, *registered_out,
-                                        *cameras, image_to_camera_index, retri_opts);
+      int n_retri = retriangulate(retri_opts);
       add_ms(&ms_retriangulation, t_retri, Clock::now());
       LOG(INFO)
           << "[PERF] periodic_retri: "
@@ -6577,8 +8138,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       fs2_opts.robust.max_tri_angle_deg = opts.triangulation.max_angle_deg;
       fs2_opts.full_scan_commit_reproj_px = opts.triangulation.commit_reproj_px;
       fs2_opts.restore_strict_reproj_px = opts.triangulation.restore_reproj_px;
-      const int n_fs2 = run_retriangulation(store_out, *poses_R_out, *poses_C_out, *registered_out,
-                                            *cameras, image_to_camera_index, fs2_opts);
+      const int n_fs2 = retriangulate(fs2_opts);
       add_ms(&ms_retriangulation, t_pfs2, Clock::now());
       LOG(INFO) << "  Periodic full_scan retriangulation: score=" << n_fs2
                 << "  total_tri=" << count_tri_tracks();
@@ -6588,6 +8148,12 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           << "ms";
     }
 
+    if (track_strategy && global_ba_ok_this_iter)
+      track_strategy->refine_after_global_ba(track_ctx);
+    else if (incremental_strategy && !ran_global_ba_this_iter)
+      incremental_strategy->refine_after_global_ba(track_ctx);
+    if (ran_global_ba_this_iter)
+      recover_images();
     // Use the post-cleanup point count so points restored by this BA do not trigger the next one.
     if (global_ba_ok_this_iter)
       record_growth_baseline();
@@ -6647,15 +8213,17 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   retri_opts_pre.robust.min_tri_angle_deg = opts.triangulation.min_angle_deg;
   retri_opts_pre.robust.max_tri_angle_deg = opts.triangulation.max_angle_deg;
   retri_opts_pre.restore_strict_reproj_px = 4.0;
-  run_retriangulation(store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras,
-                      image_to_camera_index, retri_opts_pre);
+  retriangulate(retri_opts_pre, true);
   LOG(INFO) << "Pre-final-BA retriangulation done. total_tri=" << count_tri_tracks();
 
+  if (track_strategy)
+    track_strategy->finish(track_ctx);
   LOG(INFO) << "Running final global BA...";
   double rmse = 0.0;
   run_ba_with_outlier_detection(store_out, poses_R_out, poses_C_out, *registered_out,
                                 image_to_camera_index, cameras, anchor_image, num_registered, opts,
-                                &rmse, static_cast<int>(*im1_ptr), &snapshot_session, gpu_filter, verify_gpu_filter);
+                                &rmse, static_cast<int>(*im1_ptr), &snapshot_session, gpu_filter,
+                                verify_gpu_filter);
   LOG(INFO) << "Final BA RMSE=" << rmse << " px";
 
   // ── Post-BA cleanup ───────────────────────────────────────────────────────
@@ -6664,7 +8232,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   // looser commit_reproj_px (16 px default), causing tug-of-war.
   // kSkipFromBA track refinement (fixed-pose Ceres) is performed internally by
   // run_ba_with_outlier_detection; calling it again here is redundant.
-// ── Post-BA cleanup ───────────────────────────────────────────────────────
+  // ── Post-BA cleanup ───────────────────────────────────────────────────────
   // No kFullScan retriangulation here: final BA already rejected outliers at a tight threshold
   // (~4 px); a kFullScan pass would attempt to re-triangulate those same cleared tracks at a
   // looser commit_reproj_px (16 px default), causing tug-of-war.  Instead we only:
@@ -6689,36 +8257,47 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     };
     const auto cpu_angle = [&]() {
       return reject_outliers_angle_multiview(store_out, *poses_R_out, *poses_C_out, *registered_out,
-                                             opts.outlier.min_angle_deg, opts.outlier.max_angle_deg);
+                                             opts.outlier.min_angle_deg,
+                                             opts.outlier.max_angle_deg);
     };
     const auto cpu_depth = [&]() {
       return reject_outliers_depth(store_out, *poses_R_out, *poses_C_out, *registered_out,
-                                   opts.outlier.max_depth_factor);
+                                   opts.outlier.max_depth_factor, cameras, &image_to_camera_index);
     };
     int rej = 0;
 #ifdef HAVE_CUDA
-    if (gpu_filter && num_registered >= 100) {
+    const bool scene_needs_cpu_depth =
+        cameras && std::any_of(cameras->begin(), cameras->end(), [](const camera::Intrinsics& K) {
+          return K.is_fisheye() || K.is_equirectangular();
+        });
+    if (gpu_filter && num_registered >= 100 && !scene_needs_cpu_depth) {
       std::vector<cuda::BAFilterImage> images;
       std::vector<cuda::BAFilterDeletion> gpu_deletions, cpu_deletions;
-      const bool projected = project_scene_on_gpu(*gpu_filter, *store_out, *poses_R_out,
-          *poses_C_out, *registered_out, image_to_camera_index, *cameras, &images, nullptr);
+      const bool projected =
+          project_scene_on_gpu(*gpu_filter, *store_out, *poses_R_out, *poses_C_out, *registered_out,
+                               image_to_camera_index, *cameras, &images, nullptr);
       const auto filter = [&](const char* stage, bool ok, bool depth, const auto& cpu) {
         if (!ok)
           LOG(WARNING) << "[gpu_ba_filter] " << stage << " failed; using CPU";
-        return apply_scene_filter(*store_out, *registered_out, stage, ok, verify_gpu_filter,
-                                  depth, &gpu_deletions, &cpu_deletions, cpu);
+        return apply_scene_filter(*store_out, *registered_out, stage, ok, verify_gpu_filter, depth,
+                                  &gpu_deletions, &cpu_deletions, cpu);
       };
-      rej += filter("final reprojection", projected &&
-          gpu_filter->reprojection(strict_thr, &gpu_deletions), false, cpu_reproj);
+      rej += filter("final reprojection",
+                    projected && gpu_filter->reprojection(strict_thr, &gpu_deletions), false,
+                    cpu_reproj);
       if (opts.outlier.min_angle_deg > 0.0) {
         constexpr double radians_per_degree = 3.141592653589793 / 180.0;
-        rej += filter("final angle", projected && gpu_filter->angle(*store_out,
-            std::cos(opts.outlier.min_angle_deg * radians_per_degree),
-            std::cos(opts.outlier.max_angle_deg * radians_per_degree), &gpu_deletions),
-            false, cpu_angle);
+        rej += filter("final angle",
+                      projected &&
+                          gpu_filter->angle(
+                              *store_out, std::cos(opts.outlier.min_angle_deg * radians_per_degree),
+                              std::cos(opts.outlier.max_angle_deg * radians_per_degree),
+                              &gpu_deletions),
+                      false, cpu_angle);
       }
-      rej += filter("final depth", projected &&
-          gpu_filter->depth(*store_out, opts.outlier.max_depth_factor, &gpu_deletions),
+      rej += filter(
+          "final depth",
+          projected && gpu_filter->depth(*store_out, opts.outlier.max_depth_factor, &gpu_deletions),
           true, cpu_depth);
     } else
 #endif
@@ -6728,11 +8307,55 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       rej += cpu_depth();
     }
     LOG(INFO) << "[timing][final_outlier_cleanup] elapsed="
-              << std::chrono::duration<double, std::milli>(
-                     std::chrono::steady_clock::now() - cleanup_start).count() << "ms";
+              << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
+                                                           cleanup_start)
+                     .count()
+              << "ms";
     LOG(INFO) << "Post-final outlier cleanup: strict_thr=" << strict_thr << " px  rejected=" << rej
               << "  total_tri=" << count_tri_tracks();
   }
+
+  if (incremental_strategy) {
+    incremental_strategy->final_cleanup(track_ctx);
+    if (recovery == WeakImageRecovery::kColmap && num_registered >= 20) {
+      for (int im = 0; im < n_images; ++im) {
+        if ((*registered_out)[static_cast<size_t>(im)] && im != static_cast<int>(local_im0) &&
+            im != static_cast<int>(local_im1) && store_out->image_tri_count(im) == 0 &&
+            deregistration_counts[static_cast<size_t>(im)] < 2) {
+          incremental_strategy->release_image(track_ctx, im);
+          --num_registered;
+          ++total_deregistrations;
+        }
+      }
+    }
+    if (!incremental_strategy->validate(track_ctx))
+      return false;
+  }
+  if (track_strategy && (incremental_strategy || recovery != WeakImageRecovery::kOff)) {
+    LOG(INFO) << "[image_recovery] deregistrations=" << total_deregistrations
+              << " relocalizations=" << total_relocalizations;
+  }
+  if (incremental_strategy) {
+    const auto& st = incremental_strategy->stats();
+    const auto ms = verified_matches.stats();
+    LOG(INFO) << "[incremental_tracks] created=" << st.created_tracks
+              << " continued=" << st.continued_observations
+              << " completed=" << st.completed_observations << " merged=" << st.merged_tracks
+              << " released=" << st.released_observations
+              << " completion_budget_hits=" << st.completion_budget_hits
+              << " triangulation_s=" << st.triangulation_s
+              << " completion_s=" << st.completion_s << " merge_s=" << st.merge_s
+              << " match_reads=" << ms.reads << " match_cache_hits=" << ms.hits
+              << " match_bytes_read=" << ms.bytes_read;
+  }
+  if (final_refinement_enabled) {
+    set_fisheye_support_history(nullptr);
+    if (!finish_refinement()) {
+      LOG(ERROR) << "Final fisheye refinement failed";
+      return false;
+    }
+  }
+  pipeline_hooks.write("final");
 
   // ── Diagnostic: report unregistered images ───────────────────────────────
   // For each image that was never registered, log:

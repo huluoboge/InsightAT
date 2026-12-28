@@ -10,6 +10,8 @@
 4. 面向用户的版本变化写在根目录 [`CHANGELOG.md`](../../CHANGELOG.md)。
 5. 2026-09-28 及以前的开发记录和设计稿保存在本目录。这些记录可能与当前代码不一致。
 
+鱼眼实验的完整分析报告和结论同时记录到仓库 `docs/`。已补录的完整报告见 [room2 鱼眼重建分析报告](../report/fisheye-room2/README.md)。 2026-12-27 的全部鱼眼实验和原始数据见 [2026-12-27 鱼眼重建技术报告](../report/fisheye-2026-12-27/README.md)。
+
 ## 近期记录
 
 | 日期 | 日记 |
@@ -21,7 +23,42 @@
 | 2026-12-23 | [剩余设计稿分类整理](2026-12-23-design-classification.md) |
 | 2026-12-23 | [归档剩余材料整理](2026-12-23-archive-guides.md) |
 | 2026-12-23 | [删除剩余归档材料](2026-12-23-archive-removed.md) |
+| 2026-12-24 | [鱼眼完整支持的架构裁定](2026-12-24-fisheye-architecture-plan.md) |
+| 2026-12-24 | [鱼眼计划拆成可执行任务](2026-12-24-fisheye-task-plans.md) |
+| 2026-12-24 | [鱼眼本轮改为只接受用户初值](2026-12-24-fisheye-user-intrinsics-first.md) |
+| 2026-12-24 | [鱼眼投影内核扩到可逆 θ_max](2026-12-24-fisheye-t02-projection-domain.md) |
+| 2026-12-24 | [鱼眼 create 强制用户初值](2026-12-24-fisheye-t01-cli-contract.md) |
+| 2026-12-24 | [鱼眼成像圆外特征屏蔽](2026-12-24-fisheye-t03-image-circle-mask.md) |
+| 2026-12-24 | [鱼眼原生 COLMAP 与 Bundler 导出](2026-12-24-fisheye-t06-native-export.md) |
+| 2026-12-24 | [鱼眼项目 JSON、轨迹 IDC 与 Viewer 往返](2026-12-24-fisheye-t07-data-roundtrip.md) |
+| 2026-12-24 | [鱼眼 BA 可观测性释放与快照回放](2026-12-24-fisheye-t04-ba-observability-snapshot.md) |
+| 2026-12-24 | [鱼眼三角化、PnP 与外点剔除的超半球深度](2026-12-24-fisheye-t05-triangulation-pnp-depth.md) |
+| 2026-12-24 | [用户初值上的鱼眼几何、two-view 与 tracks](2026-12-24-fisheye-t09-calibrated-geometry.md) |
+| 2026-12-24 | [默认流水线重接全鱼眼项目](2026-12-24-fisheye-t10-default-pipeline.md) |
+| 2026-12-24 | [Brown 与鱼眼混合项目按边分流](2026-12-24-fisheye-t11-mixed-brown-fisheye.md) |
+| 2026-12-24 | [超广角与鱼眼的切针孔下游出口](2026-12-24-fisheye-t12-pinhole-tiles.md) |
+| 2026-12-24 | [用户初值鱼眼本轮验收](2026-12-24-fisheye-t13-acceptance.md) |
+| 2026-12-25 | [鱼眼 Track 关联交接说明](2026-12-25-fisheye-track-association-handover.md) |
 | 2026-12-25 | [Agent 原生适配交接](2026-12-25-agent-native-handoff.md) |
+| 2026-12-26 | [room1 直接匹配 baseline](2026-12-26-room1-direct-match-baseline.md) |
+| 2026-12-26 | [room1 直接匹配策略评估](2026-12-26-room1-direct-match-eval.md) |
+| 2026-12-26 | [room2 直接匹配复测](2026-12-26-room2-direct-match-retest.md) |
+| 2026-12-26 | [最终 BA 重投影误差更正](2026-12-26-final-ba-rmse-correction.md) |
+| 2026-12-27 | [鱼眼预建轨迹与按需三角化对比](2026-12-27-fisheye-dual-track-modes.md) |
+| 2026-12-27 | [room2 预建轨迹 BA 采样对照实验](2026-12-27-room2-sub-ba-ablation.md) |
+| 2026-12-27 | [room2 大误差原因、几何验证阈值与重新注册实验](2026-12-27-room2-error-cause-experiments.md) |
+| 2026-12-27 | [room2 第 5 张注册影像的全局 BA 重放与单因素对照](2026-12-27-room2-global-ba-replay.md) |
+| 2026-12-27 | [鱼眼低置信度影像判断条件离线分析](2026-12-27-fisheye-low-confidence-criteria.md) |
+| 2026-12-27 | [鱼眼最终重新注册与高精度优化实现](2026-12-27-fisheye-final-refinement.md) |
+| 2026-12-27 | [TUM-VI room4 和 room6 鱼眼对比测试](2026-12-27-fisheye-room4-room6-tests.md) |
+| 2026-12-27 | [归档鱼眼实验第一手资料](2026-12-27-fisheye-technical-report-archive.md) |
+| 2026-12-27 | [针孔相机使用鱼眼重建策略的耗时和精度对比](2026-12-27-pinhole-refinement-evaluation.md) |
+| 2026-12-27 | [已知内参针孔相机的标定几何验证](2026-12-27-pinhole-calibrated-geometry.md) |
+| 2026-12-27 | [CUDA 基于三维视线的本质矩阵估计](2026-12-27-cuda-bearing-ransac.md) |
+| 2026-12-27 | [统一已知内参重建流程](2026-12-27-calibrated-sfm-pipeline.md) |
+| 2026-12-28 | [已知内参重建流程评审修复](2026-12-28-calibrated-sfm-review-fixes.md) |
+| 2026-12-28 | [已知内参重建流程独立复审](2026-12-28-calibrated-sfm-rereview.md) |
+| 2026-12-28 | [混合针孔与鱼眼相机重建质量分析](2026-12-28-mixed-camera-quality.md)：全部 43 次运行的精度、耗时和内存基准 |
 
 ## 历史记录
 

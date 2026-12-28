@@ -36,6 +36,26 @@ insight::camera::Intrinsics colmap_camera_to_intrinsics(const ColmapCamera& came
   K.height = camera.height;
   const auto& p = camera.params;
   auto at = [&](size_t i, double fallback) { return i < p.size() ? p[i] : fallback; };
+  if (camera.model == "EQUIRECTANGULAR") {
+    K.model = insight::camera::CameraModelType::kEquirectangular;
+    K.fx = K.fy = 1.0;
+    K.cx = 0.5 * camera.width;
+    K.cy = 0.5 * camera.height;
+    return K;
+  }
+  if (camera.model == "OPENCV_FISHEYE") {
+    K.model = insight::camera::CameraModelType::kOpenCVFisheye;
+    K.fx = at(0, 0.0);
+    K.fy = at(1, K.fx);
+    K.cx = at(2, 0.5 * camera.width);
+    K.cy = at(3, 0.5 * camera.height);
+    K.k1 = at(4, 0.0);
+    K.k2 = at(5, 0.0);
+    K.k3 = at(6, 0.0);
+    K.k4 = at(7, 0.0);
+    return K;
+  }
+  K.model = insight::camera::CameraModelType::kBrownConrady;
   if (camera.model == "SIMPLE_PINHOLE" || camera.model == "SIMPLE_RADIAL" ||
       camera.model == "RADIAL" || camera.model == "SIMPLE_RADIAL_FISHEYE") {
     K.fx = K.fy = at(0, 0.0);
@@ -181,6 +201,20 @@ static bool load_cameras_bin(const fs::path& path, ColmapSparseModel* model, std
                                  "RADIAL_FISHEYE",
                                  "THIN_PRISM_FISHEYE"};
   static const int kParamCount[] = {3, 4, 4, 5, 8, 8, 12, 5, 4, 5, 12};
+  auto model_name = [&](int model_id) -> const char* {
+    if (model_id == 17)
+      return "EQUIRECTANGULAR";
+    if (model_id >= 0 && model_id < 11)
+      return kNames[model_id];
+    return "PINHOLE";
+  };
+  auto param_count = [&](int model_id) -> int {
+    if (model_id == 17)
+      return 2;
+    if (model_id >= 0 && model_id < 11)
+      return kParamCount[model_id];
+    return 4;
+  };
   for (uint64_t i = 0; i < n; ++i) {
     ColmapCamera cam;
     int model_id = 0;
@@ -190,8 +224,8 @@ static bool load_cameras_bin(const fs::path& path, ColmapSparseModel* model, std
       return false;
     cam.width = static_cast<int>(w);
     cam.height = static_cast<int>(h);
-    cam.model = (model_id >= 0 && model_id < 11) ? kNames[model_id] : "PINHOLE";
-    const int np = (model_id >= 0 && model_id < 11) ? kParamCount[model_id] : 4;
+    cam.model = model_name(model_id);
+    const int np = param_count(model_id);
     cam.params.resize(static_cast<size_t>(np));
     for (int p = 0; p < np; ++p) {
       if (!read_exact(in, &cam.params[static_cast<size_t>(p)], 8))
@@ -256,9 +290,10 @@ static bool load_points_bin(const fs::path& path, ColmapSparseModel* model, std:
   for (uint64_t i = 0; i < n; ++i) {
     ColmapPoint3D pt;
     uint64_t id = 0;
-    if (!read_exact(in, &id, 8) || !read_exact(in, &pt.xyz.x(), 8) || !read_exact(in, &pt.xyz.y(), 8) ||
-        !read_exact(in, &pt.xyz.z(), 8) || !read_exact(in, &pt.r, 1) || !read_exact(in, &pt.g, 1) ||
-        !read_exact(in, &pt.b, 1) || !read_exact(in, &pt.error, 8))
+    if (!read_exact(in, &id, 8) || !read_exact(in, &pt.xyz.x(), 8) ||
+        !read_exact(in, &pt.xyz.y(), 8) || !read_exact(in, &pt.xyz.z(), 8) ||
+        !read_exact(in, &pt.r, 1) || !read_exact(in, &pt.g, 1) || !read_exact(in, &pt.b, 1) ||
+        !read_exact(in, &pt.error, 8))
       return false;
     pt.id = static_cast<int64_t>(id);
     uint64_t track_len = 0;
@@ -329,8 +364,8 @@ bool write_colmap_sparse_text(const std::string& dir, const ColmapSparseModel& m
     for (const auto& image : model.images) {
       const Eigen::Quaterniond q(image.R);
       out << image.id << " " << q.w() << " " << q.x() << " " << q.y() << " " << q.z() << " "
-          << image.t.x() << " " << image.t.y() << " " << image.t.z() << " " << image.camera_id << " "
-          << image.name << "\n";
+          << image.t.x() << " " << image.t.y() << " " << image.t.z() << " " << image.camera_id
+          << " " << image.name << "\n";
       for (size_t i = 0; i < image.points2d.size(); ++i) {
         if (i)
           out << " ";
@@ -350,8 +385,8 @@ bool write_colmap_sparse_text(const std::string& dir, const ColmapSparseModel& m
     out << "# points\n";
     for (const auto& pt : model.points) {
       out << pt.id << " " << pt.xyz.x() << " " << pt.xyz.y() << " " << pt.xyz.z() << " "
-          << static_cast<int>(pt.r) << " " << static_cast<int>(pt.g) << " " << static_cast<int>(pt.b)
-          << " " << pt.error;
+          << static_cast<int>(pt.r) << " " << static_cast<int>(pt.g) << " "
+          << static_cast<int>(pt.b) << " " << pt.error;
       for (const auto& el : pt.track)
         out << " " << el.image_id << " " << el.point2d_idx;
       out << "\n";

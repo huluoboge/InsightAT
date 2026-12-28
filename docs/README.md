@@ -8,8 +8,25 @@
 | Viewer Help (English) | [`help/viewer.html`](help/viewer.html) |
 | Viewer 用户说明（中文） | [`help/viewer.zh.html`](help/viewer.zh.html) |
 | 现行设计（随实现维护） | [`design/`](design/README.md) |
+| 鱼眼完整支持计划 | [`design/fisheye.md`](design/fisheye.md) |
+| 鱼眼可执行任务 | [`design/fisheye-tasks/`](design/fisheye-tasks/README.md) |
 | 发布流程 | [`design/release.md`](design/release.md) |
+| 技术报告索引 | [`report/`](report/README.md) |
+| 2026-12-27 鱼眼重建技术报告 | [`report/fisheye-2026-12-27/`](report/fisheye-2026-12-27/README.md) |
 | 技术报告（中文） | [`report/report.md`](report/report.md) |
+| room2 鱼眼重建分析报告 | [`report/fisheye-room2/`](report/fisheye-room2/README.md) |
+| 鱼眼低置信度影像判断条件 | [`report/fisheye-room2/fisheye-low-confidence-criteria.md`](report/fisheye-room2/fisheye-low-confidence-criteria.md) |
+| 鱼眼最终重新注册与高精度优化设计 | [`design/fisheye-final-refinement.md`](design/fisheye-final-refinement.md) |
+| 鱼眼最终重新注册与高精度优化实验 | [`report/fisheye-room2/fisheye-final-refinement-experiments.md`](report/fisheye-room2/fisheye-final-refinement-experiments.md) |
+| room4 和 room6 鱼眼重新注册与高精度优化测试 | [`report/fisheye-room4-room6/`](report/fisheye-room4-room6/README.md) |
+| 针孔相机使用鱼眼重建策略的评测 | [`report/pinhole-refinement/`](report/pinhole-refinement/README.md) |
+| 已知内参针孔相机的标定几何验证 | [`report/pinhole-calibrated-geometry/`](report/pinhole-calibrated-geometry/README.md) |
+| CUDA 基于三维视线的本质矩阵估计 | [`report/cuda-bearing-ransac/`](report/cuda-bearing-ransac/README.md) |
+| 统一已知内参重建流程 | [`report/calibrated-sfm-pipeline/`](report/calibrated-sfm-pipeline/README.md) |
+| 已知内参重建流程评审修复 | [`report/calibrated-sfm-review-fixes/`](report/calibrated-sfm-review-fixes/README.md) |
+| 已知内参重建流程独立复审 | [`report/calibrated-sfm-review-fixes/rereview.md`](report/calibrated-sfm-review-fixes/rereview.md) |
+| 混合针孔与鱼眼相机重建质量分析 | [`report/mixed-camera-quality/`](report/mixed-camera-quality/README.md)；[全部实验数据](report/mixed-camera-quality/experiment-data.md) |
+| 重建策略与已知内参输入 | [`design/pipeline-strategies.md`](design/pipeline-strategies.md) |
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
 | Technical status (English) | [`TECHNICAL_STATUS_EN.md`](TECHNICAL_STATUS_EN.md) |

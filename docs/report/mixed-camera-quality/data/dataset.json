@@ -1,0 +1,208 @@
+{
+  "name": "tumvi-mixed",
+  "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/pipeline-strategy-20261227/data/tumvi-room1-wide",
+  "images": 40,
+  "description": "Alternating TUM-VI frames: even indices retain the original fisheye image; odd indices are remapped to a distorted Brown pinhole camera with the same orientation.",
+  "mapping": {
+    "1520530337700310030.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530337700310030.png",
+      "original_index": 0,
+      "group": "fisheye"
+    },
+    "1520530351701694977.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530351701694977.png",
+      "original_index": 3,
+      "group": "pinhole"
+    },
+    "1520530332200392293.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530332200392293.png",
+      "original_index": 6,
+      "group": "fisheye"
+    },
+    "1520530366201913451.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530366201913451.png",
+      "original_index": 9,
+      "group": "pinhole"
+    },
+    "1520530343201133890.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530343201133890.png",
+      "original_index": 12,
+      "group": "fisheye"
+    },
+    "1520530345701198697.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530345701198697.png",
+      "original_index": 15,
+      "group": "pinhole"
+    },
+    "1520530349700936697.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530349700936697.png",
+      "original_index": 18,
+      "group": "fisheye"
+    },
+    "1520530341700718697.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530341700718697.png",
+      "original_index": 21,
+      "group": "pinhole"
+    },
+    "1520530331200285767.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530331200285767.png",
+      "original_index": 24,
+      "group": "fisheye"
+    },
+    "1520530326700215521.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530326700215521.png",
+      "original_index": 27,
+      "group": "pinhole"
+    },
+    "1520530312199725469.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530312199725469.png",
+      "original_index": 31,
+      "group": "fisheye"
+    },
+    "1520530309199582486.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530309199582486.png",
+      "original_index": 34,
+      "group": "pinhole"
+    },
+    "1520530350201381451.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530350201381451.png",
+      "original_index": 37,
+      "group": "fisheye"
+    },
+    "1520530327700094100.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530327700094100.png",
+      "original_index": 40,
+      "group": "pinhole"
+    },
+    "1520530317699755433.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530317699755433.png",
+      "original_index": 43,
+      "group": "fisheye"
+    },
+    "1520530357701666890.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530357701666890.png",
+      "original_index": 46,
+      "group": "pinhole"
+    },
+    "1520530310699634679.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530310699634679.png",
+      "original_index": 49,
+      "group": "fisheye"
+    },
+    "1520530353201107100.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530353201107100.png",
+      "original_index": 52,
+      "group": "pinhole"
+    },
+    "1520530355701417469.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530355701417469.png",
+      "original_index": 55,
+      "group": "fisheye"
+    },
+    "1520530318200769100.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530318200769100.png",
+      "original_index": 58,
+      "group": "pinhole"
+    },
+    "1520530313699745995.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530313699745995.png",
+      "original_index": 61,
+      "group": "fisheye"
+    },
+    "1520530360700978083.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530360700978083.png",
+      "original_index": 64,
+      "group": "pinhole"
+    },
+    "1520530336200179258.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530336200179258.png",
+      "original_index": 67,
+      "group": "fisheye"
+    },
+    "1520530340201067276.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530340201067276.png",
+      "original_index": 70,
+      "group": "pinhole"
+    },
+    "1520530360201835784.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530360201835784.png",
+      "original_index": 73,
+      "group": "fisheye"
+    },
+    "1520530326200549065.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530326200549065.png",
+      "original_index": 76,
+      "group": "pinhole"
+    },
+    "1520530328700346591.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530328700346591.png",
+      "original_index": 79,
+      "group": "fisheye"
+    },
+    "1520530361201046995.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530361201046995.png",
+      "original_index": 82,
+      "group": "pinhole"
+    },
+    "1520530322700025469.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530322700025469.png",
+      "original_index": 85,
+      "group": "fisheye"
+    },
+    "1520530321199745065.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530321199745065.png",
+      "original_index": 88,
+      "group": "pinhole"
+    },
+    "1520530344201409679.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530344201409679.png",
+      "original_index": 92,
+      "group": "fisheye"
+    },
+    "1520530345201743486.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530345201743486.png",
+      "original_index": 95,
+      "group": "pinhole"
+    },
+    "1520530308199447626.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530308199447626.png",
+      "original_index": 98,
+      "group": "fisheye"
+    },
+    "1520530338200470451.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530338200470451.png",
+      "original_index": 101,
+      "group": "pinhole"
+    },
+    "1520530347701221995.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530347701221995.png",
+      "original_index": 104,
+      "group": "fisheye"
+    },
+    "1520530363201650749.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530363201650749.png",
+      "original_index": 107,
+      "group": "pinhole"
+    },
+    "1520530321699863363.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530321699863363.png",
+      "original_index": 110,
+      "group": "fisheye"
+    },
+    "1520530327200432574.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530327200432574.png",
+      "original_index": 113,
+      "group": "pinhole"
+    },
+    "1520530339701695416.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530339701695416.png",
+      "original_index": 116,
+      "group": "fisheye"
+    },
+    "1520530359701875854.png": {
+      "source": "/home/recon/data/00scene/sfm/tumvi/dataset-room1_512_16/mav0/cam0/data/1520530359701875854.png",
+      "original_index": 119,
+      "group": "pinhole"
+    }
+  }
+}

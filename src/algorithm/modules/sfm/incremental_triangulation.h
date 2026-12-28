@@ -8,6 +8,8 @@
 #include "../camera/camera_types.h"
 #include "track_store.h"
 #include <Eigen/Core>
+#include <map>
+#include <set>
 #include <unordered_set>
 #include <vector>
 
@@ -34,6 +36,16 @@ int run_batch_triangulation(TrackStore* store, const std::vector<int>& new_regis
                             double min_tri_angle_deg = 0.5,
                             std::vector<int>* new_track_ids_out = nullptr,
                             double commit_reproj_px = 6.0);
+
+// Session-local work list and sibling index. Does not own any observations.
+struct LogicalTrackRefiner {
+  std::set<int> pending;
+  std::map<int, std::vector<int>> siblings;
+  void observe(const TrackStore& store, int image);
+  void refine(TrackStore& store, const std::vector<Eigen::Matrix3d>& rotations,
+              const std::vector<Eigen::Vector3d>& centers, const std::vector<bool>& registered,
+              const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& camera_ids);
+};
 
 /// Ceres-free robust triangulation: N=2 uses DLT + inlier reproj check + GN; N≥3 uses RANSAC over
 /// two-view pairs, inlier voting, DLT on inliers, then GN. Used as the initializer for incremental

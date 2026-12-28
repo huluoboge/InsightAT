@@ -683,8 +683,28 @@ function defaultPipelineStatus() {
   return { version: 1, stages };
 }
 
+function stalePipelineSteps(workDir) {
+  const file = path.join(workDir, 'pipeline_stages.json');
+  if (!fs.existsSync(file)) return [];
+  try {
+    const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (Array.isArray(state.stale_steps)) return state.stale_steps;
+  } catch (_) {
+    // An unreadable state file must not make old outputs appear complete.
+  }
+  return ['create', 'extract', 'match', 'tracks', 'seed_eval', 'incremental_sfm',
+    'final_refinement', 'undistort'];
+}
+
 /** True only when stage outputs look finished (not merely that a dir exists). */
 function inferStageComplete(workDir, stageId) {
+  const stale = stalePipelineSteps(workDir);
+  const dependencies = {
+    features: ['create', 'extract'],
+    matching: ['create', 'extract', 'match'],
+    sfm: ['create', 'extract', 'match', 'tracks', 'incremental_sfm', 'final_refinement']
+  };
+  if ((dependencies[stageId] || []).some((step) => stale.includes(step))) return false;
   if (stageId === 'features') {
     const featDir = path.join(workDir, 'feat');
     if (!fs.existsSync(featDir)) return false;
@@ -1164,7 +1184,53 @@ async function runReconstructionInner(state, options = {}, onLog) {
   }
   if (!mode) mode = plan.defaultMode;
 
-  const fromStage = mode === 'force' ? 'features' : plan.resumeFrom;
+  let fromStage = mode === 'force' ? 'features' : plan.resumeFrom;
+  let prepared = null;
+  // Export and validate managed pipelines before removing any previous results.
+  if (mode !== 'force' && fromStage && fromStage !== 'features' &&
+      fs.existsSync(path.join(state.workDir, 'pipeline_config.json'))) {
+    const imagesAll = state.imagesAllPath || path.join(state.workDir, 'images_all.json');
+    const previousExport = fs.existsSync(imagesAll) ? fs.readFileSync(imagesAll) : null;
+    try {
+      prepared = await prepareImagesAll(state, options, onLog);
+      assertNotAborted();
+      const manualFix =
+        prepared.cameraMode === 'manual' &&
+        (prepared.groups || []).some((g) => g.fixIntrinsics);
+      const planned = PIPELINE_STAGES.findIndex((s) => s.id === fromStage);
+      let lastError = null;
+      let valid = false;
+      for (let i = planned; i >= 0; --i) {
+        const candidate = PIPELINE_STAGES[i].id;
+        const checkArgs = [
+          '--existing-task', '-w', prepared.workDir, '--undistort', '--binary',
+          '--steps', cliStepsFrom(candidate).join(','), '--dry-run'
+        ];
+        if (manualFix) checkArgs.push('--fix-intrinsics');
+        try {
+          await runCommand(prepared, 'isat_sfm', checkArgs, null, { mirrorPipe: false });
+          valid = true;
+          if (candidate !== fromStage) {
+            if (onLog) {
+              onLog(`# Previous results are incompatible with the current project; restarting from ${candidate}\n`);
+            }
+            fromStage = candidate;
+          }
+          break;
+        } catch (err) {
+          if (err.cancelled) throw err;
+          assertNotAborted();
+          if (!lastError) lastError = err;
+        }
+      }
+      if (!valid) throw lastError;
+    } catch (err) {
+      if (previousExport) fs.writeFileSync(imagesAll, previousExport);
+      else fs.rmSync(imagesAll, { force: true });
+      if (err.output && onLog) onLog(err.output);
+      throw err;
+    }
+  }
   if (mode === 'force') {
     if (onLog) onLog('# Rebuild: cleaning pipeline outputs from Features\n');
     cleanFromStage(state.workDir, 'features', onLog);
@@ -1187,7 +1253,7 @@ async function runReconstructionInner(state, options = {}, onLog) {
     savePipelineStatus(state.workDir, st);
   }
 
-  const next = await prepareImagesAll(state, options, onLog);
+  const next = prepared || await prepareImagesAll(state, options, onLog);
   assertNotAborted();
 
   const steps = cliStepsFrom(fromStage);
@@ -1324,14 +1390,16 @@ function buildSetCameraArgs(projectPath, groupId, camera) {
   const fx = Number(camera.fx);
   if (!(fx > 0)) throw new Error('fx must be a positive pixel focal length');
 
+  const fisheye = camera.cameraModel === 'opencv_fisheye' || camera.cameraModel === 'fisheye';
   const convention = camera.brownConvention === 'opencv' ? 'opencv' : 'context-capture';
   const args = [
     'set-camera',
     '-p', projectPath,
     '-g', String(groupId),
-    '--fx', String(fx),
-    '--brown-convention', convention
+    '--camera-model', fisheye ? 'opencv_fisheye' : 'brown',
+    '--fx', String(fx)
   ];
+  if (!fisheye) args.push('--brown-convention', convention);
 
   const maybe = (key, flag) => {
     if (camera[key] === undefined || camera[key] === null || camera[key] === '') return;
@@ -1344,8 +1412,13 @@ function buildSetCameraArgs(projectPath, groupId, camera) {
   maybe('k1', '--k1');
   maybe('k2', '--k2');
   maybe('k3', '--k3');
-  maybe('p1', '--p1');
-  maybe('p2', '--p2');
+  if (fisheye) {
+    maybe('k4', '--k4');
+  } else {
+    maybe('p1', '--p1');
+    maybe('p2', '--p2');
+  }
+  if (camera.allowRefinement && !camera.fixIntrinsics) args.push('--allow-refinement');
   return { args, fx, convention };
 }
 
@@ -1362,10 +1435,13 @@ function defaultCameraForGroup(group) {
     k1: Number(group.k1) || 0,
     k2: Number(group.k2) || 0,
     k3: Number(group.k3) || 0,
+    k4: Number(group.k4) || 0,
     p1: Number(group.p1) || 0,
     p2: Number(group.p2) || 0,
+    cameraModel: group.cameraModel === 'opencv_fisheye' ? 'opencv_fisheye' : 'brown',
     brownConvention: group.brownConvention === 'opencv' ? 'opencv' : 'context-capture',
-    fixIntrinsics: Boolean(group.fixIntrinsics)
+    fixIntrinsics: Boolean(group.fixIntrinsics),
+    allowRefinement: Boolean(group.allowRefinement)
   };
 }
 
@@ -1387,10 +1463,13 @@ async function applyCameraToOneGroup(state, groupId, camera, onLog) {
     k1: Number(camera.k1) || 0,
     k2: Number(camera.k2) || 0,
     k3: Number(camera.k3) || 0,
+    k4: Number(camera.k4) || 0,
     p1: Number(camera.p1) || 0,
     p2: Number(camera.p2) || 0,
+    cameraModel: camera.cameraModel === 'opencv_fisheye' ? 'opencv_fisheye' : 'brown',
     brownConvention: convention,
-    fixIntrinsics: Boolean(camera.fixIntrinsics)
+    fixIntrinsics: Boolean(camera.fixIntrinsics),
+    allowRefinement: Boolean(camera.allowRefinement)
   };
 
   next.groups = (next.groups || []).map((g) => {
@@ -1446,7 +1525,8 @@ async function setProjectCameraAuto(state, onLog) {
     '-p', next.projectPath,
     '-a',
     '--max-sample', String(next.maxSample || 5),
-    '--auto-split'
+    '--auto-split',
+    '--reset-cameras'
   ];
   const sensorDb = findSensorDb(next.binDir);
   if (sensorDb) cameraArgs.push('-d', sensorDb);
@@ -1465,8 +1545,11 @@ async function setProjectCameraAuto(state, onLog) {
     k1: undefined,
     k2: undefined,
     k3: undefined,
+    k4: undefined,
     p1: undefined,
     p2: undefined,
+    cameraModel: undefined,
+    allowRefinement: false,
     brownConvention: undefined
   }));
 
@@ -1575,6 +1658,9 @@ function getSettingsInfo() {
 }
 
 function reconstructionViewPath(workDir) {
+  const stale = stalePipelineSteps(workDir);
+  if (['create', 'extract', 'match', 'tracks', 'incremental_sfm', 'final_refinement']
+      .some((step) => stale.includes(step))) return null;
   const sfmDir = path.join(workDir, 'incremental_sfm');
   if (!fs.existsSync(sfmDir)) return null;
 
@@ -1633,7 +1719,9 @@ function loadSummary(state) {
     imageCount,
     groupCount: Array.isArray(state.groups) ? state.groups.length : 0,
     hasImagesAll: fs.existsSync(state.imagesAllPath),
-    hasResult: fs.existsSync(path.join(state.workDir, 'incremental_sfm')),
+    hasResult: fs.existsSync(path.join(state.workDir, 'incremental_sfm')) &&
+      !stalePipelineSteps(state.workDir).some((step) =>
+        ['create', 'extract', 'match', 'tracks', 'incremental_sfm', 'final_refinement'].includes(step)),
     reconstructionViewPath: viewPath,
     hasManualIntrinsics: state.cameraMode === 'manual',
     cameraMode: state.cameraMode === 'manual' ? 'manual' : 'auto',

@@ -4,7 +4,7 @@
  *
  * test1：单点，相机位姿固定（验证残差）。
  * test2：多相机、多点、稠密观测；随机初始化 i>0 的 R,C、j>0 的 X、各观测 λ；联合 BA。
- *        仅固定 cam0 仍可能出现多解；再固定一个 3D 点 X0（取真值）以定 gauge，其余量可恢复至 GT。
+ *        无约束 R 下存在射影自由度；固定 X0..X3（取真值）以定 gauge，其余量可恢复至 GT。
  * test3：不对比任何「真值」。随机场景生成像素；稀疏观测：每点恰好 k 台相机（默认 5），相机集合
  *        对该点随机打乱后取前 k 个能投影成功的。再用独立随机 X，且 i>0 的 (R,C) 由
  *        look_at(C, centroid(X))。固定 cam0 R=I、C=0，固定 X[0]。大规模用 SPARSE_SCHUR + 多线程。
@@ -385,7 +385,7 @@ static int test_joint_rc_lambda_x() {
 }
 
 static int test_multi_random_init() {
-  std::cout << "[test2] multi: R 3x9 free + C, random init (fix cam0 R,C + X0)\n";
+  std::cout << "[test2] multi: R 3x9 free + C, random init (fix cam0 R,C + X0..X3)\n";
 
   constexpr int n_cams = 5;
   constexpr int n_pts = 8;
@@ -498,8 +498,12 @@ static int test_multi_random_init() {
 
   problem.SetParameterBlockConstant(R_par[0].data());
   problem.SetParameterBlockConstant(C_par[0].data());
-  // 再固定一个 3D 点，消除整体平移/尺度上的剩余自由度（仅 cam0 时联合优化仍可能出现多解）
-  problem.SetParameterBlockConstant(Xw[0].data());
+  // 无约束 3×3 R 使重建存在射影自由度。仅固定 cam0 和 X0 时，不同的零残差解
+  // 仍可满足全部观测。固定四个一般位置的控制点以确定射影坐标系，其余点和相机继续优化。
+  for (int j = 0; j < 4; ++j) {
+    Xw[static_cast<size_t>(j)] = X_gt[static_cast<size_t>(j)];
+    problem.SetParameterBlockConstant(Xw[static_cast<size_t>(j)].data());
+  }
 
   ceres::Solver::Options options;
   options.linear_solver_type = ceres::DENSE_SCHUR;

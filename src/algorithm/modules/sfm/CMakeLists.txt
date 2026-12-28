@@ -94,6 +94,9 @@ target_link_libraries(test_focal_from_view_graph
         glog::glog
 )
 set_property(TARGET test_focal_from_view_graph PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+    add_test(NAME FocalFromViewGraphTests COMMAND test_focal_from_view_graph)
+endif()
 
 # ── Unit test: analytic BA ─────────────────────────────────────────────────
 add_executable(test_ba_analytic bundle_adjustment_analytic_test.cpp)
@@ -106,7 +109,9 @@ target_link_libraries(test_ba_analytic
         glog::glog
 )
 set_property(TARGET test_ba_analytic PROPERTY FOLDER InsightAT/Tests)
-add_test(NAME ba_analytic_contracts COMMAND test_ba_analytic)
+if(BUILD_TESTING)
+    add_test(NAME ba_analytic_contracts COMMAND test_ba_analytic)
+endif()
 
 add_executable(test_gcp_alignment gcp_alignment_test.cpp)
 target_link_libraries(test_gcp_alignment
@@ -140,7 +145,9 @@ target_link_libraries(test_ba_snapshot
         glog::glog
 )
 set_property(TARGET test_ba_snapshot PROPERTY FOLDER InsightAT/Tests)
-add_test(NAME ba_snapshot_round_trip COMMAND test_ba_snapshot)
+if(BUILD_TESTING)
+    add_test(NAME ba_snapshot_round_trip COMMAND test_ba_snapshot)
+endif()
 
 # ── Unit test: GLOMAP-style ray + λ per track (Ceres) ─────────────────────
 add_executable(test_track_ray_lambda_ceres test_track_ray_lambda_ceres.cpp)
@@ -153,6 +160,9 @@ target_link_libraries(test_track_ray_lambda_ceres
         glog::glog
 )
 set_property(TARGET test_track_ray_lambda_ceres PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+    add_test(NAME TrackRayLambdaCeresTests COMMAND test_track_ray_lambda_ceres)
+endif()
 
 # ── Unit test: TrackStore incremental state helpers ───────────────────────
 add_executable(test_track_store_state_cache test_track_store_state_cache.cpp)
@@ -162,6 +172,9 @@ target_link_libraries(test_track_store_state_cache
         glog::glog
 )
 set_property(TARGET test_track_store_state_cache PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+    add_test(NAME TrackStoreStateCacheTests COMMAND test_track_store_state_cache)
+endif()
 
 # ── Unit test: PnP resection ──────────────────────────────────────────────
 # add_executable(test_pnp_resection test_pnp_resection.cpp resection.cpp resection.h)

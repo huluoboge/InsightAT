@@ -4,11 +4,16 @@
  */
 
 #include "resection.h"
+#include "../camera/equirectangular_camera.h"
+#include "poselib_camera.h"
+#include "track_mode.h"
 
 #include "../camera/camera_utils.h"
+#include "observation_depth.h"
 #include "../geometry/gpu_geo_ransac.h"
 
 #include <PoseLib/robust.h>
+#include <PoseLib/solvers/p3p.h>
 
 #include <Eigen/Dense>
 #include <algorithm>
@@ -17,6 +22,7 @@
 #include <cstdlib>
 #include <glog/logging.h>
 #include <limits>
+#include <random>
 #include <unordered_set>
 #include <vector>
 
@@ -34,6 +40,10 @@ static void ensure_gpu_geo_init() {
     return;
   if (gpu_geo_init(nullptr) == 0)
     inited = true;
+}
+
+static poselib::Camera poselib_camera_from_intrinsics(const camera::Intrinsics& K) {
+  return to_poselib_camera(K);
 }
 
 void float_rt_to_eigen(const float R[9], const float t[3], Eigen::Matrix3d* R_out,
@@ -303,6 +313,149 @@ static bool pose_refine_gn(const std::vector<Eigen::Vector3d>& pts3d,
   return true;
 }
 
+// Model-independent fallback used for OpenCV fisheye pose refinement.  The
+// RANSAC hypothesis is camera-aware through PoseLib; this small numeric LM
+// keeps the refinement in the original pixel domain without duplicating a
+// second hand-derived fisheye Jacobian in the SfM module.
+static bool camera_reprojection_residual(const camera::Intrinsics& K, const Eigen::Matrix3d& R,
+                                         const Eigen::Vector3d& t, const Eigen::Vector3d& X,
+                                         const Eigen::Vector2d& pixel, Eigen::Vector2d* residual) {
+  Eigen::Vector2d projected;
+  if (!camera::project_camera_point(K, R * X + t, &projected) || !projected.allFinite())
+    return false;
+  (*residual)(0) = K.is_equirectangular()
+                       ? camera::equirectangular_horizontal_delta(projected.x(), pixel.x(), K.width)
+                       : projected.x() - pixel.x();
+  (*residual)(1) = projected.y() - pixel.y();
+  return residual->allFinite();
+}
+
+static bool pose_refine_gn_camera(const std::vector<Eigen::Vector3d>& pts3d,
+                                  const std::vector<Eigen::Vector2d>& pts2d,
+                                  const camera::Intrinsics& K,
+                                  const Eigen::Matrix3d& R_in,
+                                  const Eigen::Vector3d& t_in,
+                                  Eigen::Matrix3d* R_out,
+                                  Eigen::Vector3d* t_out,
+                                  double* rmse_px, int max_iterations) {
+  if (!R_out || !t_out || pts3d.size() != pts2d.size() || pts3d.empty())
+    return false;
+
+  // A failed projection must increase the cost; a zero residual would reward moving points
+  // outside the camera domain.
+  const double penalty =
+      std::max({1000.0, static_cast<double>(K.width), static_cast<double>(K.height)});
+  auto evaluate = [&](const Eigen::Matrix3d& R, const Eigen::Vector3d& t,
+                      Eigen::VectorXd* residuals, std::vector<char>* valid) {
+    residuals->setZero(static_cast<Eigen::Index>(2 * pts3d.size()));
+    valid->assign(pts3d.size(), 0);
+    for (size_t i = 0; i < pts3d.size(); ++i) {
+      Eigen::Vector2d residual(penalty, penalty);
+      if (camera_reprojection_residual(K, R, t, pts3d[i], pts2d[i], &residual)) {
+        (*valid)[i] = 1;
+      } else {
+        residual.setConstant(penalty);
+      }
+      (*residuals)(static_cast<Eigen::Index>(2 * i)) = residual.x();
+      (*residuals)(static_cast<Eigen::Index>(2 * i + 1)) = residual.y();
+    }
+  };
+
+  Eigen::Matrix3d R = R_in;
+  Eigen::Vector3d t = t_in;
+  Eigen::VectorXd residuals;
+  std::vector<char> valid, valid_p, valid_m;
+  evaluate(R, t, &residuals, &valid);
+  double cost = residuals.squaredNorm();
+  double lambda = 1e-3;
+  constexpr double h = 1e-6;
+  for (int iter = 0; iter < max_iterations; ++iter) {
+    Eigen::MatrixXd J(residuals.size(), 6);
+    for (int c = 0; c < 6; ++c) {
+      Eigen::Matrix3d Rp = R, Rm = R;
+      Eigen::Vector3d tp = t, tm = t;
+      if (c < 3) {
+        Rp = Eigen::AngleAxisd(h, Eigen::Vector3d::Unit(c)).toRotationMatrix() * R;
+        Rm = Eigen::AngleAxisd(-h, Eigen::Vector3d::Unit(c)).toRotationMatrix() * R;
+      } else {
+        tp[c - 3] += h;
+        tm[c - 3] -= h;
+      }
+      Eigen::VectorXd rp, rm;
+      evaluate(Rp, tp, &rp, &valid_p);
+      evaluate(Rm, tm, &rm, &valid_m);
+      J.col(c) = (rp - rm) / (2.0 * h);
+      for (size_t i = 0; i < pts3d.size(); ++i) {
+        if (!valid[i] || !valid_p[i] || !valid_m[i]) {
+          J(static_cast<Eigen::Index>(2 * i), c) = 0.0;
+          J(static_cast<Eigen::Index>(2 * i + 1), c) = 0.0;
+        }
+      }
+    }
+    Eigen::Matrix<double, 6, 6> H = J.transpose() * J;
+    H.diagonal().array() += lambda;
+    const Eigen::Matrix<double, 6, 1> delta =
+        H.ldlt().solve(-J.transpose() * residuals);
+    if (!delta.allFinite())
+      break;
+
+    Eigen::Matrix3d R_new = R;
+    const Eigen::Vector3d omega = delta.head<3>();
+    if (omega.norm() > 1e-12)
+      R_new = Eigen::AngleAxisd(omega.norm(), omega.normalized()).toRotationMatrix() * R;
+    const Eigen::Vector3d t_new = t + delta.tail<3>();
+    Eigen::VectorXd residuals_new;
+    std::vector<char> valid_new;
+    evaluate(R_new, t_new, &residuals_new, &valid_new);
+    const double new_cost = residuals_new.squaredNorm();
+    if (std::isfinite(new_cost) && new_cost < cost) {
+      R = R_new;
+      t = t_new;
+      residuals = std::move(residuals_new);
+      valid = std::move(valid_new);
+      cost = new_cost;
+      lambda *= 0.5;
+    } else {
+      lambda *= 2.0;
+    }
+    if (delta.norm() < 1e-9 || lambda > 1e10)
+      break;
+  }
+
+  *R_out = R;
+  *t_out = t;
+  if (rmse_px)
+    *rmse_px = std::sqrt(cost / static_cast<double>(pts3d.size()));
+  return std::any_of(valid.begin(), valid.end(), [](char v) { return v != 0; });
+}
+
+// Remove inliers that cannot be projected by the refined pose and recompute the Euclidean
+// per-point RMSE over the remaining inliers.
+static bool finalize_camera_resection(const std::vector<Eigen::Vector3d>& pts3d,
+                                      const std::vector<Eigen::Vector2d>& pts2d,
+                                      const camera::Intrinsics& K, const Eigen::Matrix3d& R,
+                                      const Eigen::Vector3d& t, int min_inliers,
+                                      std::vector<char>* mask, int* inliers, double* rmse) {
+  double cost = 0.0;
+  int count = 0;
+  for (size_t i = 0; i < mask->size(); ++i) {
+    if (!(*mask)[i])
+      continue;
+    Eigen::Vector2d residual;
+    if (i >= pts3d.size() || i >= pts2d.size() ||
+        !camera_reprojection_residual(K, R, t, pts3d[i], pts2d[i], &residual)) {
+      (*mask)[i] = 0;
+      continue;
+    }
+    cost += residual.squaredNorm();
+    ++count;
+  }
+  *inliers = count;
+  *rmse = count > 0 ? std::sqrt(cost / static_cast<double>(count))
+                    : std::numeric_limits<double>::infinity();
+  return count > 0 && count >= min_inliers && std::isfinite(*rmse);
+}
+
 static double compute_pose_rmse_pinhole(const std::vector<Eigen::Vector3d>& pts3d,
                                         const std::vector<Eigen::Vector2d>& pts2d, double fx,
                                         double fy, double cx, double cy, const Eigen::Matrix3d& R,
@@ -334,8 +487,12 @@ static void mark_pnp_outliers_deleted(TrackStore& store, const std::vector<int>&
   if (pnp_obs_ids.size() != inlier_mask.size())
     return;
   for (size_t i = 0; i < pnp_obs_ids.size(); ++i) {
-    if (!inlier_mask[i])
-      store.mark_observation_deleted(pnp_obs_ids[static_cast<size_t>(i)]);
+    if (!inlier_mask[i]) {
+      if (store.has_components() && !store.twoview_neighbors().empty())
+        store.mark_observation_deleted_restorable(pnp_obs_ids[i]);
+      else
+        store.mark_observation_deleted(pnp_obs_ids[i]);
+    }
   }
 }
 
@@ -362,6 +519,8 @@ static bool resection_poselib_pinhole(const std::vector<Eigen::Vector3d>& pts3d,
   }
 
   poselib::AbsolutePoseOptions opt;
+  if (sfm_random_seed() >= 0)
+    opt.ransac.seed = static_cast<unsigned long>(sfm_random_seed());
   opt.max_error = ransac_thresh_px;
   opt.ransac.max_iterations = 10000;
   opt.ransac.min_iterations = 1000;
@@ -448,11 +607,193 @@ static bool resection_poselib_pinhole(const std::vector<Eigen::Vector3d>& pts3d,
   return true;
 }
 
+static bool resection_spherical_camera(
+    const std::vector<Eigen::Vector3d>& pts3d,
+    const std::vector<Eigen::Vector2d>& pts2d,
+    const camera::Intrinsics& K, int min_inliers, double threshold_px,
+    Eigen::Matrix3d* R_out, Eigen::Vector3d* t_out, int* inliers_out,
+    double* rmse_px_out, std::vector<char>* inlier_mask_out,
+    double min_inlier_ratio) {
+  if (pts3d.size() != pts2d.size() || pts3d.size() < 3 || !K.is_valid())
+    return false;
+  std::vector<Eigen::Vector3d> bearings(pts2d.size());
+  for (size_t i = 0; i < pts2d.size(); ++i) {
+    if (!camera::pixel_to_bearing(K, pts2d[i], &bearings[i]))
+      return false;
+  }
+  std::mt19937 rng(sfm_random_seed() >= 0 ? static_cast<unsigned>(sfm_random_seed()) : 0x53f3u);
+  std::uniform_int_distribution<size_t> sample(0, pts3d.size() - 1);
+  int best_count = 0;
+  double best_error = std::numeric_limits<double>::infinity();
+  Eigen::Matrix3d best_R = Eigen::Matrix3d::Identity();
+  Eigen::Vector3d best_t = Eigen::Vector3d::Zero();
+  std::vector<char> best_mask(pts3d.size(), 0);
+  const double threshold_sq = threshold_px * threshold_px;
+  for (int iteration = 0; iteration < 2000; ++iteration) {
+    const size_t a = sample(rng), b = sample(rng), c = sample(rng);
+    if (a == b || a == c || b == c)
+      continue;
+    const std::vector<Eigen::Vector3d> sample_bearings =
+        {bearings[a], bearings[b], bearings[c]};
+    const std::vector<Eigen::Vector3d> sample_points =
+        {pts3d[a], pts3d[b], pts3d[c]};
+    std::vector<poselib::CameraPose> poses;
+    poselib::p3p(sample_bearings, sample_points, &poses);
+    for (const auto& pose : poses) {
+      const Eigen::Matrix3d R = pose.R();
+      std::vector<char> mask(pts3d.size(), 0);
+      int count = 0;
+      double error = 0.0;
+      for (size_t i = 0; i < pts3d.size(); ++i) {
+        const Eigen::Vector3d camera_point = R * pts3d[i] + pose.t;
+        if (camera_point.dot(bearings[i]) <= 0.0)
+          continue;
+        Eigen::Vector2d projected;
+        if (!camera::project_camera_point(K, camera_point, &projected))
+          continue;
+        const double du = camera::equirectangular_horizontal_delta(
+            projected.x(), pts2d[i].x(), K.width);
+        const double dv = projected.y() - pts2d[i].y();
+        const double error_sq = du * du + dv * dv;
+        if (error_sq <= threshold_sq) {
+          mask[i] = 1;
+          ++count;
+          error += error_sq;
+        }
+      }
+      if (count > best_count || (count == best_count && error < best_error)) {
+        best_count = count;
+        best_error = error;
+        best_mask = std::move(mask);
+        best_R = R;
+        best_t = pose.t;
+      }
+    }
+  }
+  if (best_count < min_inliers)
+    return false;
+  std::vector<Eigen::Vector3d> inlier_points;
+  std::vector<Eigen::Vector2d> inlier_pixels;
+  for (size_t i = 0; i < pts3d.size(); ++i) {
+    if (!best_mask[i])
+      continue;
+    inlier_points.push_back(pts3d[i]);
+    inlier_pixels.push_back(pts2d[i]);
+  }
+  double rmse = 0.0;
+  if (!pose_refine_gn_camera(inlier_points, inlier_pixels, K, best_R, best_t, &best_R, &best_t,
+                             &rmse, 20))
+    return false;
+  if (!finalize_camera_resection(pts3d, pts2d, K, best_R, best_t, min_inliers, &best_mask,
+                                 &best_count, &rmse)) {
+    if (inliers_out)
+      *inliers_out = best_count;
+    if (rmse_px_out)
+      *rmse_px_out = rmse;
+    return false;
+  }
+  if (!is_resection_stable(best_count, static_cast<int>(pts3d.size()),
+                           rmse, min_inlier_ratio,
+                           std::max(6.0, 1.5 * threshold_px)))
+    return false;
+  if (inliers_out) *inliers_out = best_count;
+  if (rmse_px_out) *rmse_px_out = rmse;
+  if (inlier_mask_out) *inlier_mask_out = std::move(best_mask);
+  *R_out = best_R;
+  *t_out = best_t;
+  return true;
+}
+
+static bool resection_poselib_camera(
+    const std::vector<Eigen::Vector3d>& pts3d,
+    const std::vector<Eigen::Vector2d>& pts2d,
+    const camera::Intrinsics& K, int min_inliers, double ransac_thresh_px,
+    Eigen::Matrix3d* R_out, Eigen::Vector3d* t_out, int* inliers_out,
+    double* rmse_px_out, std::vector<char>* inlier_mask_full_out,
+    double min_inlier_ratio) {
+  if (!R_out || !t_out || pts3d.size() != pts2d.size() || pts3d.empty())
+    return false;
+  if (K.is_equirectangular())
+    return resection_spherical_camera(
+        pts3d, pts2d, K, min_inliers, ransac_thresh_px,
+        R_out, t_out, inliers_out, rmse_px_out,
+        inlier_mask_full_out, min_inlier_ratio);
+
+  std::vector<poselib::Point2D> points2d;
+  std::vector<poselib::Point3D> points3d_poselib;
+  points2d.reserve(pts2d.size());
+  points3d_poselib.reserve(pts3d.size());
+  for (size_t i = 0; i < pts2d.size(); ++i) {
+    points2d.push_back(pts2d[i]);
+    points3d_poselib.push_back(pts3d[i]);
+  }
+
+  poselib::AbsolutePoseOptions opt;
+  if (sfm_random_seed() >= 0)
+    opt.ransac.seed = static_cast<unsigned long>(sfm_random_seed());
+  opt.max_error = ransac_thresh_px;
+  opt.ransac.max_iterations = 10000;
+  opt.ransac.min_iterations = 1000;
+  opt.bundle.max_iterations = 250;
+  opt.bundle.loss_type = poselib::BundleOptions::CAUCHY;
+  opt.bundle.loss_scale = std::max(1.0, ransac_thresh_px);
+
+  poselib::Image image;
+  image.camera = poselib_camera_from_intrinsics(K);
+  std::vector<char> inlier_mask;
+  const poselib::RansacStats stats =
+      poselib::estimate_absolute_pose(points2d, points3d_poselib, opt,
+                                      &image, &inlier_mask);
+  const int n_inliers = static_cast<int>(stats.num_inliers);
+  if (inliers_out)
+    *inliers_out = n_inliers;
+  if (n_inliers < min_inliers)
+    return false;
+
+  std::vector<Eigen::Vector3d> inlier_pts3d;
+  std::vector<Eigen::Vector2d> inlier_pts2d;
+  inlier_pts3d.reserve(static_cast<size_t>(n_inliers));
+  inlier_pts2d.reserve(static_cast<size_t>(n_inliers));
+  for (size_t i = 0; i < inlier_mask.size() && i < pts3d.size(); ++i) {
+    if (!inlier_mask[i])
+      continue;
+    inlier_pts3d.push_back(pts3d[i]);
+    inlier_pts2d.push_back(pts2d[i]);
+  }
+
+  Eigen::Matrix3d R_refined = image.pose.R();
+  Eigen::Vector3d t_refined = image.pose.t;
+  double rmse = std::numeric_limits<double>::infinity();
+  if (inlier_pts3d.empty() ||
+      !pose_refine_gn_camera(inlier_pts3d, inlier_pts2d, K, R_refined, t_refined, &R_refined,
+                             &t_refined, &rmse, 20)) {
+    if (rmse_px_out)
+      *rmse_px_out = std::numeric_limits<double>::infinity();
+    return false;
+  }
+  int refined_inliers = 0;
+  const bool valid = finalize_camera_resection(pts3d, pts2d, K, R_refined, t_refined, min_inliers,
+                                               &inlier_mask, &refined_inliers, &rmse);
+  if (inliers_out)
+    *inliers_out = refined_inliers;
+  if (rmse_px_out)
+    *rmse_px_out = rmse;
+  if (!valid || !is_resection_stable(refined_inliers, static_cast<int>(pts3d.size()), rmse,
+                                     min_inlier_ratio, std::max(6.0, 1.5 * ransac_thresh_px)))
+    return false;
+  if (inlier_mask_full_out)
+    *inlier_mask_full_out = inlier_mask;
+  *R_out = R_refined;
+  *t_out = t_refined;
+  return true;
+}
+
 } // namespace
 
 int prune_resection_observations_reprojection(TrackStore* store, int image_index,
                                               const Eigen::Matrix3d& R, const Eigen::Vector3d& C,
-                                              const camera::Intrinsics& K, double threshold_px) {
+                                              const camera::Intrinsics& K, double threshold_px,
+                                              const std::vector<int>* only_obs_ids) {
   if (!store || threshold_px <= 0.0)
     return 0;
   const int n_images = store->num_images();
@@ -461,11 +802,24 @@ int prune_resection_observations_reprojection(TrackStore* store, int image_index
 
   const double thresh_sq = threshold_px * threshold_px;
   int marked = 0;
+  // For a candidate group, failing projection against the first XYZ does not
+  // rule out a second model. Keep the observation available to the refiner.
+  const auto reject = [&](int oid) {
+    if (store->has_components() && !store->twoview_neighbors().empty())
+      store->mark_observation_deleted_restorable(oid);
+    else
+      store->mark_observation_deleted(oid);
+  };
   std::unordered_set<int> dirty_tracks;
   std::vector<int> obs_ids;
   store->get_image_observation_indices(image_index, &obs_ids);
+  std::unordered_set<int> only;
+  if (only_obs_ids)
+    only.insert(only_obs_ids->begin(), only_obs_ids->end());
 
   for (int obs_id : obs_ids) {
+    if (only_obs_ids && only.find(obs_id) == only.end())
+      continue;
     if (!store->is_obs_valid(obs_id))
       continue;
     const int tid = store->obs_track_id(obs_id);
@@ -477,25 +831,35 @@ int prune_resection_observations_reprojection(TrackStore* store, int image_index
     const Eigen::Vector3d X(static_cast<double>(tx), static_cast<double>(ty),
                             static_cast<double>(tz));
     const Eigen::Vector3d p = R * (X - C);
-    if (p(2) <= 1e-12) {
-      store->mark_observation_deleted(obs_id);
+    Observation depth_obs;
+    store->get_obs(obs_id, &depth_obs);
+    if (!observation_in_front(K, R, C, X, static_cast<double>(depth_obs.u),
+                              static_cast<double>(depth_obs.v))) {
+      reject(obs_id);
       dirty_tracks.insert(tid);
       ++marked;
       continue;
     }
 
-    const double xn = p(0) / p(2), yn = p(1) / p(2);
-    double xd, yd;
-    camera::apply_distortion(xn, yn, K, &xd, &yd);
-    const double u_pred = K.fx * xd + K.cx;
-    const double v_pred = K.fy * yd + K.cy;
+    Eigen::Vector2d predicted;
+    if (!camera::project_camera_point(K, p, &predicted)) {
+      reject(obs_id);
+      dirty_tracks.insert(tid);
+      ++marked;
+      continue;
+    }
+    const double u_pred = predicted.x();
+    const double v_pred = predicted.y();
 
     Observation obs;
     store->get_obs(obs_id, &obs);
-    const double du = static_cast<double>(obs.u) - u_pred;
+    const double du = K.is_equirectangular()
+        ? camera::equirectangular_horizontal_delta(
+              static_cast<double>(obs.u), u_pred, K.width)
+        : static_cast<double>(obs.u) - u_pred;
     const double dv = static_cast<double>(obs.v) - v_pred;
     if (du * du + dv * dv > thresh_sq) {
-      store->mark_observation_deleted(obs_id);
+      reject(obs_id);
       dirty_tracks.insert(tid);
       ++marked;
     }
@@ -549,7 +913,8 @@ bool resection_single_image(TrackStore& store, int image_index, double fx, doubl
                             int min_inliers, double ransac_thresh_px, int* inliers_out,
                             double* rmse_px_out, double min_inlier_ratio, bool commit_outliers,
                             std::vector<int>* pnp_obs_ids_out,
-                            std::vector<char>* inlier_mask_out) {
+                            std::vector<char>* inlier_mask_out,
+                            const std::vector<int>* allowed_obs_ids) {
   if (!R_out || !t_out)
     return false;
   if (pnp_obs_ids_out)
@@ -564,12 +929,20 @@ bool resection_single_image(TrackStore& store, int image_index, double fx, doubl
   const int n_obs = store.get_image_observation_indices(image_index, &obs_ids_all);
   if (n_obs < static_cast<int>(min_inliers))
     return false;
+  std::unordered_set<int> allowed_obs;
+  if (allowed_obs_ids) {
+    allowed_obs.insert(allowed_obs_ids->begin(), allowed_obs_ids->end());
+    if (static_cast<int>(allowed_obs.size()) < min_inliers)
+      return false;
+  }
 
   std::vector<int> pnp_obs_ids;
   std::vector<Point3D2D> pts_pnp;
   pnp_obs_ids.reserve(static_cast<size_t>(n_obs));
   pts_pnp.reserve(static_cast<size_t>(n_obs));
   for (int obs_id : obs_ids_all) {
+    if (allowed_obs_ids && allowed_obs.find(obs_id) == allowed_obs.end())
+      continue;
     const int tid = store.obs_track_id(obs_id);
     if (!store.track_has_triangulated_xyz(tid))
       continue;
@@ -707,65 +1080,121 @@ bool resection_single_image(TrackStore& store, int image_index, double fx, doubl
   return true;
 }
 
-bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int image_index,
+static bool
+resection_single_image_impl(const camera::Intrinsics& K, TrackStore& store, int image_index,
                             Eigen::Matrix3d* R_out, Eigen::Vector3d* t_out, int min_inliers,
                             double ransac_thresh_px, int* inliers_out, double* rmse_px_out,
                             double min_inlier_ratio, bool commit_outliers,
-                            std::vector<int>* pnp_obs_ids_out,
-                            std::vector<char>* inlier_mask_out) {
-  if (!K.has_distortion()) {
+                            std::vector<int>* pnp_obs_ids_out, std::vector<char>* inlier_mask_out,
+                            const std::vector<int>* allowed_obs_ids, bool camera_aware) {
+  if (!K.has_distortion() && !K.is_fisheye() &&
+      !K.is_equirectangular()) {
     return resection_single_image(store, image_index, K.fx, K.fy, K.cx, K.cy, R_out, t_out,
                                   min_inliers, ransac_thresh_px, inliers_out, rmse_px_out,
                                   min_inlier_ratio, commit_outliers, pnp_obs_ids_out,
-                                  inlier_mask_out);
+                                  inlier_mask_out, allowed_obs_ids);
   }
 
   std::vector<int> obs_ids_all;
   const int n = store.get_image_observation_indices(image_index, &obs_ids_all);
   if (n < static_cast<int>(min_inliers))
     return false;
+  std::unordered_set<int> allowed_obs;
+  if (allowed_obs_ids) {
+    allowed_obs.insert(allowed_obs_ids->begin(), allowed_obs_ids->end());
+    if (static_cast<int>(allowed_obs.size()) < min_inliers)
+      return false;
+  }
   if (pnp_obs_ids_out)
     pnp_obs_ids_out->clear();
   if (inlier_mask_out)
     inlier_mask_out->clear();
 
-  std::vector<int> pnp_obs_ids;
-  std::vector<Point3D2D> pts_pnp;
-  std::vector<float> u_raw, v_raw;
-  pnp_obs_ids.reserve(static_cast<size_t>(n));
-  pts_pnp.reserve(static_cast<size_t>(n));
-  u_raw.reserve(static_cast<size_t>(n));
-  v_raw.reserve(static_cast<size_t>(n));
+  std::vector<float> u_raw(static_cast<size_t>(n)), v_raw(static_cast<size_t>(n));
   for (int i = 0; i < n; ++i) {
-    const int tid = store.obs_track_id(obs_ids_all[static_cast<size_t>(i)]);
-    if (!store.track_has_triangulated_xyz(tid))
-      continue;
     Observation o;
     store.get_obs(obs_ids_all[static_cast<size_t>(i)], &o);
+    u_raw[static_cast<size_t>(i)] = o.u;
+    v_raw[static_cast<size_t>(i)] = o.v;
+  }
+
+  // Default Brown cameras undistort observations and use the original pinhole solver below.
+  // Fisheye, panorama, mixed-camera and calibrated projects keep RANSAC and refinement in
+  // the original pixel domain.
+  if (K.is_fisheye() || K.is_equirectangular() ||
+      (camera_aware && g_resection_backend == ResectionBackend::kPoseLib)) {
+    std::vector<int> pnp_obs_ids;
+    std::vector<Eigen::Vector3d> pts3d;
+    std::vector<Eigen::Vector2d> pts2d;
+    pnp_obs_ids.reserve(static_cast<size_t>(n));
+    pts3d.reserve(static_cast<size_t>(n));
+    pts2d.reserve(static_cast<size_t>(n));
+    for (int i = 0; i < n; ++i) {
+      const int obs_id = obs_ids_all[static_cast<size_t>(i)];
+      if (allowed_obs_ids && allowed_obs.find(obs_id) == allowed_obs.end())
+        continue;
+      const int tid = store.obs_track_id(obs_id);
+      if (!store.track_has_triangulated_xyz(tid))
+        continue;
+      float x, y, z;
+      store.get_track_xyz(tid, &x, &y, &z);
+      pnp_obs_ids.push_back(obs_id);
+      pts3d.emplace_back(static_cast<double>(x), static_cast<double>(y),
+                         static_cast<double>(z));
+      pts2d.emplace_back(static_cast<double>(u_raw[static_cast<size_t>(i)]),
+                         static_cast<double>(v_raw[static_cast<size_t>(i)]));
+    }
+    if (static_cast<int>(pts3d.size()) < min_inliers)
+      return false;
+    if (pnp_obs_ids_out)
+      *pnp_obs_ids_out = pnp_obs_ids;
+    std::vector<char> inlier_full;
+    if (!resection_poselib_camera(
+            pts3d, pts2d, K, min_inliers, ransac_thresh_px, R_out, t_out,
+            inliers_out, rmse_px_out, &inlier_full, min_inlier_ratio))
+      return false;
+    if (inlier_mask_out)
+      *inlier_mask_out = inlier_full;
+    if (commit_outliers)
+      mark_pnp_outliers_deleted(store, pnp_obs_ids, inlier_full);
+    return true;
+  }
+
+  std::vector<float> u_und(static_cast<size_t>(n)), v_und(static_cast<size_t>(n));
+  camera::undistort_points(K, u_raw.data(), v_raw.data(), u_und.data(), v_und.data(), n);
+
+  std::vector<int> pnp_obs_ids;
+  std::vector<Point3D2D> pts_pnp;
+  std::vector<double> u_raw_pnp, v_raw_pnp;
+  pnp_obs_ids.reserve(static_cast<size_t>(n));
+  pts_pnp.reserve(static_cast<size_t>(n));
+  u_raw_pnp.reserve(static_cast<size_t>(n));
+  v_raw_pnp.reserve(static_cast<size_t>(n));
+  for (int i = 0; i < n; ++i) {
+    const int obs_id = obs_ids_all[static_cast<size_t>(i)];
+    if (allowed_obs_ids && allowed_obs.find(obs_id) == allowed_obs.end())
+      continue;
+    const int tid = store.obs_track_id(obs_id);
+    if (!store.track_has_triangulated_xyz(tid))
+      continue;
     float x, y, z;
     store.get_track_xyz(tid, &x, &y, &z);
     Point3D2D pt;
     pt.x = x;
     pt.y = y;
     pt.z = z;
-    pt.u = o.u;
-    pt.v = o.v;
-    pnp_obs_ids.push_back(obs_ids_all[static_cast<size_t>(i)]);
+    pt.u = u_und[static_cast<size_t>(i)];
+    pt.v = v_und[static_cast<size_t>(i)];
+    pnp_obs_ids.push_back(obs_id);
     pts_pnp.push_back(pt);
-    u_raw.push_back(o.u);
-    v_raw.push_back(o.v);
+    u_raw_pnp.push_back(static_cast<double>(u_raw[static_cast<size_t>(i)]));
+    v_raw_pnp.push_back(static_cast<double>(v_raw[static_cast<size_t>(i)]));
   }
   if (static_cast<int>(pts_pnp.size()) < min_inliers)
     return false;
-  const int num_pts = static_cast<int>(pts_pnp.size());
-  std::vector<float> u_und(static_cast<size_t>(num_pts)), v_und(static_cast<size_t>(num_pts));
-  camera::undistort_points(K, u_raw.data(), v_raw.data(), u_und.data(), v_und.data(), num_pts);
-  for (int i = 0; i < num_pts; ++i) {
-    pts_pnp[static_cast<size_t>(i)].u = u_und[static_cast<size_t>(i)];
-    pts_pnp[static_cast<size_t>(i)].v = v_und[static_cast<size_t>(i)];
-  }
   if (pnp_obs_ids_out)
     *pnp_obs_ids_out = pnp_obs_ids;
+  const int num_pts = static_cast<int>(pts_pnp.size());
 
   if (g_resection_backend == ResectionBackend::kPoseLib) {
     std::vector<Eigen::Vector3d> pts3d;
@@ -823,8 +1252,8 @@ bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int 
     // Use original distorted pixel obs for distortion-aware refinement.
     // pts_pnp is built in the same order as pnp_obs_ids / u_raw / v_raw.
     inlier_pts2d_raw.push_back(Eigen::Vector2d(
-        static_cast<double>(u_raw[static_cast<size_t>(i)]),
-        static_cast<double>(v_raw[static_cast<size_t>(i)])));
+        u_raw_pnp[static_cast<size_t>(i)],
+        v_raw_pnp[static_cast<size_t>(i)]));
   }
 
   Eigen::Matrix3d R_refined = R_eig;
@@ -857,11 +1286,108 @@ bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int 
   return true;
 }
 
+bool resection_single_image(const camera::Intrinsics& K, TrackStore& store, int image_index,
+                            Eigen::Matrix3d* R_out, Eigen::Vector3d* t_out, int min_inliers,
+                            double ransac_thresh_px, int* inliers_out, double* rmse_px_out,
+                            double min_inlier_ratio, bool commit_outliers,
+                            std::vector<int>* pnp_obs_ids_out, std::vector<char>* inlier_mask_out,
+                            const std::vector<int>* allowed_obs_ids) {
+  return resection_single_image_impl(
+      K, store, image_index, R_out, t_out, min_inliers, ransac_thresh_px, inliers_out, rmse_px_out,
+      min_inlier_ratio, commit_outliers, pnp_obs_ids_out, inlier_mask_out, allowed_obs_ids, false);
+}
+
+bool resection_single_image_camera_aware(const camera::Intrinsics& K, TrackStore& store,
+                                         int image_index, Eigen::Matrix3d* R_out,
+                                         Eigen::Vector3d* t_out, int min_inliers,
+                                         double ransac_thresh_px, int* inliers_out,
+                                         double* rmse_px_out, double min_inlier_ratio,
+                                         bool commit_outliers, std::vector<int>* pnp_obs_ids_out,
+                                         std::vector<char>* inlier_mask_out,
+                                         const std::vector<int>* allowed_obs_ids) {
+  return resection_single_image_impl(
+      K, store, image_index, R_out, t_out, min_inliers, ransac_thresh_px, inliers_out, rmse_px_out,
+      min_inlier_ratio, commit_outliers, pnp_obs_ids_out, inlier_mask_out, allowed_obs_ids, true);
+}
+
 bool commit_resection_result(TrackStore& store, const std::vector<int>& pnp_obs_ids,
                              const std::vector<char>& inlier_mask) {
   if (pnp_obs_ids.empty() || pnp_obs_ids.size() != inlier_mask.size())
     return false;
   mark_pnp_outliers_deleted(store, pnp_obs_ids, inlier_mask);
+  return true;
+}
+
+bool resection_direct_match(const camera::Intrinsics& K, TrackStore& store, int image_index,
+                            const std::vector<DirectMatchCorrespondence>& correspondences,
+                            Eigen::Matrix3d* R_out, Eigen::Vector3d* t_out, int min_inliers,
+                            double ransac_thresh_px, int* inliers_out, double* rmse_px_out,
+                            std::vector<int>* pnp_obs_ids_out, std::vector<char>* inlier_mask_out) {
+  if (!R_out || !t_out)
+    return false;
+  if (pnp_obs_ids_out)
+    pnp_obs_ids_out->clear();
+  if (inlier_mask_out)
+    inlier_mask_out->clear();
+  if (static_cast<int>(correspondences.size()) < min_inliers)
+    return false;
+
+  std::vector<int> pnp_obs_ids;
+  std::vector<Eigen::Vector3d> pts3d;
+  std::vector<Eigen::Vector2d> pts2d;
+  pnp_obs_ids.reserve(correspondences.size());
+  pts3d.reserve(correspondences.size());
+  pts2d.reserve(correspondences.size());
+  for (const auto& c : correspondences) {
+    if (c.obs_id < 0 || c.track_id < 0 || !store.is_obs_valid(c.obs_id))
+      continue;
+    if (static_cast<int>(store.obs_image_index(c.obs_id)) != image_index)
+      continue;
+    if (!store.is_track_valid(c.track_id) || !store.track_has_triangulated_xyz(c.track_id))
+      continue;
+    float x, y, z;
+    store.get_track_xyz(c.track_id, &x, &y, &z);
+    pnp_obs_ids.push_back(c.obs_id);
+    pts3d.emplace_back(static_cast<double>(x), static_cast<double>(y), static_cast<double>(z));
+    pts2d.emplace_back(static_cast<double>(store.obs_u(c.obs_id)),
+                       static_cast<double>(store.obs_v(c.obs_id)));
+  }
+  if (static_cast<int>(pts3d.size()) < min_inliers)
+    return false;
+  if (pnp_obs_ids_out)
+    *pnp_obs_ids_out = pnp_obs_ids;
+  std::vector<char> inlier_full;
+  if (!resection_poselib_camera(pts3d, pts2d, K, min_inliers, ransac_thresh_px, R_out, t_out,
+                                inliers_out, rmse_px_out, &inlier_full, /*min_inlier_ratio=*/0.0))
+    return false;
+  if (inlier_mask_out)
+    *inlier_mask_out = inlier_full;
+  return true;
+}
+
+bool resection_fisheye_points(const camera::Intrinsics& K,
+                              const std::vector<Eigen::Vector3d>& points3d,
+                              const std::vector<Eigen::Vector2d>& pixels, int min_inliers,
+                              double ransac_thresh_px, Eigen::Matrix3d* R_out,
+                              Eigen::Vector3d* t_out, int* inliers_out, double* rmse_px_out,
+                              std::vector<char>* inlier_mask_out) {
+  if (static_cast<int>(points3d.size()) < min_inliers)
+    return false;
+  return resection_poselib_camera(points3d, pixels, K, min_inliers, ransac_thresh_px, R_out, t_out,
+                                  inliers_out, rmse_px_out, inlier_mask_out, 0.0);
+}
+
+bool attach_direct_match_inliers(TrackStore* store, const std::vector<int>& pnp_obs_ids,
+                                 const std::vector<int>& pnp_track_ids,
+                                 const std::vector<char>& inlier_mask) {
+  if (!store || pnp_obs_ids.size() != inlier_mask.size() ||
+      pnp_obs_ids.size() != pnp_track_ids.size())
+    return false;
+  for (size_t i = 0; i < pnp_obs_ids.size(); ++i) {
+    if (!inlier_mask[i])
+      continue;
+    attach_observation_to_track(store, pnp_obs_ids[i], pnp_track_ids[i]);
+  }
   return true;
 }
 

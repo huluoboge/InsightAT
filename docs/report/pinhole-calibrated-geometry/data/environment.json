@@ -1,0 +1,33 @@
+{
+  "base_commit": "e74544f0310bb5107d1c9930e70c50f05ecb092d",
+  "implementation_commit": "89bdf7e71fc43c565dbf04f0b0f2d5d5af204168",
+  "branch": "cursor/pinhole-calibrated-geometry-b235",
+  "cpu": "Intel(R) Core(TM) i9-10900X CPU @ 3.70GHz",
+  "logical_cpus": 20,
+  "gpu": "NVIDIA GeForce RTX 3090, 24576 MiB",
+  "platform": "Linux-6.8.0-124-generic-x86_64-with-glibc2.35",
+  "threads": 4,
+  "nice": 10,
+  "binaries": {
+    "before": {
+      "isat_geo": "12e4521255dd9feb030b4e95c722c6d2b10804be5e5ec347a95dd6cf33eb43c0",
+      "isat_geo_cuda": "f2e18d49d3cf429931fdec4aaf9c7b631b879ecc8defecf7bb89ccaa3f899799",
+      "isat_tracks": "8f53478564b10c05d487bb2ca1d14e612a7dd5669168d4d818daab7227d04da9",
+      "isat_incremental_sfm": "2feec879bd878c624726d6f86ac6d73d54c026bee3cb7c9dbc08ebf5c2d7d9b2",
+      "isat_sfm": "cfbaa535dc7886be1e50c580cc0da324b542aac52e7d7f60d1099564c0c10240",
+      "isat_retrieval_match": "98c9df41e7b4ef208fd3887f1eb207acfacbf4ef7c7023c5ad8a7184e0075968"
+    },
+    "previous-adaptation": {
+      "isat_tracks": "b3fbe8daf001c34d01845c189280b721ad9bf70cc2b903bed7a4fc7b0c771497",
+      "isat_incremental_sfm": "b08a263e14cad56137f1994996aeedb323a794d1759ad830a3e6a61f38595135"
+    },
+    "current": {
+      "isat_geo": "639e0e2c7490df418b08dda36319cbc75167cc547b2140bc43d4af0adab2bcfe",
+      "isat_geo_cuda": "753bc778b27b32652d72009c7e2541cca3754cefd5589b2ce502cf23304c983e",
+      "isat_tracks": "dc54137b06d99706e821c6a59d57fb04de53568a73b9e93e2b590bc376434e53",
+      "isat_incremental_sfm": "b08a263e14cad56137f1994996aeedb323a794d1759ad830a3e6a61f38595135",
+      "isat_sfm": "c5079cbe58b68fad2336fa638330028f97281f52659f1f35806face07db65ce2",
+      "isat_retrieval_match": "71c72d52338b66db00e7be57e82028ec56b05ed3f803ceb4aef0d531173c2565"
+    }
+  }
+}

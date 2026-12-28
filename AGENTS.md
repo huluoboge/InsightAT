@@ -31,6 +31,10 @@ Recent history favors concise imperative subjects, often with a scope, such as `
 
 Agents must not sign git commits. Keep the human author and committer already configured for the repository. Do not add `Co-authored-by`, `Made-with`, `Generated-by`, or any other trailer or author field that names Cursor, cursoragent, Claude, Copilot, ChatGPT, or another agent. Do not change `user.name` or `user.email`. If a hook, template, or tool inserts an agent signature, strip it before push. The repository ships `.githooks/commit-msg` to reject those trailers.
 
+## Fisheye Experiment Records
+
+Record the complete analysis reports and conclusions of fisheye experiments in this repository under `docs/`, and add links to the relevant indexes, such as [`docs/README.md`](docs/README.md) and [`docs/journal/README.md`](docs/journal/README.md). Also record the timing and accuracy baselines used for comparisons in `docs/journal/`. Include the experimental configuration, results, conclusions, limitations, and referenced figures. A report stored only outside the repository, or a journal entry containing only part of the experimental data, does not satisfy this requirement. Complete these records and their index entries in the same change as the experiment results, including when the full report is also saved elsewhere.
+
 ## Releases
 
 Follow [`docs/design/release.md`](docs/design/release.md). Align `VERSION`, GUI, Viewer, and CLI before tagging. Use `gh` to inspect pull requests, CI, and release assets, and keep fixing until the pre-release or release is complete.

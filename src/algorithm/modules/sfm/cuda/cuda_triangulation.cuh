@@ -27,7 +27,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  *  All observation arrays are flat (SoA) over N total observations of the batch.
  *  Track-to-obs mapping via CSR (csr_ptr[t] .. csr_ptr[t+1]).
- *  Intrinsics packed as float[9] = {fx,fy,cx,cy,k1,k2,k3,p1,p2}.
+ *  Intrinsics packed as float[10] = {fx,fy,cx,cy,k1,k2,k3,p1,p2,k4}.
  *  The best-slot encoding uses a uint64:
  *      high 32 bits = inlier count  (maximized via atomicMax)
  *      low  32 bits = pair task index (stored together with the count)
@@ -72,7 +72,9 @@ struct GpuTriContext {
     float*   d_obs_v    = nullptr; ///< [max_obs]    original distorted pixel v
     float*   d_obs_R    = nullptr; ///< [max_obs*9]  rotation matrices (row-major)
     float*   d_obs_C    = nullptr; ///< [max_obs*3]  camera centres (world)
-    float*   d_obs_K    = nullptr; ///< [max_obs*9]  intrinsics {fx,fy,cx,cy,k1,k2,k3,p1,p2}
+    float*   d_obs_K    = nullptr; ///< legacy [max_obs*9] Brown intrinsics
+    float*   d_obs_K10  = nullptr; ///< [max_obs*10] model-aware intrinsics
+    uint8_t* d_obs_model = nullptr; ///< [max_obs] 0=Brown, 1=OpenCV fisheye
 
     // Track CSR (device)
     int*     d_csr_ptr  = nullptr; ///< [max_tracks+1]  CSR row-pointer
@@ -128,7 +130,7 @@ void gpu_tri_ctx_free(GpuTriContext* ctx);
 /// @param obs_u/v    [n_obs] original distorted pixel coords
 /// @param obs_R      [n_obs*9] rotation matrices (row-major, float)
 /// @param obs_C      [n_obs*3] camera centres (world, float)
-/// @param obs_K      [n_obs*9] intrinsics {fx,fy,cx,cy,k1,k2,k3,p1,p2}
+/// @param obs_K      [n_obs*9] legacy Brown intrinsics {fx,fy,cx,cy,k1,k2,k3,p1,p2}
 void gpu_tri_upload(GpuTriContext* ctx,
                     int n_tracks, int n_obs,
                     const int*   csr_ptr,
@@ -136,6 +138,17 @@ void gpu_tri_upload(GpuTriContext* ctx,
                     const float* obs_u,   const float* obs_v,
                     const float* obs_R,   const float* obs_C,
                     const float* obs_K);
+
+/// Model-aware upload. `obs_K10` uses the shared ten-parameter layout and
+/// `obs_model` is 0 for Brown or 1 for OpenCV fisheye.
+void gpu_tri_upload_model(GpuTriContext* ctx,
+                          int n_tracks, int n_obs,
+                          const int* csr_ptr,
+                          const float* obs_xn,  const float* obs_yn,
+                          const float* obs_u,   const float* obs_v,
+                          const float* obs_R,   const float* obs_C,
+                          const float* obs_K10,
+                          const uint8_t* obs_model);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Run batch triangulation
