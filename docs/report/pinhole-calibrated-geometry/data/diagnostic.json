@@ -1,0 +1,17 @@
+{
+  "euroc-v1-01": {
+    "total": 875,
+    "fixed_point_converged": 472,
+    "newton_converged": 875
+  },
+  "euroc-v1-03": {
+    "total": 875,
+    "fixed_point_converged": 472,
+    "newton_converged": 875
+  },
+  "eth3d-office": {
+    "total": 875,
+    "fixed_point_converged": 875,
+    "newton_converged": 875
+  }
+}

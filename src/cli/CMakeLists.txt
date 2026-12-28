@@ -40,9 +40,26 @@ target_include_directories(insightat_cli_events
 )
 set_property(TARGET insightat_cli_events PROPERTY FOLDER InsightAT/CLI)
 
+add_library(insightat_pipeline_strategy STATIC pipeline_strategy.cpp)
+target_include_directories(insightat_pipeline_strategy
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/third_party
+        ${OpenCV_INCLUDE_DIRS}
+)
+target_link_libraries(insightat_pipeline_strategy
+    PUBLIC
+        algorithm_camera
+        ${OpenCV_LIBS}
+        ${CMAKE_DL_LIBS}
+)
+set_property(TARGET insightat_pipeline_strategy PROPERTY FOLDER InsightAT/CLI)
+
 add_executable(isat isat.cpp)
 target_link_libraries(isat
     PRIVATE
+        insightat_pipeline_strategy
         insightat_cli_events
         insightat_tools_logging
         glog::glog
@@ -269,9 +286,11 @@ add_executable(isat_project isat_project.cpp)
 
 target_link_libraries(isat_project
     PRIVATE
+        insightat_pipeline_strategy
         insightat_cli_events
         insightat_tools_logging
         InsightATDatabase
+        algorithm_camera
         glog::glog
         ${OpenCV_LIBS}
 )
@@ -326,6 +345,15 @@ target_include_directories(isat_incremental_sfm
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/third_party
 )
+set(incremental_version_dir "${CMAKE_CURRENT_BINARY_DIR}/generated_incremental_version")
+add_custom_target(incremental_build_version
+  COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+          "-DOUTPUT_FILE=${incremental_version_dir}/incremental_build_version.h"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/generate_build_version.cmake"
+  BYPRODUCTS "${incremental_version_dir}/incremental_build_version.h"
+  VERBATIM)
+add_dependencies(isat_incremental_sfm incremental_build_version)
+target_include_directories(isat_incremental_sfm PRIVATE "${incremental_version_dir}")
 set_property(TARGET isat_incremental_sfm PROPERTY FOLDER InsightAT/CLI)
 
 # isat_ba_replay - Replay a serialized Ceres BA problem
@@ -349,6 +377,7 @@ set_property(TARGET isat_ba_replay PROPERTY FOLDER InsightAT/CLI)
 add_executable(isat_seed_eval isat_seed_eval.cpp)
 target_link_libraries(isat_seed_eval
     PRIVATE
+        insightat_pipeline_strategy
         insightat_tools_logging
         glog::glog
 )
@@ -422,8 +451,11 @@ endif()
 
 target_link_libraries(isat_sfm
     PRIVATE
+        insightat_pipeline_strategy
         insightat_cli_events
         insightat_tools_logging
+        InsightATAlgorithm
+        sfm_module
         glog::glog
 )
 target_include_directories(isat_sfm
@@ -447,6 +479,22 @@ target_include_directories(isat_retrieval_match
         ${CMAKE_SOURCE_DIR}/third_party
 )
 set_property(TARGET isat_retrieval_match PROPERTY FOLDER InsightAT/CLI)
+
+# isat_export_pinhole_tiles - Overlapping PINHOLE tiles for fisheye downstream export
+add_executable(isat_export_pinhole_tiles isat_export_pinhole_tiles.cpp)
+target_link_libraries(isat_export_pinhole_tiles
+    PRIVATE
+        insightat_tools_logging
+        InsightATAlgorithm
+        glog::glog
+        ${OpenCV_LIBS}
+)
+target_include_directories(isat_export_pinhole_tiles
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/third_party
+)
+set_property(TARGET isat_export_pinhole_tiles PROPERTY FOLDER InsightAT/CLI)
 
 # isat_undistort - Undistort registered images for 3DGS / COLMAP-compatible output
 add_executable(isat_undistort isat_undistort.cpp)
@@ -489,4 +537,22 @@ if(TARGET cuda_geo_ransac)
   target_compile_definitions(isat_geo_cuda PRIVATE INSIGHTAT_HAS_CUDA_GEO=1)
   set_property(TARGET isat_geo_cuda PROPERTY FOLDER InsightAT/CLI)
   message(STATUS "CLI: isat_geo_cuda enabled (CUDA E decompose + triangulate)")
+endif()
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND AND UNIX)
+  add_test(NAME pipeline_strategy_contracts
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_pipeline_strategy.py
+                   --build $<TARGET_FILE_DIR:isat_sfm>)
+  set_tests_properties(pipeline_strategy_contracts PROPERTIES TIMEOUT 120)
+  add_test(NAME geometry_compatibility
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_geometry_compatibility.py
+                   --build $<TARGET_FILE_DIR:isat_sfm>)
+  set_tests_properties(geometry_compatibility PROPERTIES TIMEOUT 120)
+endif()
+if(Python3_Interpreter_FOUND AND UNIX)
+  add_test(NAME camera_reset_and_seed_eval
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_camera_reset_seed_eval.py
+                   --build $<TARGET_FILE_DIR:isat_sfm>)
+  set_tests_properties(camera_reset_and_seed_eval PROPERTIES TIMEOUT 120)
 endif()

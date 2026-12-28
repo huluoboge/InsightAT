@@ -60,6 +60,25 @@ isat_sfm -i /data/images -w /data/work
 
 `isat_sfm --dry-run` 只检查输入并报告将运行的阶段和产物路径。`isat_sfm --rebuild` 或 `--clean-from features|matching|sfm` 按与 GUI 相同的规则清理旧产物。`--params job.json` 可提供 `input`、`work`、`steps`、`existing_task`、`undistort`、`fix_intrinsics`、`rebuild`、`dry_run`。
 
+## 已知内参重建与后处理
+
+```bash
+isat camera-schema
+isat inspect-dataset --input /data/images
+isat validate-camera --input /data/images --camera cameras.json
+isat_sfm -i /data/images -w /data/work --camera cameras.json --dry-run
+isat_sfm -i /data/images -w /data/work --camera cameras.json
+isat inspect-result --work /data/work --images unregistered --limit 100 --offset 0
+```
+
+`isat catalog` 和 `isat describe isat_sfm` 返回策略、相机模型能力和同目录 `isat_sfm` 注册的全部参数。
+`inspect-dataset` 返回影像分组和分辨率。`inspect-work` 返回实际策略、相机来源、检查点和可续跑阶段，
+并支持按需轨迹模式的输出目录。`inspect-result` 返回最终相机、实际后端、后处理状态和警告；
+`--images all|registered|unregistered|flagged` 配合 `--limit`、`--offset` 分页读取影像。
+`isat_project inspect` 返回完整相机参数，畸变使用 OpenCV 约定。
+
+完整格式见 [重建策略与已知内参输入](pipeline-strategies.md)。
+
 ## 本层先不做
 
 - 不把 Viewer 做成远程桌面

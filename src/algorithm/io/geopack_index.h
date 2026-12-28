@@ -18,6 +18,8 @@ struct GeoPackPairEntry {
   std::string e_inliers_blob;
 
   bool F_ok = false;
+  bool F_radial = false;
+  bool F_calibrated = false;
   int F_inliers = 0;
   float F_inlier_ratio = 0.0f;
   bool H_ok = false;
@@ -39,7 +41,9 @@ struct GeoPackIndexRecordV1 {
   uint32_t image1_index;
   uint32_t image2_index;
   uint32_t block_index;
-  uint8_t flags; // bit0 F_ok, bit1 H_ok, bit2 is_degenerate, bit3 E_ok, bit4 twoview_ok, bit5 stable
+  uint8_t flags; // bit0 F_ok, bit1 H_ok, bit2 degenerate, bit3 E_ok,
+                 // bit4 twoview_ok, bit5 stable, bit6 radial-F,
+                 // bit7 calibrated virtual-pinhole F
   int32_t F_inliers;
   float F_inlier_ratio;
   int32_t H_inliers;

@@ -30,6 +30,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace insight {
@@ -232,11 +234,47 @@ public:
   bool is_obs_restorable(int obs_id) const;
 
   size_t num_tracks() const { return track_xyz_.size() / 3u; }
+  // Shared image graph, sorted once at the start of the fisheye pipeline.
+  using ImageNeighbors = std::vector<std::vector<uint32_t>>;
+  void set_twoview_neighbors(ImageNeighbors edges);
+  const ImageNeighbors& twoview_neighbors() const { return twoview_; }
+  bool twoview_supported(uint32_t a, uint32_t b) const;
+  // Topology changes are committed only between solver calls. Observation IDs never move.
+  // Member IDs supplied to split must be sorted, distinct and owned by the source.
+  int split_members(int source, const std::vector<int>& moved);
+  bool merge_members(int keep, int release);
+  /// Move one observation onto another live track. Observation ids stay stable.
+  bool reassign_observation(int obs_id, int new_track);
+  int group_of(int tid) const;
+  bool has_components() const { return !components_.empty(); }
+  uint16_t component(int oid) const { return components_.at(oid); }
+  void set_components(std::vector<uint16_t> labels);
   size_t num_observations() const { return obs_track_id_.size(); }
   /// O(1): number of alive (valid) observations.
   int num_valid_observations() const { return n_valid_obs_; }
   /// O(1): number of alive tracks that have been triangulated.
   int num_triangulated_tracks() const { return num_triangulated_; }
+
+  // ── On-demand tracks ──────────────────────────────────────────────────────
+  /// Enable unique (image, feature) observations and record external deletions.
+  /// Requires an empty store.
+  bool enable_unique_features();
+  bool unique_features() const { return unique_features_; }
+  int create_triangulated_track(float x, float y, float z);
+  bool can_attach_feature(int track_id, const Observation& obs) const;
+  /// Create or reactivate the observation of this feature on the target track.
+  int attach_feature(int track_id, const Observation& obs);
+  bool detach_observation(int obs_id);
+  bool merge_triangulated_tracks(int keep, int release, float x, float y, float z);
+  bool delete_triangulated_track(int track_id);
+  int feature_observation(uint32_t image, uint32_t feature) const;
+
+  struct FeatureChanges {
+    std::vector<int> deleted_observations;
+    std::vector<int> cleared_tracks;
+  };
+  FeatureChanges take_feature_changes();
+  bool validate_unique_features(std::string* error = nullptr) const;
 
 private:
   void mark_dirty_image(int image_index);
@@ -249,6 +287,9 @@ private:
   std::vector<std::vector<int>>
       track_obs_ids_; // per-track list of global obs indices (for iteration)
 
+  std::vector<int> group_ids_, free_tracks_;
+  ImageNeighbors twoview_;
+  std::vector<uint16_t> components_; // local to one candidate group
   std::vector<int> obs_track_id_;
   std::vector<uint32_t> obs_image_id_;
   std::vector<uint32_t> obs_feature_id_;
@@ -273,6 +314,10 @@ private:
   std::vector<uint8_t> dirty_track_mark_; ///< 0/1 marker to avoid duplicate dirty_tracks_ entries.
 
   std::vector<int> image_n_tri_; ///< Per-image count of alive obs whose track has kHasTriangulated. Maintained incrementally.
+
+  bool unique_features_ = false;
+  std::unordered_map<uint64_t, int> unique_obs_;
+  FeatureChanges feature_changes_;
 
   uint64_t global_pose_epoch_ = 1; ///< Starts at 1; track_last_tri_epoch_ starts at 0 so all tracks are stale initially.
   std::vector<uint64_t> track_last_tri_epoch_; ///< Per-track epoch at which XYZ was last written. 0 = never triangulated.

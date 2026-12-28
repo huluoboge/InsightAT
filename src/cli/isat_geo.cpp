@@ -41,9 +41,10 @@
 #include <fstream>
 #include <functional>
 #include <iomanip>
+#include <limits>
 #include <numeric>
-#include <sstream>
 #include <set>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -56,27 +57,35 @@
 #include <opencv2/imgproc.hpp>
 
 #include <PoseLib/robust.h>
+#include "../algorithm/modules/sfm/poselib_camera.h"
+#include <PoseLib/robust/ransac.h>
+#include <PoseLib/robust/utils.h>
 
 #include <glog/logging.h>
 #include <iostream>
 #include <nlohmann/json.hpp>
 
+#include "algorithm/io/geopack_index.h"
 #include "algorithm/io/idc_reader.h"
 #include "algorithm/io/idc_writer.h"
-#include "algorithm/io/geopack_index.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
 #include "task_queue/task_queue.hpp"
 
 #include "algorithm/modules/camera/camera_types.h"
+#include "algorithm/modules/camera/camera_utils.h"
 #include "algorithm/modules/geometry/gpu_geo_ransac.h"
 #ifdef INSIGHTAT_HAS_CUDA_GEO
 #include "algorithm/modules/geometry/cuda_geo_ransac.h"
 #endif
+#include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
+#include "algorithm/modules/sfm/calibrated_pinhole_geometry.h"
 #include "algorithm/modules/sfm/gpu_twoview_sfm.h"
 #include "algorithm/modules/sfm/two_view_reconstruction.h"
+#include "algorithm/modules/sfm/view_graph.h"
 #include "pair_json_utils.h"
 #include "project_loader.h"
+#include <atomic>
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -155,9 +164,12 @@ struct GeoTask {
   // Flat [x1,y1,x2,y2] per match (coords_pixel blob)
   std::vector<float> coords; // size = num_matches * 4
   int num_matches = 0;
+  std::vector<uint16_t> feature_indices;
 
   // Stage 2 output ─────────────────────────────────────────────────────────
   float F[9] = {};
+  float pixel_F[9] = {};
+  bool has_pixel_F = false;
   float E[9] = {};
   float H[9] = {};
   int F_inliers = 0;
@@ -169,6 +181,24 @@ struct GeoTask {
   bool F_ok = false;
   bool E_ok = false;
   bool H_ok = false;
+
+  // A radial-F estimate is still stored in F_matrix for backwards
+  // compatibility, but its inlier mask is evaluated in the centered
+  // distortion domain.  These fields make that distinction explicit to
+  // downstream consumers instead of silently treating it as an ordinary
+  // pixel-domain fundamental matrix.
+  bool F_radial = false;
+  bool F_calibrated = false;
+  GeometryType geometry_type = GeometryType::kUnknown;
+  double radial_cx1 = 0.0;
+  double radial_cy1 = 0.0;
+  double radial_cx2 = 0.0;
+  double radial_cy2 = 0.0;
+  double radial_scale1 = 1.0;
+  double radial_scale2 = 1.0;
+  double radial_k1 = 0.0;
+  double radial_k2 = 0.0;
+  double radial_conditioning_scale = 1.0;
 
   // Two-view pipeline (--twoview): degeneracy, E→R,t, triangulation, stability
   DegeneracyResult degeneracy;
@@ -245,7 +275,7 @@ static std::vector<GeoTask> load_pairs(const std::string& json_path, const std::
 // Stage 1 helper – read coords_pixel from .isat_match
 // ─────────────────────────────────────────────────────────────────────────────
 
-static void read_match_coords(GeoTask& task) {
+static void read_match_coords(GeoTask& task, bool calibrated_pinhole = false) {
   IDCReader reader(task.match_file);
   if (!reader.is_valid()) {
     LOG(WARNING) << "Invalid .isat_match file: " << task.match_file;
@@ -259,6 +289,8 @@ static void read_match_coords(GeoTask& task) {
     return;
   }
   task.num_matches = static_cast<int>(task.coords.size() / 4);
+  if (calibrated_pinhole && reader.has_blob("indices"))
+    task.feature_indices = reader.read_blob<uint16_t>("indices");
   VLOG(1) << "Read " << task.num_matches << " matches from " << task.match_file;
 }
 
@@ -285,6 +317,71 @@ static float sampson_sq(const float F[9], float x1, float y1, float x2, float y2
   return (den < 1e-18f) ? 1e9f : (r * r) / den;
 }
 
+static poselib::Camera poselib_camera_from_intrinsics(const insight::camera::Intrinsics& K) {
+  return insight::sfm::to_poselib_camera(K);
+}
+
+struct [[maybe_unused]] RadialFModel {
+  Eigen::Matrix3d F = Eigen::Matrix3d::Identity();
+  poselib::Camera camera1;
+  poselib::Camera camera2;
+  double cx1 = 0.0;
+  double cy1 = 0.0;
+  double cx2 = 0.0;
+  double cy2 = 0.0;
+  double scale1 = 1.0;
+  double scale2 = 1.0;
+  // Additional isotropic conditioning scale used internally by PoseLib.
+  // The camera and F stored in this model live in that conditioned domain.
+  double radial_conditioning_scale = 1.0;
+};
+
+// PoseLib's radial-F estimator uses the one-parameter division model.  This
+// is deliberately an initialization/verification model, not the final
+// OpenCV-fisheye projection model used by BA.  The residual is evaluated with
+// the tangent Sampson approximation in the same centered coordinate domain
+// and then compared with a pixel-equivalent threshold.
+[[maybe_unused]] static std::vector<uint8_t> compute_radial_f_mask(const RadialFModel& model,
+                                                                   const std::vector<float>& coords,
+                                                                   int n, float threshold_px) {
+  std::vector<uint8_t> mask(static_cast<size_t>(std::max(0, n)), 0);
+
+  for (int i = 0; i < n; ++i) {
+    const double u1 = coords[static_cast<size_t>(i) * 4 + 0];
+    const double v1 = coords[static_cast<size_t>(i) * 4 + 1];
+    const double u2 = coords[static_cast<size_t>(i) * 4 + 2];
+    const double v2 = coords[static_cast<size_t>(i) * 4 + 3];
+    const Eigen::Vector2d p1((u1 - model.cx1) / model.scale1, (v1 - model.cy1) / model.scale1);
+    const Eigen::Vector2d p2((u2 - model.cx2) / model.scale2, (v2 - model.cy2) / model.scale2);
+    const Eigen::Vector2d q1 = p1 / model.radial_conditioning_scale;
+    const Eigen::Vector2d q2 = p2 / model.radial_conditioning_scale;
+    Eigen::Vector3d b1, b2;
+    Eigen::Matrix<double, 3, 2> J1, J2;
+    model.camera1.unproject_with_jac(q1, &b1, &J1);
+    model.camera2.unproject_with_jac(q2, &b2, &J2);
+    if (!b1.allFinite() || !b2.allFinite() || b1.norm() <= 1e-12 || b2.norm() <= 1e-12 ||
+        !J1.allFinite() || !J2.allFinite())
+      continue;
+
+    const double residual = b2.dot(model.F * b1);
+    if (!std::isfinite(residual))
+      continue;
+
+    // PoseLib's tangent-Sampson denominator is expressed in the centered
+    // coordinate domain.  Convert both image Jacobians back to pixels before
+    // comparing against the user-facing pixel threshold.
+    J1 /= model.scale1 * model.radial_conditioning_scale;
+    J2 /= model.scale2 * model.radial_conditioning_scale;
+    const double denom = (J2.transpose() * model.F * b1).squaredNorm() +
+                         (J1.transpose() * model.F.transpose() * b2).squaredNorm();
+    const double error_sq = (denom > 1e-18) ? residual * residual / denom : 1e30;
+    mask[static_cast<size_t>(i)] =
+        std::isfinite(error_sq) &&
+        error_sq <= static_cast<double>(threshold_px) * static_cast<double>(threshold_px);
+  }
+  return mask;
+}
+
 // Squared forward-transfer error for H:  H·x1 ≈ x2
 static float transfer_sq(const float H[9], float x1, float y1, float x2, float y2) {
   float hz = H[6] * x1 + H[7] * y1 + H[8];
@@ -307,6 +404,108 @@ static std::vector<uint8_t> compute_f_mask(const float F[9], const std::vector<f
   return mask;
 }
 
+static void matrix3d_to_float9(const Eigen::Matrix3d& M, float out[9]);
+static int count_inliers(const std::vector<uint8_t>& mask);
+
+/// Re-score a fundamental matrix whose coordinates are calibrated virtual
+/// pinhole coordinates.  The residual is differentiated with respect to the
+/// original pixels, so the acceptance threshold remains in px rather than in
+/// an arbitrary normalized/bearing unit.
+static std::vector<uint8_t> compute_virtual_f_mask(const float F[9],
+                                                   const std::vector<float>& coords, int n,
+                                                   const insight::camera::Intrinsics& K1,
+                                                   const insight::camera::Intrinsics& K2,
+                                                   float threshold_px) {
+  std::vector<uint8_t> mask(static_cast<size_t>(std::max(0, n)), 0);
+  Eigen::Matrix3d F_matrix;
+  for (int r = 0; r < 3; ++r)
+    for (int c = 0; c < 3; ++c)
+      F_matrix(r, c) = F[r * 3 + c];
+
+  auto residual_at = [&](double u1, double v1, double u2, double v2) {
+    Eigen::Vector2d q1, q2;
+    if (!insight::camera::pixel_to_virtual_pinhole(K1, Eigen::Vector2d(u1, v1), &q1) ||
+        !insight::camera::pixel_to_virtual_pinhole(K2, Eigen::Vector2d(u2, v2), &q2))
+      return std::numeric_limits<double>::quiet_NaN();
+    const Eigen::Vector3d x1(q1.x(), q1.y(), 1.0);
+    const Eigen::Vector3d x2(q2.x(), q2.y(), 1.0);
+    return x2.dot(F_matrix * x1);
+  };
+
+  constexpr double h_px = 0.25;
+  for (int i = 0; i < n; ++i) {
+    const size_t b = static_cast<size_t>(i) * 4u;
+    const double u1 = coords[b + 0], v1 = coords[b + 1];
+    const double u2 = coords[b + 2], v2 = coords[b + 3];
+    const double residual = residual_at(u1, v1, u2, v2);
+    if (!std::isfinite(residual))
+      continue;
+    const double g1x =
+        (residual_at(u1 + h_px, v1, u2, v2) - residual_at(u1 - h_px, v1, u2, v2)) / (2.0 * h_px);
+    const double g1y =
+        (residual_at(u1, v1 + h_px, u2, v2) - residual_at(u1, v1 - h_px, u2, v2)) / (2.0 * h_px);
+    const double g2x =
+        (residual_at(u1, v1, u2 + h_px, v2) - residual_at(u1, v1, u2 - h_px, v2)) / (2.0 * h_px);
+    const double g2y =
+        (residual_at(u1, v1, u2, v2 + h_px) - residual_at(u1, v1, u2, v2 - h_px)) / (2.0 * h_px);
+    const double denom = g1x * g1x + g1y * g1y + g2x * g2x + g2y * g2y;
+    if (std::isfinite(denom) && denom > 1e-18) {
+      const double error_sq = residual * residual / denom;
+      mask[static_cast<size_t>(i)] =
+          std::isfinite(error_sq) &&
+          error_sq <= static_cast<double>(threshold_px) * static_cast<double>(threshold_px);
+    }
+  }
+  return mask;
+}
+
+static bool estimate_calibrated_fundamental_poselib(
+    const std::vector<float>& coords, int num_matches, const insight::camera::Intrinsics& K1,
+    const insight::camera::Intrinsics& K2, float thresh_px, int ransac_iter, float F_out[9],
+    std::vector<uint8_t>* mask_out, int* inliers_out) {
+  if (!F_out || !mask_out || !inliers_out || num_matches < 8 ||
+      static_cast<int>(coords.size()) < num_matches * 4 || !K1.is_valid() || !K2.is_valid())
+    return false;
+
+  std::vector<poselib::Point2D> x1;
+  std::vector<poselib::Point2D> x2;
+  x1.reserve(static_cast<size_t>(num_matches));
+  x2.reserve(static_cast<size_t>(num_matches));
+  for (int i = 0; i < num_matches; ++i) {
+    const size_t b = static_cast<size_t>(i) * 4u;
+    Eigen::Vector2d q1, q2;
+    if (!insight::camera::pixel_to_virtual_pinhole(K1, Eigen::Vector2d(coords[b], coords[b + 1]),
+                                                   &q1) ||
+        !insight::camera::pixel_to_virtual_pinhole(
+            K2, Eigen::Vector2d(coords[b + 2], coords[b + 3]), &q2))
+      return false;
+    x1.emplace_back(q1.x(), q1.y());
+    x2.emplace_back(q2.x(), q2.y());
+  }
+
+  const double f_scale = std::max(1.0, std::sqrt(std::max(1.0, K1.fx * K1.fy)));
+  poselib::RelativePoseOptions opt;
+  opt.max_error = std::max(0.0005, static_cast<double>(thresh_px) / f_scale);
+  opt.ransac.max_iterations = static_cast<size_t>(std::max(100, ransac_iter));
+  opt.ransac.min_iterations =
+      static_cast<size_t>(std::min(std::max(50, ransac_iter / 4), std::max(100, ransac_iter)));
+  opt.bundle.max_iterations = 25;
+  opt.bundle.loss_type = poselib::BundleOptions::CAUCHY;
+  opt.bundle.loss_scale = std::max(0.001, opt.max_error);
+
+  Eigen::Matrix3d F = Eigen::Matrix3d::Zero();
+  std::vector<char> poselib_inliers;
+  const poselib::RansacStats stats =
+      poselib::estimate_fundamental(x1, x2, opt, &F, &poselib_inliers);
+  (void)stats;
+  if (!F.allFinite())
+    return false;
+  matrix3d_to_float9(F, F_out);
+  *mask_out = compute_virtual_f_mask(F_out, coords, num_matches, K1, K2, thresh_px);
+  *inliers_out = count_inliers(*mask_out);
+  return *inliers_out > 0;
+}
+
 static std::vector<uint8_t> compute_h_mask(const float H[9], const std::vector<float>& coords,
                                            int n, float thresh_sq) {
   std::vector<uint8_t> mask(n, 0);
@@ -318,11 +517,15 @@ static std::vector<uint8_t> compute_h_mask(const float H[9], const std::vector<f
   return mask;
 }
 
-// For E: Sampson on K-normalised coordinates (K1 for image1, K2 for image2)
-static std::vector<uint8_t> compute_e_mask(const float E[9], const std::vector<float>& coords,
-                                           int n, const insight::camera::Intrinsics& K1,
-                                           const insight::camera::Intrinsics& K2,
-                                           float thresh_sq_norm) {
+// Original pinhole verification: Sampson distance in K-normalized coordinates.
+static std::vector<uint8_t> compute_legacy_e_mask(const float E[9],
+                                                  const std::vector<float>& coords, int n,
+                                                  const insight::camera::Intrinsics& K1,
+                                                  const insight::camera::Intrinsics& K2,
+                                                  float threshold_px) {
+  const double f_avg = std::sqrt(K1.fx * K1.fy * K2.fx * K2.fy);
+  const float thresh_e_norm = static_cast<float>(threshold_px / std::sqrt(f_avg));
+  const float thresh_sq_norm = thresh_e_norm * thresh_e_norm;
   std::vector<uint8_t> mask(n, 0);
   for (int i = 0; i < n; i++) {
     float x1 = static_cast<float>((coords[i * 4 + 0] - K1.cx) / K1.fx);
@@ -330,6 +533,65 @@ static std::vector<uint8_t> compute_e_mask(const float E[9], const std::vector<f
     float x2 = static_cast<float>((coords[i * 4 + 2] - K2.cx) / K2.fx);
     float y2 = static_cast<float>((coords[i * 4 + 3] - K2.cy) / K2.fy);
     mask[i] = (sampson_sq(E, x1, y1, x2, y2) < thresh_sq_norm) ? 1 : 0;
+  }
+  return mask;
+}
+
+static bool is_brown_pair(const insight::camera::Intrinsics& K1,
+                          const insight::camera::Intrinsics& K2) {
+  return !K1.is_fisheye() && !K2.is_fisheye() && !K1.is_equirectangular() &&
+         !K2.is_equirectangular();
+}
+
+// For E: evaluate the epipolar residual after camera unprojection, but
+// differentiate it with respect to the original pixels.  The resulting
+// Sampson distance is therefore in px², rather than in a bearing/normalised
+// coordinate unit whose weight would vary with focal length and field angle.
+// This remains a geometric gate; final SfM acceptance still uses full pixel
+// reprojection error.
+static std::vector<uint8_t> compute_e_mask(const float E[9], const std::vector<float>& coords,
+                                           int n, const insight::camera::Intrinsics& K1,
+                                           const insight::camera::Intrinsics& K2,
+                                           float threshold_px, bool use_calibrated = false) {
+  if (is_brown_pair(K1, K2) && !use_calibrated)
+    return compute_legacy_e_mask(E, coords, n, K1, K2, threshold_px);
+  std::vector<uint8_t> mask(n, 0);
+  constexpr double h = 0.25;
+  Eigen::Matrix3d E_matrix;
+  for (int r = 0; r < 3; ++r)
+    for (int c = 0; c < 3; ++c)
+      E_matrix(r, c) = E[r * 3 + c];
+  for (int i = 0; i < n; i++) {
+    const double u1 = coords[i * 4 + 0], v1 = coords[i * 4 + 1];
+    const double u2 = coords[i * 4 + 2], v2 = coords[i * 4 + 3];
+    auto residual_at = [&](double q1, double r1, double q2, double r2) {
+      if (K1.is_equirectangular())
+        q1 = std::fmod(std::fmod(q1, K1.width) + K1.width, K1.width);
+      if (K2.is_equirectangular())
+        q2 = std::fmod(std::fmod(q2, K2.width) + K2.width, K2.width);
+      Eigen::Vector3d b1, b2;
+      if (!insight::camera::pixel_to_bearing(K1, Eigen::Vector2d(q1, r1), &b1) ||
+          !insight::camera::pixel_to_bearing(K2, Eigen::Vector2d(q2, r2), &b2))
+        return std::numeric_limits<double>::quiet_NaN();
+      return b2.dot(E_matrix * b1);
+    };
+    const double residual = residual_at(u1, v1, u2, v2);
+    if (!std::isfinite(residual))
+      continue;
+    const double g1x =
+        (residual_at(u1 + h, v1, u2, v2) - residual_at(u1 - h, v1, u2, v2)) / (2.0 * h);
+    const double g1y =
+        (residual_at(u1, v1 + h, u2, v2) - residual_at(u1, v1 - h, u2, v2)) / (2.0 * h);
+    const double g2x =
+        (residual_at(u1, v1, u2 + h, v2) - residual_at(u1, v1, u2 - h, v2)) / (2.0 * h);
+    const double g2y =
+        (residual_at(u1, v1, u2, v2 + h) - residual_at(u1, v1, u2, v2 - h)) / (2.0 * h);
+    const double denom = g1x * g1x + g1y * g1y + g2x * g2x + g2y * g2y;
+    if (std::isfinite(denom) && denom > 1e-18) {
+      const double error_sq = residual * residual / denom;
+      mask[i] = std::isfinite(error_sq) &&
+                error_sq <= static_cast<double>(threshold_px) * static_cast<double>(threshold_px);
+    }
   }
   return mask;
 }
@@ -393,11 +655,116 @@ static bool estimate_fundamental_poselib(const std::vector<float>& coords, int n
   return *inliers_out > 0;
 }
 
+[[maybe_unused]] static bool estimate_radial_fundamental_poselib(
+    const std::vector<float>& coords, int num_matches, float thresh_px, int ransac_iter,
+    const insight::camera::Intrinsics* K1, const insight::camera::Intrinsics* K2, float F_out[9],
+    std::vector<uint8_t>* mask_out, int* inliers_out, RadialFModel* model_out) {
+  if (!F_out || !mask_out || !inliers_out || !model_out || num_matches < 10 ||
+      static_cast<int>(coords.size()) < num_matches * 4)
+    return false;
+
+  RadialFModel model;
+  auto extent = [&](int coordinate) {
+    double lo = std::numeric_limits<double>::infinity();
+    double hi = -std::numeric_limits<double>::infinity();
+    for (int i = 0; i < num_matches; ++i) {
+      const double a = coords[static_cast<size_t>(i) * 4 + coordinate];
+      const double b = coords[static_cast<size_t>(i) * 4 + coordinate + 2];
+      lo = std::min(lo, std::min(a, b));
+      hi = std::max(hi, std::max(a, b));
+    }
+    return std::pair<double, double>(lo, hi);
+  };
+  const auto x_extent = extent(0);
+  const auto y_extent = extent(1);
+  const double inferred_cx = (x_extent.first + x_extent.second) * 0.5;
+  const double inferred_cy = (y_extent.first + y_extent.second) * 0.5;
+  const double inferred_scale =
+      std::max({x_extent.second - x_extent.first, y_extent.second - y_extent.first, 1.0});
+
+  model.cx1 = K1 && K1->fx > 0.0 ? K1->cx : inferred_cx;
+  model.cy1 = K1 && K1->fy > 0.0 ? K1->cy : inferred_cy;
+  model.cx2 = K2 && K2->fx > 0.0 ? K2->cx : inferred_cx;
+  model.cy2 = K2 && K2->fy > 0.0 ? K2->cy : inferred_cy;
+  model.scale1 = K1 && K1->fx > 0.0 && K1->fy > 0.0 ? std::sqrt(K1->fx * K1->fy) : inferred_scale;
+  model.scale2 = K2 && K2->fx > 0.0 && K2->fy > 0.0 ? std::sqrt(K2->fx * K2->fy) : inferred_scale;
+
+  std::vector<poselib::Point2D> x1, x2;
+  x1.reserve(static_cast<size_t>(num_matches));
+  x2.reserve(static_cast<size_t>(num_matches));
+  for (int i = 0; i < num_matches; ++i) {
+    const size_t base = static_cast<size_t>(i) * 4;
+    x1.emplace_back((coords[base + 0] - model.cx1) / model.scale1,
+                    (coords[base + 1] - model.cy1) / model.scale1);
+    x2.emplace_back((coords[base + 2] - model.cx2) / model.scale2,
+                    (coords[base + 3] - model.cy2) / model.scale2);
+  }
+
+  poselib::RelativePoseOptions opt;
+  const double score_scale = 0.5 * (model.scale1 + model.scale2);
+  // This threshold is in the centered normalized coordinate domain.  A
+  // fixed 0.25 floor would turn a 2 px threshold into a hundreds-of-pixels
+  // gate for normal image resolutions, so only use a numerical floor here.
+  opt.max_error = std::max(1e-5, thresh_px / std::max(score_scale, 1e-12));
+  opt.ransac.max_iterations = static_cast<size_t>(std::max(100, ransac_iter));
+  opt.ransac.min_iterations =
+      static_cast<size_t>(std::min(std::max(50, ransac_iter / 4), std::max(100, ransac_iter)));
+  opt.bundle.max_iterations = 25;
+  opt.bundle.loss_type = poselib::BundleOptions::CAUCHY;
+  opt.bundle.loss_scale = std::max(1e-5, opt.max_error);
+
+  std::vector<char> poselib_inliers;
+  poselib::ProjectiveImagePair radial_pair;
+  // The public convenience wrapper performs a nonlinear division-model
+  // refinement after RANSAC.  That refinement can overfit a single division
+  // coefficient to the center of an OpenCV-fisheye image and discard valid
+  // edge matches.  Run the same normalized RANSAC stage directly and keep
+  // its robust model; the final OpenCV-fisheye BA remains responsible for
+  // the exact pixel-domain model.
+  Eigen::Matrix3d T1, T2;
+  std::vector<poselib::Point2D> x1_norm = x1;
+  std::vector<poselib::Point2D> x2_norm = x2;
+  const double normalization_scale =
+      poselib::normalize_points(x1_norm, x2_norm, T1, T2, true, false, true);
+  poselib::RelativePoseOptions opt_scaled = opt;
+  opt_scaled.max_error /= normalization_scale;
+  opt_scaled.bundle.loss_scale /= normalization_scale;
+  const double min_limit = -2.0 * normalization_scale * normalization_scale;
+  const double max_limit = 0.5 * normalization_scale * normalization_scale;
+  std::vector<double> ks;
+  const poselib::RansacStats stats = poselib::ransac_shared_rd_fundamental(
+      x1_norm, x2_norm, ks, min_limit, max_limit, opt_scaled, &radial_pair, &poselib_inliers);
+  (void)stats;
+  model.F = radial_pair.F;
+  model.camera1 = radial_pair.camera1;
+  model.camera2 = radial_pair.camera2;
+  model.radial_conditioning_scale = normalization_scale;
+  if (!model.F.allFinite() || model.camera1.params.size() < 5 || model.camera2.params.size() < 5)
+    return false;
+
+  Eigen::Matrix3d pixel_T1 = Eigen::Matrix3d::Identity();
+  Eigen::Matrix3d pixel_T2 = Eigen::Matrix3d::Identity();
+  pixel_T1(0, 0) = 1.0 / (model.scale1 * model.radial_conditioning_scale);
+  pixel_T1(1, 1) = 1.0 / (model.scale1 * model.radial_conditioning_scale);
+  pixel_T1(0, 2) = -model.cx1 / (model.scale1 * model.radial_conditioning_scale);
+  pixel_T1(1, 2) = -model.cy1 / (model.scale1 * model.radial_conditioning_scale);
+  pixel_T2(0, 0) = 1.0 / (model.scale2 * model.radial_conditioning_scale);
+  pixel_T2(1, 1) = 1.0 / (model.scale2 * model.radial_conditioning_scale);
+  pixel_T2(0, 2) = -model.cx2 / (model.scale2 * model.radial_conditioning_scale);
+  pixel_T2(1, 2) = -model.cy2 / (model.scale2 * model.radial_conditioning_scale);
+  matrix3d_to_float9(pixel_T2.transpose() * model.F * pixel_T1, F_out);
+  *mask_out = compute_radial_f_mask(model, coords, num_matches, thresh_px);
+  *inliers_out = count_inliers(*mask_out);
+  *model_out = model;
+  return *inliers_out > 0;
+}
+
 static bool estimate_essential_poselib(const std::vector<float>& coords, int num_matches,
                                        const insight::camera::Intrinsics& K1,
                                        const insight::camera::Intrinsics& K2, float thresh_px,
                                        int ransac_iter, float E_out[9],
-                                       std::vector<uint8_t>* mask_out, int* inliers_out) {
+                                       std::vector<uint8_t>* mask_out, int* inliers_out,
+                                       bool use_calibrated = false) {
   if (!E_out || !mask_out || !inliers_out || num_matches < 5 ||
       static_cast<int>(coords.size()) < num_matches * 4) {
     return false;
@@ -408,10 +775,14 @@ static bool estimate_essential_poselib(const std::vector<float>& coords, int num
   x1.reserve(static_cast<size_t>(num_matches));
   x2.reserve(static_cast<size_t>(num_matches));
   for (int i = 0; i < num_matches; ++i) {
-    x1.emplace_back(static_cast<double>(coords[static_cast<size_t>(i) * 4 + 0]),
-                    static_cast<double>(coords[static_cast<size_t>(i) * 4 + 1]));
-    x2.emplace_back(static_cast<double>(coords[static_cast<size_t>(i) * 4 + 2]),
-                    static_cast<double>(coords[static_cast<size_t>(i) * 4 + 3]));
+    x1.emplace_back(static_cast<double>(coords[static_cast<size_t>(i) * 4 + 0]) +
+                        (K1.is_equirectangular() ? 0.5 : 0.0),
+                    static_cast<double>(coords[static_cast<size_t>(i) * 4 + 1]) +
+                        (K1.is_equirectangular() ? 0.5 : 0.0));
+    x2.emplace_back(static_cast<double>(coords[static_cast<size_t>(i) * 4 + 2]) +
+                        (K2.is_equirectangular() ? 0.5 : 0.0),
+                    static_cast<double>(coords[static_cast<size_t>(i) * 4 + 3]) +
+                        (K2.is_equirectangular() ? 0.5 : 0.0));
   }
 
   poselib::RelativePoseOptions opt;
@@ -423,12 +794,23 @@ static bool estimate_essential_poselib(const std::vector<float>& coords, int num
   opt.bundle.loss_type = poselib::BundleOptions::CAUCHY;
   opt.bundle.loss_scale = std::max(1.0f, thresh_px);
 
-  poselib::Camera camera1(poselib::CameraModelId::PINHOLE, {K1.fx, K1.fy, K1.cx, K1.cy});
-  poselib::Camera camera2(poselib::CameraModelId::PINHOLE, {K2.fx, K2.fy, K2.cx, K2.cy});
+  const bool legacy_brown = is_brown_pair(K1, K2) && !use_calibrated;
+  poselib::Camera camera1 =
+      legacy_brown ? poselib::Camera(poselib::CameraModelId::PINHOLE, {K1.fx, K1.fy, K1.cx, K1.cy})
+                   : poselib_camera_from_intrinsics(K1);
+  poselib::Camera camera2 =
+      legacy_brown ? poselib::Camera(poselib::CameraModelId::PINHOLE, {K2.fx, K2.fy, K2.cx, K2.cy})
+                   : poselib_camera_from_intrinsics(K2);
   poselib::CameraPose pose;
   std::vector<char> poselib_inliers;
+  const bool spherical = K1.is_equirectangular() || K2.is_equirectangular();
+  // PoseLib's high-level relative-pose wrapper rescales cameras using a
+  // pinhole focal. SPHERICAL has no focal parameter, so use its camera-aware
+  // bearing RANSAC directly in original pixel units.
   const poselib::RansacStats stats =
-      poselib::estimate_relative_pose(x1, x2, camera1, camera2, opt, &pose, &poselib_inliers);
+      spherical
+          ? poselib::ransac_relpose(x1, x2, camera1, camera2, opt, &pose, &poselib_inliers)
+          : poselib::estimate_relative_pose(x1, x2, camera1, camera2, opt, &pose, &poselib_inliers);
   (void)stats;
 
   const Eigen::Matrix3d E = skew_symmetric(pose.t) * pose.R();
@@ -436,10 +818,7 @@ static bool estimate_essential_poselib(const std::vector<float>& coords, int num
     return false;
 
   matrix3d_to_float9(E, E_out);
-  const double f_avg = std::sqrt(K1.fx * K1.fy * K2.fx * K2.fy);
-  const float thresh_e_norm = static_cast<float>(thresh_px / std::sqrt(f_avg));
-  const float thresh_e_sq = thresh_e_norm * thresh_e_norm;
-  *mask_out = compute_e_mask(E_out, coords, num_matches, K1, K2, thresh_e_sq);
+  *mask_out = compute_e_mask(E_out, coords, num_matches, K1, K2, thresh_px, use_calibrated);
   *inliers_out = count_inliers(*mask_out);
   return *inliers_out > 0;
 }
@@ -511,11 +890,39 @@ static json build_geo_metadata(const GeoTask& task, int ransac_iter, Fundamental
   gm["F"]["num_inliers"] = task.F_inliers;
   gm["F"]["inlier_ratio"] =
       (task.num_matches > 0) ? static_cast<float>(task.F_inliers) / task.num_matches : 0.0f;
+  gm["F"]["radial"] = task.F_radial;
+  gm["F"]["calibrated"] = task.F_calibrated;
+  gm["F"]["geometry_type"] = geometry_type_name(task.geometry_type);
+  gm["F"]["residual_domain"] = task.F_radial
+                                   ? "radial_tangent_pixel_equivalent"
+                                   : (task.F_calibrated ? "virtual_pinhole_normalized" : "pixel");
+  gm["F"]["camera_model"] =
+      task.F_radial ? "shared_division_initialization"
+                    : (task.F_calibrated ? "calibrated_virtual_pinhole" : "fundamental");
+  if (task.F_radial) {
+    // Keep "radial" as the backwards-compatible boolean flag.  Parameters
+    // live in a separate object so a JSON scalar is never indexed as one.
+    gm["F"]["radial_parameters"]["cx1"] = task.radial_cx1;
+    gm["F"]["radial_parameters"]["cy1"] = task.radial_cy1;
+    gm["F"]["radial_parameters"]["cx2"] = task.radial_cx2;
+    gm["F"]["radial_parameters"]["cy2"] = task.radial_cy2;
+    gm["F"]["radial_parameters"]["scale1"] = task.radial_scale1;
+    gm["F"]["radial_parameters"]["scale2"] = task.radial_scale2;
+    gm["F"]["radial_parameters"]["k1"] = task.radial_k1;
+    gm["F"]["radial_parameters"]["k2"] = task.radial_k2;
+    gm["F"]["radial_parameters"]["conditioning_scale"] = task.radial_conditioning_scale;
+  }
 
   gm["E"]["estimated"] = task.E_ok;
   gm["E"]["num_inliers"] = task.E_inliers;
   gm["E"]["inlier_ratio"] =
       (task.num_matches > 0) ? static_cast<float>(task.E_inliers) / task.num_matches : 0.0f;
+  if (task.geometry_type == GeometryType::kCalibratedFisheyeEssential ||
+      task.geometry_type == GeometryType::kCalibratedMixedEssential ||
+      task.geometry_type == GeometryType::kSphericalEssential) {
+    gm["E"]["geometry_type"] = geometry_type_name(task.geometry_type);
+    gm["E"]["residual_domain"] = "original_pixel";
+  }
 
   gm["H"]["estimated"] = task.H_ok;
   gm["H"]["num_inliers"] = task.H_inliers;
@@ -553,6 +960,8 @@ static void write_geo(const GeoTask& task, const std::string& output_dir, int ra
 
   if (task.F_ok)
     writer.add_blob("F_matrix", task.F, 9 * sizeof(float), "float32", {3, 3});
+  if (task.F_ok && task.F_calibrated && task.has_pixel_F)
+    writer.add_blob("F_pixel_matrix", task.pixel_F, 9 * sizeof(float), "float32", {3, 3});
   if (static_cast<int>(task.F_mask.size()) == task.num_matches)
     writer.add_blob("F_inliers", task.F_mask.data(), task.num_matches, "uint8", {task.num_matches});
   if (task.E_ok)
@@ -579,10 +988,9 @@ static void write_geo(const GeoTask& task, const std::string& output_dir, int ra
 
 // NOTE: mutates tasks — frees per-task large buffers (masks, points3d, coords) as each
 // pair's blobs are copied into IDCWriter, to keep peak RAM at O(block_size) rather than O(N).
-static std::string write_geopack_blocks(std::vector<GeoTask>& tasks,
-                                        const std::string& output_dir, int block_size,
-                                        int ransac_iter, FundamentalBackend f_backend,
-                                        EssentialBackend e_backend,
+static std::string write_geopack_blocks(std::vector<GeoTask>& tasks, const std::string& output_dir,
+                                        int block_size, int ransac_iter,
+                                        FundamentalBackend f_backend, EssentialBackend e_backend,
                                         HomographyBackend h_backend) {
   const int safe_block_size = std::max(1, block_size);
   std::vector<GeoTask*> valid_tasks;
@@ -596,7 +1004,8 @@ static std::string write_geopack_blocks(std::vector<GeoTask>& tasks,
   records.reserve(valid_tasks.size());
 
   int block_idx = 0;
-  for (size_t begin = 0; begin < valid_tasks.size(); begin += static_cast<size_t>(safe_block_size)) {
+  for (size_t begin = 0; begin < valid_tasks.size();
+       begin += static_cast<size_t>(safe_block_size)) {
     const size_t end = std::min(begin + static_cast<size_t>(safe_block_size), valid_tasks.size());
     const std::string pack_name = geopack_file_name(block_idx);
     const std::string pack_path = (fs::path(output_dir) / pack_name).string();
@@ -619,10 +1028,13 @@ static std::string write_geopack_blocks(std::vector<GeoTask>& tasks,
 
       const std::string pair_meta_str = pair_meta.dump();
       writer.add_blob(prefix + "/meta_json", pair_meta_str.data(), pair_meta_str.size(), "char",
-              {static_cast<int>(pair_meta_str.size())});
+                      {static_cast<int>(pair_meta_str.size())});
 
       if (task.F_ok)
         writer.add_blob(prefix + "/F_matrix", task.F, 9 * sizeof(float), "float32", {3, 3});
+      if (task.F_ok && task.F_calibrated && task.has_pixel_F)
+        writer.add_blob(prefix + "/F_pixel_matrix", task.pixel_F, 9 * sizeof(float), "float32",
+                        {3, 3});
       if (static_cast<int>(task.F_mask.size()) == task.num_matches)
         writer.add_blob(prefix + "/F_inliers", task.F_mask.data(), task.num_matches, "uint8",
                         {task.num_matches});
@@ -661,6 +1073,10 @@ static std::string write_geopack_blocks(std::vector<GeoTask>& tasks,
         rec.flags |= (1u << 4);
       if (task.stability.is_stable)
         rec.flags |= (1u << 5);
+      if (task.F_radial)
+        rec.flags |= (1u << 6);
+      if (task.F_calibrated)
+        rec.flags |= (1u << 7);
       rec.F_inliers = task.F_inliers;
       rec.F_inlier_ratio =
           (task.num_matches > 0) ? static_cast<float>(task.F_inliers) / task.num_matches : 0.0f;
@@ -675,11 +1091,16 @@ static std::string write_geopack_blocks(std::vector<GeoTask>& tasks,
 
       // IDCWriter::add_blob copies data — free per-task large buffers now to reduce peak RAM.
       // Scalar fields (F_ok, F_inliers, etc.) are kept for summary/vis after this function.
-      task.F_mask.clear();    task.F_mask.shrink_to_fit();
-      task.E_mask.clear();    task.E_mask.shrink_to_fit();
-      task.H_mask.clear();    task.H_mask.shrink_to_fit();
-      task.points3d.clear();  task.points3d.shrink_to_fit();
-      task.coords.clear();    task.coords.shrink_to_fit();
+      task.F_mask.clear();
+      task.F_mask.shrink_to_fit();
+      task.E_mask.clear();
+      task.E_mask.shrink_to_fit();
+      task.H_mask.clear();
+      task.H_mask.shrink_to_fit();
+      task.points3d.clear();
+      task.points3d.shrink_to_fit();
+      task.coords.clear();
+      task.coords.shrink_to_fit();
     }
 
     if (!writer.write())
@@ -693,8 +1114,8 @@ static std::string write_geopack_blocks(std::vector<GeoTask>& tasks,
 
   const std::string index_path =
       (fs::path(output_dir) / insight::io::GeoPackIndex::kBinaryIndexFileName).string();
-  LOG(INFO) << "GeoPack binary index written: " << index_path
-            << " pairs=" << records.size() << " blocks=" << block_idx;
+  LOG(INFO) << "GeoPack binary index written: " << index_path << " pairs=" << records.size()
+            << " blocks=" << block_idx;
   return index_path;
 }
 
@@ -813,7 +1234,8 @@ int main(int argc, char* argv[]) {
 
   // ── Command-line options ─────────────────────────────────────────────────
   CmdLine cmd("InsightAT Two-View Geometry Estimation\n"
-              "  Estimates F (always), E (if -k given), and optionally H.\n"
+              "  Brown pairs estimate F, and E when intrinsics are given.\n"
+              "  Calibrated OpenCV fisheye pairs estimate camera-aware E.\n"
               "  Input .isat_match files are read from -m dir; output .isat_geo\n"
               "  files are written to -o dir.");
 
@@ -822,6 +1244,7 @@ int main(int argc, char* argv[]) {
   std::string output_dir;
   std::string intrinsics_json;
   std::string image_list_json;
+  std::string camera_model_str = "auto";
   float thresh_f = 2.0f;
   float thresh_h = 2.25f;
   int min_inliers = 20;
@@ -850,6 +1273,13 @@ int main(int argc, char* argv[]) {
               .doc("Image list JSON from isat_project extract (must have 'cameras' and "
                    "images[].camera_index).\n"
                    "  Used to resolve per-pair K by image index for E estimation."));
+  cmd.add(make_option(0, camera_model_str, "camera-model")
+              .doc("Geometry camera model: auto|brown|opencv_fisheye. "
+                   "auto reads each image model from --image-list and "
+                   "routes Brown/Brown, fisheye/fisheye and Brown/fisheye "
+                   "edges separately. Fisheye-involving edges use "
+                   "camera-aware E in original pixels and do not fall "
+                   "back to pixel F or radial-F."));
   cmd.add(make_option('t', thresh_f, "thresh-f")
               .doc("Inlier threshold for F (squared Sampson, pixels). Default: 2.0"));
   cmd.add(make_option('T', thresh_h, "thresh-h")
@@ -866,23 +1296,35 @@ int main(int argc, char* argv[]) {
                    "  gpu       — CUDA RANSAC when built with CUDA; else OpenGL compute.\n"
                    "  gpu-gl    — Force OpenGL 4.3 + EGL (legacy shader path).\n"
                    "  poselib|cpu — CPU PoseLib. Default: poselib."));
-    cmd.add(make_option(0, output_format_str, "output-format")
-          .doc("Output geometry format: geo|geopack|both. Default: geopack.\n"
-            "  geo     -> per-pair .isat_geo files (legacy).\n"
-            "  geopack -> block .isat_geopack + geopack_index.isat_gpkx.\n"
-            "  both    -> write both formats."));
-    cmd.add(make_option(0, geopack_block_size, "geopack-block-size")
-          .doc("Pairs per .isat_geopack block when output-format is geopack/both. Default: 100000"));
+  cmd.add(make_option(0, output_format_str, "output-format")
+              .doc("Output geometry format: geo|geopack|both. Default: geopack.\n"
+                   "  geo     -> per-pair .isat_geo files (legacy).\n"
+                   "  geopack -> block .isat_geopack + geopack_index.isat_gpkx.\n"
+                   "  both    -> write both formats."));
+  cmd.add(
+      make_option(0, geopack_block_size, "geopack-block-size")
+          .doc(
+              "Pairs per .isat_geopack block when output-format is geopack/both. Default: 100000"));
   cmd.add(make_option(0, cuda_device, "cuda-device")
               .doc("CUDA device id for --backend gpu (CUDA build only). Default: 0"));
+  cmd.add(make_switch(0, "calibrated-pinhole")
+              .doc("Use trusted pinhole/Brown intrinsics and distortion from --image-list; "
+                   "admit pairs by calibrated E"));
+  cmd.add(make_switch(0, "calibrated-mixed")
+              .doc("Verify all calibrated pinhole/Brown, fisheye and mixed pairs by calibrated E; "
+                   "never fall back to F"));
+  cmd.add(make_switch(0, "undistorted-fundamental")
+              .doc("Estimate fundamental and essential matrices using supplied Brown distortion; "
+                   "fall back to pixel-domain fundamental matrix if estimation fails"));
   cmd.add(make_switch(0, "estimate-h")
               .doc("Also estimate Homography H (disabled by default).\n"
                    "  Useful for planar scenes or pure-rotation image pairs."));
-  cmd.add(make_switch(0, "twoview")
-              .doc("Run two-view reconstruction: degeneracy check, E→R,t, triangulation, stability.\n"
-                   "  With --backend gpu (CUDA): linear triangulation on CPU (no OpenGL twoview).\n"
-                   "  With --backend gpu-gl: GPU triangulation (EGL). Requires -k/-l.\n"
-                   "  Implies --estimate-h for degeneracy. Outputs R,t,points3d when stable."));
+  cmd.add(
+      make_switch(0, "twoview")
+          .doc("Run two-view reconstruction: degeneracy check, E→R,t, triangulation, stability.\n"
+               "  With --backend gpu (CUDA): linear triangulation on CPU (no OpenGL twoview).\n"
+               "  With --backend gpu-gl: GPU triangulation (EGL). Requires -k/-l.\n"
+               "  Implies --estimate-h for degeneracy. Outputs R,t,points3d when stable."));
   cmd.add(make_option(0, min_points_twoview, "min-points")
               .doc("Min valid 3D points for --twoview to store. Default: 50"));
   std::string log_level;
@@ -942,8 +1384,7 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
-  if (output_format_str != "geo" && output_format_str != "geopack" &&
-      output_format_str != "both") {
+  if (output_format_str != "geo" && output_format_str != "geopack" && output_format_str != "both") {
     std::cerr << "Error: --output-format must be geo, geopack, or both\n\n";
     cmd.printHelp(std::cerr, argv[0]);
     return 1;
@@ -957,12 +1398,21 @@ int main(int argc, char* argv[]) {
   const bool write_geo_files = (output_format != GeoOutputFormat::kGeopack);
   const bool write_geopack_files = (output_format != GeoOutputFormat::kGeo);
 
+  if (camera_model_str != "auto" && camera_model_str != "brown" &&
+      camera_model_str != "opencv_fisheye" && camera_model_str != "fisheye" &&
+      camera_model_str != "equirectangular") {
+    std::cerr
+        << "Error: --camera-model must be auto, brown, opencv_fisheye, or equirectangular\n\n";
+    cmd.printHelp(std::cerr, argv[0]);
+    return 1;
+  }
+
 #ifdef INSIGHTAT_HAS_CUDA_GEO
-  const bool use_cuda_geo_ransac = (backend_str == "gpu");
+  bool use_cuda_geo_ransac = (backend_str == "gpu");
 #else
-  const bool use_cuda_geo_ransac = false;
+  bool use_cuda_geo_ransac = false;
 #endif
-  const bool use_gl_geo_ransac =
+  bool use_gl_geo_ransac =
       !use_cuda_geo_ransac && (backend_str == "gpu" || backend_str == "gpu-gl");
   if (run_twoview) {
     estimate_H = true; // need H for degeneracy detection
@@ -990,7 +1440,175 @@ int main(int argc, char* argv[]) {
       }
     }
   }
-  const bool estimate_E = !image_index_intrinsics.empty();
+  const bool calibrated_mixed = cmd.used("calibrated-mixed");
+  const bool undistorted_fundamental = cmd.used("undistorted-fundamental");
+  const bool calibrated_pinhole = cmd.used("calibrated-pinhole") || calibrated_mixed;
+  if (cmd.used("calibrated-pinhole") && calibrated_mixed) {
+    LOG(ERROR) << "--calibrated-mixed and --calibrated-pinhole are mutually exclusive";
+    return 1;
+  }
+  if (calibrated_pinhole) {
+    std::string reason;
+    const bool has_fish =
+        std::any_of(image_index_intrinsics.begin(), image_index_intrinsics.end(),
+                    [](const insight::camera::Intrinsics& K) { return K.is_fisheye(); });
+    const bool has_brown =
+        std::any_of(image_index_intrinsics.begin(), image_index_intrinsics.end(),
+                    [](const insight::camera::Intrinsics& K) {
+                      return K.model == insight::camera::CameraModelType::kBrownConrady;
+                    });
+    bool ready = false;
+    if (calibrated_mixed || (has_fish && has_brown)) {
+      const std::string flag = calibrated_mixed ? "--calibrated-mixed" : "--calibrated-pinhole";
+      ready = !image_index_intrinsics.empty();
+      if (!ready)
+        reason = flag + " requires an image list with camera intrinsics";
+      for (size_t i = 0; ready && i < image_index_intrinsics.size(); ++i) {
+        const auto& K = image_index_intrinsics[i];
+        std::string why;
+        if (K.is_equirectangular()) {
+          reason = flag + " does not support equirectangular panoramas";
+          ready = false;
+        } else if (!K.is_valid() || !insight::sfm::model_geometry_camera_ready(K, &why)) {
+          reason = flag + " requires valid calibrated pinhole/Brown or fisheye intrinsics; image " +
+                   std::to_string(i) + (why.empty() ? " is invalid" : ": " + why);
+          ready = false;
+        }
+      }
+    } else {
+      ready = insight::sfm::calibrated_pinhole_cameras_ready(image_index_intrinsics, &reason);
+    }
+    if (!ready) {
+      LOG(ERROR) << reason;
+      return 1;
+    }
+  }
+  insight::sfm::CalibratedFeatureCache calibrated_cache;
+  std::atomic<int> calibrated_recovered{0};
+  auto cached_pair = [&](const GeoTask& task) {
+    return calibrated_cache.pair(
+        task.image1_index, task.image2_index, task.coords, task.num_matches, task.feature_indices,
+        image_index_intrinsics[task.image1_index], image_index_intrinsics[task.image2_index]);
+  };
+
+  bool any_fisheye = false;
+  bool any_brown = false;
+  bool any_equirect = false;
+  for (const auto& K : image_index_intrinsics) {
+    any_fisheye = any_fisheye || K.is_fisheye();
+    any_brown = any_brown || (!K.is_fisheye() && !K.is_equirectangular());
+    any_equirect = any_equirect || K.is_equirectangular();
+  }
+  const bool fisheye_flag = camera_model_str == "opencv_fisheye" || camera_model_str == "fisheye";
+  const bool any_center = any_fisheye || any_brown;
+  const bool mixed_brown_fisheye = any_fisheye && any_brown;
+  const bool all_fisheye = any_fisheye && !any_brown && !any_equirect;
+  if (any_equirect && any_center) {
+    std::cerr << "Error: panorama and center cameras cannot share one geometry run\n";
+    return 1;
+  }
+  if (fisheye_flag) {
+    if (image_list_json.empty()) {
+      std::cerr << "Error: calibrated fisheye geometry requires --image-list "
+                   "with user initials\n";
+      return 1;
+    }
+    if (any_brown || any_equirect) {
+      std::cerr << "Error: --camera-model opencv_fisheye is all-fisheye only; "
+                   "mixed Brown+fisheye projects must use --camera-model auto\n";
+      return 1;
+    }
+    if (!any_fisheye) {
+      std::cerr << "Error: --camera-model opencv_fisheye requires OpenCV "
+                   "fisheye cameras in --image-list\n";
+      return 1;
+    }
+  }
+  if ((fisheye_flag || all_fisheye) && any_fisheye) {
+    if (image_list_json.empty()) {
+      std::cerr << "Error: calibrated fisheye geometry requires --image-list "
+                   "with user initials\n";
+      return 1;
+    }
+    for (size_t i = 0; i < image_index_intrinsics.size(); ++i) {
+      std::string reason;
+      if (!insight::sfm::fisheye_user_intrinsics_ready(image_index_intrinsics[i], &reason)) {
+        std::cerr << "Error: fisheye image " << i << " is missing usable user initials: " << reason
+                  << "\n";
+        return 1;
+      }
+    }
+  }
+  if (mixed_brown_fisheye && image_list_json.empty()) {
+    std::cerr << "Error: mixed Brown+fisheye geometry requires --image-list\n";
+    return 1;
+  }
+  // All-fisheye runs leave the GPU pixel-F kernels.  Mixed projects keep GPU
+  // F/H for Brown/Brown edges; fisheye-involving edges skip those kernels.
+  if ((all_fisheye || fisheye_flag) && f_backend == FundamentalBackend::kGpu) {
+    LOG(INFO) << "Fisheye geometry selected: using PoseLib instead of ordinary GPU F";
+    f_backend = FundamentalBackend::kPoseLib;
+  }
+  if ((all_fisheye || fisheye_flag) && e_backend == EssentialBackend::kGpu) {
+    LOG(INFO) << "Fisheye E requires the full OpenCV model; using PoseLib "
+                 "camera-aware relative pose";
+    e_backend = EssentialBackend::kPoseLib;
+  }
+  if ((all_fisheye || fisheye_flag) && h_backend == HomographyBackend::kGpu) {
+    h_backend = HomographyBackend::kPoseLib;
+  }
+  if (all_fisheye || fisheye_flag) {
+    use_cuda_geo_ransac = false;
+    use_gl_geo_ransac = false;
+  }
+  bool has_valid_intrinsics = false;
+  bool needs_camera_aware_E = false;
+  for (const auto& K : image_index_intrinsics) {
+    if (!K.is_valid())
+      continue;
+    has_valid_intrinsics = true;
+    needs_camera_aware_E =
+        needs_camera_aware_E || K.is_equirectangular() ||
+        (undistorted_fundamental && !K.is_fisheye() && K.has_distortion());
+  }
+  if (needs_camera_aware_E && e_backend == EssentialBackend::kGpu) {
+    LOG(INFO) << "Distorted camera model selected: using PoseLib camera-aware "
+                 "relative pose instead of normalized GPU E";
+    e_backend = EssentialBackend::kPoseLib;
+  }
+  // Brown F remains available without calibration.  Calibrated fisheye
+  // edges always estimate model-aware E and never start from radial-F.
+  const bool estimate_E =
+      (!any_fisheye && !any_equirect && !calibrated_pinhole)
+          ? !image_index_intrinsics.empty()
+          : (has_valid_intrinsics || any_fisheye);
+
+  const auto pair_has_spherical = [&](const GeoTask& task) {
+    const size_t i1 = static_cast<size_t>(task.image1_index);
+    const size_t i2 = static_cast<size_t>(task.image2_index);
+    return (i1 < image_index_intrinsics.size() &&
+            image_index_intrinsics[i1].is_equirectangular()) ||
+           (i2 < image_index_intrinsics.size() && image_index_intrinsics[i2].is_equirectangular());
+  };
+  const auto pair_involves_fisheye = [&](const GeoTask& task) {
+    const size_t i1 = static_cast<size_t>(task.image1_index);
+    const size_t i2 = static_cast<size_t>(task.image2_index);
+    return (i1 < image_index_intrinsics.size() && image_index_intrinsics[i1].is_fisheye()) ||
+           (i2 < image_index_intrinsics.size() && image_index_intrinsics[i2].is_fisheye());
+  };
+  const auto pair_has_calibrated_fisheye = [&](const GeoTask& task) {
+    const size_t i1 = static_cast<size_t>(task.image1_index);
+    const size_t i2 = static_cast<size_t>(task.image2_index);
+    return i1 < image_index_intrinsics.size() && i2 < image_index_intrinsics.size() &&
+           image_index_intrinsics[i1].is_fisheye() && image_index_intrinsics[i2].is_fisheye();
+  };
+  const auto pair_is_mixed_brown_fisheye = [&](const GeoTask& task) {
+    return pair_involves_fisheye(task) && !pair_has_calibrated_fisheye(task) &&
+           !pair_has_spherical(task);
+  };
+  const auto pair_uses_model_geometry = [&](const GeoTask& task) {
+    return calibrated_pinhole || pair_has_spherical(task) || pair_involves_fisheye(task);
+  };
 
   LOG(INFO) << "=== isat_geo configuration ===";
   LOG(INFO) << "  Pairs JSON   : " << pairs_json;
@@ -998,6 +1616,9 @@ int main(int argc, char* argv[]) {
   LOG(INFO) << "  Output dir   : " << output_dir;
   LOG(INFO) << "  RANSAC iter  : " << ransac_iter;
   LOG(INFO) << "  Threshold F  : " << thresh_f << " px";
+  LOG(INFO) << "  Camera model : "
+            << (all_fisheye ? "opencv_fisheye/calibrated-E"
+                            : (mixed_brown_fisheye ? "mixed/per-edge" : "brown/F"));
   LOG(INFO) << "  Estimate E   : " << (estimate_E ? "yes" : "no")
             << (estimate_E
                     ? " (" + std::to_string(image_index_intrinsics.size()) + " images by index)"
@@ -1035,6 +1656,12 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
+  if (std::all_of(tasks.begin(), tasks.end(), pair_has_spherical)) {
+    // A full-sphere pair uses calibrated E only.
+    f_backend = FundamentalBackend::kPoseLib;
+    h_backend = HomographyBackend::kPoseLib;
+  }
+
   const bool need_gpu_geo = (f_backend == FundamentalBackend::kGpu) ||
                             (estimate_E && e_backend == EssentialBackend::kGpu) ||
                             (estimate_H && h_backend == HomographyBackend::kGpu);
@@ -1070,9 +1697,9 @@ int main(int argc, char* argv[]) {
   const int IO_Q = 12;
   const int GPU_Q = 4;
 
-  Stage loadStage("LoadMatches", num_threads, IO_Q, [&tasks](int i) {
+  Stage loadStage("LoadMatches", num_threads, IO_Q, [&tasks, calibrated_pinhole](int i) {
     auto t0 = std::chrono::high_resolution_clock::now();
-    read_match_coords(tasks[i]);
+    read_match_coords(tasks[i], calibrated_pinhole);
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                   std::chrono::high_resolution_clock::now() - t0)
                   .count();
@@ -1100,11 +1727,16 @@ int main(int argc, char* argv[]) {
     // (it runs after writeStage completes and needs the data to still be valid).
     if (!write_geopack_files) {
       GeoTask& mt = tasks[static_cast<size_t>(i)];
-      mt.F_mask.clear();    mt.F_mask.shrink_to_fit();
-      mt.E_mask.clear();    mt.E_mask.shrink_to_fit();
-      mt.H_mask.clear();    mt.H_mask.shrink_to_fit();
-      mt.points3d.clear();  mt.points3d.shrink_to_fit();
-      mt.coords.clear();    mt.coords.shrink_to_fit();
+      mt.F_mask.clear();
+      mt.F_mask.shrink_to_fit();
+      mt.E_mask.clear();
+      mt.E_mask.shrink_to_fit();
+      mt.H_mask.clear();
+      mt.H_mask.shrink_to_fit();
+      mt.points3d.clear();
+      mt.points3d.shrink_to_fit();
+      mt.coords.clear();
+      mt.coords.shrink_to_fit();
     }
   });
 
@@ -1116,18 +1748,38 @@ int main(int argc, char* argv[]) {
   auto run_post_f_tail = [&](int ti, std::chrono::high_resolution_clock::time_point t0) {
     GeoTask& task = tasks[static_cast<size_t>(ti)];
 
-    task.degeneracy = insight::sfm::detect_degeneracy(
-        task.F_inliers, task.H_ok ? task.H_inliers : 0, task.num_matches);
+    if (pair_uses_model_geometry(task)) {
+      if (calibrated_pinhole && !pair_involves_fisheye(task))
+        task.geometry_type = GeometryType::kCalibratedVirtualPinholeFundamental;
+      else if (pair_has_spherical(task))
+        task.geometry_type = GeometryType::kSphericalEssential;
+      else if (pair_is_mixed_brown_fisheye(task))
+        task.geometry_type = GeometryType::kCalibratedMixedEssential;
+      else
+        task.geometry_type = GeometryType::kCalibratedFisheyeEssential;
+      // Image-plane H/F cannot diagnose a model-geometry pair. Leave planar
+      // or pure-rotation rejection to bearing parallax/cheirality checks.
+      task.degeneracy = insight::sfm::detect_degeneracy(task.E_inliers, 0, task.num_matches);
+    } else {
+      if (task.geometry_type == GeometryType::kUnknown) {
+        task.geometry_type =
+            task.F_radial ? GeometryType::kDivisionRadialFundamental
+                          : (task.F_calibrated ? GeometryType::kCalibratedVirtualPinholeFundamental
+                                               : GeometryType::kBrownFundamental);
+      }
+      task.degeneracy = insight::sfm::detect_degeneracy(
+          task.F_inliers, task.H_ok ? task.H_inliers : 0, task.num_matches);
+    }
 
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                   std::chrono::high_resolution_clock::now() - t0)
                   .count();
 
     VLOG(1) << "Geo [" << ti << "/" << total << "] " << task.image1_index << "–"
-              << task.image2_index << "  n=" << task.num_matches << "  F=" << task.F_inliers
-              << (estimate_E ? ("  E=" + std::to_string(task.E_inliers)) : "")
-              << (estimate_H ? ("  H=" + std::to_string(task.H_inliers)) : "")
-              << (task.degeneracy.is_degenerate ? "  [DEG]" : "") << "  " << ms << "ms";
+            << task.image2_index << "  n=" << task.num_matches << "  F=" << task.F_inliers
+            << (estimate_E ? ("  E=" + std::to_string(task.E_inliers)) : "")
+            << (estimate_H ? ("  H=" + std::to_string(task.H_inliers)) : "")
+            << (task.degeneracy.is_degenerate ? "  [DEG]" : "") << "  " << ms << "ms";
 
     {
       std::vector<float> disps;
@@ -1145,7 +1797,7 @@ int main(int argc, char* argv[]) {
         task.median_pixel_disp = 0.0;
       }
 
-      int best_inliers = task.F_inliers;
+      int best_inliers = pair_uses_model_geometry(task) ? task.E_inliers : task.F_inliers;
       if (estimate_E && task.E_inliers > best_inliers)
         best_inliers = task.E_inliers;
       task.inlier_ratio = static_cast<double>(best_inliers) / static_cast<double>(task.num_matches);
@@ -1184,9 +1836,7 @@ int main(int argc, char* argv[]) {
       const int i2 = static_cast<int>(task.image2_index);
       const insight::camera::Intrinsics* pK1 = nullptr;
       const insight::camera::Intrinsics* pK2 = nullptr;
-      auto intrinsic_valid = [](const insight::camera::Intrinsics& K) {
-        return K.fx > 1e-6 && K.fy > 1e-6;
-      };
+      auto intrinsic_valid = [](const insight::camera::Intrinsics& K) { return K.is_valid(); };
       if (i1 >= 0 && i1 < (int)image_index_intrinsics.size() && i2 >= 0 &&
           i2 < (int)image_index_intrinsics.size() &&
           intrinsic_valid(image_index_intrinsics[static_cast<size_t>(i1)]) &&
@@ -1218,7 +1868,43 @@ int main(int argc, char* argv[]) {
         const float thresh_e_norm = static_cast<float>(thresh_f / std::sqrt(f_avg));
         const float thresh_e_sq = thresh_e_norm * thresh_e_norm;
 
-        if (e_backend == EssentialBackend::kGpu) {
+        if (calibrated_pinhole) {
+          const auto rays = cached_pair(task);
+          insight::sfm::CalibratedFisheyeRelativePose pose;
+          insight::sfm::estimate_cached_calibrated_pose(rays, thresh_f, ransac_iter, &pose);
+          if ((!pose.ok || pose.num_inliers < min_inliers) && !calibrated_mixed &&
+              !K1.is_fisheye() && !K2.is_fisheye()) {
+            insight::sfm::CalibratedFisheyeRelativePose recovered;
+            if (insight::sfm::recover_calibrated_pose_from_fundamental(rays, K1, K2, thresh_f,
+                                                                       ransac_iter, &recovered) &&
+                recovered.num_inliers >= min_inliers) {
+              pose = std::move(recovered);
+              ++calibrated_recovered;
+            }
+          }
+          task.E_ok = pose.ok && pose.num_inliers >= min_inliers;
+          task.E_inliers = task.E_ok ? pose.num_inliers : 0;
+          task.E_mask.clear();
+          if (task.E_ok) {
+            insight::sfm::calibrated_matrix_to_array(pose.E, task.E);
+            task.E_mask = std::move(pose.inlier_mask);
+          }
+        } else if (pair_involves_fisheye(task)) {
+          insight::sfm::CalibratedFisheyeRelativePose pose;
+          if (insight::sfm::estimate_calibrated_model_relative_pose(
+                  task.coords, task.num_matches, K1, K2, thresh_f, ransac_iter, &pose)) {
+            insight::sfm::matrix3d_to_float_array(pose.E, task.E);
+            task.E_mask = std::move(pose.inlier_mask);
+            task.E_inliers = pose.num_inliers;
+            task.E_ok = (task.E_inliers >= min_inliers);
+            if (!task.E_ok && task.E_inliers < kMinInliersForTrack)
+              task.E_mask.clear();
+          } else {
+            task.E_ok = false;
+            task.E_inliers = 0;
+            task.E_mask.clear();
+          }
+        } else if (e_backend == EssentialBackend::kGpu) {
 #ifdef INSIGHTAT_HAS_CUDA_GEO
           if (use_cuda_geo_ransac) {
             if (!skip_cuda_gpu_eh) {
@@ -1227,25 +1913,27 @@ int main(int argc, char* argv[]) {
               task.E_ok = (task.E_inliers >= min_inliers);
               if (task.E_ok || task.E_inliers >= kMinInliersForTrack)
                 task.E_mask =
-                    compute_e_mask(task.E, task.coords, task.num_matches, K1, K2, thresh_e_sq);
+                    compute_e_mask(task.E, task.coords, task.num_matches, K1, K2, thresh_f,
+                    undistorted_fundamental);
             }
           } else {
             task.E_inliers = gpu_ransac_E(pts_norm.data(), task.num_matches, task.E, thresh_e_sq);
             task.E_ok = (task.E_inliers >= min_inliers);
             if (task.E_ok || task.E_inliers >= kMinInliersForTrack)
-              task.E_mask =
-                  compute_e_mask(task.E, task.coords, task.num_matches, K1, K2, thresh_e_sq);
+              task.E_mask = compute_e_mask(task.E, task.coords, task.num_matches, K1, K2, thresh_f,
+                    undistorted_fundamental);
           }
 #else
           task.E_inliers = gpu_ransac_E(pts_norm.data(), task.num_matches, task.E, thresh_e_sq);
           task.E_ok = (task.E_inliers >= min_inliers);
           if (task.E_ok || task.E_inliers >= kMinInliersForTrack)
-            task.E_mask =
-                compute_e_mask(task.E, task.coords, task.num_matches, K1, K2, thresh_e_sq);
+            task.E_mask = compute_e_mask(task.E, task.coords, task.num_matches, K1, K2, thresh_f,
+                    undistorted_fundamental);
 #endif
         } else {
           if (estimate_essential_poselib(task.coords, task.num_matches, K1, K2, thresh_f,
-                                         ransac_iter, task.E, &task.E_mask, &task.E_inliers)) {
+                                         ransac_iter, task.E, &task.E_mask, &task.E_inliers,
+                                         undistorted_fundamental)) {
             task.E_ok = (task.E_inliers >= min_inliers);
             if (!task.E_ok && task.E_inliers < kMinInliersForTrack)
               task.E_mask.clear();
@@ -1254,7 +1942,8 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    if (estimate_H) {
+    if (estimate_H &&
+        (!pair_uses_model_geometry(task) || (calibrated_pinhole && !pair_involves_fisheye(task)))) {
       if (h_backend == HomographyBackend::kGpu) {
 #ifdef INSIGHTAT_HAS_CUDA_GEO
         if (use_cuda_geo_ransac) {
@@ -1298,9 +1987,7 @@ int main(int argc, char* argv[]) {
     if (!use_cuda_geo_ransac)
       return;
 
-    auto intrinsic_valid = [](const insight::camera::Intrinsics& K) {
-      return K.fx > 1e-6 && K.fy > 1e-6;
-    };
+    auto intrinsic_valid = [](const insight::camera::Intrinsics& K) { return K.is_valid(); };
 
     if (estimate_E && e_backend == EssentialBackend::kGpu) {
       std::vector<int> e_tis;
@@ -1325,7 +2012,7 @@ int main(int argc, char* argv[]) {
           pK1 = &image_index_intrinsics[static_cast<size_t>(i1)];
           pK2 = &image_index_intrinsics[static_cast<size_t>(i2)];
         }
-        if (!pK1 || !pK2)
+        if (!pK1 || !pK2 || calibrated_pinhole)
           continue;
 
         const insight::camera::Intrinsics& K1 = *pK1;
@@ -1379,9 +2066,9 @@ int main(int argc, char* argv[]) {
           const int i2 = static_cast<int>(tt.image2_index);
           const insight::camera::Intrinsics& K1 = image_index_intrinsics[static_cast<size_t>(i1)];
           const insight::camera::Intrinsics& K2 = image_index_intrinsics[static_cast<size_t>(i2)];
-          const float te_sq = e_thresh_sq[static_cast<size_t>(j)];
           if (tt.E_ok || tt.E_inliers >= kMinInliersForTrack)
-            tt.E_mask = compute_e_mask(tt.E, tt.coords, tt.num_matches, K1, K2, te_sq);
+            tt.E_mask = compute_e_mask(tt.E, tt.coords, tt.num_matches, K1, K2, thresh_f,
+                    undistorted_fundamental);
         }
       }
     }
@@ -1493,6 +2180,58 @@ int main(int argc, char* argv[]) {
     auto t0 = std::chrono::high_resolution_clock::now();
 
     // ── Estimate F ───────────────────────────────────────────────────
+    // A complete user/project camera model defines a virtual pinhole
+    // coordinate domain.  Estimate an ordinary F there, while retaining
+    // original pixels for the final symmetric inlier gate.  This path is
+    // deliberately separate from the uncalibrated division radial-F path.
+    const int image1_for_f = static_cast<int>(task.image1_index);
+    const int image2_for_f = static_cast<int>(task.image2_index);
+    const insight::camera::Intrinsics* K1_for_f = nullptr;
+    const insight::camera::Intrinsics* K2_for_f = nullptr;
+    if (image1_for_f >= 0 && image1_for_f < static_cast<int>(image_index_intrinsics.size()))
+      K1_for_f = &image_index_intrinsics[static_cast<size_t>(image1_for_f)];
+    if (image2_for_f >= 0 && image2_for_f < static_cast<int>(image_index_intrinsics.size()))
+      K2_for_f = &image_index_intrinsics[static_cast<size_t>(image2_for_f)];
+    if (pair_uses_model_geometry(task)) {
+#ifdef INSIGHTAT_HAS_CUDA_GEO
+      if (use_cuda_geo_ransac && f_backend == FundamentalBackend::kGpu)
+        flush_cuda_f_batch();
+#endif
+      run_post_f_for_task(i);
+      return;
+    }
+    const bool calibrated_f_available = undistorted_fundamental && K1_for_f && K2_for_f &&
+                                        K1_for_f->is_valid() && K2_for_f->is_valid() &&
+                                        !K1_for_f->is_fisheye() &&
+                                        !K2_for_f->is_fisheye() &&
+                                        (K1_for_f->has_distortion() || K2_for_f->has_distortion());
+    if (calibrated_f_available) {
+      if (estimate_calibrated_fundamental_poselib(task.coords, task.num_matches, *K1_for_f,
+                                                  *K2_for_f, thresh_f, ransac_iter, task.F,
+                                                  &task.F_mask, &task.F_inliers)) {
+        task.F_calibrated = true;
+        task.F_radial = false;
+        task.F_ok = (task.F_inliers >= min_inliers);
+        if (!task.F_ok && task.F_inliers < kMinInliersForTrack)
+          task.F_mask.clear();
+        std::vector<uint8_t> pixel_mask;
+        int pixel_inliers = 0;
+        task.has_pixel_F = estimate_fundamental_poselib(
+            task.coords, task.num_matches, thresh_f, ransac_iter, task.pixel_F, &pixel_mask,
+            &pixel_inliers);
+#ifdef INSIGHTAT_HAS_CUDA_GEO
+        if (use_cuda_geo_ransac && f_backend == FundamentalBackend::kGpu)
+          flush_cuda_f_batch();
+#endif
+        run_post_f_for_task(i);
+        (void)t0;
+        return;
+      }
+      task.F_mask.clear();
+      task.F_inliers = 0;
+      VLOG(1) << "Undistorted fundamental estimation failed; using pixel-domain fundamental matrix";
+    }
+
     if (f_backend == FundamentalBackend::kGpu) {
       if (use_cuda_geo_ransac) {
 #ifdef INSIGHTAT_HAS_CUDA_GEO
@@ -1567,7 +2306,10 @@ int main(int argc, char* argv[]) {
   push_thread.join();
   loadStage.wait();
   if (use_cuda_geo_ransac || use_gl_geo_ransac) {
-
+#ifdef INSIGHTAT_HAS_CUDA_GEO
+    if (use_cuda_geo_ransac && f_backend == FundamentalBackend::kGpu)
+      flush_cuda_f_batch();
+#endif
   } else {
     cpuGeoStage->wait();
   }
@@ -1582,16 +2324,21 @@ int main(int argc, char* argv[]) {
 
   // ── Two-view batch (when --twoview): E→R,t, triangulate, stability ─────────
   if (run_twoview) {
+    const bool cpu_twoview =
+        use_cuda_geo_ransac || std::any_of(tasks.begin(), tasks.end(), [&](const GeoTask& task) {
+          return pair_uses_model_geometry(task);
+        });
     if (use_cuda_geo_ransac) {
 #ifdef INSIGHTAT_HAS_CUDA_GEO
       cuda_geo_shutdown();
 #endif
       LOG(INFO) << "Running two-view reconstruction for " << total
                 << " pairs (CPU linear triangulation, no OpenGL twoview) ...";
-    } else {
+    } else if (!cpu_twoview) {
       if (need_gpu_geo && use_gl_geo_ransac)
         gpu_geo_shutdown();
-      LOG(INFO) << "Running two-view reconstruction for " << total << " pairs (GPU triangulation) ...";
+      LOG(INFO) << "Running two-view reconstruction for " << total
+                << " pairs (GPU triangulation) ...";
       if (gpu_twoview_init() != 0) {
         LOG(ERROR) << "gpu_twoview_init failed, skipping two-view reconstruction";
         return 1;
@@ -1600,15 +2347,17 @@ int main(int argc, char* argv[]) {
 
     auto process_twoview_one = [&](int i, bool use_cpu_tri) {
       GeoTask& task = tasks[static_cast<size_t>(i)];
-      if (!task.F_ok || task.degeneracy.is_degenerate || task.num_matches < 8)
+      const bool use_calibrated_twoview =
+          pair_uses_model_geometry(task) || undistorted_fundamental;
+      if ((!pair_uses_model_geometry(task) && !task.F_ok) ||
+          (use_calibrated_twoview && !task.E_ok) || task.degeneracy.is_degenerate ||
+          task.num_matches < 8)
         return;
 
       int i1 = static_cast<int>(task.image1_index), i2 = static_cast<int>(task.image2_index);
       const insight::camera::Intrinsics* pK1 = nullptr;
       const insight::camera::Intrinsics* pK2 = nullptr;
-      auto intrinsic_valid = [](const insight::camera::Intrinsics& K) {
-        return K.fx > 1e-6 && K.fy > 1e-6;
-      };
+      auto intrinsic_valid = [](const insight::camera::Intrinsics& K) { return K.is_valid(); };
       if (i1 >= 0 && i1 < (int)image_index_intrinsics.size() && i2 >= 0 &&
           i2 < (int)image_index_intrinsics.size() &&
           intrinsic_valid(image_index_intrinsics[static_cast<size_t>(i1)]) &&
@@ -1625,22 +2374,105 @@ int main(int argc, char* argv[]) {
       const insight::camera::Intrinsics& K1 = *pK1;
       const insight::camera::Intrinsics& K2 = *pK2;
 
-      Eigen::Matrix3d K1m, K2m, F_mat;
-      F_mat = insight::sfm::float_array_to_matrix3d(task.F);
-      K1m << K1.fx, 0, K1.cx, 0, K1.fy, K1.cy, 0, 0, 1;
-      K2m << K2.fx, 0, K2.cx, 0, K2.fy, K2.cy, 0, 0, 1;
-      Eigen::Matrix3d E_mat = K2m.transpose() * F_mat * K1m;
+      Eigen::Matrix3d E_mat;
+      if (use_calibrated_twoview) {
+        E_mat = insight::sfm::float_array_to_matrix3d(task.E);
+      } else {
+        Eigen::Matrix3d K1m, K2m;
+        const Eigen::Matrix3d F_mat = insight::sfm::float_array_to_matrix3d(task.F);
+        K1m << K1.fx, 0, K1.cx, 0, K1.fy, K1.cy, 0, 0, 1;
+        K2m << K2.fx, 0, K2.cx, 0, K2.fy, K2.cy, 0, 0, 1;
+        E_mat = K2m.transpose() * F_mat * K1m;
+      }
       E_mat = insight::sfm::enforce_essential(E_mat);
+
+      if (pair_uses_model_geometry(task)) {
+        std::vector<Eigen::Vector3d> bearings1, bearings2;
+        bearings1.reserve(static_cast<size_t>(task.E_inliers));
+        bearings2.reserve(static_cast<size_t>(task.E_inliers));
+        const insight::sfm::CalibratedPairRays cached =
+            calibrated_pinhole ? cached_pair(task) : insight::sfm::CalibratedPairRays{};
+        for (int k = 0; k < task.num_matches; ++k) {
+          if (static_cast<size_t>(k) >= task.E_mask.size() ||
+              task.E_mask[static_cast<size_t>(k)] == 0)
+            continue;
+          if (calibrated_pinhole) {
+            const size_t m = static_cast<size_t>(k);
+            if (m < cached.first.size() && cached.first[m].valid && cached.second[m].valid) {
+              bearings1.push_back(cached.first[m].bearing);
+              bearings2.push_back(cached.second[m].bearing);
+            }
+            continue;
+          }
+          Eigen::Vector3d b1, b2;
+          if (!insight::camera::pixel_to_bearing(
+                  K1, Eigen::Vector2d(task.coords[4 * k], task.coords[4 * k + 1]), &b1) ||
+              !insight::camera::pixel_to_bearing(
+                  K2, Eigen::Vector2d(task.coords[4 * k + 2], task.coords[4 * k + 3]), &b2))
+            continue;
+          bearings1.push_back(b1);
+          bearings2.push_back(b2);
+        }
+        if (bearings1.size() < 8)
+          return;
+        Eigen::Matrix3d R_sphere;
+        Eigen::Vector3d t_sphere;
+        if (insight::sfm::decompose_essential_bearings(E_mat, bearings1, bearings2, R_sphere,
+                                                       t_sphere) < 8)
+          return;
+        std::vector<Eigen::Vector3d> points;
+        points.reserve(bearings1.size());
+        for (size_t k = 0; k < bearings1.size(); ++k) {
+          Eigen::Vector3d X;
+          if (insight::sfm::triangulate_bearings(bearings1[k], bearings2[k], R_sphere, t_sphere,
+                                                 &X))
+            points.push_back(X);
+        }
+        task.stability =
+            insight::sfm::compute_spherical_stability_metrics(points, R_sphere, t_sphere);
+        if (!task.stability.is_stable || static_cast<int>(points.size()) < min_points_twoview)
+          return;
+        task.twoview_ok = true;
+        task.num_valid_points = static_cast<int>(points.size());
+        insight::sfm::matrix3d_to_float_array(R_sphere, task.R);
+        task.t[0] = static_cast<float>(t_sphere.x());
+        task.t[1] = static_cast<float>(t_sphere.y());
+        task.t[2] = static_cast<float>(t_sphere.z());
+        task.points3d.resize(points.size() * 3u);
+        for (size_t k = 0; k < points.size(); ++k) {
+          task.points3d[3 * k] = static_cast<float>(points[k].x());
+          task.points3d[3 * k + 1] = static_cast<float>(points[k].y());
+          task.points3d[3 * k + 2] = static_cast<float>(points[k].z());
+        }
+        return;
+      }
 
       const std::vector<uint8_t>& inl_mask = task.F_mask;
       std::vector<Eigen::Vector2d> pts1_n, pts2_n;
       for (int k = 0; k < task.num_matches; k++) {
         if (inl_mask[static_cast<size_t>(k)] == 0)
           continue;
-        pts1_n.emplace_back((task.coords[static_cast<size_t>(k) * 4 + 0] - K1.cx) / K1.fx,
-                            (task.coords[static_cast<size_t>(k) * 4 + 1] - K1.cy) / K1.fy);
-        pts2_n.emplace_back((task.coords[static_cast<size_t>(k) * 4 + 2] - K2.cx) / K2.fx,
-                            (task.coords[static_cast<size_t>(k) * 4 + 3] - K2.cy) / K2.fy);
+        if (!undistorted_fundamental) {
+          pts1_n.emplace_back((task.coords[static_cast<size_t>(k) * 4 + 0] - K1.cx) / K1.fx,
+                              (task.coords[static_cast<size_t>(k) * 4 + 1] - K1.cy) / K1.fy);
+          pts2_n.emplace_back((task.coords[static_cast<size_t>(k) * 4 + 2] - K2.cx) / K2.fx,
+                              (task.coords[static_cast<size_t>(k) * 4 + 3] - K2.cy) / K2.fy);
+          continue;
+        }
+        Eigen::Vector3d b1, b2;
+        if (!insight::camera::pixel_to_bearing(
+                K1,
+                Eigen::Vector2d(task.coords[static_cast<size_t>(k) * 4 + 0],
+                                task.coords[static_cast<size_t>(k) * 4 + 1]),
+                &b1) ||
+            !insight::camera::pixel_to_bearing(
+                K2,
+                Eigen::Vector2d(task.coords[static_cast<size_t>(k) * 4 + 2],
+                                task.coords[static_cast<size_t>(k) * 4 + 3]),
+                &b2))
+          continue;
+        pts1_n.emplace_back(b1.x() / b1.z(), b1.y() / b1.z());
+        pts2_n.emplace_back(b2.x() / b2.z(), b2.y() / b2.z());
       }
       if ((int)pts1_n.size() < 8)
         return;
@@ -1669,10 +2501,14 @@ int main(int argc, char* argv[]) {
       } else {
         std::vector<float> pts_n_flat(static_cast<size_t>(n_pts) * 4u);
         for (int k = 0; k < n_pts; k++) {
-          pts_n_flat[static_cast<size_t>(k) * 4u + 0] = static_cast<float>(pts1_n[static_cast<size_t>(k)].x());
-          pts_n_flat[static_cast<size_t>(k) * 4u + 1] = static_cast<float>(pts1_n[static_cast<size_t>(k)].y());
-          pts_n_flat[static_cast<size_t>(k) * 4u + 2] = static_cast<float>(pts2_n[static_cast<size_t>(k)].x());
-          pts_n_flat[static_cast<size_t>(k) * 4u + 3] = static_cast<float>(pts2_n[static_cast<size_t>(k)].y());
+          pts_n_flat[static_cast<size_t>(k) * 4u + 0] =
+              static_cast<float>(pts1_n[static_cast<size_t>(k)].x());
+          pts_n_flat[static_cast<size_t>(k) * 4u + 1] =
+              static_cast<float>(pts1_n[static_cast<size_t>(k)].y());
+          pts_n_flat[static_cast<size_t>(k) * 4u + 2] =
+              static_cast<float>(pts2_n[static_cast<size_t>(k)].x());
+          pts_n_flat[static_cast<size_t>(k) * 4u + 3] =
+              static_cast<float>(pts2_n[static_cast<size_t>(k)].y());
         }
         std::vector<float> X_out(static_cast<size_t>(n_pts) * 3u);
         float Rf[9], tf[3];
@@ -1699,8 +2535,8 @@ int main(int argc, char* argv[]) {
       if (n_valid < 10)
         return;
 
-      task.stability = insight::sfm::compute_stability_metrics(points3d_eigen, pts1_valid, pts2_valid,
-                                                               R_mat, t_vec);
+      task.stability = insight::sfm::compute_stability_metrics(points3d_eigen, pts1_valid,
+                                                               pts2_valid, R_mat, t_vec);
 
       if (task.stability.is_stable && n_valid >= min_points_twoview) {
         task.twoview_ok = true;
@@ -1711,24 +2547,28 @@ int main(int argc, char* argv[]) {
         task.t[2] = static_cast<float>(t_vec.z());
         task.points3d.resize(static_cast<size_t>(n_valid) * 3u);
         for (int k = 0; k < n_valid; k++) {
-          task.points3d[static_cast<size_t>(k) * 3u + 0] = static_cast<float>(points3d_eigen[static_cast<size_t>(k)].x());
-          task.points3d[static_cast<size_t>(k) * 3u + 1] = static_cast<float>(points3d_eigen[static_cast<size_t>(k)].y());
-          task.points3d[static_cast<size_t>(k) * 3u + 2] = static_cast<float>(points3d_eigen[static_cast<size_t>(k)].z());
+          task.points3d[static_cast<size_t>(k) * 3u + 0] =
+              static_cast<float>(points3d_eigen[static_cast<size_t>(k)].x());
+          task.points3d[static_cast<size_t>(k) * 3u + 1] =
+              static_cast<float>(points3d_eigen[static_cast<size_t>(k)].y());
+          task.points3d[static_cast<size_t>(k) * 3u + 2] =
+              static_cast<float>(points3d_eigen[static_cast<size_t>(k)].z());
         }
         LOG(INFO) << "TwoView [" << i << "] " << task.image1_index << "–" << task.image2_index
-                  << "  pts=" << n_valid << "  parallax=" << task.stability.median_parallax_deg << "°"
+                  << "  pts=" << n_valid << "  parallax=" << task.stability.median_parallax_deg
+                  << "°"
                   << "  d/b=" << task.stability.median_depth_baseline;
       }
     };
 
     for (int i = 0; i < total; ++i) {
-      process_twoview_one(i, use_cuda_geo_ransac);
+      process_twoview_one(i, cpu_twoview);
       // coords no longer needed after triangulation — free immediately to reduce peak RAM
       tasks[static_cast<size_t>(i)].coords.clear();
       tasks[static_cast<size_t>(i)].coords.shrink_to_fit();
     }
 
-    if (!use_cuda_geo_ransac)
+    if (!cpu_twoview)
       gpu_twoview_shutdown();
 
     // Push all to write stage
@@ -1778,7 +2618,7 @@ int main(int argc, char* argv[]) {
     // so those terms are always 0 there.
     const double w_f = 1.0, w_e = 1.0, w_tv = 2.0, w_st = 1.0, w_pt = 0.5, w_par = 2.0, w_ir = 1.0;
     for (auto& t : tasks) {
-      int best_inliers = t.F_inliers;
+      int best_inliers = pair_uses_model_geometry(t) ? t.E_inliers : t.F_inliers;
       if (t.E_ok && t.E_inliers > best_inliers)
         best_inliers = t.E_inliers;
       double tin = std::log(1.0 + static_cast<double>(std::max(0, best_inliers)));
@@ -1807,11 +2647,14 @@ int main(int argc, char* argv[]) {
                              {"F_inliers", t.F_inliers},
                              {"E_inliers", t.E_inliers},
                              {"H_inliers", t.H_inliers},
+                             {"F_radial", t.F_radial},
+                             {"F_calibrated", t.F_calibrated},
+                             {"geometry_type", geometry_type_name(t.geometry_type)},
                              {"degenerate", t.degeneracy.is_degenerate},
                              {"median_pixel_disp", t.median_pixel_disp},
                              {"inlier_ratio", t.inlier_ratio},
                              {"score_prelim", t.score_prelim}});
-    if (t.F_ok) {
+    if (pair_uses_model_geometry(t) ? t.E_ok : t.F_ok) {
       filtered_pairs.push_back(
           {{"image1_index", t.image1_index}, {"image2_index", t.image2_index}});
     }
@@ -1832,18 +2675,23 @@ int main(int argc, char* argv[]) {
   else
     LOG(WARNING) << "Failed to write " << pairs_path;
 
-  json data = {{"total_pairs", total},
-               {"pairs_with_F", pairs_F},
-               {"total_time_ms", total_ms},
-               {"total_time_s", total_ms / 1000.0},
-               {"output_dir", output_dir},
-               {"output_format", output_format_str}};
+  json data = {{"total_pairs", total},      {"pairs_with_F", pairs_F},
+               {"total_time_ms", total_ms}, {"total_time_s", total_ms / 1000.0},
+               {"output_dir", output_dir},  {"output_format", output_format_str}};
   if (estimate_E)
     data["pairs_with_E"] = pairs_E;
   if (estimate_H)
     data["pairs_with_H"] = pairs_H;
   if (run_twoview)
     data["pairs_twoview_ok"] = pairs_tv;
+  if (calibrated_pinhole) {
+    const auto cache_stats = calibrated_cache.stats();
+    data[calibrated_mixed ? "calibrated_mixed" : "calibrated_pinhole"] = true;
+    data["pairs_recovered_from_F"] = calibrated_recovered.load();
+    data["ray_cache_hits"] = cache_stats.hits;
+    data["ray_cache_misses"] = cache_stats.misses;
+    data["ray_cache_invalidations"] = cache_stats.invalidations;
+  }
   data["adjacency_json"] = adjacency_path;
   data["pairs_json"] = pairs_path;
   if (!geopack_index_path.empty())
@@ -1858,22 +2706,25 @@ int main(int argc, char* argv[]) {
         vis_output.empty() ? (output_dir + "/match_graph.png") : vis_output;
 
     // F – always estimated
-    write_match_matrix(
-        tasks, make_vis_path(vis_base, "F"), "F",
-        [](const GeoTask& t) -> std::pair<bool, int> { return {t.F_ok, t.F_inliers}; });
+    write_match_matrix(tasks, make_vis_path(vis_base, "F"), "F",
+                       [](const GeoTask& t) -> std::pair<bool, int> {
+                         return {t.F_ok, t.F_inliers};
+                       });
 
     // E – only when intrinsics were provided
     if (estimate_E) {
-      write_match_matrix(
-          tasks, make_vis_path(vis_base, "E"), "E",
-          [](const GeoTask& t) -> std::pair<bool, int> { return {t.E_ok, t.E_inliers}; });
+      write_match_matrix(tasks, make_vis_path(vis_base, "E"), "E",
+                         [](const GeoTask& t) -> std::pair<bool, int> {
+                           return {t.E_ok, t.E_inliers};
+                         });
     }
 
     // H – only when --estimate-h was set
     if (estimate_H) {
-      write_match_matrix(
-          tasks, make_vis_path(vis_base, "H"), "H",
-          [](const GeoTask& t) -> std::pair<bool, int> { return {t.H_ok, t.H_inliers}; });
+      write_match_matrix(tasks, make_vis_path(vis_base, "H"), "H",
+                         [](const GeoTask& t) -> std::pair<bool, int> {
+                           return {t.H_ok, t.H_inliers};
+                         });
     }
   }
 

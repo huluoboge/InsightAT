@@ -227,6 +227,13 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, cascade_gpu_device, "cascade-gpu-device")
               .doc("For --match-impl=cascade-gpu: CUDA device id (default: 0)"));
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
+  cmd.add(make_switch(0, "calibrated-pinhole")
+              .doc("Use trusted pinhole intrinsics and distortion; verify pairs by calibrated E"));
+  cmd.add(
+      make_switch(0, "calibrated-mixed")
+          .doc("Verify calibrated pinhole/Brown, fisheye and mixed pairs with CPU calibrated E"));
+  cmd.add(make_switch(0, "bearing-cuda")
+              .doc("Verify calibrated pinhole/fisheye pairs with CUDA bearing-vector E"));
   cmd.add(make_switch('v', "verbose").doc("Verbose (INFO)"));
   cmd.add(make_switch('q', "quiet").doc("Quiet (ERROR only)"));
   cmd.add(make_switch('h', "help").doc("Show help"));
@@ -308,7 +315,9 @@ int main(int argc, char* argv[]) {
                 "--max-features",
                 std::to_string(max_features),
                 "--threads",
-                std::to_string(match_threads)});
+                std::to_string(match_threads),
+                "--image-list",
+                image_list});
   } else if (match_impl == "cascade") {
     run_or_die("match",
                {tool_path("isat_cpu_cascade_hashing_match"),
@@ -329,7 +338,9 @@ int main(int argc, char* argv[]) {
                 "--min-output-matches",
                 std::to_string(cascade_min_output_matches),
                 "--preset",
-                cascade_cpu_preset});
+                cascade_cpu_preset,
+                "--image-list",
+                image_list});
   } else {
     run_or_die("match",
                {tool_path("isat_gpu_cascade_hashing_match"),
@@ -350,16 +361,61 @@ int main(int argc, char* argv[]) {
                 "--image-block-size",
                 std::to_string(cascade_image_block_size),
                 "--min-output-matches",
-                std::to_string(cascade_min_output_matches)});
+                std::to_string(cascade_min_output_matches),
+                "--image-list",
+                image_list});
   }
   // ── Step 3: Geometric verification (F; pairs.json = F_ok only) ────────────
   LOG(INFO) << "=== Step 3/3: Geometric verification (F, -t=" << kRetrievalGeoThreshFPx
             << "px, min-inliers=" << kRetrievalGeoMinInliers << ") ===";
   const std::string geo_cuda_bin = tool_path("isat_geo_cuda");
-  if (geo_cuda_bin != "isat_geo_cuda" && fs::exists(geo_cuda_bin)) {
+  bool mixed_cpu_pinhole = false;
+  if (cmd.used("calibrated-pinhole")) {
+    std::ifstream in(image_list);
+    const json project = json::parse(in, nullptr, false);
+    if (project.is_object() && project.contains("cameras") && project["cameras"].is_array()) {
+      bool brown = false, fish = false;
+      for (const auto& c : project["cameras"]) {
+        if (!c.is_object())
+          continue;
+        const std::string model = c.value("camera_model", std::string("brown"));
+        if (model == "opencv_fisheye" || model == "fisheye")
+          fish = true;
+        else if (model == "brown" || model == "pinhole" || model == "brown_conrady")
+          brown = true;
+      }
+      mixed_cpu_pinhole = brown && fish;
+    }
+  }
+  bool has_fisheye = false, has_brown = false, has_spherical = false;
+  {
+    std::ifstream in(image_list);
+    const json project = json::parse(in, nullptr, false);
+    if (project.is_object() && project.contains("cameras") && project["cameras"].is_array()) {
+      for (const auto& c : project["cameras"]) {
+        if (!c.is_object())
+          continue;
+        const auto it = c.find("camera_model");
+        const std::string model =
+            it != c.end() && it->is_string() ? it->get<std::string>() : std::string("brown");
+        if (model == "opencv_fisheye" || model == "fisheye")
+          has_fisheye = true;
+        else if (model == "equirectangular" || model == "spherical")
+          has_spherical = true;
+        else
+          has_brown = true;
+      }
+    }
+  }
+  const bool calibrated_cpu = cmd.used("calibrated-mixed") || mixed_cpu_pinhole;
+  // Match the final geometry verification route for fisheye, mixed and panoramic projects.
+  const bool model_aware_geo = !cmd.used("bearing-cuda") && !calibrated_cpu &&
+                               !cmd.used("calibrated-pinhole") && (has_fisheye || has_spherical);
+  if (geo_cuda_bin != "isat_geo_cuda" && fs::exists(geo_cuda_bin) && !calibrated_cpu &&
+      !model_aware_geo) {
     LOG(INFO) << "Geometry backend resolved: cuda (isat_geo_cuda)";
-    run_or_die("geo",
-               {tool_path("isat_geo_cuda"),
+    {
+      std::vector<std::string> calibrated_cmd = {tool_path("isat_geo_cuda"),
                 "-i",
                 matched_pairs.string(),
                 "-m",
@@ -372,28 +428,64 @@ int main(int argc, char* argv[]) {
                 kRetrievalGeoThreshFPx,
                 "--min-inliers",
                 std::to_string(kRetrievalGeoMinInliers),
-                "--vis"});
+                "--vis"};
+      if (cmd.used("calibrated-pinhole"))
+        calibrated_cmd.push_back("--calibrated-pinhole");
+      if (cmd.used("bearing-cuda"))
+        calibrated_cmd.push_back("--bearing-cuda");
+      run_or_die("geo", calibrated_cmd);
+    }
   } else {
-    LOG(WARNING) << "Geometry backend downgrade: requested cuda, but isat_geo_cuda not found at "
-                 << geo_cuda_bin << "; falling back to isat_geo --backend gpu-gl";
-    LOG(INFO) << "Geometry backend resolved: gpu-gl (isat_geo)";
-    run_or_die("geo",
-               {tool_path("isat_geo"),
-                "-i",
-                matched_pairs.string(),
-                "-m",
-                match_dir.string(),
-                "-o",
-                geo_dir.string(),
-                "--image-list",
-                image_list,
-                "-t",
-                kRetrievalGeoThreshFPx,
-                "--min-inliers",
-                std::to_string(kRetrievalGeoMinInliers),
-                "--backend",
-                "gpu-gl",
-                "--vis"});
+    if (cmd.used("bearing-cuda")) {
+      LOG(ERROR) << "--bearing-cuda requires isat_geo_cuda";
+      return 1;
+    }
+    if (cmd.used("calibrated-mixed") && cmd.used("calibrated-pinhole")) {
+      LOG(ERROR) << "--calibrated-mixed and --calibrated-pinhole are mutually exclusive";
+      return 1;
+    }
+    const bool mixed_gpu = model_aware_geo && has_fisheye && has_brown && !has_spherical &&
+                           geo_cuda_bin != "isat_geo_cuda" && fs::exists(geo_cuda_bin);
+    const std::string model_backend = mixed_gpu ? "gpu" : "poselib";
+    if (calibrated_cpu) {
+      LOG(INFO) << "Geometry backend resolved: cpu calibrated E (isat_geo)";
+    } else if (model_aware_geo) {
+      LOG(INFO) << "Geometry backend resolved: " << model_backend
+                << " camera-aware (isat_geo)";
+    } else {
+      LOG(WARNING) << "Geometry backend downgrade: requested cuda, but isat_geo_cuda not found at "
+                   << geo_cuda_bin << "; falling back to isat_geo --backend gpu-gl";
+      LOG(INFO) << "Geometry backend resolved: gpu-gl (isat_geo)";
+    }
+    {
+      std::vector<std::string> calibrated_cmd = {tool_path("isat_geo"),
+                                                 "-i",
+                                                 matched_pairs.string(),
+                                                 "-m",
+                                                 match_dir.string(),
+                                                 "-o",
+                                                 geo_dir.string(),
+                                                 "--image-list",
+                                                 image_list,
+                                                 "-t",
+                                                 kRetrievalGeoThreshFPx,
+                                                 "--min-inliers",
+                                                 std::to_string(kRetrievalGeoMinInliers),
+                                                 "--backend",
+                                                 calibrated_cpu ? "cpu"
+                                                 : model_aware_geo ? model_backend
+                                                                   : "gpu-gl",
+                                                 "--vis"};
+      if (model_aware_geo && has_fisheye) {
+        calibrated_cmd.push_back("--camera-model");
+        calibrated_cmd.push_back(has_brown ? "auto" : "opencv_fisheye");
+      }
+      if (cmd.used("calibrated-pinhole"))
+        calibrated_cmd.push_back("--calibrated-pinhole");
+      if (cmd.used("calibrated-mixed"))
+        calibrated_cmd.push_back("--calibrated-mixed");
+      run_or_die("geo", calibrated_cmd);
+    }
   }
 
   // ── Analyse results ──────────────────────────────────────────────────────

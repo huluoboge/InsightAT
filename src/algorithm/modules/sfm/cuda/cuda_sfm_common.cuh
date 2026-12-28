@@ -6,7 +6,7 @@
  *
  * Contents
  * ────────────────────────────────────────────────────────────────────────────
- *  GpuIntrinsics          FP32 intrinsics struct {fx,fy,cx,cy,k1,k2,k3,p1,p2}
+ *  GpuIntrinsics          FP32 intrinsics struct with Brown/fisheye dispatch
  *  dev_distort_f          Brown-Conrady forward distortion (Bentley convention)
  *  dev_undistort_nrm_f    Undistortion via fixed-point iteration, normalised space
  *  dev_project_f          World → distorted pixel with depth guard
@@ -21,7 +21,8 @@
  * ────────────────────────────────────────────────────────────────────────────
  *  • R[9]   row-major 3×3 rotation matrix
  *  • C[3]   camera centre in world coords   (t_cam = -R·C)
- *  • K flat: {fx, fy, cx, cy, k1, k2, k3, p1, p2} — 9 floats, used by loaders
+ *  • Legacy K flat: {fx, fy, cx, cy, k1, k2, k3, p1, p2} — Brown
+ *  • Model-aware K flat: {fx, fy, cx, cy, k1, k2, k3, p1, p2, k4}
  *  • Brown-Conrady (Bentley ContextCapture):
  *        u_d = (1+k1r²+k2r⁴+k3r⁶)·u  +  2·p2·u·v  +  p1·(r²+2u²)
  *        v_d = (1+k1r²+k2r⁴+k3r⁶)·v  +  2·p1·u·v  +  p2·(r²+2v²)
@@ -46,7 +47,8 @@ namespace cuda {
 /// Load from a flat float[9] array: {fx,fy,cx,cy,k1,k2,k3,p1,p2}.
 struct GpuIntrinsics {
     float fx, fy, cx, cy;
-    float k1, k2, k3, p1, p2;
+    float k1, k2, k3, p1, p2, k4;
+    int model = 0; // 0 = Brown-Conrady, 1 = OpenCV fisheye
 
     __device__ __forceinline__
     static GpuIntrinsics from_array(const float* arr) {
@@ -54,11 +56,24 @@ struct GpuIntrinsics {
         K.fx = arr[0]; K.fy = arr[1]; K.cx = arr[2]; K.cy = arr[3];
         K.k1 = arr[4]; K.k2 = arr[5]; K.k3 = arr[6];
         K.p1 = arr[7]; K.p2 = arr[8];
+        K.k4 = 0.0f;
+        K.model = 0;
+        return K;
+    }
+
+    __device__ __forceinline__
+    static GpuIntrinsics from_array10(const float* arr, int camera_model = 0) {
+        GpuIntrinsics K;
+        K.fx = arr[0]; K.fy = arr[1]; K.cx = arr[2]; K.cy = arr[3];
+        K.k1 = arr[4]; K.k2 = arr[5]; K.k3 = arr[6];
+        K.p1 = arr[7]; K.p2 = arr[8]; K.k4 = arr[9];
+        K.model = camera_model;
         return K;
     }
 
     __device__ __forceinline__ bool has_distortion() const {
-        return k1 != 0.0f || k2 != 0.0f || k3 != 0.0f || p1 != 0.0f || p2 != 0.0f;
+        return k1 != 0.0f || k2 != 0.0f || k3 != 0.0f ||
+               k4 != 0.0f || p1 != 0.0f || p2 != 0.0f;
     }
 };
 
@@ -79,6 +94,108 @@ void dev_distort_f(float xn, float yn,
     const float rad = 1.0f + k1*r2 + k2*r4 + k3*r6;
     *xd = xn*rad + 2.0f*p2*xn*yn + p1*(r2 + 2.0f*xn*xn);
     *yd = yn*rad + 2.0f*p1*xn*yn + p2*(r2 + 2.0f*yn*yn);
+}
+
+/// OpenCV fisheye theta-domain distortion.
+__device__ __forceinline__
+void dev_distort_fisheye(float xn, float yn,
+                         float k1, float k2, float k3, float k4,
+                         float* xd, float* yd) {
+    const float r = hypotf(xn, yn);
+    if (r < 1e-8f) {
+        *xd = 0.0f;
+        *yd = 0.0f;
+        return;
+    }
+    const float theta = atanf(r);
+    const float theta2 = theta * theta;
+    const float theta4 = theta2 * theta2;
+    const float theta6 = theta4 * theta2;
+    const float theta8 = theta6 * theta2;
+    const float theta_d = theta * (1.0f + k1 * theta2 + k2 * theta4 +
+                                   k3 * theta6 + k4 * theta8);
+    const float scale = theta_d / r;
+    *xd = xn * scale;
+    *yd = yn * scale;
+}
+
+/// Jacobian of the normalized Brown/fisheye projection.  The output is
+/// [dxd/dxn dxd/dyn; dyd/dxn dyd/dyn].
+__device__ __forceinline__
+void dev_distort_jacobian_fisheye(float xn, float yn,
+                                  float k1, float k2, float k3, float k4,
+                                  float* j00, float* j01,
+                                  float* j10, float* j11) {
+    const float r2 = xn * xn + yn * yn;
+    const float r = sqrtf(r2);
+    if (r < 1e-7f) {
+        *j00 = 1.0f;
+        *j01 = 0.0f;
+        *j10 = 0.0f;
+        *j11 = 1.0f;
+        return;
+    }
+    const float theta = atanf(r);
+    const float theta2 = theta * theta;
+    const float theta4 = theta2 * theta2;
+    const float theta6 = theta4 * theta2;
+    const float theta8 = theta4 * theta4;
+    const float p = 1.0f + k1 * theta2 + k2 * theta4 +
+                    k3 * theta6 + k4 * theta8;
+    const float theta_d = theta * p;
+    const float dtheta_d_dtheta =
+        p + 2.0f * k1 * theta2 + 4.0f * k2 * theta4 +
+        6.0f * k3 * theta6 + 8.0f * k4 * theta8;
+    const float dtheta_d_dr = dtheta_d_dtheta / (1.0f + r2);
+    const float scale = theta_d / r;
+    const float dscale_dr = (dtheta_d_dr * r - theta_d) / (r * r);
+    const float dscale_dx = dscale_dr * xn / r;
+    const float dscale_dy = dscale_dr * yn / r;
+    *j00 = scale + xn * dscale_dx;
+    *j01 = xn * dscale_dy;
+    *j10 = yn * dscale_dx;
+    *j11 = scale + yn * dscale_dy;
+}
+
+/// Invert OpenCV fisheye distortion in normalized coordinates.  It solves
+/// theta_d(theta) with Newton iterations and then restores the ray radius
+/// r = tan(theta).  The output is false when the radial mapping is invalid.
+__device__ __forceinline__
+bool dev_undistort_fisheye_nrm_f(float xd, float yd,
+                                 float k1, float k2, float k3, float k4,
+                                 float* xn_out, float* yn_out,
+                                 int n_iters = 12) {
+    const float rd = hypotf(xd, yd);
+    if (rd < 1e-8f) {
+        *xn_out = 0.0f;
+        *yn_out = 0.0f;
+        return true;
+    }
+    float theta = fminf(rd, 1.5707962f - 1e-5f);
+    for (int i = 0; i < n_iters; ++i) {
+        const float theta2 = theta * theta;
+        const float theta4 = theta2 * theta2;
+        const float theta6 = theta4 * theta2;
+        const float theta8 = theta4 * theta4;
+        const float p = 1.0f + k1 * theta2 + k2 * theta4 +
+                        k3 * theta6 + k4 * theta8;
+        const float f = theta * p - rd;
+        const float df = p + 2.0f * k1 * theta2 + 4.0f * k2 * theta4 +
+                         6.0f * k3 * theta6 + 8.0f * k4 * theta8;
+        if (fabsf(df) < 1e-8f)
+            return false;
+        const float next = theta - f / df;
+        theta = fmaxf(0.0f, fminf(1.5707962f - 1e-5f, next));
+        if (fabsf(f) < 1e-6f)
+            break;
+    }
+    const float r = tanf(theta);
+    if (!isfinite(r))
+        return false;
+    const float scale = r / rd;
+    *xn_out = xd * scale;
+    *yn_out = yd * scale;
+    return isfinite(*xn_out) && isfinite(*yn_out);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -116,6 +233,21 @@ void dev_undistort_nrm_f(float u_px, float v_px,
     *yn_out = yn;
 }
 
+__device__ __forceinline__
+bool dev_undistort_nrm_model_f(float u_px, float v_px,
+                               const GpuIntrinsics& K,
+                               float* xn_out, float* yn_out) {
+    if (K.model == 1) {
+        const float xd = (u_px - K.cx) / K.fx;
+        const float yd = (v_px - K.cy) / K.fy;
+        return dev_undistort_fisheye_nrm_f(
+            xd, yd, K.k1, K.k2, K.k3, K.k4, xn_out, yn_out);
+    }
+    dev_undistort_nrm_f(u_px, v_px, K.fx, K.fy, K.cx, K.cy,
+                        K.k1, K.k2, K.k3, K.p1, K.p2, xn_out, yn_out);
+    return isfinite(*xn_out) && isfinite(*yn_out);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Projection
 // ─────────────────────────────────────────────────────────────────────────────
@@ -142,7 +274,10 @@ bool dev_project_f(const float* __restrict__ R,
     const float yn = yc * inv_z;
 
     float xd, yd;
-    dev_distort_f(xn, yn, K.k1, K.k2, K.k3, K.p1, K.p2, &xd, &yd);
+    if (K.model == 1)
+        dev_distort_fisheye(xn, yn, K.k1, K.k2, K.k3, K.k4, &xd, &yd);
+    else
+        dev_distort_f(xn, yn, K.k1, K.k2, K.k3, K.p1, K.p2, &xd, &yd);
     *u_out = K.fx * xd + K.cx;
     *v_out = K.fy * yd + K.cy;
     return true;

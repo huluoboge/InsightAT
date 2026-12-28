@@ -1,0 +1,62 @@
+--- /home/recon/Git/04jones/insightat-branches/feature-fisheye/InsightAT-pinhole-eval/src/algorithm/modules/sfm/fisheye_final_refinement.cpp	2026-12-27 19:09:46.772773975 +0800
++++ /home/recon/Git/04jones/insightat-branches/feature-fisheye/pinhole-eval-20261227/diagnostic/fisheye_final_refinement.cpp	2026-12-27 19:27:31.967195469 +0800
+@@ -2040,6 +2040,59 @@
+         ++common_n;
+       }
+     }
++    {
++      std::vector<double> ha, hb, ca2, cb2;
++      int changed = 0;
++      for (size_t f = 0; f < feat.size(); ++f) {
++        const int a = before.assign[f], b = m.assign[f];
++        if (a < 0 || b < 0)
++          continue;
++        const double ea = capped(model_error(before, static_cast<int>(f),
++                                             before.points[static_cast<size_t>(a)].x));
++        const double eb = capped(model_error(m, static_cast<int>(f),
++                                             m.points[static_cast<size_t>(b)].x));
++        if (holdout[f]) {
++          ha.push_back(ea);
++          hb.push_back(eb);
++          if (a != b)
++            ++changed;
++        } else {
++          ca2.push_back(ea);
++          cb2.push_back(eb);
++        }
++      }
++      auto mean = [](const std::vector<double>& v) {
++        return v.empty() ? 0.0 : std::accumulate(v.begin(), v.end(), 0.0) / v.size();
++      };
++      auto med = [](std::vector<double> v) {
++        if (v.empty())
++          return 0.0;
++        std::sort(v.begin(), v.end());
++        return v[v.size() / 2];
++      };
++      int large_before = 0, large_after = 0;
++      for (double e : ha)
++        large_before += e > 4.0;
++      for (double e : hb)
++        large_after += e > 4.0;
++      report["diagnostic_acceptance"].push_back(
++          {{"holdout_count", ha.size()},
++           {"holdout_before_mean", mean(ha)},
++           {"holdout_after_mean", mean(hb)},
++           {"holdout_before_median", med(ha)},
++           {"holdout_after_median", med(hb)},
++           {"holdout_limit", mean(ha) * 1.10 + 0.10},
++           {"holdout_before_gt4", large_before},
++           {"holdout_after_gt4", large_after},
++           {"holdout_changed_point", changed},
++           {"other_count", ca2.size()},
++           {"other_before_mean", mean(ca2)},
++           {"other_after_mean", mean(cb2)},
++           {"other_before_median", med(ca2)},
++           {"other_after_median", med(cb2)},
++           {"before_observations", before_obs},
++           {"after_observations", after_obs}});
++    }
+     if (hold_n >= 20 && hold_after / hold_n > hold_before / hold_n * 1.10 + 0.10)
+       return fail("held-out reprojection error increased");
+     if (common_n >= 20 && common_after / common_n > common_before / common_n * 1.10 + 0.10)

@@ -19,9 +19,11 @@
  *   --text           Write COLMAP text (.txt) instead of binary (.bin).
  */
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -35,14 +37,21 @@
 
 #include "cli_events.h"
 #include "cli_logging.h"
+#include "incremental_build_version.h"
+#include "sha256.h"
 #include "cmdLine/cmdLine.h"
 #include "project_loader.h"
 
-#include "algorithm/io/track_store_idc.h"
+#include "algorithm/export/colmap_camera_model.h"
 #include "algorithm/export/point_color_utils.h"
+#include "algorithm/io/track_store_idc.h"
 #include "algorithm/modules/camera/camera_utils.h"
+#include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
+#include "algorithm/modules/sfm/fisheye_final_refinement_options.h"
 #include "algorithm/modules/sfm/incremental_sfm_pipeline.h"
 #include "algorithm/modules/sfm/track_store.h"
+#include "algorithm/modules/sfm/incremental_track_strategy.h"
+#include <thread>
 
 using json = nlohmann::json;
 using namespace insight;
@@ -72,11 +81,14 @@ static json intrinsics_to_json(const camera::Intrinsics& K) {
   j["cy"] = K.cy;
   j["width"] = K.width;
   j["height"] = K.height;
+  j["camera_model"] = camera::camera_model_name(K.model);
   j["k1"] = K.k1;
   j["k2"] = K.k2;
   j["k3"] = K.k3;
+  j["k4"] = K.k4;
   j["p1"] = K.p1;
   j["p2"] = K.p2;
+  j["allow_refinement"] = K.allow_refinement;
   return j;
 }
 
@@ -130,9 +142,17 @@ static bool write_bundler(const std::string& out_dir, const std::vector<std::str
                           const std::vector<bool>& registered,
                           const std::vector<camera::Intrinsics>& cameras,
                           const std::vector<int>& image_to_camera_index, const TrackStore& store,
-                          int bundler_max_cameras = -1,
-                          const std::string& features_dir = "",
+                          int bundler_max_cameras = -1, const std::string& features_dir = "",
                           bool nest_under_bundler_subdir = true) {
+  std::string bundler_skip_reason;
+  if (!algorithm::bundler_supports_cameras(cameras, &bundler_skip_reason)) {
+    LOG(WARNING) << bundler_skip_reason;
+    const std::string stale_dir = nest_under_bundler_subdir ? (out_dir + "/bundler") : out_dir;
+    std::error_code ec;
+    std::filesystem::remove(stale_dir + "/bundle.out", ec);
+    std::filesystem::remove(stale_dir + "/list.txt", ec);
+    return false;
+  }
   std::string write_dir = out_dir;
   if (nest_under_bundler_subdir) {
     write_dir = out_dir + "/bundler";
@@ -155,14 +175,13 @@ static bool write_bundler(const std::string& out_dir, const std::vector<std::str
   std::vector<int> reg_indices;
   if (bundler_max_cameras > 0 && static_cast<int>(all_reg_indices.size()) > bundler_max_cameras) {
     reg_indices.reserve(static_cast<size_t>(bundler_max_cameras));
-    const double step =
-        static_cast<double>(all_reg_indices.size() - 1) / (bundler_max_cameras - 1);
+    const double step = static_cast<double>(all_reg_indices.size() - 1) / (bundler_max_cameras - 1);
     for (int k = 0; k < bundler_max_cameras; ++k) {
       const int idx = static_cast<int>(std::round(k * step));
       reg_indices.push_back(all_reg_indices[static_cast<size_t>(idx)]);
     }
-    LOG(INFO) << "write_bundler: subsampled " << all_reg_indices.size()
-              << " registered cameras → " << reg_indices.size() << " for Bundler output";
+    LOG(INFO) << "write_bundler: subsampled " << all_reg_indices.size() << " registered cameras → "
+              << reg_indices.size() << " for Bundler output";
   } else {
     reg_indices = all_reg_indices;
   }
@@ -305,15 +324,21 @@ static double track_mean_reprojection_error_px(
     const Eigen::Matrix3d& R = poses_R[static_cast<size_t>(im)];
     const Eigen::Vector3d& C = poses_C[static_cast<size_t>(im)];
     Eigen::Vector3d p = R * (X - C);
-    if (p(2) <= 1e-12)
-      continue;
     const camera::Intrinsics& K = cameras[static_cast<size_t>(ci)];
-    const double xn = p(0) / p(2), yn = p(1) / p(2);
-    double xd = 0.0, yd = 0.0;
-    camera::apply_distortion(xn, yn, K, &xd, &yd);
-    const double u_pred = K.fx * xd + K.cx;
-    const double v_pred = K.fy * yd + K.cy;
-    const double du = static_cast<double>(o.u) - u_pred;
+    if (K.is_fisheye()) {
+      Eigen::Vector3d bearing;
+      if (!camera::pixel_to_bearing(K, Eigen::Vector2d(o.u, o.v), &bearing) ||
+          p.dot(bearing) <= 1e-12)
+        continue;
+    } else if (!K.is_equirectangular() && p(2) <= 1e-12) {
+      continue;
+    }
+    Eigen::Vector2d predicted;
+    if (!camera::project_camera_point(K, p, &predicted))
+      continue;
+    const double u_pred = predicted.x();
+    const double v_pred = predicted.y();
+    const double du = camera::horizontal_pixel_residual(K, o.u, u_pred);
     const double dv = static_cast<double>(o.v) - v_pred;
     sum += std::sqrt(du * du + dv * dv);
     ++n;
@@ -347,9 +372,9 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
   const std::string sparse_dir = out_dir + "/colmap/sparse/0";
   try {
     fs::create_directories(sparse_dir);
-    const std::vector<const char*> stale_files = text_format
-        ? std::vector<const char*>{"cameras.bin", "images.bin", "points3D.bin"}
-        : std::vector<const char*>{"cameras.txt", "images.txt", "points3D.txt"};
+    const std::vector<const char*> stale_files =
+        text_format ? std::vector<const char*>{"cameras.bin", "images.bin", "points3D.bin"}
+                    : std::vector<const char*>{"cameras.txt", "images.txt", "points3D.txt"};
     for (const char* name : stale_files) {
       std::error_code ec;
       fs::remove(fs::path(sparse_dir) / name, ec);
@@ -386,78 +411,29 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
       cam_to_colmap_id[static_cast<size_t>(ci)] = next_cam_id++;
   }
 
-  // COLMAP binary model IDs: OPENCV=4, FULL_OPENCV=6. The format is little-endian.
+  // COLMAP binary model IDs: OPENCV=4, OPENCV_FISHEYE=5, FULL_OPENCV=6, EQUIRECTANGULAR=17.
   auto write_binary = [](std::ofstream& f, const auto& value) {
     f.write(reinterpret_cast<const char*>(&value), sizeof(value));
   };
 
   // ── cameras.bin / cameras.txt ────────────────────────────────────────────
   const std::string cams_path = sparse_dir + (text_format ? "/cameras.txt" : "/cameras.bin");
-  if (text_format) {
-    std::ofstream f(cams_path);
-    if (!f.is_open()) {
-      LOG(ERROR) << "Cannot write " << cams_path;
-      return false;
-    }
-    f << "# Camera list with one line of data per camera:\n"
-      << "#   CAMERA_ID, MODEL, WIDTH, HEIGHT, PARAMS[]\n"
-      << "# Number of cameras: " << (next_cam_id - 1) << "\n";
-    f << std::fixed << std::setprecision(6);
-    for (int ci = 0; ci < n_cams; ++ci) {
-      if (cam_to_colmap_id[static_cast<size_t>(ci)] == 0)
-        continue;
-      const camera::Intrinsics& K = cameras[static_cast<size_t>(ci)];
-      const int cmap_id = cam_to_colmap_id[static_cast<size_t>(ci)];
-      // COLMAP OpenCV tangential order differs from internal ContextCapture: OpenCV p1 = K.p2,
-      // OpenCV p2 = K.p1.
-      // - OPENCV: fx fy cx cy k1 k2 p1 p2 — only two radial coeffs (no k3 in this model).
-      // - FULL_OPENCV: fx fy cx cy k1 k2 p1 p2 k3 k4 k5 k6 — rational radial; with k4=k5=k6=0
-      //   matches polynomial (1 + k1*r² + k2*r⁴ + k3*r⁶) / 1, i.e. standard OpenCV + k3.
-      if (std::abs(K.k3) <= 1e-12) {
-        f << cmap_id << " OPENCV " << K.width << " " << K.height << " " << K.fx << " " << K.fy
-          << " " << K.cx << " " << K.cy << " " << K.k1 << " " << K.k2 << " " << K.p2 << " " << K.p1
-          << "\n";
-      } else {
-        f << cmap_id << " FULL_OPENCV " << K.width << " " << K.height << " " << K.fx << " " << K.fy
-          << " " << K.cx << " " << K.cy << " " << K.k1 << " " << K.k2 << " " << K.p2 << " " << K.p1
-          << " " << K.k3 << " 0 0 0\n";
-      }
-    }
-  } else {
-    std::ofstream f(cams_path, std::ios::binary);
-    if (!f.is_open()) {
-      LOG(ERROR) << "Cannot write " << cams_path;
-      return false;
-    }
-    const uint64_t count = static_cast<uint64_t>(next_cam_id - 1);
-    write_binary(f, count);
-    for (int ci = 0; ci < n_cams; ++ci) {
-      const uint32_t camera_id = static_cast<uint32_t>(cam_to_colmap_id[static_cast<size_t>(ci)]);
-      if (camera_id == 0)
-        continue;
-      const camera::Intrinsics& K = cameras[static_cast<size_t>(ci)];
-      const bool full_opencv = std::abs(K.k3) > 1e-12;
-      const uint32_t model_id = full_opencv ? 6u : 4u;
-      const uint64_t width = static_cast<uint64_t>(K.width);
-      const uint64_t height = static_cast<uint64_t>(K.height);
-      const double params[] = {K.fx, K.fy, K.cx, K.cy, K.k1, K.k2, K.p2, K.p1};
-      write_binary(f, camera_id);
-      write_binary(f, model_id);
-      write_binary(f, width);
-      write_binary(f, height);
-      for (double param : params)
-        write_binary(f, param);
-      if (full_opencv) {
-        const double tail[] = {K.k3, 0.0, 0.0, 0.0};
-        for (double param : tail)
-          write_binary(f, param);
-      }
-    }
-    if (!f) {
-      LOG(ERROR) << "Write failed for " << cams_path;
-      return false;
-    }
+  std::vector<algorithm::ColmapCameraExport> colmap_cameras;
+  colmap_cameras.reserve(static_cast<size_t>(next_cam_id - 1));
+  for (int ci = 0; ci < n_cams; ++ci) {
+    const uint32_t camera_id = static_cast<uint32_t>(cam_to_colmap_id[static_cast<size_t>(ci)]);
+    if (camera_id == 0)
+      continue;
+    algorithm::ColmapCameraExport exported;
+    exported.camera_id = camera_id;
+    exported.K = cameras[static_cast<size_t>(ci)];
+    colmap_cameras.push_back(exported);
   }
+  const bool cameras_ok = text_format
+                              ? algorithm::write_colmap_cameras_txt(cams_path, colmap_cameras)
+                              : algorithm::write_colmap_cameras_bin(cams_path, colmap_cameras);
+  if (!cameras_ok)
+    return false;
   LOG(INFO) << "write_colmap: wrote " << cams_path;
 
   // ── Build per-image 2D → 3D observation lists (for images.txt + points3D.txt) ────
@@ -471,7 +447,7 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
   // Collect valid tracks and assign 1-based COLMAP point3D IDs
   struct ColmapPoint3D {
     float x, y, z;
-    int point3d_id;                         // 1-based
+    int point3d_id; // 1-based
     uint8_t r = 128, g = 128, b = 128;
     double mean_reproj_px;                  ///< COLMAP points3D.txt ERROR field
     std::vector<std::pair<int, int>> track; // (colmap_image_id, point2d_idx)
@@ -520,7 +496,12 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
         continue;
       // POINT2D_IDX will be the current size of img_obs[im] before we push
       const int pt2d_idx = static_cast<int>(img_obs[static_cast<size_t>(im)].size());
-      img_obs[static_cast<size_t>(im)].push_back({o.u, o.v, next_pt_id});
+      const int ci = image_to_camera_index[static_cast<size_t>(im)];
+      const bool spherical = ci >= 0 && ci < static_cast<int>(cameras.size()) &&
+                             cameras[static_cast<size_t>(ci)].is_equirectangular();
+      img_obs[static_cast<size_t>(im)].push_back(
+          {static_cast<float>(o.u + (spherical ? 0.5 : 0.0)),
+           static_cast<float>(o.v + (spherical ? 0.5 : 0.0)), next_pt_id});
       pt.track.emplace_back(cmap_img_id, pt2d_idx);
     }
 
@@ -593,10 +574,12 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
       const int ci = image_to_camera_index[static_cast<size_t>(i)];
       const uint32_t camera_id = static_cast<uint32_t>(cam_to_colmap_id[static_cast<size_t>(ci)]);
       const Eigen::Quaterniond q(poses_R[static_cast<size_t>(i)]);
-      const Eigen::Vector3d t = poses_R[static_cast<size_t>(i)] * (-poses_C[static_cast<size_t>(i)]);
-      const std::string name = (i < static_cast<int>(image_paths.size()))
-          ? fs::path(image_paths[static_cast<size_t>(i)]).filename().string()
-          : "image_" + std::to_string(i) + ".jpg";
+      const Eigen::Vector3d t =
+          poses_R[static_cast<size_t>(i)] * (-poses_C[static_cast<size_t>(i)]);
+      const std::string name =
+          (i < static_cast<int>(image_paths.size()))
+              ? fs::path(image_paths[static_cast<size_t>(i)]).filename().string()
+              : "image_" + std::to_string(i) + ".jpg";
       write_binary(f, image_id);
       for (double value : {q.w(), q.x(), q.y(), q.z(), t(0), t(1), t(2)})
         write_binary(f, value);
@@ -677,6 +660,8 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
 }
 
 int main(int argc, char* argv[]) {
+  // The command-line parser removes consumed arguments from argv.
+  const std::vector<std::string> original_command(argv, argv + argc);
   // google::InitGoogleLogging(argv[0]);
   std::string tracks_path;
   std::string project_path;
@@ -717,6 +702,51 @@ int main(int argc, char* argv[]) {
               .doc("Write snapshot every N SfM iterations (default: 1, requires --debug-dir)"));
   cmd.add(make_option(0, bundler_max_cameras, "bundler-max-cameras")
               .doc("Subsample to at most N cameras in Bundler output (default: all)"));
+  cmd.add(
+      make_switch(0, "logical-tracks")
+          .doc("Experimental fisheye split/merge after global BA (requires hierarchical tracks)"));
+  cmd.add(make_switch(0, "pinhole-direct-match")
+              .doc("Experimental: direct-match prebuilt tracks and final refinement for "
+                   "pinhole/Brown cameras."));
+  cmd.add(make_switch(0, "calibrated-tracks")
+              .doc("Use prebuilt direct-match selection for pinhole/Brown, fisheye or mixed "
+                   "projects; supports --logical-tracks."));
+  std::string auto_intrinsics = "off";
+  cmd.add(make_option(0, auto_intrinsics, "final-refinement-auto-intrinsics")
+              .doc("Default-strategy final refinement: optimize automatically estimated "
+                   "intrinsics in the last round with priors: on|off (default off)."));
+  std::string verified_matches_path;
+  cmd.add(make_option(0, verified_matches_path, "verified-matches")
+              .doc("Fisheye verified-match graph (.isat_cg). Default: sibling of the tracks file."));
+  std::string track_mode = "prebuilt";
+  std::string initial_pair, initial_poses, save_initial_poses_path, pose_snapshots;
+  std::string track_mode_config, weak_image_recovery, estimate_direct_initial;
+  int random_seed = -1;
+  cmd.add(make_option(0, track_mode, "track-mode")
+              .doc("Fisheye track mode: prebuilt (default) or incremental."));
+  cmd.add(make_option(0, initial_pair, "initial-pair")
+              .doc("Use only the ordered initial image pair i,j (image indices)."));
+  cmd.add(make_option(0, initial_poses, "initial-poses")
+              .doc("JSON file with a shared initial pair and relative pose."));
+  cmd.add(make_option(0, save_initial_poses_path, "save-initial-poses")
+              .doc("Save the initial relative pose to a JSON file."));
+  cmd.add(make_option(0, estimate_direct_initial, "estimate-direct-initial-poses")
+              .doc("Estimate the --initial-pair pose from direct matches, save JSON and exit."));
+  cmd.add(make_option(0, random_seed, "random-seed")
+              .doc("Nonnegative seed for relative pose, PnP and triangulation sampling."));
+  cmd.add(make_option(0, pose_snapshots, "pose-snapshots")
+              .doc("Write JSON-lines pose snapshots after registrations and global BA."));
+  cmd.add(make_option(0, track_mode_config, "track-mode-config")
+              .doc("JSON configuration for incremental track mode."));
+  cmd.add(make_option(0, weak_image_recovery, "weak-image-recovery")
+              .doc("Fisheye image deregistration: off, colmap or weak."));
+  const auto& refinement_cli = insight::sfm::fisheye_refinement_cli_options();
+  std::vector<std::string> refinement_values;
+  for (const auto& option : refinement_cli)
+    refinement_values.emplace_back(option.default_value);
+  for (size_t i = 0; i < refinement_cli.size(); ++i)
+    cmd.add(make_option(0, refinement_values[i], refinement_cli[i].name)
+                .doc(refinement_cli[i].doc));
   cmd.add(make_switch(0, "fix-intrinsics")
               .doc("Keep camera intrinsics fixed (do not optimize in BA). "));
   int flag_skip_2deg = 1;
@@ -743,8 +773,7 @@ int main(int argc, char* argv[]) {
               .doc("Maximum BA snapshots to write (0=unlimited)."));
   cmd.add(make_option(0, ba_snapshot_capture_failures, "ba-snapshot-capture-failures")
               .doc("Keep failed BA problems too (1=on, 0=off)."));
-  cmd.add(make_switch(0, "text")
-              .doc("Write COLMAP text (.txt); default is binary (.bin)."));
+  cmd.add(make_switch(0, "text").doc("Write COLMAP text (.txt); default is binary (.bin)."));
   cmd.add(make_option(0, max_registered_images, "max-registered-images")
               .doc("Early stop when registered image count reaches this cap (0=disabled)."));
   cmd.add(make_option(0, init_min_inliers, "init-min-inliers")
@@ -752,11 +781,15 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, init_max_forward_motion, "init-max-forward-motion")
               .doc("Initial pair gate: max |tz|/||t|| forward-motion ratio (default: 0.95)."));
   cmd.add(make_option(0, init_min_angle_deg, "init-min-angle-deg")
-              .doc("Initial pair gate: minimum per-point triangulation angle in degrees (default: 2.0)."));
-  cmd.add(make_option(0, init_min_median_angle_deg, "init-min-median-angle-deg")
-              .doc("Initial pair gate: minimum median triangulation angle in degrees (default: 30.0)."));
+              .doc("Initial pair gate: minimum per-point triangulation angle in degrees (default: "
+                   "2.0)."));
+  cmd.add(
+      make_option(0, init_min_median_angle_deg, "init-min-median-angle-deg")
+          .doc(
+              "Initial pair gate: minimum median triangulation angle in degrees (default: 30.0)."));
   cmd.add(make_option(0, resection_min_inliers, "resection-min-inliers")
-              .doc("Resection gate: minimum PnP RANSAC inliers to accept new image registration (default: 30)."));
+              .doc("Resection gate: minimum PnP RANSAC inliers to accept new image registration "
+                   "(default: 30)."));
   cmd.add(make_switch('v', "verbose").doc("Verbose (INFO)"));
   cmd.add(make_switch('q', "quiet").doc("Quiet (ERROR only)"));
   cmd.add(make_switch('h', "help").doc("Show help"));
@@ -786,15 +819,14 @@ int main(int argc, char* argv[]) {
     cmd.printHelp(std::cerr, argv[0]);
     return 1;
   }
-  if (ba_snapshot_max_cases < 0 || (ba_snapshot_capture_failures != 0 &&
-                                    ba_snapshot_capture_failures != 1)) {
+  if (ba_snapshot_max_cases < 0 ||
+      (ba_snapshot_capture_failures != 0 && ba_snapshot_capture_failures != 1)) {
     std::cerr << "Error: invalid BA snapshot option\n\n";
     cmd.printHelp(std::cerr, argv[0]);
     return 1;
   }
   if (cmd.used("ba-snapshot") && ba_snapshot_dir.empty())
-    ba_snapshot_dir =
-        (std::filesystem::path(output_dir) / "ba_snapshot").string();
+    ba_snapshot_dir = (std::filesystem::path(output_dir) / "ba_snapshot").string();
   if (max_registered_images < 0) {
     std::cerr << "Error: --max-registered-images must be >= 0\n\n";
     cmd.printHelp(std::cerr, argv[0]);
@@ -844,6 +876,14 @@ int main(int argc, char* argv[]) {
       return 1;
     }
   }
+  {
+    std::string camera_contract_reason;
+    if (!check_default_sfm_camera_contract(project.cameras, nullptr, nullptr,
+                                           &camera_contract_reason)) {
+      LOG(ERROR) << camera_contract_reason;
+      return 1;
+    }
+  }
 
   TrackStore store;
   std::vector<Eigen::Matrix3d> poses_R;
@@ -861,6 +901,7 @@ int main(int argc, char* argv[]) {
   opts.global_ba.early_phase_max_cameras = 100;
   // Growth mode uses this early phase boundary. The experimental dynamic early BA also
   // uses it to begin checking intrinsics stability when the legacy schedule is selected.
+  // Fisheye unlock extends the Brown schedule: n≥100 also releases k4.
   opts.global_ba.early_phase_global_only_images = 41;
   opts.global_ba.periodic_every_n_images = 100; ///< Late-phase fallback when periodic linear off.
   opts.global_ba.every_n_images =
@@ -890,6 +931,16 @@ int main(int argc, char* argv[]) {
   opts.init.min_median_angle_deg = init_min_median_angle_deg;
   // Resection (incremental registration) gate: increase default from 9 to reduce false positives.
   opts.resection.min_inliers = resection_min_inliers;
+  // Keep the candidate-count gate consistent with an explicitly relaxed PnP
+  // inlier gate.  Otherwise --resection-min-inliers 8 would still hide every
+  // image with fewer than the default 30 3D-2D correspondences until the
+  // late no-candidate rescue path, and low-overlap sequence tails could never
+  // be registered.
+  if (cmd.used("resection-min-inliers")) {
+    opts.resection.min_3d2d_count = std::min(opts.resection.min_3d2d_count, resection_min_inliers);
+    LOG(INFO) << "--resection-min-inliers=" << resection_min_inliers
+              << ": candidate minimum 3D-2D count=" << opts.resection.min_3d2d_count;
+  }
   opts.max_registered_images = max_registered_images;
   // kBatchNeighbor: variable = batch cameras + newly triangulated points;
   // constant = top-K co-visible neighbors. Intrinsics are fixed in local BA.
@@ -908,6 +959,113 @@ int main(int argc, char* argv[]) {
   if (ba_threads > 0) {
     opts.global_ba.solver_overrides.num_threads = ba_threads;
     LOG(INFO) << "Ceres BA num_threads=" << ba_threads;
+  }
+  opts.refine_logical_tracks = cmd.used("logical-tracks");
+  opts.pinhole_direct_match = cmd.used("pinhole-direct-match");
+  opts.calibrated_tracks = cmd.used("calibrated-tracks");
+  opts.verified_matches_path = verified_matches_path;
+  {
+    std::string error;
+    if (!insight::sfm::set_fisheye_refinement_option(
+            &opts.final_refinement, "final-refinement-auto-intrinsics", auto_intrinsics, &error)) {
+      std::cerr << "Error: " << error << "\n";
+      return 1;
+    }
+  }
+  {
+    auto& mode = opts.track_mode;
+    std::string error;
+    if (track_mode == "prebuilt") {
+      mode.mode = insight::sfm::TrackMode::kPrebuilt;
+    } else if (track_mode == "incremental") {
+      mode.mode = insight::sfm::TrackMode::kIncremental;
+      if (opts.refine_logical_tracks)
+        error = "--track-mode incremental conflicts with --logical-tracks";
+    } else {
+      error = "--track-mode must be prebuilt or incremental";
+    }
+    if (error.empty() && cmd.used("initial-pair") &&
+        !insight::sfm::parse_initial_pair(initial_pair, &mode.initial_image0,
+                                          &mode.initial_image1))
+      error = "--initial-pair must be two distinct nonnegative image indices i,j";
+    if (error.empty() && cmd.used("initial-poses")) {
+      if (!insight::sfm::load_initial_poses(initial_poses, &mode.initial_poses, &error)) {
+        error = "--initial-poses: " + error;
+      } else if (mode.fixed_initial_pair() &&
+                 (mode.initial_image0 != mode.initial_poses.image0 ||
+                  mode.initial_image1 != mode.initial_poses.image1)) {
+        error = "--initial-pair and --initial-poses specify different image pairs";
+      } else {
+        mode.has_initial_poses = true;
+        mode.initial_image0 = mode.initial_poses.image0;
+        mode.initial_image1 = mode.initial_poses.image1;
+      }
+    }
+    if (error.empty() && cmd.used("random-seed")) {
+      if (random_seed < 0)
+        error = "--random-seed must be >= 0";
+      mode.random_seed = random_seed;
+    }
+    if (error.empty() && cmd.used("track-mode-config")) {
+      if (mode.mode != insight::sfm::TrackMode::kIncremental)
+        error = "--track-mode-config requires --track-mode incremental";
+      else if (!insight::sfm::load_incremental_track_options(track_mode_config, &mode.incremental,
+                                                             &error))
+        error = "--track-mode-config: " + error;
+    }
+    if (error.empty() && cmd.used("weak-image-recovery")) {
+      if (weak_image_recovery == "off")
+        mode.weak_image_recovery = insight::sfm::WeakImageRecovery::kOff;
+      else if (weak_image_recovery == "colmap")
+        mode.weak_image_recovery = insight::sfm::WeakImageRecovery::kColmap;
+      else if (weak_image_recovery == "weak")
+        mode.weak_image_recovery = insight::sfm::WeakImageRecovery::kWeak;
+      else
+        error = "--weak-image-recovery must be off, colmap or weak";
+    }
+    if (error.empty() && cmd.used("estimate-direct-initial-poses")) {
+      if (estimate_direct_initial.empty() || !cmd.used("initial-pair") ||
+          cmd.used("initial-poses"))
+        error = "--estimate-direct-initial-poses requires --initial-pair and an output file, "
+                "and cannot be combined with --initial-poses";
+      else if (project.cameras.empty() ||
+               !std::all_of(project.cameras.begin(), project.cameras.end(),
+                            [](const camera::Intrinsics& K) {
+                              return K.is_fisheye() && !K.is_equirectangular();
+                            }))
+        error = "--estimate-direct-initial-poses requires a project with only fisheye cameras";
+    }
+    if (!error.empty()) {
+      std::cerr << "Error: " << error << "\n";
+      return 1;
+    }
+    mode.save_initial_poses_path = save_initial_poses_path;
+    mode.pose_snapshot_path = pose_snapshots;
+    bool record = opts.pinhole_direct_match || opts.calibrated_tracks;
+    for (const char* name : {"track-mode", "initial-pair", "initial-poses", "save-initial-poses",
+                             "random-seed", "pose-snapshots", "track-mode-config",
+                             "weak-image-recovery"})
+      record = record || cmd.used(name);
+    for (size_t i = 0; i < refinement_cli.size(); ++i) {
+      if (!cmd.used(refinement_cli[i].name))
+        continue;
+      std::string refinement_error;
+      if (!insight::sfm::set_fisheye_refinement_option(
+              &opts.final_refinement, refinement_cli[i].name, refinement_values[i],
+              &refinement_error)) {
+        std::cerr << "Error: " << refinement_error << "\n";
+        return 1;
+      }
+    }
+    if (opts.final_refinement.enabled()) {
+      opts.final_refinement.output_dir =
+          (std::filesystem::path(output_dir) / "final_refinement").string();
+      record = true;
+    }
+    if (record) {
+      std::filesystem::create_directories(output_dir);
+      mode.run_config_path = (std::filesystem::path(output_dir) / "run_config.json").string();
+    }
   }
   if (cmd.used("fix-intrinsics")) {
     opts.global_ba.optimize_intrinsics = false;
@@ -951,26 +1109,197 @@ int main(int argc, char* argv[]) {
     const int snap_max_cams = bundler_max_cameras;
     const std::string snap_base = debug_dir;
     const std::string snap_features_dir = features_dir;
-    opts.debug.on_snapshot = [snap_image_paths, snap_cameras, snap_img2cam, snap_max_cams,
-                              snap_base, snap_features_dir](
-                                 int sfm_iter, int num_registered,
-                                 const std::vector<Eigen::Matrix3d>& R,
-                                 const std::vector<Eigen::Vector3d>& C,
-                                 const std::vector<bool>& reg, const TrackStore& store) {
-      std::ostringstream ss;
-      ss << snap_base << "/iter_" << std::setw(4) << std::setfill('0') << sfm_iter;
-      const std::string iter_dir = ss.str();
-      std::filesystem::create_directories(iter_dir);
-      write_bundler(iter_dir, snap_image_paths, R, C, reg, snap_cameras, snap_img2cam, store,
-                    snap_max_cams, snap_features_dir, /*nest_under_bundler_subdir=*/false);
-      LOG(INFO) << "[debug] iter=" << sfm_iter << " n_reg=" << num_registered << " snapshot → "
-                << iter_dir;
-    };
+    opts.debug.on_snapshot =
+        [snap_image_paths, snap_cameras, snap_img2cam, snap_max_cams, snap_base,
+         snap_features_dir](int sfm_iter, int num_registered, const std::vector<Eigen::Matrix3d>& R,
+                            const std::vector<Eigen::Vector3d>& C, const std::vector<bool>& reg,
+                            const TrackStore& store) {
+          std::ostringstream ss;
+          ss << snap_base << "/iter_" << std::setw(4) << std::setfill('0') << sfm_iter;
+          const std::string iter_dir = ss.str();
+          std::filesystem::create_directories(iter_dir);
+          write_bundler(iter_dir, snap_image_paths, R, C, reg, snap_cameras, snap_img2cam, store,
+                        snap_max_cams, snap_features_dir, /*nest_under_bundler_subdir=*/false);
+          LOG(INFO) << "[debug] iter=" << sfm_iter << " n_reg=" << num_registered << " snapshot → "
+                    << iter_dir;
+        };
     LOG(INFO) << "--debug-dir=" << debug_dir << "  interval=" << opts.debug.snapshot_every_n_iters
               << "  max_cameras="
               << (bundler_max_cameras > 0 ? std::to_string(bundler_max_cameras) : "all");
   }
 
+#ifndef _WIN32
+  if (opts.final_refinement.enabled() && !opts.final_refinement.resume_checkpoint.empty() &&
+      opts.verified_matches_path.empty() && estimate_direct_initial.empty() &&
+      !std::filesystem::exists(verified_matches_path_from_tracks(tracks_path))) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path self = fs::read_symlink("/proc/self/exe", ec);
+    fs::path tool = ec ? fs::path() : self.parent_path() / "isat_tracks";
+    std::vector<fs::path> candidates;
+    auto add_parent = [&](const std::string& path, bool directory) {
+      if (path.empty())
+        return;
+      fs::path p = fs::absolute(path);
+      if (directory && p.filename().empty())
+        p = p.parent_path();
+      candidates.push_back(p.parent_path() / "match");
+    };
+    add_parent(geo_dir, true);
+    add_parent(tracks_path, false);
+    add_parent(project_path, false);
+    add_parent(pairs_path, false);
+    fs::path matches;
+    for (const auto& c : candidates)
+      if (fs::is_directory(c)) {
+        matches = c;
+        break;
+      }
+    if (!tool.empty() && fs::exists(tool) && !matches.empty() && !output_dir.empty()) {
+      const fs::path recovered =
+          fs::path(output_dir) / "final_refinement" / "recovered.isat_tracks";
+      std::vector<std::string> args = {
+          tool.string(), "-i", pairs_path,   "-m", matches.string(),   "-g",
+          geo_dir,       "-l", project_path, "-o", recovered.string(), "--verified-matches-only"};
+      if (opts.calibrated_tracks || opts.pinhole_direct_match)
+        args.push_back("--calibrated-tracks");
+      std::string command;
+      for (const auto& arg : args) {
+        if (!command.empty())
+          command += ' ';
+        command += '\'';
+        for (char ch : arg) {
+          if (ch == '\'')
+            command += "'\\''";
+          else
+            command += ch;
+        }
+        command += '\'';
+      }
+      command += " >&2";
+      LOG(INFO) << "Verified match graph is missing; rebuilding it from " << matches.string()
+                << " and " << geo_dir;
+      const int rc = std::system(command.c_str());
+      const std::string graph = verified_matches_path_from_tracks(recovered.string());
+      if (rc == 0 && fs::exists(graph)) {
+        opts.verified_matches_path = graph;
+      } else {
+        LOG(ERROR) << "Failed to rebuild verified match graph for final refinement";
+        return 1;
+      }
+    }
+  }
+#endif
+
+  const std::string match_input =
+      opts.verified_matches_path.empty() ? verified_matches_path_from_tracks(tracks_path)
+                                         : opts.verified_matches_path;
+  if (!estimate_direct_initial.empty()) {
+    TrackStore input;
+    std::vector<uint32_t> indices;
+    FeatureCatalog catalog;
+    VerifiedMatchIndex matches;
+    if (!load_track_store_from_idc(tracks_path, &input, &indices) ||
+        input.num_images() != project.num_images() || !catalog.extract(input)) {
+      LOG(ERROR) << "Failed to load features for direct initial pose estimation";
+      return 1;
+    }
+    for (size_t i = 0; i < indices.size(); ++i) {
+      if (indices[i] != i) {
+        LOG(ERROR) << "Track file image order differs from the project image order";
+        return 1;
+      }
+    }
+    input = TrackStore();
+    if (!matches.open(match_input) || matches.num_images() != project.num_images()) {
+      LOG(ERROR) << "Failed to open verified matches at " << match_input;
+      return 1;
+    }
+    InitialPoses pose;
+    int inliers = 0;
+    set_sfm_random_seed(opts.track_mode.random_seed);
+    const bool ok =
+        estimate_direct_initial_pose(catalog, matches, project.cameras,
+                                     project.image_to_camera_index, opts.track_mode.initial_image0,
+                                     opts.track_mode.initial_image1, &pose, &inliers);
+    set_sfm_random_seed(-1);
+    if (!ok || !save_initial_poses(estimate_direct_initial, pose)) {
+      LOG(ERROR) << "Failed to estimate or save direct initial poses";
+      return 1;
+    }
+    LOG(INFO) << "Saved direct initial poses to " << estimate_direct_initial
+              << " (inliers=" << inliers << ")";
+    return 0;
+  }
+
+  json input_record;
+  if (!opts.track_mode.run_config_path.empty()) {
+    ScopedTimer timer("input_checksums");
+    const auto start = std::chrono::steady_clock::now();
+    json inputs = json::object();
+    const std::vector<std::pair<std::string, std::string>> files = {
+        {"tracks", tracks_path},
+        {"project", project_path},
+        {"pairs", pairs_path},
+        {"verified_matches", match_input}};
+    for (const auto& f : files) {
+      std::error_code ec;
+      if (!std::filesystem::exists(f.first == "verified_matches" ? match_input : f.second, ec) &&
+          f.first == "verified_matches" &&
+          opts.track_mode.mode == TrackMode::kPrebuilt) {
+        inputs[f.first] = {{"path", f.second}, {"sha256", nullptr}};
+        continue;
+      }
+      std::string hash;
+      if (!sha256_file(f.second, &hash)) {
+        LOG(ERROR) << "Failed to compute checksum of " << f.second;
+        return 1;
+      }
+      inputs[f.first] = {{"path", f.second},
+                         {"bytes", std::filesystem::file_size(f.second)},
+                         {"sha256", hash}};
+    }
+    json cameras_json = json::array();
+    for (const auto& K : project.cameras) {
+      cameras_json.push_back({{"model", static_cast<int>(K.model)},
+                              {"fx", K.fx}, {"fy", K.fy}, {"cx", K.cx}, {"cy", K.cy},
+                              {"width", K.width}, {"height", K.height},
+                              {"k1", K.k1}, {"k2", K.k2}, {"k3", K.k3}, {"k4", K.k4},
+                              {"p1", K.p1}, {"p2", K.p2}, {"theta_max", K.theta_max},
+                              {"fov_deg", K.fov_deg},
+                              {"image_circle_cx", K.image_circle_cx},
+                              {"image_circle_cy", K.image_circle_cy},
+                              {"image_circle_radius", K.image_circle_radius}});
+    }
+    const json order = {{"image_paths", project.image_paths},
+                        {"image_to_camera", project.image_to_camera_index}};
+    input_record["inputs"] = inputs;
+    input_record["image_order"] = order;
+    input_record["image_order_sha256"] = sha256_string(order.dump());
+    input_record["cameras"] = cameras_json;
+    input_record["cameras_sha256"] = sha256_string(cameras_json.dump());
+    input_record["feature_source"] = "initial_tracks";
+    input_record["code"] = {{"version", INSIGHTAT_BUILD_VERSION},
+                            {"commit", INSIGHTAT_BUILD_COMMIT},
+                            {"dirty", INSIGHTAT_BUILD_DIRTY}};
+    input_record["command"] = original_command;
+    input_record["ba_threads"] = ba_threads;
+    input_record["hardware_threads"] = std::thread::hardware_concurrency();
+    input_record["global_ba_schedule"] = global_ba_schedule;
+    input_record["ba_options"] = {{"skip_2degree_tracks", flag_skip_2deg},
+                                  {"grid_subset", flag_grid_subset},
+                                  {"grid_target", ba_grid_target},
+                                  {"fixed_pose_skip", flag_fixed_pose}};
+    const bool incremental = opts.track_mode.mode == TrackMode::kIncremental;
+    std::string recovery = weak_image_recovery;
+    if (recovery.empty())
+      recovery = incremental ? "colmap" : "off";
+    input_record["weak_image_recovery"] = recovery;
+    input_record["checksum_seconds"] =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  }
+
+  const auto pipeline_start = std::chrono::steady_clock::now();
   {
     ScopedTimer timer("run_incremental_sfm_pipeline");
     bool ok = false;
@@ -979,6 +1308,28 @@ int main(int argc, char* argv[]) {
                                       &poses_C, &registered);
     if (!ok) {
       LOG(ERROR) << "Incremental SfM pipeline failed";
+      return 1;
+    }
+  }
+  json run_record;
+  if (!opts.track_mode.run_config_path.empty()) {
+    try {
+      std::ifstream in(opts.track_mode.run_config_path);
+      in >> run_record;
+      in.close();
+      run_record.update(input_record);
+      run_record["pipeline_seconds"] =
+          std::chrono::duration<double>(std::chrono::steady_clock::now() - pipeline_start).count();
+      run_record["registered_images"] =
+          std::count(registered.begin(), registered.end(), true);
+      run_record["triangulated_tracks"] = store.num_triangulated_tracks();
+      run_record["valid_observations"] = store.num_valid_observations();
+      std::ofstream out(opts.track_mode.run_config_path);
+      out << run_record.dump(2) << "\n";
+      if (!out)
+        throw std::runtime_error("write failed");
+    } catch (const std::exception& e) {
+      LOG(ERROR) << "Failed to update " << opts.track_mode.run_config_path << ": " << e.what();
       return 1;
     }
   }
@@ -1035,36 +1386,66 @@ int main(int argc, char* argv[]) {
 
     for (int i = 0; i < n_imgs; ++i) {
       sfm_pose.registered[static_cast<size_t>(i)] = registered[static_cast<size_t>(i)] ? 1 : 0;
-      sfm_pose.cam_idx[static_cast<size_t>(i)] = project.image_to_camera_index[static_cast<size_t>(i)];
+      sfm_pose.cam_idx[static_cast<size_t>(i)] =
+          project.image_to_camera_index[static_cast<size_t>(i)];
       if (registered[static_cast<size_t>(i)]) {
         const auto& R = poses_R[static_cast<size_t>(i)];
         const auto& C = poses_C[static_cast<size_t>(i)];
         float* r = &sfm_pose.pose_R[static_cast<size_t>(i) * 9];
-        r[0] = static_cast<float>(R(0,0)); r[1] = static_cast<float>(R(0,1)); r[2] = static_cast<float>(R(0,2));
-        r[3] = static_cast<float>(R(1,0)); r[4] = static_cast<float>(R(1,1)); r[5] = static_cast<float>(R(1,2));
-        r[6] = static_cast<float>(R(2,0)); r[7] = static_cast<float>(R(2,1)); r[8] = static_cast<float>(R(2,2));
+        r[0] = static_cast<float>(R(0, 0));
+        r[1] = static_cast<float>(R(0, 1));
+        r[2] = static_cast<float>(R(0, 2));
+        r[3] = static_cast<float>(R(1, 0));
+        r[4] = static_cast<float>(R(1, 1));
+        r[5] = static_cast<float>(R(1, 2));
+        r[6] = static_cast<float>(R(2, 0));
+        r[7] = static_cast<float>(R(2, 1));
+        r[8] = static_cast<float>(R(2, 2));
         float* c = &sfm_pose.pose_C[static_cast<size_t>(i) * 3];
-        c[0] = static_cast<float>(C(0)); c[1] = static_cast<float>(C(1)); c[2] = static_cast<float>(C(2));
+        c[0] = static_cast<float>(C(0));
+        c[1] = static_cast<float>(C(1));
+        c[2] = static_cast<float>(C(2));
       }
     }
 
     sfm_pose.num_cameras = project.num_cameras();
     sfm_pose.intrinsics.resize(static_cast<size_t>(sfm_pose.num_cameras) * 11, 0.0f);
+    sfm_pose.intrinsics_k4.resize(static_cast<size_t>(sfm_pose.num_cameras), 0.0f);
+    sfm_pose.camera_model.resize(static_cast<size_t>(sfm_pose.num_cameras), 0);
     for (int ci = 0; ci < sfm_pose.num_cameras; ++ci) {
       const auto& K = project.cameras[static_cast<size_t>(ci)];
       float* k = &sfm_pose.intrinsics[static_cast<size_t>(ci) * 11];
-      k[0] = static_cast<float>(K.fx);  k[1] = static_cast<float>(K.fy);
-      k[2] = static_cast<float>(K.cx);  k[3] = static_cast<float>(K.cy);
-      k[4] = static_cast<float>(K.width); k[5] = static_cast<float>(K.height);
-      k[6] = static_cast<float>(K.k1);  k[7] = static_cast<float>(K.k2);
-      k[8] = static_cast<float>(K.k3);  k[9] = static_cast<float>(K.p1);
+      k[0] = static_cast<float>(K.fx);
+      k[1] = static_cast<float>(K.fy);
+      k[2] = static_cast<float>(K.cx);
+      k[3] = static_cast<float>(K.cy);
+      k[4] = static_cast<float>(K.width);
+      k[5] = static_cast<float>(K.height);
+      k[6] = static_cast<float>(K.k1);
+      k[7] = static_cast<float>(K.k2);
+      k[8] = static_cast<float>(K.k3);
+      k[9] = static_cast<float>(K.p1);
       k[10] = static_cast<float>(K.p2);
+      sfm_pose.intrinsics_k4[static_cast<size_t>(ci)] = static_cast<float>(K.k4);
+      sfm_pose.camera_model[static_cast<size_t>(ci)] =
+          K.is_equirectangular() ? 2u : (K.is_fisheye() ? 1u : 0u);
     }
 
     TrackSaveOptions sfm_opts;
     sfm_opts.is_sfm_result = true;
     sfm_opts.num_registered_images = n_reg;
     sfm_opts.sfm_pose = &sfm_pose;
+    if (!opts.track_mode.run_config_path.empty()) {
+      sfm_opts.track_mode =
+          opts.track_mode.mode == TrackMode::kIncremental ? "incremental" : "prebuilt";
+      json metadata = json::object();
+      for (const char* key : {"incremental", "triangulation", "inputs", "image_order_sha256",
+                              "cameras_sha256", "code", "random_seed", "initial_pair"})
+        if (run_record.contains(key))
+          metadata[key] = run_record[key];
+      sfm_opts.track_mode_metadata = metadata.dump();
+      sfm_opts.only_valid_triangulated = opts.track_mode.mode == TrackMode::kIncremental;
+    }
     // num_triangulated / num_inlier auto-counted in save_track_store_to_idc
 
     const std::string tracks_out = output_dir + "/tracks.isat_tracks";

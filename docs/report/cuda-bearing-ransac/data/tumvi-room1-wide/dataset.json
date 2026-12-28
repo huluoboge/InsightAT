@@ -1,0 +1,28 @@
+{
+  "name": "tumvi-room1-wide",
+  "source": "/home/recon/Git/04jones/insightat-branches/feature-fisheye/direct-match-out-20261225/room1-120",
+  "room": 1,
+  "images": 120,
+  "ground_truth_images": 118,
+  "cameras": [
+    {
+      "allow_refinement": false,
+      "camera_model": "opencv_fisheye",
+      "cx": 254.93170605935475,
+      "cy": 256.8974428996504,
+      "fx": 190.97847715128717,
+      "fy": 190.9733070521226,
+      "height": 512,
+      "k1": 0.0034823894022493434,
+      "k2": 0.0007150348452162257,
+      "k3": -0.0020532361418706202,
+      "k4": 0.00020293673591811182,
+      "p1": 0.0,
+      "p2": 0.0,
+      "parameter_source": "imported",
+      "width": 512,
+      "theta_max": 1.9198621771937625
+    }
+  ],
+  "theta_max_deg": 110
+}

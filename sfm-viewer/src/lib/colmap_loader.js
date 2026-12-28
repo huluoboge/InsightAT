@@ -19,22 +19,27 @@ const CAMERA_MODEL_PARAM_COUNT = {
   FOV: 5,
   SIMPLE_RADIAL_FISHEYE: 4,
   RADIAL_FISHEYE: 5,
-  THIN_PRISM_FISHEYE: 12
+  THIN_PRISM_FISHEYE: 12,
+  EQUIRECTANGULAR: 2
 };
 
-const MODEL_NAMES = [
-  'SIMPLE_PINHOLE',
-  'PINHOLE',
-  'SIMPLE_RADIAL',
-  'RADIAL',
-  'OPENCV',
-  'OPENCV_FISHEYE',
-  'FULL_OPENCV',
-  'FOV',
-  'SIMPLE_RADIAL_FISHEYE',
-  'RADIAL_FISHEYE',
-  'THIN_PRISM_FISHEYE'
-];
+// Official COLMAP camera model IDs. EQUIRECTANGULAR is 17, so a dense array
+// would mis-read fisheye/panorama binary cameras as PINHOLE and desynchronize
+// the remaining records.
+const MODEL_NAMES = {
+  0: 'SIMPLE_PINHOLE',
+  1: 'PINHOLE',
+  2: 'SIMPLE_RADIAL',
+  3: 'RADIAL',
+  4: 'OPENCV',
+  5: 'OPENCV_FISHEYE',
+  6: 'FULL_OPENCV',
+  7: 'FOV',
+  8: 'SIMPLE_RADIAL_FISHEYE',
+  9: 'RADIAL_FISHEYE',
+  10: 'THIN_PRISM_FISHEYE',
+  17: 'EQUIRECTANGULAR'
+};
 
 function detectFormat(dir) {
   const root = path.resolve(dir);
@@ -313,8 +318,14 @@ function loadCamerasBinary(filePath) {
     const modelId = reader.readInt32();
     const width = Number(reader.readUint64());
     const height = Number(reader.readUint64());
-    const model = MODEL_NAMES[modelId] || 'PINHOLE';
-    const nParams = CAMERA_MODEL_PARAM_COUNT[model] || 4;
+    const model = MODEL_NAMES[modelId];
+    if (!model) {
+      throw new Error(`Unsupported COLMAP camera model id: ${modelId}`);
+    }
+    const nParams = CAMERA_MODEL_PARAM_COUNT[model];
+    if (!nParams) {
+      throw new Error(`Missing COLMAP parameter count for model: ${model}`);
+    }
     const params = [];
     for (let p = 0; p < nParams; p++) params.push(reader.readDouble());
     cameras.set(id, {

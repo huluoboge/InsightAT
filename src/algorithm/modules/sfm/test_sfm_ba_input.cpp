@@ -115,9 +115,10 @@ int main() {
   }
   // Captured from the original builders before lookup/storage optimizations.
   // The batch-neighbor case hashes anchors in canonical track-ID order.
+  // Local/skipped builders freeze kFixIntrAll, whose mask now includes k4.
   const uint64_t expected[] = {2700244904986614809ULL,4448178850500621002ULL,2582926908237289368ULL,
-      2700244904986614809ULL,13682625842004536900ULL,16314725045699171934ULL,
-      15617123537278683858ULL};
+      2700244904986614809ULL,2829330057845976852ULL,11101893675452009406ULL,
+      9173738971240187650ULL};
   int case_index=0;
   auto check=[&](const std::string& name,const sfm::BAInput& ba,const std::vector<int>& images,
                  const std::vector<int>& tracks,const std::vector<int>& obs) {

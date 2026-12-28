@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "cameras": [
+    {
+      "images": ".",
+      "camera_model": "brown",
+      "width": 752,
+      "height": 480,
+      "fx": 458.654,
+      "fy": 457.296,
+      "cx": 367.215,
+      "cy": 248.375,
+      "distortion": {
+        "k1": -0.28340811,
+        "k2": 0.07395907,
+        "k3": 0.0,
+        "p1": 0.00019359,
+        "p2": 1.76187114e-05
+      },
+      "intrinsics_mode": "fixed"
+    }
+  ]
+}

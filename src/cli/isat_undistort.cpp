@@ -41,13 +41,13 @@
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 
+#include "algorithm/export/point_color_utils.h"
+#include "algorithm/io/track_store_idc.h"
+#include "algorithm/modules/camera/camera_utils.h"
 #include "cli_events.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
 #include "task_queue/task_queue.hpp"
-#include "algorithm/export/point_color_utils.h"
-#include "algorithm/io/track_store_idc.h"
-#include "algorithm/modules/camera/camera_utils.h"
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -58,9 +58,10 @@ using json = nlohmann::json;
 
 /// Optimised camera intrinsics after BA (with distortion)
 struct CameraIntrinsics {
+  insight::camera::CameraModelType model = insight::camera::CameraModelType::kBrownConrady;
   double fx = 0, fy = 0, cx = 0, cy = 0;
   int width = 0, height = 0;
-  double k1 = 0, k2 = 0, k3 = 0, p1 = 0, p2 = 0;
+  double k1 = 0, k2 = 0, k3 = 0, k4 = 0, p1 = 0, p2 = 0;
 };
 
 /// Per-camera pre-computed undistortion maps
@@ -73,7 +74,7 @@ struct CameraUndistortMaps {
 struct UndistortTask {
   // Populated by project.json + poses.json (immutable through pipeline)
   int image_index = -1;
-  int colmap_image_id = 0;   // 1-based COLMAP image ID
+  int colmap_image_id = 0; // 1-based COLMAP image ID
   int camera_idx = 0;
   std::string src_path;
 
@@ -91,16 +92,23 @@ struct UndistortTask {
 // Load project.json  → image paths & image_to_camera_index
 // ─────────────────────────────────────────────────────────────────────────────
 
-static bool load_project_info(const std::string& path,
-                              std::vector<std::string>* image_paths,
+static bool load_project_info(const std::string& path, std::vector<std::string>* image_paths,
                               std::vector<int>* image_to_camera_index) {
   std::ifstream f(path);
-  if (!f.is_open()) { LOG(ERROR) << "Cannot open " << path; return false; }
-  json j; try { f >> j; } catch (...) {
-    LOG(ERROR) << "Failed to parse " << path; return false;
+  if (!f.is_open()) {
+    LOG(ERROR) << "Cannot open " << path;
+    return false;
+  }
+  json j;
+  try {
+    f >> j;
+  } catch (...) {
+    LOG(ERROR) << "Failed to parse " << path;
+    return false;
   }
   if (!j.contains("images") || !j["images"].is_array()) {
-    LOG(ERROR) << path << ": missing 'images' array"; return false;
+    LOG(ERROR) << path << ": missing 'images' array";
+    return false;
   }
   const size_t n = j["images"].size();
   image_paths->resize(n);
@@ -119,11 +127,11 @@ static bool load_project_info(const std::string& path,
 
 struct PoseBundle {
   // Registered image ordering (same order as COLMAP image IDs)
-  std::vector<int> image_indices;          // original image_index per registered image
+  std::vector<int> image_indices; // original image_index per registered image
 
   // Pose data (indexed by position in image_indices)
-  std::vector<Eigen::Matrix3d> poses_R;    // world→camera rotation
-  std::vector<Eigen::Vector3d> poses_C;    // camera centre in world
+  std::vector<Eigen::Matrix3d> poses_R; // world→camera rotation
+  std::vector<Eigen::Vector3d> poses_C; // camera centre in world
 
   // Camera intrinsics (indexed by camera_idx from project.json)
   std::vector<CameraIntrinsics> cameras;
@@ -131,30 +139,50 @@ struct PoseBundle {
 
 static bool load_poses_json(const std::string& path, int total_images, PoseBundle* out) {
   std::ifstream f(path);
-  if (!f.is_open()) { LOG(ERROR) << "Cannot open " << path; return false; }
-  json j; try { f >> j; } catch (...) {
-    LOG(ERROR) << "Failed to parse " << path; return false;
+  if (!f.is_open()) {
+    LOG(ERROR) << "Cannot open " << path;
+    return false;
+  }
+  json j;
+  try {
+    f >> j;
+  } catch (...) {
+    LOG(ERROR) << "Failed to parse " << path;
+    return false;
   }
 
   // Cameras
   if (!j.contains("cameras") || !j["cameras"].is_array()) {
-    LOG(ERROR) << path << ": missing 'cameras' array"; return false;
+    LOG(ERROR) << path << ": missing 'cameras' array";
+    return false;
   }
   out->cameras.clear();
   for (const auto& cam : j["cameras"]) {
     CameraIntrinsics K;
-    K.fx = cam.value("fx", 0.0);     K.fy = cam.value("fy", 0.0);
-    K.cx = cam.value("cx", 0.0);     K.cy = cam.value("cy", 0.0);
-    K.width = cam.value("width", 0); K.height = cam.value("height", 0);
-    K.k1 = cam.value("k1", 0.0);     K.k2 = cam.value("k2", 0.0);
+    const std::string model_name = cam.value("camera_model", "brown");
+    if (!insight::camera::camera_model_from_string(model_name, &K.model)) {
+      LOG(ERROR) << path << ": unsupported camera_model '" << model_name << "'";
+      return false;
+    }
+    K.fx = cam.value("fx", 0.0);
+    K.fy = cam.value("fy", 0.0);
+    K.cx = cam.value("cx", 0.0);
+    K.cy = cam.value("cy", 0.0);
+    K.width = cam.value("width", 0);
+    K.height = cam.value("height", 0);
+    K.k1 = cam.value("k1", 0.0);
+    K.k2 = cam.value("k2", 0.0);
     K.k3 = cam.value("k3", 0.0);
-    K.p1 = cam.value("p1", 0.0);     K.p2 = cam.value("p2", 0.0);
+    K.k4 = cam.value("k4", 0.0);
+    K.p1 = cam.value("p1", 0.0);
+    K.p2 = cam.value("p2", 0.0);
     out->cameras.push_back(K);
   }
 
   // Poses
   if (!j.contains("poses") || !j["poses"].is_array()) {
-    LOG(ERROR) << path << ": missing 'poses' array"; return false;
+    LOG(ERROR) << path << ": missing 'poses' array";
+    return false;
   }
   out->image_indices.clear();
   out->poses_R.clear();
@@ -172,8 +200,8 @@ static bool load_poses_json(const std::string& path, int total_images, PoseBundl
     const auto& rarr = pose["R"];
     if (rarr.is_array() && rarr.size() >= 9)
       R << rarr[0].get<double>(), rarr[1].get<double>(), rarr[2].get<double>(),
-           rarr[3].get<double>(), rarr[4].get<double>(), rarr[5].get<double>(),
-           rarr[6].get<double>(), rarr[7].get<double>(), rarr[8].get<double>();
+          rarr[3].get<double>(), rarr[4].get<double>(), rarr[5].get<double>(),
+          rarr[6].get<double>(), rarr[7].get<double>(), rarr[8].get<double>();
     out->poses_R.push_back(R);
 
     // Parse camera centre C
@@ -183,8 +211,8 @@ static bool load_poses_json(const std::string& path, int total_images, PoseBundl
       C << carr[0].get<double>(), carr[1].get<double>(), carr[2].get<double>();
     out->poses_C.push_back(C);
   }
-  LOG(INFO) << "Loaded " << out->image_indices.size() << " poses, "
-            << out->cameras.size() << " cameras from " << path;
+  LOG(INFO) << "Loaded " << out->image_indices.size() << " poses, " << out->cameras.size()
+            << " cameras from " << path;
   return true;
 }
 
@@ -192,8 +220,8 @@ static bool load_poses_json(const std::string& path, int total_images, PoseBundl
 // Load PoseBundle from embedded SfMResultData (tracks IDC)
 // ─────────────────────────────────────────────────────────────────────────────
 
-static bool poses_from_sfm_result(const insight::sfm::SfMResultData& sfm,
-                                  int total_images, PoseBundle* out) {
+static bool poses_from_sfm_result(const insight::sfm::SfMResultData& sfm, int total_images,
+                                  PoseBundle* out) {
   const int n_imgs = static_cast<int>(sfm.registered.size());
   if (n_imgs != total_images) {
     LOG(ERROR) << "SfMResultData images mismatch: " << n_imgs << " vs " << total_images;
@@ -204,9 +232,25 @@ static bool poses_from_sfm_result(const insight::sfm::SfMResultData& sfm,
   for (int ci = 0; ci < sfm.num_cameras; ++ci) {
     const float* k = &sfm.intrinsics[static_cast<size_t>(ci) * 11];
     CameraIntrinsics K;
-    K.fx = k[0]; K.fy = k[1]; K.cx = k[2]; K.cy = k[3];
-    K.width = static_cast<int>(k[4]); K.height = static_cast<int>(k[5]);
-    K.k1 = k[6]; K.k2 = k[7]; K.k3 = k[8]; K.p1 = k[9]; K.p2 = k[10];
+    K.fx = k[0];
+    K.fy = k[1];
+    K.cx = k[2];
+    K.cy = k[3];
+    K.width = static_cast<int>(k[4]);
+    K.height = static_cast<int>(k[5]);
+    K.k1 = k[6];
+    K.k2 = k[7];
+    K.k3 = k[8];
+    K.p1 = k[9];
+    K.p2 = k[10];
+    if (static_cast<size_t>(ci) < sfm.intrinsics_k4.size())
+      K.k4 = sfm.intrinsics_k4[static_cast<size_t>(ci)];
+    if (static_cast<size_t>(ci) < sfm.camera_model.size()) {
+      const auto model = sfm.camera_model[static_cast<size_t>(ci)];
+      K.model = model == 2   ? insight::camera::CameraModelType::kEquirectangular
+                : model == 1 ? insight::camera::CameraModelType::kOpenCVFisheye
+                             : insight::camera::CameraModelType::kBrownConrady;
+    }
     out->cameras.push_back(K);
   }
 
@@ -228,8 +272,8 @@ static bool poses_from_sfm_result(const insight::sfm::SfMResultData& sfm,
     out->poses_C.push_back(Eigen::Vector3d(c[0], c[1], c[2]));
   }
 
-  LOG(INFO) << "Loaded " << out->image_indices.size() << " poses, "
-            << out->cameras.size() << " cameras from embedded SfMResultData";
+  LOG(INFO) << "Loaded " << out->image_indices.size() << " poses, " << out->cameras.size()
+            << " cameras from embedded SfMResultData";
   return true;
 }
 
@@ -237,22 +281,27 @@ static bool poses_from_sfm_result(const insight::sfm::SfMResultData& sfm,
 // Pre-generate undistortion maps per camera
 // ─────────────────────────────────────────────────────────────────────────────
 
-static bool generate_camera_maps(
-    const std::vector<CameraIntrinsics>& cameras,
-    std::vector<CameraUndistortMaps>* maps) {
+static bool generate_camera_maps(const std::vector<CameraIntrinsics>& cameras,
+                                 std::vector<CameraUndistortMaps>* maps) {
   const size_t n = cameras.size();
   maps->resize(n);
   for (size_t ci = 0; ci < n; ++ci) {
     const auto& K = cameras[ci];
-    cv::Mat cam_mat = (cv::Mat_<double>(3, 3) << K.fx, 0.0, K.cx,
-                       0.0, K.fy, K.cy,
-                       0.0, 0.0, 1.0);
-    // OpenCV order: [k1, k2, p1, p2, k3]; OpenCV p1 = internal p2, p2 = internal p1
-    cv::Mat dist = (cv::Mat_<double>(5, 1) << K.k1, K.k2, K.p2, K.p1, K.k3);
+    if (K.model == insight::camera::CameraModelType::kEquirectangular)
+      continue;
+    cv::Mat cam_mat = (cv::Mat_<double>(3, 3) << K.fx, 0.0, K.cx, 0.0, K.fy, K.cy, 0.0, 0.0, 1.0);
     cv::Mat new_cam = cam_mat.clone();
     const cv::Size size(K.width, K.height);
-    cv::initUndistortRectifyMap(cam_mat, dist, cv::Mat(), new_cam,
-                                size, CV_32FC1, (*maps)[ci].map1, (*maps)[ci].map2);
+    if (K.model == insight::camera::CameraModelType::kOpenCVFisheye) {
+      cv::Mat dist = (cv::Mat_<double>(4, 1) << K.k1, K.k2, K.k3, K.k4);
+      cv::fisheye::initUndistortRectifyMap(cam_mat, dist, cv::Mat::eye(3, 3, CV_64F), new_cam, size,
+                                           CV_32FC1, (*maps)[ci].map1, (*maps)[ci].map2);
+    } else {
+      // OpenCV order: [k1, k2, p1, p2, k3]; OpenCV p1 = internal p2, p2 = internal p1.
+      cv::Mat dist = (cv::Mat_<double>(5, 1) << K.k1, K.k2, K.p2, K.p1, K.k3);
+      cv::initUndistortRectifyMap(cam_mat, dist, cv::Mat(), new_cam, size, CV_32FC1,
+                                  (*maps)[ci].map1, (*maps)[ci].map2);
+    }
   }
   LOG(INFO) << "Pre-generated undistortion maps for " << n << " cameras";
   return true;
@@ -265,20 +314,27 @@ static bool generate_camera_maps(
 /// Build insight::camera::Intrinsics from our CameraIntrinsics (same field layout)
 static insight::camera::Intrinsics to_cam_intr(const CameraIntrinsics& K) {
   insight::camera::Intrinsics ck;
-  ck.fx = K.fx; ck.fy = K.fy; ck.cx = K.cx; ck.cy = K.cy;
-  ck.width = K.width; ck.height = K.height;
-  ck.k1 = K.k1; ck.k2 = K.k2; ck.k3 = K.k3;
-  ck.p1 = K.p1; ck.p2 = K.p2;
+  ck.fx = K.fx;
+  ck.fy = K.fy;
+  ck.cx = K.cx;
+  ck.cy = K.cy;
+  ck.model = K.model;
+  ck.width = K.width;
+  ck.height = K.height;
+  ck.k1 = K.k1;
+  ck.k2 = K.k2;
+  ck.k3 = K.k3;
+  ck.k4 = K.k4;
+  ck.p1 = K.p1;
+  ck.p2 = K.p2;
   return ck;
 }
 
-static bool write_colmap_sparse(
-    const std::string& sparse_dir,
-    const std::vector<UndistortTask>& tasks,
-    const std::vector<CameraIntrinsics>& cameras,
-    const PoseBundle& poses,
-    const insight::sfm::TrackStore* store,
-    const std::string& features_dir = "") {
+static bool write_colmap_sparse(const std::string& sparse_dir,
+                                const std::vector<UndistortTask>& tasks,
+                                const std::vector<CameraIntrinsics>& cameras,
+                                const PoseBundle& poses, const insight::sfm::TrackStore* store,
+                                const std::string& features_dir = "") {
 
   // Determine unique cameras actually used
   std::map<int, int> cam_idx_to_colmap_id;
@@ -289,7 +345,7 @@ static bool write_colmap_sparse(
   }
 
   // Map: image_index → position in tasks vector
-  std::map<int, size_t> img_to_task;  // image_index → tasks[].colmap_image_id
+  std::map<int, size_t> img_to_task; // image_index → tasks[].colmap_image_id
   for (const auto& t : tasks)
     img_to_task[t.image_index] = static_cast<size_t>(t.colmap_image_id - 1);
 
@@ -300,7 +356,10 @@ static bool write_colmap_sparse(
 
   // ── Build per-image 2D → 3D observation lists (undistorted) ────────────────
   // img_obs[task_idx] = list of (u_undist, v_undist, point3d_id_1based)
-  struct Obs2D { float u, v; int point3d_id; };
+  struct Obs2D {
+    float u, v;
+    int point3d_id;
+  };
   std::vector<std::vector<Obs2D>> img_obs(tasks.size());
 
   // Collect points3D data
@@ -334,7 +393,9 @@ static bool write_colmap_sparse(
       store->get_track_observations(tid, &obs_buf);
 
       ColmapPoint3D pt;
-      pt.x = px; pt.y = py; pt.z = pz;
+      pt.x = px;
+      pt.y = py;
+      pt.z = pz;
       pt.point3d_id = next_pt_id;
       if (auto rgb = insight::export_util::average_track_rgb(obs_buf, color_cache)) {
         pt.r = (*rgb)[0];
@@ -353,8 +414,14 @@ static bool write_colmap_sparse(
         const int ci = tasks[task_idx].camera_idx;
         double uu = static_cast<double>(o.u);
         double vu = static_cast<double>(o.v);
-        if (static_cast<size_t>(ci) < cam_intr.size())
-          insight::camera::undistort_point(cam_intr[static_cast<size_t>(ci)], o.u, o.v, &uu, &vu);
+        if (static_cast<size_t>(ci) < cam_intr.size()) {
+          if (cam_intr[static_cast<size_t>(ci)].is_equirectangular()) {
+            uu += 0.5;
+            vu += 0.5;
+          } else {
+            insight::camera::undistort_point(cam_intr[static_cast<size_t>(ci)], o.u, o.v, &uu, &vu);
+          }
+        }
 
         const int pt2d_idx = static_cast<int>(img_obs[task_idx].size());
         img_obs[task_idx].push_back({static_cast<float>(uu), static_cast<float>(vu), next_pt_id});
@@ -372,15 +439,23 @@ static bool write_colmap_sparse(
   // ── cameras.txt ──
   {
     const std::string p = sparse_dir + "/cameras.txt";
-    std::ofstream f(p); if (!f.is_open()) { LOG(ERROR) << "Cannot write " << p; return false; }
+    std::ofstream f(p);
+    if (!f.is_open()) {
+      LOG(ERROR) << "Cannot write " << p;
+      return false;
+    }
     f << "# Camera list with one line of data per camera:\n"
       << "#   CAMERA_ID, MODEL, WIDTH, HEIGHT, PARAMS[]\n"
       << "# Number of cameras: " << cam_idx_to_colmap_id.size() << "\n";
     f << std::fixed << std::setprecision(6);
     for (const auto& kv : cam_idx_to_colmap_id) {
       const auto& K = cameras[static_cast<size_t>(kv.first)];
-      f << kv.second << " PINHOLE " << K.width << " " << K.height << " "
-        << K.fx << " " << K.fy << " " << K.cx << " " << K.cy << "\n";
+      if (K.model == insight::camera::CameraModelType::kEquirectangular)
+        f << kv.second << " EQUIRECTANGULAR " << K.width << " " << K.height << " " << K.width << " "
+          << K.height << "\n";
+      else
+        f << kv.second << " PINHOLE " << K.width << " " << K.height << " " << K.fx << " " << K.fy
+          << " " << K.cx << " " << K.cy << "\n";
     }
     LOG(INFO) << "Wrote " << p;
   }
@@ -388,7 +463,11 @@ static bool write_colmap_sparse(
   // ── images.txt ──
   {
     const std::string p = sparse_dir + "/images.txt";
-    std::ofstream f(p); if (!f.is_open()) { LOG(ERROR) << "Cannot write " << p; return false; }
+    std::ofstream f(p);
+    if (!f.is_open()) {
+      LOG(ERROR) << "Cannot write " << p;
+      return false;
+    }
     f << "# Image list with two lines of data per image:\n"
       << "#   IMAGE_ID, QW, QX, QY, QZ, TX, TY, TZ, CAMERA_ID, NAME\n"
       << "#   POINTS2D[] as (X, Y, POINT3D_ID)\n"
@@ -397,7 +476,8 @@ static bool write_colmap_sparse(
 
     for (const auto& t : tasks) {
       auto pit = idx_to_pose.find(t.image_index);
-      if (pit == idx_to_pose.end()) continue;
+      if (pit == idx_to_pose.end())
+        continue;
       const size_t pi = pit->second;
 
       const Eigen::Quaterniond q(poses.poses_R[pi]);
@@ -408,8 +488,8 @@ static bool write_colmap_sparse(
       ss << std::setw(8) << std::setfill('0') << t.colmap_image_id << ".jpg";
       const std::string name = ss.str();
 
-      f << t.colmap_image_id << " " << q.w() << " " << q.x() << " " << q.y() << " " << q.z()
-        << " " << tr(0) << " " << tr(1) << " " << tr(2) << " " << cmap_cam_id << " " << name << "\n";
+      f << t.colmap_image_id << " " << q.w() << " " << q.x() << " " << q.y() << " " << q.z() << " "
+        << tr(0) << " " << tr(1) << " " << tr(2) << " " << cmap_cam_id << " " << name << "\n";
 
       // Line 2: undistorted POINTS2D
       const size_t task_idx = static_cast<size_t>(t.colmap_image_id - 1);
@@ -419,7 +499,8 @@ static bool write_colmap_sparse(
       } else {
         f << std::setprecision(2);
         for (size_t oi = 0; oi < obs.size(); ++oi) {
-          if (oi > 0) f << " ";
+          if (oi > 0)
+            f << " ";
           f << obs[oi].u << " " << obs[oi].v << " " << obs[oi].point3d_id;
         }
         f << "\n";
@@ -432,15 +513,19 @@ static bool write_colmap_sparse(
   // ── points3D.txt ──
   {
     const std::string p = sparse_dir + "/points3D.txt";
-    std::ofstream f(p); if (!f.is_open()) { LOG(ERROR) << "Cannot write " << p; return false; }
+    std::ofstream f(p);
+    if (!f.is_open()) {
+      LOG(ERROR) << "Cannot write " << p;
+      return false;
+    }
     f << "# 3D point list with one line of data per point:\n"
       << "#   POINT3D_ID, X, Y, Z, R, G, B, ERROR, TRACK[]\n"
       << "# Number of points: " << colmap_points.size() << "\n";
     f << std::fixed << std::setprecision(6);
     for (const auto& pt : colmap_points) {
-      f << pt.point3d_id << " " << pt.x << " " << pt.y << " " << pt.z
-        << " " << static_cast<int>(pt.r) << " " << static_cast<int>(pt.g) << " "
-        << static_cast<int>(pt.b) << " 0.0";
+      f << pt.point3d_id << " " << pt.x << " " << pt.y << " " << pt.z << " "
+        << static_cast<int>(pt.r) << " " << static_cast<int>(pt.g) << " " << static_cast<int>(pt.b)
+        << " 0.0";
       for (const auto& [img_id, pt2d_idx] : pt.track)
         f << " " << img_id << " " << pt2d_idx;
       f << "\n";
@@ -454,13 +539,11 @@ static bool write_colmap_sparse(
 // Write COLMAP binary format (cameras.bin / images.bin / points3D.bin)
 // ─────────────────────────────────────────────────────────────────────────────
 
-static bool write_colmap_binary(
-    const std::string& sparse_dir,
-    const std::vector<UndistortTask>& tasks,
-    const std::vector<CameraIntrinsics>& cameras,
-    const PoseBundle& poses,
-    const insight::sfm::TrackStore* store,
-    const std::string& features_dir = "") {
+static bool write_colmap_binary(const std::string& sparse_dir,
+                                const std::vector<UndistortTask>& tasks,
+                                const std::vector<CameraIntrinsics>& cameras,
+                                const PoseBundle& poses, const insight::sfm::TrackStore* store,
+                                const std::string& features_dir = "") {
 
   // Same camera + pose index maps as write_colmap_sparse
   std::map<int, int> cam_idx_to_colmap_id;
@@ -478,7 +561,10 @@ static bool write_colmap_binary(
     idx_to_pose[poses.image_indices[pi]] = pi;
 
   // Build per-image 2D observations + 3D points
-  struct Pt2D { double x, y; uint64_t pt3d_id; };
+  struct Pt2D {
+    double x, y;
+    uint64_t pt3d_id;
+  };
   std::vector<std::vector<Pt2D>> img_pts(tasks.size());
 
   struct Pt3D {
@@ -486,7 +572,7 @@ static bool write_colmap_binary(
     double x, y, z;
     double error;
     uint8_t r = 128, g = 128, b = 128;
-    std::vector<std::pair<uint32_t, uint32_t>> track;  // (image_id: uint32_t, point2D_idx: uint32_t)
+    std::vector<std::pair<uint32_t, uint32_t>> track; // (image_id: uint32_t, point2D_idx: uint32_t)
   };
   std::vector<Pt3D> points3d;
   uint64_t next_pt_id = 1;
@@ -525,13 +611,20 @@ static bool write_colmap_binary(
       for (const auto& o : obs_buf) {
         const int img_idx = static_cast<int>(o.image_index);
         auto tit = img_to_task.find(img_idx);
-        if (tit == img_to_task.end()) continue;
+        if (tit == img_to_task.end())
+          continue;
         const size_t task_idx = tit->second;
 
         const int ci = tasks[task_idx].camera_idx;
         double uu = o.u, vu = o.v;
-        if (static_cast<size_t>(ci) < cam_intr.size())
-          insight::camera::undistort_point(cam_intr[static_cast<size_t>(ci)], o.u, o.v, &uu, &vu);
+        if (static_cast<size_t>(ci) < cam_intr.size()) {
+          if (cam_intr[static_cast<size_t>(ci)].is_equirectangular()) {
+            uu += 0.5;
+            vu += 0.5;
+          } else {
+            insight::camera::undistort_point(cam_intr[static_cast<size_t>(ci)], o.u, o.v, &uu, &vu);
+          }
+        }
 
         const uint32_t pt2d_idx = static_cast<uint32_t>(img_pts[task_idx].size());
         img_pts[task_idx].push_back({uu, vu, static_cast<uint64_t>(next_pt_id)});
@@ -543,16 +636,27 @@ static bool write_colmap_binary(
           const Eigen::Vector3d Xw(pt.x, pt.y, pt.z);
           const size_t pi = pit->second;
           Eigen::Vector3d pc = poses.poses_R[pi] * (Xw - poses.poses_C[pi]);
-          if (pc(2) > 1e-12) {
-            const double inv_z = 1.0 / pc(2);
+          {
             const int ci_err = tasks[task_idx].camera_idx;
             const auto& Kc = cam_intr[static_cast<size_t>(ci_err)];
-            const double proj_u = Kc.fx * pc(0) * inv_z + Kc.cx;
-            const double proj_v = Kc.fy * pc(1) * inv_z + Kc.cy;
-            double du = uu - proj_u;
-            double dv = vu - proj_v;
-            sum_err += std::sqrt(du * du + dv * dv);
-            ++n_err;
+            if (Kc.is_equirectangular()) {
+              Eigen::Vector2d projected;
+              if (insight::camera::project_camera_point(Kc, pc, &projected)) {
+                projected.array() += 0.5;
+                const double du =
+                    insight::camera::horizontal_pixel_residual(Kc, uu, projected.x());
+                const double dv = vu - projected.y();
+                sum_err += std::sqrt(du * du + dv * dv);
+                ++n_err;
+              }
+            } else if (pc(2) > 1e-12) {
+              // Exported observations and cameras are undistorted pinholes.
+              const double inv_z = 1.0 / pc(2);
+              const double du = uu - (Kc.fx * pc(0) * inv_z + Kc.cx);
+              const double dv = vu - (Kc.fy * pc(1) * inv_z + Kc.cy);
+              sum_err += std::sqrt(du * du + dv * dv);
+              ++n_err;
+            }
           }
         }
       }
@@ -569,13 +673,17 @@ static bool write_colmap_binary(
   {
     const std::string p = sparse_dir + "/cameras.bin";
     std::ofstream f(p, std::ios::binary | std::ios::trunc);
-    if (!f.is_open()) { LOG(ERROR) << "Cannot write " << p; return false; }
+    if (!f.is_open()) {
+      LOG(ERROR) << "Cannot write " << p;
+      return false;
+    }
     const uint64_t n_cams = static_cast<uint64_t>(cam_idx_to_colmap_id.size());
     f.write(reinterpret_cast<const char*>(&n_cams), sizeof(uint64_t));
     for (const auto& kv : cam_idx_to_colmap_id) {
       const auto& K = cameras[static_cast<size_t>(kv.first)];
       const uint32_t cam_id = static_cast<uint32_t>(kv.second);
-      const int32_t model_id = 1; // PINHOLE
+      const bool spherical = K.model == insight::camera::CameraModelType::kEquirectangular;
+      const int32_t model_id = spherical ? 17 : 1; // COLMAP 4.1 EQUIRECTANGULAR / PINHOLE
       const uint64_t w = static_cast<uint64_t>(K.width);
       const uint64_t h = static_cast<uint64_t>(K.height);
       const double params[4] = {K.fx, K.fy, K.cx, K.cy};
@@ -583,10 +691,19 @@ static bool write_colmap_binary(
       f.write(reinterpret_cast<const char*>(&model_id), sizeof(int32_t));
       f.write(reinterpret_cast<const char*>(&w), sizeof(uint64_t));
       f.write(reinterpret_cast<const char*>(&h), sizeof(uint64_t));
-      f.write(reinterpret_cast<const char*>(params), 4 * sizeof(double));
+      if (spherical) {
+        const double spherical_params[2] = {static_cast<double>(K.width),
+                                            static_cast<double>(K.height)};
+        f.write(reinterpret_cast<const char*>(spherical_params), 2 * sizeof(double));
+      } else {
+        f.write(reinterpret_cast<const char*>(params), 4 * sizeof(double));
+      }
     }
     f.close();
-    if (f.fail()) { LOG(ERROR) << "Write failed for " << p; return false; }
+    if (f.fail()) {
+      LOG(ERROR) << "Write failed for " << p;
+      return false;
+    }
     LOG(INFO) << "Wrote " << p;
   }
 
@@ -594,12 +711,16 @@ static bool write_colmap_binary(
   {
     const std::string p = sparse_dir + "/images.bin";
     std::ofstream f(p, std::ios::binary | std::ios::trunc);
-    if (!f.is_open()) { LOG(ERROR) << "Cannot write " << p; return false; }
+    if (!f.is_open()) {
+      LOG(ERROR) << "Cannot write " << p;
+      return false;
+    }
     const uint64_t n_imgs = static_cast<uint64_t>(tasks.size());
     f.write(reinterpret_cast<const char*>(&n_imgs), sizeof(uint64_t));
     for (const auto& t : tasks) {
       auto pit = idx_to_pose.find(t.image_index);
-      if (pit == idx_to_pose.end()) continue;
+      if (pit == idx_to_pose.end())
+        continue;
       const size_t pi = pit->second;
 
       const Eigen::Quaterniond q(poses.poses_R[pi]);
@@ -631,7 +752,10 @@ static bool write_colmap_binary(
       }
     }
     f.close();
-    if (f.fail()) { LOG(ERROR) << "Write failed for " << p; return false; }
+    if (f.fail()) {
+      LOG(ERROR) << "Write failed for " << p;
+      return false;
+    }
     LOG(INFO) << "Wrote " << p;
   }
 
@@ -639,7 +763,10 @@ static bool write_colmap_binary(
   {
     const std::string p = sparse_dir + "/points3D.bin";
     std::ofstream f(p, std::ios::binary | std::ios::trunc);
-    if (!f.is_open()) { LOG(ERROR) << "Cannot write " << p; return false; }
+    if (!f.is_open()) {
+      LOG(ERROR) << "Cannot write " << p;
+      return false;
+    }
     const uint64_t n_pts = static_cast<uint64_t>(points3d.size());
     f.write(reinterpret_cast<const char*>(&n_pts), sizeof(uint64_t));
     for (const auto& pt : points3d) {
@@ -657,7 +784,10 @@ static bool write_colmap_binary(
       }
     }
     f.close();
-    if (f.fail()) { LOG(ERROR) << "Write failed for " << p; return false; }
+    if (f.fail()) {
+      LOG(ERROR) << "Write failed for " << p;
+      return false;
+    }
     LOG(INFO) << "Wrote " << p << " (" << points3d.size() << " points)";
   }
   return true;
@@ -678,36 +808,50 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option('j', poses_path, "poses").doc("poses.json (isat_incremental_sfm output)"));
   cmd.add(make_option('t', tracks_path, "tracks")
               .doc("tracks.isat_tracks (SfM output) — for points3D.txt with undistorted 2D obs"));
-  cmd.add(make_option('o', output_dir,   "output").doc("Output directory"));
+  cmd.add(make_option('o', output_dir, "output").doc("Output directory"));
   cmd.add(make_option('f', features_dir, "features")
               .doc("Override .isat_feat directory for points3D RGB (default: auto-detect "
                    "work/feat next to tracks/project)"));
-  cmd.add(make_option(0, io_threads, "threads")
-              .doc("CPU I/O / undistort worker threads (default: 4)"));
+  cmd.add(
+      make_option(0, io_threads, "threads").doc("CPU I/O / undistort worker threads (default: 4)"));
   cmd.add(make_option(0, jpg_quality, "jpg-quality").doc("JPEG quality 1-100 (default: 95)"));
-  cmd.add(make_option(0, queue_size, "queue-size").doc("Bounded queue size per stage (default: 10)"));
-  cmd.add(make_switch(0, "binary")
-              .doc("Write COLMAP binary (.bin). Default; kept for compatibility."));
-  cmd.add(make_switch(0, "text")
-              .doc("Write COLMAP text (.txt) instead of binary."));
+  cmd.add(
+      make_option(0, queue_size, "queue-size").doc("Bounded queue size per stage (default: 10)"));
+  cmd.add(
+      make_switch(0, "binary").doc("Write COLMAP binary (.bin). Default; kept for compatibility."));
+  cmd.add(make_switch(0, "text").doc("Write COLMAP text (.txt) instead of binary."));
+  cmd.add(make_switch(0, "full-frame-pinhole")
+              .doc("Allow the legacy full-frame PINHOLE remap for fisheye cameras. "
+                   "Default fisheye export uses isat_export_pinhole_tiles."));
   cmd.add(make_option(0, log_level, "log-level").doc("Log level: error|warn|info|debug"));
   cmd.add(make_switch('v', "verbose").doc("Verbose (INFO)"));
   cmd.add(make_switch('q', "quiet").doc("Quiet (ERROR only)"));
   cmd.add(make_switch('h', "help").doc("Show help"));
 
-  try { cmd.process(argc, argv); }
-  catch (const std::string& s) {
-    std::cerr << "Error: " << s << "\n\n"; cmd.printHelp(std::cerr, argv[0]); return 1;
+  try {
+    cmd.process(argc, argv);
+  } catch (const std::string& s) {
+    std::cerr << "Error: " << s << "\n\n";
+    cmd.printHelp(std::cerr, argv[0]);
+    return 1;
   }
-  if (cmd.checkHelp(argv[0])) return 0;
+  if (cmd.checkHelp(argv[0]))
+    return 0;
   if (project_path.empty() || output_dir.empty()) {
     std::cerr << "Error: -p and -o are required\n\n";
-    cmd.printHelp(std::cerr, argv[0]); return 1;
+    cmd.printHelp(std::cerr, argv[0]);
+    return 1;
   }
-  if (io_threads < 1) { std::cerr << "Error: --threads must be >= 1\n\n"; return 1; }
-  if (jpg_quality < 1) jpg_quality = 1;
-  if (jpg_quality > 100) jpg_quality = 100;
-  if (queue_size < 2) queue_size = 2;
+  if (io_threads < 1) {
+    std::cerr << "Error: --threads must be >= 1\n\n";
+    return 1;
+  }
+  if (jpg_quality < 1)
+    jpg_quality = 1;
+  if (jpg_quality > 100)
+    jpg_quality = 100;
+  if (queue_size < 2)
+    queue_size = 2;
 
   insight::tools::apply_log_level(cmd.used('v'), cmd.used('q'), log_level);
   LOG(INFO) << "isat_undistort: threads=" << io_threads << " jpg_quality=" << jpg_quality;
@@ -728,7 +872,8 @@ int main(int argc, char* argv[]) {
   // ── 1. Load project info (image paths + image→camera mapping) ──────────────
   std::vector<std::string> image_paths;
   std::vector<int> image_to_camera_index;
-  if (!load_project_info(project_path, &image_paths, &image_to_camera_index)) return 1;
+  if (!load_project_info(project_path, &image_paths, &image_to_camera_index))
+    return 1;
   const int total_images = static_cast<int>(image_paths.size());
 
   // ── 2. Load poses (from poses.json OR embedded in tracks IDC) ──────────────
@@ -741,15 +886,14 @@ int main(int argc, char* argv[]) {
     track_store = std::make_unique<insight::sfm::TrackStore>();
     std::vector<uint32_t> img_indices;
     insight::sfm::SfMResultData sfm_result;
-    if (insight::sfm::load_track_store_from_idc(tracks_path, track_store.get(),
-                                                 &img_indices, nullptr, &sfm_result)) {
+    if (insight::sfm::load_track_store_from_idc(tracks_path, track_store.get(), &img_indices,
+                                                nullptr, &sfm_result)) {
       LOG(INFO) << "Loaded TrackStore: " << track_store->num_tracks() << " tracks, "
                 << track_store->num_observations() << " observations";
       if (!sfm_result.pose_R.empty()) {
         have_poses = poses_from_sfm_result(sfm_result, total_images, &poses);
       } else {
-        LOG(INFO) << "No embedded pose data in " << tracks_path
-                  << ", falling back to poses.json";
+        LOG(INFO) << "No embedded pose data in " << tracks_path << ", falling back to poses.json";
       }
     } else {
       LOG(ERROR) << "Failed to load TrackStore from " << tracks_path;
@@ -763,17 +907,30 @@ int main(int argc, char* argv[]) {
       LOG(ERROR) << "No pose data available: provide -j poses.json or -t tracks.isat_tracks";
       return 1;
     }
-    if (!load_poses_json(poses_path, total_images, &poses)) return 1;
+    if (!load_poses_json(poses_path, total_images, &poses))
+      return 1;
     have_poses = true;
   }
 
   if (poses.image_indices.empty()) {
-    LOG(ERROR) << "No registered images to undistort"; return 1;
+    LOG(ERROR) << "No registered images to undistort";
+    return 1;
+  }
+
+  bool has_fisheye = false;
+  for (const auto& K : poses.cameras)
+    has_fisheye = has_fisheye || K.model == insight::camera::CameraModelType::kOpenCVFisheye;
+  if (has_fisheye && !cmd.used("full-frame-pinhole")) {
+    LOG(ERROR) << "Fisheye cameras default to overlapping pinhole tiles. "
+                  "Run isat_export_pinhole_tiles, or pass --full-frame-pinhole "
+                  "to keep the legacy full-frame remap.";
+    return 1;
   }
 
   // ── 3. Pre-generate undistortion maps per camera ───────────────────────────
   std::vector<CameraUndistortMaps> camera_maps;
-  if (!generate_camera_maps(poses.cameras, &camera_maps)) return 1;
+  if (!generate_camera_maps(poses.cameras, &camera_maps))
+    return 1;
 
   // ── 4. Build task list (only registered images) ────────────────────────────
   // COLMAP image ID = 1-based position in registered order
@@ -806,7 +963,8 @@ int main(int argc, char* argv[]) {
     fs::create_directories(img_dir);
     fs::create_directories(sparse_dir);
   } catch (const std::exception& e) {
-    LOG(ERROR) << "Cannot create output dirs: " << e.what(); return 1;
+    LOG(ERROR) << "Cannot create output dirs: " << e.what();
+    return 1;
   }
 
   // JPEG encode params
@@ -814,49 +972,55 @@ int main(int argc, char* argv[]) {
 
   // ── 6. Pipeline: 3-stage chain ────────────────────────────────────────────
   // Stage 1: multi-thread I/O — read images from disk
-  Stage readStage("ReadImage", io_threads, queue_size,
-      [&tasks](int idx) {
-        auto& t = tasks[static_cast<size_t>(idx)];
-        if (t.src_path.empty()) {
-          LOG(WARNING) << "Task " << idx << ": empty src_path";
-          return;
-        }
-        t.image = cv::imread(t.src_path, cv::IMREAD_UNCHANGED);
-        if (t.image.empty()) {
-          LOG(ERROR) << "Failed to read: " << t.src_path;
-          return;
-        }
-        LOG(INFO) << "Loaded [" << idx << "/" << tasks.size() << "]: "
-                  << t.src_path << " (" << t.image.cols << "x" << t.image.rows << ")";
-      });
+  Stage readStage("ReadImage", io_threads, queue_size, [&tasks](int idx) {
+    auto& t = tasks[static_cast<size_t>(idx)];
+    if (t.src_path.empty()) {
+      LOG(WARNING) << "Task " << idx << ": empty src_path";
+      return;
+    }
+    t.image = cv::imread(t.src_path, cv::IMREAD_UNCHANGED);
+    if (t.image.empty()) {
+      LOG(ERROR) << "Failed to read: " << t.src_path;
+      return;
+    }
+    LOG(INFO) << "Loaded [" << idx << "/" << tasks.size() << "]: " << t.src_path << " ("
+              << t.image.cols << "x" << t.image.rows << ")";
+  });
 
   // Stage 2: multi-thread CPU — undistort images using pre-generated maps
   Stage undistortStage("Undistort", io_threads, queue_size,
-      [&tasks, &camera_maps](int idx) {
-        auto& t = tasks[static_cast<size_t>(idx)];
-        if (t.image.empty()) return;
-        const auto& maps = camera_maps[static_cast<size_t>(t.camera_idx)];
-        cv::remap(t.image, t.undistorted, maps.map1, maps.map2, cv::INTER_LINEAR);
-        t.image.release(); // free original
-        LOG(INFO) << "Undistorted [" << idx << "]";
-      });
+                       [&tasks, &camera_maps, &poses](int idx) {
+                         auto& t = tasks[static_cast<size_t>(idx)];
+                         if (t.image.empty())
+                           return;
+                         if (poses.cameras[static_cast<size_t>(t.camera_idx)].model ==
+                             insight::camera::CameraModelType::kEquirectangular) {
+                           t.undistorted = std::move(t.image);
+                           return;
+                         }
+                         const auto& maps = camera_maps[static_cast<size_t>(t.camera_idx)];
+                         cv::remap(t.image, t.undistorted, maps.map1, maps.map2, cv::INTER_LINEAR);
+                         t.image.release(); // free original
+                         LOG(INFO) << "Undistorted [" << idx << "]";
+                       });
 
   // Stage 3: multi-thread I/O — write undistorted images
   Stage writeStage("WriteImage", io_threads, queue_size,
-      [&tasks, &img_dir, &encode_params](int idx) {
-        auto& t = tasks[static_cast<size_t>(idx)];
-        if (t.undistorted.empty()) return;
-        std::ostringstream ss;
-        ss << std::setw(8) << std::setfill('0') << t.colmap_image_id << ".jpg";
-        const std::string dst = (img_dir / ss.str()).string();
-        if (!cv::imwrite(dst, t.undistorted, encode_params)) {
-          LOG(ERROR) << "Failed to write: " << dst;
-          return;
-        }
-        t.write_success = true;  // Mark successful write before release
-        t.undistorted.release(); // free memory
-        LOG(INFO) << "Wrote [" << idx << "]: " << dst;
-      });
+                   [&tasks, &img_dir, &encode_params](int idx) {
+                     auto& t = tasks[static_cast<size_t>(idx)];
+                     if (t.undistorted.empty())
+                       return;
+                     std::ostringstream ss;
+                     ss << std::setw(8) << std::setfill('0') << t.colmap_image_id << ".jpg";
+                     const std::string dst = (img_dir / ss.str()).string();
+                     if (!cv::imwrite(dst, t.undistorted, encode_params)) {
+                       LOG(ERROR) << "Failed to write: " << dst;
+                       return;
+                     }
+                     t.write_success = true;  // Mark successful write before release
+                     t.undistorted.release(); // free memory
+                     LOG(INFO) << "Wrote [" << idx << "]: " << dst;
+                   });
 
   // Chain: read → undistort → write
   chain(readStage, undistortStage);
@@ -887,12 +1051,16 @@ int main(int argc, char* argv[]) {
   }
 
   const auto t_end = std::chrono::steady_clock::now();
-  const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t_end - t_start).count();
-  LOG(INFO) << "Undistortion pipeline: " << wrote << " written, "
-            << failed_read << " read failures, " << failed_undist << " undistort failures, "
-            << elapsed_ms << " ms total";
+  const auto elapsed_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(t_end - t_start).count();
+  LOG(INFO) << "Undistortion pipeline: " << wrote << " written, " << failed_read
+            << " read failures, " << failed_undist << " undistort failures, " << elapsed_ms
+            << " ms total";
 
-  if (wrote == 0) { LOG(ERROR) << "No images were successfully undistorted"; return 1; }
+  if (wrote == 0) {
+    LOG(ERROR) << "No images were successfully undistorted";
+    return 1;
+  }
 
   // ── 8. Write COLMAP sparse files (binary default; --text for .txt) ─────────
   auto remove_sparse_files = [&](std::initializer_list<const char*> names) {
@@ -906,13 +1074,15 @@ int main(int argc, char* argv[]) {
     remove_sparse_files({"cameras.bin", "images.bin", "points3D.bin"});
     if (!write_colmap_sparse(sparse_dir.string(), tasks, poses.cameras, poses,
                              track_store ? track_store.get() : nullptr, features_dir)) {
-      LOG(ERROR) << "Failed to write COLMAP text files"; return 1;
+      LOG(ERROR) << "Failed to write COLMAP text files";
+      return 1;
     }
   } else {
     remove_sparse_files({"cameras.txt", "images.txt", "points3D.txt"});
     if (!write_colmap_binary(sparse_dir.string(), tasks, poses.cameras, poses,
                              track_store ? track_store.get() : nullptr, features_dir)) {
-      LOG(ERROR) << "Failed to write COLMAP binary files"; return 1;
+      LOG(ERROR) << "Failed to write COLMAP binary files";
+      return 1;
     }
   }
 

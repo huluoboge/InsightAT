@@ -282,6 +282,22 @@ public:
             }
         }
     }
+    struct OptionInfo {
+      char c;
+      std::string name;
+      std::string documentation;
+      bool is_switch;
+      bool used;
+    };
+    /// List registered options and whether each was used.
+    std::vector<OptionInfo> options() const {
+      std::vector<OptionInfo> result;
+      for (const auto* opt : opts)
+        result.push_back({opt->c, opt->longName, opt->docString,
+                          dynamic_cast<const OptionSwitch*>(opt) != nullptr, opt->used});
+      return result;
+    }
+
     /// Was the option used in last parsing?
     bool used(char c) const
     {

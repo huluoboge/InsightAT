@@ -34,9 +34,11 @@
 #include <vector>
 
 #include "algorithm/io/idc_writer.h"
+#include "algorithm/modules/extraction/fisheye_feature_mask.h"
 #include "algorithm/modules/extraction/sift_gpu_extractor.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
+#include "fisheye_mask_cli.h"
 #include "task_queue/task_queue.hpp"
 
 namespace fs = std::filesystem;
@@ -139,6 +141,7 @@ int main(int argc, char* argv[]) {
   std::string input_file;
   std::string output_dir;
   std::string output_retrieval_dir; // Dual-output: retrieval features directory
+  std::string image_list_file;
 
   // SIFT-specific options
   int nfeatures = 10000;
@@ -156,6 +159,9 @@ int main(int argc, char* argv[]) {
   // Required arguments
   // ================================================================
   cmd.add(make_option('i', input_file, "input").doc("Input image list (JSON format)"));
+  cmd.add(make_option(0, image_list_file, "image-list")
+              .doc("Optional images_all.json with cameras. Enables fisheye imaging-circle "
+                   "masking. Independent runs without this flag keep the previous behavior."));
   cmd.add(
       make_option('o', output_dir, "output").doc("Output directory for matching .isat_feat files"));
 
@@ -353,6 +359,12 @@ int main(int argc, char* argv[]) {
   if (process_retrieval)
     fs::create_directories(output_retrieval_dir);
 
+  insight::tools::ProjectData mask_project;
+  const bool enable_fisheye_mask =
+      !image_list_file.empty() && insight::tools::load_mask_project(image_list_file, &mask_project);
+  if (!image_list_file.empty() && !enable_fisheye_mask)
+    return 1;
+
   // Load image list
   std::vector<ImageTask> image_tasks = loadImageList(input_file);
   int total_images = image_tasks.size();
@@ -442,7 +454,8 @@ int main(int argc, char* argv[]) {
     StageCurrent siftGPUStage(
         "SiftGPU", 1, GPU_QUEUE_SIZE,
         [&image_tasks, &extractor, &sift_params, &lowThreshold_sift_params, &sift_params_retrieval,
-         process_matching, process_retrieval, store_colors, &matching_used_low_peak](int index) {
+         process_matching, process_retrieval, store_colors, &matching_used_low_peak,
+         enable_fisheye_mask, &mask_project](int index) {
           auto& task = image_tasks[index];
           auto start = std::chrono::high_resolution_clock::now();
 
@@ -480,6 +493,23 @@ int main(int argc, char* argv[]) {
                 kp.s *= task.image_coord_scale_back;
               }
             }
+            if (enable_fisheye_mask) {
+              const insight::camera::Intrinsics* K = insight::tools::camera_for_image(
+                  mask_project, static_cast<int>(task.image_index));
+              if (!K)
+                K = insight::tools::camera_for_image(mask_project, task.index);
+              if (K) {
+                const size_t before = task.keypoints.size();
+                insight::modules::filter_sift_features(
+                    &task.keypoints, &task.descriptors, nullptr, &task.colors, *K, task.image_cols,
+                    task.image_rows);
+                num_features_matching = static_cast<int>(task.keypoints.size());
+                if (before != task.keypoints.size()) {
+                  LOG(INFO) << "Fisheye mask [" << index << "]: kept " << task.keypoints.size()
+                            << " / " << before << " matching features";
+                }
+              }
+            }
             task.image.release(); // Free original image memory
           }
 
@@ -501,6 +531,18 @@ int main(int argc, char* argv[]) {
                 kp.x *= task.image_retrieval_coord_scale_back;
                 kp.y *= task.image_retrieval_coord_scale_back;
                 kp.s *= task.image_retrieval_coord_scale_back;
+              }
+            }
+            if (enable_fisheye_mask) {
+              const insight::camera::Intrinsics* K = insight::tools::camera_for_image(
+                  mask_project, static_cast<int>(task.image_index));
+              if (!K)
+                K = insight::tools::camera_for_image(mask_project, task.index);
+              if (K) {
+                insight::modules::filter_sift_features(
+                    &task.keypoints_retrieval, &task.descriptors_retrieval, nullptr,
+                    &task.colors_retrieval, *K, task.image_cols, task.image_rows);
+                num_features_retrieval = static_cast<int>(task.keypoints_retrieval.size());
               }
             }
             task.image_retrieval.release(); // Free resized image memory

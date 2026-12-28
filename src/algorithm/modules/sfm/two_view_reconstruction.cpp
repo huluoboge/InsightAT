@@ -197,6 +197,70 @@ int decompose_essential(const Eigen::Matrix3d& E, const std::vector<Eigen::Vecto
   return best_count;
 }
 
+bool triangulate_bearings(const Eigen::Vector3d& b1,
+                          const Eigen::Vector3d& b2,
+                          const Eigen::Matrix3d& R,
+                          const Eigen::Vector3d& t,
+                          Eigen::Vector3d* point_cam1) {
+  if (!point_cam1 || !b1.allFinite() || !b2.allFinite() ||
+      !R.allFinite() || !t.allFinite() || b1.norm() < 1e-12 ||
+      b2.norm() < 1e-12)
+    return false;
+  const Eigen::Vector3d d1 = b1.normalized();
+  const Eigen::Vector3d d2 = (R.transpose() * b2).normalized();
+  const Eigen::Vector3d center2 = -R.transpose() * t;
+  const double cosine = d1.dot(d2);
+  const double denominator = 1.0 - cosine * cosine;
+  if (denominator < 1e-8)
+    return false;
+  // lambda1*d1 = center2 + lambda2*d2, solved in least squares.
+  const double c1 = d1.dot(center2);
+  const double c2 = d2.dot(center2);
+  const double lambda1 = (c1 - cosine * c2) / denominator;
+  const double lambda2 = (cosine * c1 - c2) / denominator;
+  if (lambda1 <= 1e-9 || lambda2 <= 1e-9)
+    return false;
+  const Eigen::Vector3d x1 = lambda1 * d1;
+  const Eigen::Vector3d x2 = center2 + lambda2 * d2;
+  *point_cam1 = 0.5 * (x1 + x2);
+  return point_cam1->allFinite();
+}
+
+int decompose_essential_bearings(
+    const Eigen::Matrix3d& E, const std::vector<Eigen::Vector3d>& b1,
+    const std::vector<Eigen::Vector3d>& b2, Eigen::Matrix3d& R_out,
+    Eigen::Vector3d& t_out) {
+  if (b1.size() != b2.size() || b1.empty() || !E.allFinite())
+    return 0;
+  Eigen::JacobiSVD<Eigen::Matrix3d> svd(E, Eigen::ComputeFullU | Eigen::ComputeFullV);
+  Eigen::Matrix3d U = svd.matrixU();
+  Eigen::Matrix3d V = svd.matrixV();
+  if (U.determinant() < 0.0) U.col(2) *= -1.0;
+  if (V.determinant() < 0.0) V.col(2) *= -1.0;
+  Eigen::Matrix3d W;
+  W << 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0;
+  const Eigen::Matrix3d rotations[] = {U * W * V.transpose(),
+                                       U * W.transpose() * V.transpose()};
+  const Eigen::Vector3d translations[] = {U.col(2), -U.col(2)};
+  int best_count = -1;
+  for (const auto& R : rotations) {
+    for (const auto& t : translations) {
+      int count = 0;
+      const size_t n_check = std::min<size_t>(b1.size(), 100);
+      for (size_t i = 0; i < n_check; ++i) {
+        Eigen::Vector3d point;
+        count += triangulate_bearings(b1[i], b2[i], R, t, &point);
+      }
+      if (count > best_count) {
+        best_count = count;
+        R_out = R;
+        t_out = t;
+      }
+    }
+  }
+  return std::max(0, best_count);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 4a. Degeneracy detection
 // ─────────────────────────────────────────────────────────────────────────────
@@ -316,6 +380,42 @@ StabilityMetrics compute_stability_metrics(const std::vector<Eigen::Vector3d>& p
   out.is_stable = (out.median_parallax_deg >= min_parallax_deg &&
                    out.median_depth_baseline >= min_depth_baseline &&
                    out.median_depth_baseline <= max_depth_baseline);
+  return out;
+}
+
+StabilityMetrics compute_spherical_stability_metrics(
+    const std::vector<Eigen::Vector3d>& points3d,
+    const Eigen::Matrix3d& R, const Eigen::Vector3d& t,
+    double min_parallax_deg, double min_depth_baseline,
+    double max_depth_baseline) {
+  StabilityMetrics out;
+  const double baseline = t.norm();
+  if (baseline <= 1e-12)
+    return out;
+  const Eigen::Vector3d center2 = -R.transpose() * t;
+  std::vector<double> angles, depths;
+  angles.reserve(points3d.size());
+  depths.reserve(points3d.size());
+  for (const auto& X : points3d) {
+    if (!X.allFinite() || X.norm() <= 1e-9 ||
+        (X - center2).norm() <= 1e-9)
+      continue;
+    const double cosine = std::clamp(
+        X.normalized().dot((X - center2).normalized()), -1.0, 1.0);
+    angles.push_back(RadToDeg(std::acos(cosine)));
+    depths.push_back(X.norm() / baseline);
+  }
+  out.num_valid = static_cast<int>(angles.size());
+  if (out.num_valid < 3)
+    return out;
+  const size_t mid = angles.size() / 2;
+  std::nth_element(angles.begin(), angles.begin() + mid, angles.end());
+  std::nth_element(depths.begin(), depths.begin() + mid, depths.end());
+  out.median_parallax_deg = angles[mid];
+  out.median_depth_baseline = depths[mid];
+  out.is_stable = out.median_parallax_deg >= min_parallax_deg &&
+                  out.median_depth_baseline >= min_depth_baseline &&
+                  out.median_depth_baseline <= max_depth_baseline;
   return out;
 }
 

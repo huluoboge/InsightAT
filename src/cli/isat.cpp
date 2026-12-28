@@ -15,6 +15,14 @@
 #include "cli_events.h"
 #include "cmdLine/cmdLine.h"
 #include "colmap_sparse_stats.h"
+#include "pipeline_strategy.h"
+
+#include <cstdio>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -71,9 +79,11 @@ json catalog_tools() {
       "isat", "Discover capabilities and inspect datasets, work dirs, and results",
       json::array(
           {arg_desc("command", "string", true,
-                    "catalog | describe | inspect-dataset | inspect-work | inspect-result")}),
+                    "catalog | describe | camera-schema | validate-camera | inspect-dataset | "
+                    "inspect-work | inspect-result")}),
       json::array({"paths"}), json::array({"ISAT_EVENT"}),
-      json::array({"catalog", "describe", "inspect.dataset", "inspect.work", "inspect.result"}),
+      json::array({"catalog", "describe", "camera.schema", "camera.validate", "inspect.dataset",
+                   "inspect.work", "inspect.result"}),
       json::array()));
   tools.push_back(tool_desc(
       "isat_sfm", "End-to-end sparse reconstruction driver",
@@ -87,12 +97,22 @@ json catalog_tools() {
                    arg_desc("--rebuild", "flag", false, "Clean pipeline outputs then rerun"),
                    arg_desc("--clean-from", "string", false, "features | matching | sfm"),
                    arg_desc("--dry-run", "flag", false, "Validate and print planned steps"),
-                   arg_desc("--params", "file", false, "JSON job file")}),
+                   arg_desc("--params", "file", false, "JSON job file"),
+                   arg_desc("--camera", "file", false,
+                            "Camera calibration JSON; selects the calibrated strategy"),
+                   arg_desc("--strategy", "string", false, "default | calibrated", "default"),
+                   arg_desc("--refine", "string", false,
+                            "off | on | record; default strategy: off, calibrated strategy: on"),
+                   arg_desc("--geometry-backend", "string", false,
+                            "auto | bearing-cuda | cpu | legacy-cuda", "auto"),
+                   arg_desc("--final-reregistration", "string", false, "off | record | on"),
+                   arg_desc("--high-precision-refinement", "string", false, "off | on"),
+                   arg_desc("--help-all", "flag", false, "Show all advanced options")}),
       json::array({"image directory or images_all.json"}),
       json::array({"ISAT_EVENT", "work directory"}),
       json::array({"pipeline.start", "progress", "step.start", "step.end", "pipeline.end"}),
-      json::array(
-          {"project.iat", "images_all.json", "incremental_sfm/", "logs/", "sfm_timing.json"})));
+      json::array({"project.iat", "images_all.json", "incremental_sfm/", "logs/", "sfm_timing.json",
+                   "pipeline_config.json", "result.json"})));
   tools.push_back(
       tool_desc("isat_project", "Create and inspect project.iat and AT task snapshots",
                 json::array({arg_desc("subcommand", "string", true,
@@ -167,6 +187,145 @@ json catalog_tools() {
   tools.push_back(tool_desc("isat_train_vlad", "Train a VLAD codebook", json::array(),
                             json::array({"images"}), json::array({"ISAT_EVENT"}), json::array(),
                             json::array()));
+  tools.push_back(tool_desc(
+      "isat_export_pinhole_tiles", "Export fisheye images as overlapping pinhole tiles",
+      json::array({arg_desc("-p", "file", true, "images_all.json"),
+                   arg_desc("-t", "file", true, "Reconstruction tracks"),
+                   arg_desc("-j", "file", true, "poses.json"),
+                   arg_desc("-o", "dir", true, "Output directory")}),
+      json::array({"images_all.json", "poses.json", "tracks"}), json::array({"ISAT_EVENT"}),
+      json::array(), json::array({"incremental_sfm/pinhole_tiles/"})));
+  tools.push_back(tool_desc("isat_twoview", "Estimate two-view geometry", json::array(),
+                            json::array({"matches"}), json::array({"ISAT_EVENT"}), json::array(),
+                            json::array()));
+  tools.push_back(tool_desc("isat_calibrate", "Camera calibration utilities", json::array(),
+                            json::array({"images"}), json::array({"ISAT_EVENT"}), json::array(),
+                            json::array()));
+
+  auto add_args = [&](const std::string& name, const json& args) {
+    for (auto& tool : tools)
+      if (tool["name"] == name)
+        for (const auto& a : args)
+          tool["args"].push_back(a);
+  };
+  add_args(
+      "isat_geo",
+      json::array({arg_desc("--calibrated-pinhole", "flag", false,
+                            "Calibrated Brown essential-matrix geometry"),
+                   arg_desc("--calibrated-mixed", "flag", false,
+                            "Calibrated Brown, fisheye, and mixed essential-matrix geometry")}));
+  add_args("isat_geo_cuda", json::array({arg_desc("--calibrated-pinhole", "flag", false,
+                                                  "Original CUDA calibrated pinhole geometry"),
+                                         arg_desc("--bearing-cuda", "flag", false,
+                                                  "CUDA bearing-vector geometry")}));
+  add_args(
+      "isat_retrieval_match",
+      json::array({arg_desc("--calibrated-pinhole", "flag", false, "Calibrated pinhole geometry"),
+                   arg_desc("--calibrated-mixed", "flag", false, "CPU calibrated mixed geometry"),
+                   arg_desc("--bearing-cuda", "flag", false, "CUDA bearing-vector geometry")}));
+  add_args(
+      "isat_tracks",
+      json::array(
+          {arg_desc("--hierarchical-uf", "flag", false, "Build hierarchical tracks"),
+           arg_desc("--calibrated-tracks", "flag", false, "Build calibrated hierarchical tracks"),
+           arg_desc("--pinhole-direct-match", "flag", false, "Build direct-match pinhole tracks"),
+           arg_desc("--verified-matches-only", "flag", false,
+                    "Rebuild only the verified match graph")}));
+  add_args(
+      "isat_seed_eval",
+      json::array(
+          {arg_desc("--calibrated-tracks", "flag", false, "Use calibrated direct-match selection"),
+           arg_desc("--logical-tracks", "flag", false, "Split and merge logical tracks")}));
+  add_args(
+      "isat_incremental_sfm",
+      json::array(
+          {arg_desc("--track-mode", "string", false, "prebuilt | incremental", "prebuilt"),
+           arg_desc("--calibrated-tracks", "flag", false, "Use calibrated direct-match selection"),
+           arg_desc("--logical-tracks", "flag", false, "Split and merge logical tracks"),
+           arg_desc("--pinhole-direct-match", "flag", false, "Use pinhole direct-match selection"),
+           arg_desc("--final-reregistration", "string", false, "off | record | on", "off"),
+           arg_desc("--high-precision-refinement", "string", false, "off | on", "off"),
+           arg_desc("--final-refinement-resume", "dir", false, "Checkpoint or previous output"),
+           arg_desc("--final-refinement-auto-intrinsics", "string", false,
+                    "Optimize automatically estimated intrinsics in final refinement", "off")}));
+  for (auto& tool : tools)
+    if (tool["name"] == "isat_sfm")
+      tool["capabilities"] = insight::tools::pipeline_capabilities();
+  return tools;
+}
+
+fs::path g_executable;
+
+json pipeline_cli_options() {
+  fs::path dir = g_executable.parent_path();
+#ifdef _WIN32
+  fs::path binary = dir / "isat_sfm.exe";
+#else
+  fs::path binary = dir / "isat_sfm";
+#endif
+  if (!fs::exists(binary))
+    return json::array();
+#ifdef _WIN32
+  const std::string command = "\"\"" + binary.string() + "\" --describe-options\"";
+  FILE* pipe = _popen(command.c_str(), "r");
+#else
+  std::string quoted = "'";
+  for (char c : binary.string()) {
+    if (c == '\'')
+      quoted += "'\\''";
+    else
+      quoted += c;
+  }
+  quoted += "'";
+  const std::string command = quoted + " --describe-options 2>/dev/null";
+  FILE* pipe = popen(command.c_str(), "r");
+#endif
+  if (!pipe)
+    return json::array();
+  std::string output;
+  char buffer[4096];
+  while (fgets(buffer, sizeof(buffer), pipe))
+    output += buffer;
+#ifdef _WIN32
+  _pclose(pipe);
+#else
+  pclose(pipe);
+#endif
+  std::istringstream in(output);
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.compare(0, 11, "ISAT_EVENT ") == 0) {
+      try {
+        const json event = json::parse(line.substr(11));
+        return event.at("data").at("options");
+      } catch (...) {
+      }
+    }
+  }
+  return json::array();
+}
+
+json catalog_with_cli() {
+  json tools = catalog_tools();
+  const json options = pipeline_cli_options();
+  for (auto& tool : tools) {
+    if (tool["name"] != "isat_sfm")
+      continue;
+    std::set<std::string> known;
+    for (const auto& arg : tool["args"]) {
+      std::string name = arg.value("name", "");
+      const auto slash = name.find('/');
+      if (slash != std::string::npos)
+        name = name.substr(slash + 1);
+      known.insert(name);
+    }
+    for (const auto& option : options) {
+      const std::string name = "--" + option.value("name", "");
+      if (!known.count(name))
+        tool["args"].push_back(
+            arg_desc(name, option.value("type", "value"), false, option.value("summary", "")));
+    }
+  }
   return tools;
 }
 
@@ -207,10 +366,11 @@ bool dir_has_files(const fs::path& dir, const std::string& suffix) {
 }
 
 int run_catalog() {
-  json tools = catalog_tools();
+  json tools = catalog_with_cli();
   print_event(make_event("catalog", true,
                          {{"version", INSIGHTAT_VERSION},
                           {"tools", tools},
+                          {"pipeline", insight::tools::pipeline_capabilities()},
                           {"event_prefix", "ISAT_EVENT "},
                           {"help", "Human --help stays on stdout. Agents use catalog/describe."}}));
   return kExitOk;
@@ -221,7 +381,7 @@ int run_describe(const std::string& name) {
     std::cerr << "Error: describe requires a tool name\n";
     return kExitUsage;
   }
-  for (const auto& tool : catalog_tools()) {
+  for (const auto& tool : catalog_with_cli()) {
     if (tool.value("name", "") == name) {
       print_event(make_event("describe", true, tool));
       return kExitOk;
@@ -284,15 +444,99 @@ int run_inspect_dataset(int argc, char* argv[]) {
   for (const auto& kv : ext_counts)
     counts[kv.first] = kv.second;
 
+  json groups = json::array();
+  try {
+    const auto scanned =
+        insight::tools::scan_pipeline_images(root, ".jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp");
+    for (const auto& group : scanned) {
+      std::map<std::pair<int, int>, int> resolutions;
+      int unreadable = 0;
+      for (const auto& image : group.images) {
+        int width = 0, height = 0;
+        if (insight::tools::image_dimensions(image, &width, &height))
+          ++resolutions[{width, height}];
+        else
+          ++unreadable;
+      }
+      json sizes = json::array();
+      for (const auto& r : resolutions)
+        sizes.push_back(
+            {{"width", r.first.first}, {"height", r.first.second}, {"count", r.second}});
+      groups.push_back({{"images", group.relative},
+                        {"image_count", group.images.size()},
+                        {"resolutions", sizes},
+                        {"unreadable", unreadable}});
+    }
+  } catch (const std::exception& e) {
+    print_event(
+        make_event("inspect.dataset", false, {{"input", input_dir}}, e.what(), "read_failed"));
+    return kExitRun;
+  }
+
   const bool ok = images > 0;
   print_event(make_event("inspect.dataset", ok,
                          {{"input", fs::absolute(root).string()},
                           {"images", images},
                           {"other_files", other_files},
                           {"extensions", counts},
+                          {"groups", groups},
                           {"suspicious", suspicious}},
                          ok ? "" : "no images found", ok ? "" : "no_images"));
   return ok ? kExitOk : kExitRun;
+}
+
+int run_validate_camera(int argc, char* argv[]) {
+  CmdLine cmd("Validate a camera calibration file against an image directory");
+  std::string input_dir, camera_file, work_dir;
+  std::string extensions = ".jpg,.tif,.png";
+  cmd.add(make_option('i', input_dir, "input").doc("Image directory"));
+  cmd.add(make_option(0, camera_file, "camera").doc("Camera calibration JSON"));
+  cmd.add(make_option('w', work_dir, "work").doc("Existing work directory"));
+  cmd.add(make_option(0, extensions, "ext").doc("Image extensions"));
+  cmd.add(make_switch('h', "help").doc("Show help"));
+  try {
+    cmd.process(argc, argv);
+  } catch (const std::string& s) {
+    std::cerr << "Error: " << s << "\n";
+    return kExitUsage;
+  }
+  if (cmd.checkHelp(argv[0]))
+    return kExitOk;
+  if (camera_file.empty() || (input_dir.empty() == work_dir.empty())) {
+    std::cerr << "Error: --camera and exactly one of --input or --work are required\n";
+    return kExitUsage;
+  }
+  try {
+    const json document =
+        insight::tools::validate_camera_document(insight::tools::read_json_strict(camera_file));
+    json groups = json::array();
+    if (!input_dir.empty()) {
+      groups = insight::tools::validate_camera_for_input(document, input_dir, extensions);
+    } else {
+      const json project = insight::tools::read_json_strict(fs::path(work_dir) / "images_all.json");
+      insight::tools::apply_camera_to_project(project, document, fs::path(), extensions);
+    }
+    std::vector<insight::camera::Intrinsics> cameras;
+    for (const auto& c : document["cameras"])
+      cameras.push_back(insight::tools::camera_from_public_json(c));
+    bool calibrated = true;
+    for (const auto& c : cameras)
+      calibrated = calibrated && insight::tools::camera_model_supports(
+                                     insight::camera::camera_model_name(c.model), "calibrated");
+    print_event(
+        make_event("camera.validate", true,
+                   {{"valid", true},
+                    {"camera", document},
+                    {"groups", groups},
+                    {"distortion_convention", "opencv"},
+                    {"supported_strategies", calibrated ? json::array({"default", "calibrated"})
+                                                        : json::array({"default"})}}));
+    return kExitOk;
+  } catch (const std::exception& e) {
+    print_event(
+        make_event("camera.validate", false, {{"valid", false}}, e.what(), "invalid_camera"));
+    return kExitUsage;
+  }
 }
 
 int run_inspect_work(int argc, char* argv[]) {
@@ -321,11 +565,34 @@ int run_inspect_work(int argc, char* argv[]) {
 
   const bool has_project = fs::exists(work / "project.iat");
   const bool has_images = fs::exists(work / "images_all.json");
-  const bool has_feat = dir_has_files(work / "feat", ".isat_feat");
-  const bool has_match = fs::exists(work / "geo" / "pairs.json") || fs::exists(work / "match");
-  const bool has_tracks = fs::exists(work / "tracks" / "tracks.isat_tracks");
-  const bool has_sfm = fs::exists(work / "incremental_sfm" / "poses.json") ||
-                       fs::is_directory(work / "incremental_sfm" / "colmap" / "sparse" / "0");
+  std::set<std::string> stale;
+  try {
+    stale = insight::tools::stale_pipeline_steps(work);
+  } catch (const std::exception& e) {
+    print_event(make_event("inspect.work", false, {{"work", work_dir}}, e.what(), "invalid_state"));
+    return kExitRun;
+  }
+  const bool stale_reconstruction = insight::tools::reconstruction_is_stale(stale);
+  const bool has_feat = !stale.count("create") && !stale.count("extract") &&
+                        dir_has_files(work / "feat", ".isat_feat");
+  const bool match_stale = stale.count("create") || stale.count("extract") || stale.count("match");
+  const bool has_match =
+      !match_stale && (fs::exists(work / "geo" / "pairs.json") || fs::exists(work / "match"));
+  const fs::path sfm_dir = insight::tools::reconstruction_directory(work);
+  const bool incremental = sfm_dir == work / "incremental_tracks" / "incremental_sfm";
+  const fs::path tracks_dir =
+      incremental ? work / "incremental_tracks" / "tracks" : work / "tracks";
+  const bool tracks_stale = match_stale || stale.count("tracks");
+  const bool has_tracks = !tracks_stale && fs::exists(tracks_dir / "tracks.isat_tracks");
+  const bool has_sfm =
+      !stale_reconstruction &&
+      (fs::exists(sfm_dir / "poses.json") || fs::is_directory(sfm_dir / "colmap" / "sparse" / "0"));
+  const json config = read_json_file(work / "pipeline_config.json");
+  const json result = read_json_file(work / "result.json");
+  const json report = stale_reconstruction
+                          ? json(nullptr)
+                          : read_json_file(sfm_dir / "final_refinement" / "report.json");
+  const fs::path checkpoint = sfm_dir / "final_refinement" / "checkpoint";
 
   json current = read_json_file(work / "logs" / "current.json");
   std::string run_id;
@@ -354,6 +621,11 @@ int run_inspect_work(int argc, char* argv[]) {
     fix_source = "insightat-simple-project.json";
   }
 
+  if (config.is_object() && config.contains("fix_intrinsics")) {
+    fix_intrinsics = config.value("fix_intrinsics", false);
+    fix_source = "pipeline_config.json";
+  }
+
   std::string resume_from = "create";
   if (has_sfm)
     resume_from = "";
@@ -363,34 +635,88 @@ int run_inspect_work(int argc, char* argv[]) {
     resume_from = "tracks";
   else if (has_feat)
     resume_from = "match";
+  else if (stale.count("create"))
+    resume_from = "create";
   else if (has_images)
     resume_from = "extract";
   else if (has_project)
     resume_from = "create";
 
-  print_event(make_event("inspect.work", true,
-                         {{"work", fs::absolute(work).string()},
-                          {"has_project", has_project},
-                          {"has_images_all", has_images},
-                          {"stages",
-                           {{"features", has_feat},
-                            {"matching", has_match},
-                            {"tracks", has_tracks},
-                            {"incremental_sfm", has_sfm}}},
-                          {"run_id", run_id},
-                          {"log_dir", log_dir},
-                          {"can_resume", has_images && !has_sfm},
-                          {"resume_from", resume_from},
-                          {"fix_intrinsics", fix_intrinsics},
-                          {"fix_intrinsics_source", fix_source},
-                          {"gui_sidecar", fs::exists(work / "insightat-simple-project.json")}}));
+  json resumable = json::array();
+  if (has_images) {
+    if (stale.count("create"))
+      resumable.push_back("create");
+    else if (stale.count("extract"))
+      resumable.push_back("extract");
+    if (has_feat)
+      resumable.push_back("match");
+    if (!match_stale && fs::exists(work / "geo" / "pairs.json"))
+      resumable.push_back("tracks");
+    if (has_tracks) {
+      resumable.push_back("seed_eval");
+      resumable.push_back("incremental_sfm");
+    }
+    if (!incremental && !tracks_stale && !stale.count("incremental_sfm") &&
+        (fs::exists(sfm_dir / "poses.json") || fs::exists(checkpoint / "checkpoint.json")))
+      resumable.push_back("final_refinement");
+    if (has_sfm)
+      resumable.push_back("undistort");
+  }
+  std::string post_status = "not_started";
+  if (stale_reconstruction)
+    post_status = "stale";
+  else if (report.is_object())
+    post_status = "completed";
+  else if (fs::exists(checkpoint / "checkpoint.json"))
+    post_status = "checkpoint_saved";
+
+  json data = {{"work", fs::absolute(work).string()},
+               {"has_project", has_project},
+               {"has_images_all", has_images},
+               {"stages",
+                {{"features", has_feat},
+                 {"matching", has_match},
+                 {"tracks", has_tracks},
+                 {"incremental_sfm", has_sfm},
+                 {"final_refinement", report.is_object()}}},
+               {"run_id", run_id},
+               {"log_dir", log_dir},
+               {"can_resume", has_images && !has_sfm},
+               {"resume_from", resume_from},
+               {"resumable_steps", resumable},
+               {"fix_intrinsics", fix_intrinsics},
+               {"fix_intrinsics_source", fix_source},
+               {"gui_sidecar", fs::exists(work / "insightat-simple-project.json")},
+               {"strategy", config.is_object() ? config.value("strategy", "default") : "default"},
+               {"camera_source", config.is_object() ? config.value("camera_source", "") : ""},
+               {"pipeline_config", config},
+               {"reconstruction_directory", sfm_dir.lexically_relative(work).generic_string()},
+               {"checkpoint", !stale_reconstruction && fs::exists(checkpoint / "checkpoint.json")
+                                  ? checkpoint.string()
+                                  : ""},
+               {"postprocessing_status", post_status},
+               {"postprocessing", insight::tools::postprocessing_summary(report)},
+               {"result_status", result.is_object() ? result.value("status", "") : ""}};
+  if (!stale.empty()) {
+    data["stale_steps"] = stale;
+    if (stale_reconstruction && data["result_status"] == "completed")
+      data["result_status"] = "partial";
+  }
+  print_event(make_event("inspect.work", true, data));
   return kExitOk;
 }
 
 int run_inspect_result(int argc, char* argv[]) {
   CmdLine cmd("Inspect reconstruction result without opening the Viewer");
   std::string work_dir;
+  std::string image_filter;
+  int limit = 100;
+  int offset = 0;
   cmd.add(make_option('w', work_dir, "work").doc("Work directory"));
+  cmd.add(make_option(0, image_filter, "images")
+              .doc("List images: all, registered, unregistered, or flagged"));
+  cmd.add(make_option(0, limit, "limit").doc("Maximum images per page (default: 100)"));
+  cmd.add(make_option(0, offset, "offset").doc("Number of matching images to skip"));
   cmd.add(make_switch('h', "help").doc("Show help"));
   try {
     cmd.process(argc, argv);
@@ -404,10 +730,56 @@ int run_inspect_result(int argc, char* argv[]) {
     std::cerr << "Error: --work is required\n";
     return kExitUsage;
   }
+  if ((cmd.used("images") && image_filter != "all" && image_filter != "registered" &&
+       image_filter != "unregistered" && image_filter != "flagged") ||
+      limit < 1 || offset < 0) {
+    std::cerr << "Error: --images must be all, registered, unregistered, or flagged; "
+                 "--limit must be > 0 and --offset must be >= 0\n";
+    return kExitUsage;
+  }
   const fs::path work(work_dir);
   if (!fs::is_directory(work)) {
     print_event(make_event("inspect.result", false, {{"work", work_dir}}, "work is not a directory",
                            "not_directory"));
+    return kExitRun;
+  }
+
+  try {
+    const auto stale = insight::tools::stale_pipeline_steps(work);
+    if (insight::tools::reconstruction_is_stale(stale)) {
+      json manifest = read_json_file(work / "result.json");
+      std::string status = "partial";
+      std::string code, error;
+      if (manifest.is_object()) {
+        const std::string previous = manifest.value("status", "");
+        if (previous == "failed" || previous == "running")
+          status = previous;
+        code = manifest.value("code", "");
+        error = manifest.value("error", "");
+      }
+      json config = read_json_file(work / "pipeline_config.json");
+      if (!config.is_object())
+        config = {{"strategy", "default"}, {"geometry_backend", "default"}};
+      json data = insight::tools::build_pipeline_result(
+          work, insight::tools::reconstruction_directory(work), config,
+          manifest.is_object() ? manifest.value("run_id", "") : "", status, code, error,
+          json::array());
+      data["work"] = fs::absolute(work).string();
+      data["unregistered_count"] = data["unregistered_images"].size();
+      data["model_path"] = "";
+      data["poses_path"] = "";
+      if (manifest.is_object() && manifest.contains("failed_step"))
+        data["failed_step"] = manifest["failed_step"];
+      if (cmd.used("images") || cmd.used("limit") || cmd.used("offset"))
+        data["images"] = json::array();
+      print_event(make_event("inspect.result", false, data,
+                             "reconstruction is stale; rerun the stale pipeline stages",
+                             "result_stale"));
+      return kExitRun;
+    }
+  } catch (const std::exception& e) {
+    print_event(
+        make_event("inspect.result", false, {{"work", work_dir}}, e.what(), "invalid_state"));
     return kExitRun;
   }
 
@@ -420,7 +792,8 @@ int run_inspect_result(int argc, char* argv[]) {
       input_paths.push_back(img.value("path", ""));
   }
 
-  const fs::path poses_path = work / "incremental_sfm" / "poses.json";
+  const fs::path sfm_dir = insight::tools::reconstruction_directory(work);
+  const fs::path poses_path = sfm_dir / "poses.json";
   json poses = read_json_file(poses_path);
   std::set<int> registered_idx;
   if (poses.is_object() && poses.contains("poses") && poses["poses"].is_array()) {
@@ -430,7 +803,7 @@ int run_inspect_result(int argc, char* argv[]) {
     }
   }
 
-  const fs::path model_dir = work / "incremental_sfm" / "colmap" / "sparse" / "0";
+  const fs::path model_dir = sfm_dir / "colmap" / "sparse" / "0";
   insight::tools::ColmapSparseStats model;
   if (fs::is_directory(model_dir))
     model = insight::tools::read_colmap_sparse_stats(model_dir.string());
@@ -440,7 +813,7 @@ int run_inspect_result(int argc, char* argv[]) {
     registered = model.registered_images;
   int points = model.ok ? model.points3d : 0;
   if (points == 0) {
-    const fs::path bundle = work / "incremental_sfm" / "bundler" / "bundle.out";
+    const fs::path bundle = sfm_dir / "bundler" / "bundle.out";
     std::ifstream in(bundle);
     std::string line1, line2;
     if (in && std::getline(in, line1) && std::getline(in, line2)) {
@@ -498,6 +871,82 @@ int run_inspect_result(int argc, char* argv[]) {
   if (!model.ok && fs::is_directory(model_dir))
     data["model_error"] = model.error;
 
+  try {
+    json manifest = read_json_file(work / "result.json");
+    if (!manifest.is_object() || manifest.value("status", "") == "running") {
+      json config = read_json_file(work / "pipeline_config.json");
+      if (!config.is_object())
+        config = {{"strategy", "default"}, {"geometry_backend", "default"}};
+      const std::string status =
+          manifest.is_object() ? "running" : (artifacts_ok ? "completed" : "partial");
+      manifest = insight::tools::build_pipeline_result(work, sfm_dir, config, "", status, "", "",
+                                                       json::array());
+    }
+    for (const char* key :
+         {"status", "strategy", "geometry_backend", "cameras", "postprocessing", "artifacts",
+          "warnings", "distortion_convention", "pose_convention", "scale"})
+      if (manifest.contains(key))
+        data[key] = manifest[key];
+    for (const char* key : {"code", "error", "failed_step"})
+      if (manifest.contains(key))
+        data[key] = manifest[key];
+    if (model.ok)
+      data["sparse_points"] = model.points3d;
+
+    if (cmd.used("images") || cmd.used("limit") || cmd.used("offset")) {
+      if (image_filter.empty())
+        image_filter = "all";
+      std::map<int, json> flagged;
+      const json report = read_json_file(sfm_dir / "final_refinement" / "report.json");
+      if (report.is_object() && report.contains("detection_initial") &&
+          report["detection_initial"].is_object()) {
+        for (const auto& item : report["detection_initial"].value("images", json::array()))
+          if (item.value("marked", false))
+            flagged[item.value("image", -1)] = item;
+      }
+      std::map<int, json> pose_by_image;
+      if (poses.is_object())
+        for (const auto& pose : poses.value("poses", json::array()))
+          pose_by_image[pose.value("image_index", -1)] = pose;
+
+      json page = json::array();
+      int total = 0;
+      for (int i = 0; i < input_images; ++i) {
+        const bool is_registered = registered_idx.count(i) > 0;
+        const bool is_flagged = flagged.count(i) > 0;
+        if ((image_filter == "registered" && !is_registered) ||
+            (image_filter == "unregistered" && is_registered) ||
+            (image_filter == "flagged" && !is_flagged))
+          continue;
+        if (total >= offset && static_cast<int>(page.size()) < limit) {
+          json entry = {{"image_index", i},
+                        {"path", input_paths[static_cast<size_t>(i)]},
+                        {"registered", is_registered},
+                        {"flagged", is_flagged}};
+          if (is_registered) {
+            const auto& pose = pose_by_image[i];
+            for (const char* key : {"R", "C", "camera_index"})
+              if (pose.contains(key))
+                entry[key] = pose[key];
+          }
+          if (is_flagged)
+            entry["detection"] = flagged[i];
+          page.push_back(std::move(entry));
+        }
+        ++total;
+      }
+      data["images"] = page;
+      data["pagination"] = {{"filter", image_filter},
+                            {"offset", offset},
+                            {"limit", limit},
+                            {"total", total},
+                            {"has_more", offset + static_cast<int>(page.size()) < total}};
+    }
+  } catch (const std::exception& e) {
+    print_event(make_event("inspect.result", false, data, e.what(), "invalid_result"));
+    return kExitRun;
+  }
+
   print_event(make_event("inspect.result", ok, data,
                          ok ? "" : "reconstruction artifacts missing or empty",
                          ok ? "" : "result_incomplete"));
@@ -511,9 +960,12 @@ void print_top_help() {
              "  isat --version\n"
              "  isat catalog\n"
              "  isat describe <tool>\n"
+             "  isat camera-schema\n"
+             "  isat validate-camera --input DIR --camera FILE\n"
              "  isat inspect-dataset --input DIR\n"
              "  isat inspect-work --work DIR\n"
-             "  isat inspect-result --work DIR\n\n"
+             "  isat inspect-result --work DIR [--images all|registered|unregistered|flagged]\n"
+             "                      [--limit 100] [--offset 0]\n\n"
              "catalog, describe, and inspect-* write ISAT_EVENT lines on stdout.\n"
              "--help and --version print human text on stdout.\n");
 }
@@ -537,6 +989,36 @@ int main(int argc, char* argv[]) {
     std::cout << "isat " << INSIGHTAT_VERSION << "\n";
     return kExitOk;
   }
+  g_executable = fs::absolute(fs::path(argv[0]));
+#ifdef _WIN32
+  {
+    wchar_t buffer[32768];
+    const DWORD n = GetModuleFileNameW(nullptr, buffer, 32768);
+    if (n > 0 && n < 32768)
+      g_executable = fs::path(buffer);
+  }
+#else
+  {
+    std::error_code ec;
+    const fs::path self = fs::read_symlink("/proc/self/exe", ec);
+    if (!ec)
+      g_executable = self;
+  }
+#endif
+  if (cmd == "camera-schema") {
+    if (argc > 2 && (std::string(argv[2]) == "--help" || std::string(argv[2]) == "-h")) {
+      print_help("Usage: isat camera-schema\n");
+      return kExitOk;
+    }
+    if (argc > 2) {
+      std::cerr << "Error: camera-schema takes no arguments\n";
+      return kExitUsage;
+    }
+    print_event(make_event("camera.schema", true, insight::tools::camera_schema()));
+    return kExitOk;
+  }
+  if (cmd == "validate-camera")
+    return run_validate_camera(argc - 1, argv + 1);
   if (cmd == "catalog")
     return run_catalog();
   if (cmd == "describe")

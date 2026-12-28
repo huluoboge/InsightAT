@@ -1,0 +1,303 @@
+original_path_relative_to_experiment_root,bytes,reason
+dual-track-out-20261226/bin/isat_incremental_sfm_0ee5870,18010848,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/bin/isat_incremental_sfm_589b93d,18004864,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/bin/isat_incremental_sfm_8c6f77c,18010760,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/bin/isat_incremental_sfm_baseline,17627208,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/bin/isat_incremental_sfm_dev2,17941536,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/bin/isat_incremental_sfm_dev3,17942912,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/bin/isat_incremental_sfm_refine_dev,18010760,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/bin/isat_incremental_sfm_v1,18004864,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/bin/phase1,17723856,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/bin/phase2,17743032,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/eval/__pycache__/,,directory excluded
+dual-track-out-20261226/eval/decomp,41200,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/phase1-init/sfm/colmap/,,directory excluded
+dual-track-out-20261226/phase1-init/sfm/tracks.isat_tracks,37601804,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/phase1-shared/sfm/colmap/,,directory excluded
+dual-track-out-20261226/phase1-shared/sfm/tracks.isat_tracks,37602126,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room1-diag-B/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room1-diag-B/sfm/tracks.isat_tracks,961351,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room1-full-A/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room1-full-A/sfm/tracks.isat_tracks,21563501,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room1-full-B/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room1-full-B/sfm/tracks.isat_tracks,33700119,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room1-full-B3-4/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room1-full-B3-4/sfm/tracks.isat_tracks,34171373,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-diag-A/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-diag-A/sfm/tracks.isat_tracks,37043299,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-diag-B/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-diag-B/sfm/tracks.isat_tracks,348770,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-diag-B-refine/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-diag-B-refine/sfm/tracks.isat_tracks,7504781,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-diag-B3/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-diag-B3/sfm/tracks.isat_tracks,446904,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-diag-B4/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-diag-B4/sfm/tracks.isat_tracks,752577,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-full-A/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-full-A/sfm/tracks.isat_tracks,20645936,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-full-A-589b93d/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-full-A-589b93d/sfm/tracks.isat_tracks,22090537,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-full-B/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-full-B/sfm/tracks.isat_tracks,33483860,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-full-B-default/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-full-B-default/sfm/tracks.isat_tracks,32330830,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-full-B3-4/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-full-B3-4/sfm/tracks.isat_tracks,33950555,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-A/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-A/sfm/tracks.isat_tracks,36608413,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-A-R/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-A-R/sfm/tracks.isat_tracks,36739854,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-A-seed2/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-A-seed2/sfm/tracks.isat_tracks,36353527,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-A-seed3/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-A-seed3/sfm/tracks.isat_tracks,36630720,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-B/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-B/sfm/tracks.isat_tracks,2460100,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-B-R/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-B-R/sfm/tracks.isat_tracks,3420212,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-B-default/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-B-default/sfm/tracks.isat_tracks,2432522,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-B-seed2/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-B-seed2/sfm/tracks.isat_tracks,3272531,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-B-seed3/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-B-seed3/sfm/tracks.isat_tracks,1891012,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-B1/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-B1/sfm/tracks.isat_tracks,3395290,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-B2-1/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-B2-1/sfm/tracks.isat_tracks,2916312,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-B2-2/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-B2-2/sfm/tracks.isat_tracks,3001881,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-B3/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-B3/sfm/tracks.isat_tracks,3146558,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-s250-B3-4/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-s250-B3-4/sfm/tracks.isat_tracks,3487427,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-short-A-dev30/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-short-A-dev30/sfm/tracks.isat_tracks,37367819,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-short-A0/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-short-A0/sfm/tracks.isat_tracks,35951957,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-short-A0-repeat/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-short-A0-repeat/sfm/tracks.isat_tracks,35626712,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-short-B-dev1/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-short-B-dev1/sfm/tracks.isat_tracks,626996,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-short-B-dev2/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-short-B-dev2/sfm/tracks.isat_tracks,627079,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-short-B-dev3/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-short-B-dev3/sfm/tracks.isat_tracks,444387,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-short-B-devpixel/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-short-B-devpixel/sfm/tracks.isat_tracks,425940,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-short-phase1/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-short-phase1/sfm/tracks.isat_tracks,36625297,"dataset, reconstruction, or compiled file"
+dual-track-out-20261226/room2-short-phase2/sfm/colmap/,,directory excluded
+dual-track-out-20261226/room2-short-phase2/sfm/tracks.isat_tracks,36603070,"dataset, reconstruction, or compiled file"
+room2-prebuilt-diag-20261227/diagnostic-build/isat_diag_sfm,18010752,"dataset, reconstruction, or compiled file"
+room2-prebuilt-diag-20261227/room2-no-obs-cap/sfm/colmap/,,directory excluded
+room2-prebuilt-diag-20261227/room2-no-obs-cap/sfm/tracks.isat_tracks,36596112,"dataset, reconstruction, or compiled file"
+room2-prebuilt-diag-20261227/room2-no-sampling/sfm/colmap/,,directory excluded
+room2-prebuilt-diag-20261227/room2-no-sampling/sfm/tracks.isat_tracks,36456463,"dataset, reconstruction, or compiled file"
+room2-prebuilt-diag-20261227/room2-no-track-sampling/sfm/colmap/,,directory excluded
+room2-prebuilt-diag-20261227/room2-no-track-sampling/sfm/tracks.isat_tracks,36620200,"dataset, reconstruction, or compiled file"
+room2-prebuilt-diag-20261227/room2-s250/sfm/colmap/,,directory excluded
+room2-prebuilt-diag-20261227/room2-s250/sfm/tracks.isat_tracks,36244318,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/isat_cause_sfm,18017376,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/isat_cause_sfm_v1,18017432,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/altpair-557-1562-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/altpair-557-1562-250/sfm/tracks.isat_tracks,36902378,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/altpair-557-1562-250-repeat/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/altpair-557-1562-250-repeat/sfm/tracks.isat_tracks,36902378,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/baseline-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/baseline-250/sfm/tracks.isat_tracks,36187032,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/baseline-repeat-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/baseline-repeat-250/sfm/tracks.isat_tracks,36289410,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/defer-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/defer-250/sfm/tracks.isat_tracks,36738147,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/defer-repeat-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/defer-repeat-250/sfm/tracks.isat_tracks,36713290,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/geo-4/geo/,,directory excluded
+room2-error-cause-20261227/geo-4/room.isat_cg,1873607508,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/geo-4/room.isat_tracks,950179545,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/geo-sample/16/geo/,,directory excluded
+room2-error-cause-20261227/geo-sample/2/geo/,,directory excluded
+room2-error-cause-20261227/geo-sample/4/geo/,,directory excluded
+room2-error-cause-20261227/geo-sample/8/geo/,,directory excluded
+room2-error-cause-20261227/geo4-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/geo4-250/sfm/tracks.isat_tracks,36240962,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/geo4-repeat-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/geo4-repeat-250/sfm/tracks.isat_tracks,35944458,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/official-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/official-250/sfm/tracks.isat_tracks,36501907,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/pnp4-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/pnp4-250/sfm/tracks.isat_tracks,36747044,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/reversepair-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/reversepair-250/sfm/tracks.isat_tracks,35831488,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/reversepair-repeat-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/reversepair-repeat-250/sfm/tracks.isat_tracks,36444387,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/scale-fix-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/scale-fix-250/sfm/tracks.isat_tracks,36669584,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/scale-weight-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/scale-weight-250/sfm/tracks.isat_tracks,36069684,"dataset, reconstruction, or compiled file"
+room2-error-cause-20261227/scale-weight-repeat-250/sfm/colmap/,,directory excluded
+room2-error-cause-20261227/scale-weight-repeat-250/sfm/tracks.isat_tracks,36181670,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/geo-4,0,symlink
+room2-ba-replay-20261227/isat_cause_sfm,0,symlink
+room2-ba-replay-20261227/auto-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/auto-250/sfm/tracks.isat_tracks,36654104,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/baseline-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/baseline-250/sfm/tracks.isat_tracks,35668514,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/baseline-region-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/baseline-region-250/sfm/tracks.isat_tracks,36384104,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/baseline-repeat-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/baseline-repeat-250/sfm/tracks.isat_tracks,34799278,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/capture5/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/capture5/sfm/tracks.isat_tracks,37602169,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/cpu-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/cpu-250/sfm/tracks.isat_tracks,36711424,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/diagnostic/isat_diag_sfm,16198392,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/diagnostic/replay,11564576,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/double-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/double-250/sfm/tracks.isat_tracks,36002749,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/expand-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/expand-250/sfm/tracks.isat_tracks,35702903,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/filter1-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/filter1-250/sfm/tracks.isat_tracks,36495973,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/near-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/near-250/sfm/tracks.isat_tracks,35982842,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/near-repeat-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/near-repeat-250/sfm/tracks.isat_tracks,35982842,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/nonormalize-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/nonormalize-250/sfm/tracks.isat_tracks,36154089,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/nosampling-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/nosampling-250/sfm/tracks.isat_tracks,36638627,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/nosampling-repeat-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/nosampling-repeat-250/sfm/tracks.isat_tracks,36672421,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/parallax-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/parallax-250/sfm/tracks.isat_tracks,36489835,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/parallax-region-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/parallax-region-250/sfm/tracks.isat_tracks,36523975,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/parallax-region-repeat-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/parallax-region-repeat-250/sfm/tracks.isat_tracks,36519487,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/parallax3-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/parallax3-250/sfm/tracks.isat_tracks,36551279,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/parallax5-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/parallax5-250/sfm/tracks.isat_tracks,36405707,"dataset, reconstruction, or compiled file"
+room2-ba-replay-20261227/skip5-250/sfm/colmap/,,directory excluded
+room2-ba-replay-20261227/skip5-250/sfm/tracks.isat_tracks,35457422,"dataset, reconstruction, or compiled file"
+fisheye-confidence-20261227/__pycache__/,,directory excluded
+fisheye-final-refinement-20261227/debug_ba,11526976,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/debug_ba.o,55648,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/isat_incremental_sfm,18567752,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/debug-250/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/debug-250/sfm/tracks.isat_tracks,33367055,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/initial-implementation/isat_incremental_sfm,18567752,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/initial-implementation/room2-ba/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/initial-implementation/room2-ba/sfm/tracks.isat_tracks,18913424,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/initial-implementation/room2-combined/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/initial-implementation/room2-combined/sfm/tracks.isat_tracks,33681806,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/initial-implementation/room2-combined/sfm/final_refinement/verified_matches.isat_cg,1861171956,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/initial-implementation/room2-rereg/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/initial-implementation/room2-rereg/sfm/tracks.isat_tracks,18971095,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room1-ba/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room1-ba/sfm/tracks.isat_tracks,19642514,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room1-combined/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room1-combined/sfm/tracks.isat_tracks,33658751,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room1-high/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room1-high/sfm/tracks.isat_tracks,33658751,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room1-rereg/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room1-rereg/sfm/tracks.isat_tracks,19744957,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-250/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-250/sfm/tracks.isat_tracks,19303966,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-2px/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-2px/sfm/tracks.isat_tracks,33052376,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-4px/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-4px/sfm/tracks.isat_tracks,33465482,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-ba/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-ba/sfm/tracks.isat_tracks,18768723,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-coincident/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-coincident/sfm/tracks.isat_tracks,18901090,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-combined/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-combined/sfm/tracks.isat_tracks,33466449,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-combined-repeat2/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-combined-repeat2/sfm/tracks.isat_tracks,33464120,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-combined-repeat3/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-combined-repeat3/sfm/tracks.isat_tracks,33470008,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-count/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-count/sfm/tracks.isat_tracks,18917813,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-e2e-direct/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-e2e-direct/sfm/tracks.isat_tracks,34233068,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-e2e-direct/sfm/final_refinement/verified_matches.isat_cg,1962887288,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-e2e-direct/sfm/final_refinement/checkpoint/initial_tracks.bin,38896592,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-e2e-direct/sfm/final_refinement/checkpoint/tracks.isat_tracks,36641520,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-e2e-disabled/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-e2e-disabled/sfm/tracks.isat_tracks,36807215,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-e2e-replay/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-e2e-replay/sfm/tracks.isat_tracks,34262939,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-e2e-replay/sfm/final_refinement/verified_matches.isat_cg,1962888472,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-e2e-save/checkpoint/initial_tracks.bin,38896592,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-e2e-save/checkpoint/tracks.isat_tracks,36607561,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-e2e-save/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-e2e-save/sfm/tracks.isat_tracks,36762796,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-gain10/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-gain10/sfm/tracks.isat_tracks,18866843,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-gain20/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-gain20/sfm/tracks.isat_tracks,18855794,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-high/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-high/sfm/tracks.isat_tracks,33444935,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-no-rebuild/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-no-rebuild/sfm/tracks.isat_tracks,18825231,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-no-reverify/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-no-reverify/sfm/tracks.isat_tracks,33429346,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-no-supplement/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-no-supplement/sfm/tracks.isat_tracks,33461883,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-obs24/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-obs24/sfm/tracks.isat_tracks,33502161,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-record/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-record/sfm/tracks.isat_tracks,20645440,"dataset, reconstruction, or compiled file"
+fisheye-final-refinement-20261227/room2-rereg/sfm/colmap/,,directory excluded
+fisheye-final-refinement-20261227/room2-rereg/sfm/tracks.isat_tracks,18863662,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/__pycache__/,,directory excluded
+fisheye-generalization-20261227/room4/images/,,directory excluded
+fisheye-generalization-20261227/room4/baseline/sfm/colmap/,,directory excluded
+fisheye-generalization-20261227/room4/baseline/sfm/tracks.isat_tracks,8376387,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room4/baseline-refined/sfm/colmap/,,directory excluded
+fisheye-generalization-20261227/room4/baseline-refined/sfm/tracks.isat_tracks,11989183,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room4/baseline-refined/sfm/final_refinement/verified_matches.isat_cg,234968792,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room4/combined/sfm/colmap/,,directory excluded
+fisheye-generalization-20261227/room4/combined/sfm/tracks.isat_tracks,12003602,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room4/combined/sfm/final_refinement/verified_matches.isat_cg,234973716,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room4/combined/sfm/final_refinement/checkpoint/initial_tracks.bin,14107184,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room4/combined/sfm/final_refinement/checkpoint/tracks.isat_tracks,8320245,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room4/combined-before/sfm/tracks.isat_tracks,0,symlink
+fisheye-generalization-20261227/room4/high-precision/sfm/colmap/,,directory excluded
+fisheye-generalization-20261227/room4/high-precision/sfm/tracks.isat_tracks,12003106,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room4/high-precision/sfm/final_refinement/verified_matches.isat_cg,234973716,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room4/input/feat/,,directory excluded
+fisheye-generalization-20261227/room4/input/feat_retrieval/,,directory excluded
+fisheye-generalization-20261227/room4/input/geo/,,directory excluded
+fisheye-generalization-20261227/room4/input/match/,,directory excluded
+fisheye-generalization-20261227/room4/input/retrieval_match_work/,,directory excluded
+fisheye-generalization-20261227/room4/input/project.iat,2009167,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room4/input/room.isat_cg,249944296,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room4/input/room.isat_tracks,158445187,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room4/reregistration/sfm/colmap/,,directory excluded
+fisheye-generalization-20261227/room4/reregistration/sfm/tracks.isat_tracks,7673851,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room6/images/,,directory excluded
+fisheye-generalization-20261227/room6/baseline/sfm/colmap/,,directory excluded
+fisheye-generalization-20261227/room6/baseline/sfm/tracks.isat_tracks,9729854,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room6/combined/sfm/colmap/,,directory excluded
+fisheye-generalization-20261227/room6/combined/sfm/tracks.isat_tracks,14365000,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room6/combined/sfm/final_refinement/verified_matches.isat_cg,458006084,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room6/combined/sfm/final_refinement/checkpoint/initial_tracks.bin,16856600,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room6/combined/sfm/final_refinement/checkpoint/tracks.isat_tracks,9636529,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room6/combined-before/sfm/tracks.isat_tracks,0,symlink
+fisheye-generalization-20261227/room6/high-precision/sfm/colmap/,,directory excluded
+fisheye-generalization-20261227/room6/high-precision/sfm/tracks.isat_tracks,14364504,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room6/high-precision/sfm/final_refinement/verified_matches.isat_cg,458006084,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room6/input/feat/,,directory excluded
+fisheye-generalization-20261227/room6/input/feat_retrieval/,,directory excluded
+fisheye-generalization-20261227/room6/input/geo/,,directory excluded
+fisheye-generalization-20261227/room6/input/match/,,directory excluded
+fisheye-generalization-20261227/room6/input/retrieval_match_work/,,directory excluded
+fisheye-generalization-20261227/room6/input/project.iat,2375959,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room6/input/room.isat_cg,482844532,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room6/input/room.isat_tracks,269511719,"dataset, reconstruction, or compiled file"
+fisheye-generalization-20261227/room6/reregistration/sfm/colmap/,,directory excluded
+fisheye-generalization-20261227/room6/reregistration/sfm/tracks.isat_tracks,8909883,"dataset, reconstruction, or compiled file"

@@ -50,6 +50,8 @@ struct GpuReprojContext {
     float*   d_obs_R        = nullptr; ///< [max_obs*9]     rotation matrix (row-major)
     float*   d_obs_C        = nullptr; ///< [max_obs*3]     camera centre (world)
     float*   d_obs_K        = nullptr; ///< [max_obs*9]     intrinsics {fx,fy,cx,cy,k1,k2,k3,p1,p2}
+    float*   d_obs_K10      = nullptr; ///< [max_obs*10]    model-aware intrinsics (+k4)
+    uint8_t* d_obs_model    = nullptr; ///< [max_obs]       0=Brown, 1=OpenCV fisheye
 
     // Output arrays (device)
     float*   d_errors_sq    = nullptr; ///< [max_obs]       squared reprojection errors (pixels²)
@@ -90,6 +92,19 @@ void gpu_reproj_compute(GpuReprojContext* ctx,
                         const float* obs_u,   const float* obs_v,
                         const float* obs_R,   const float* obs_C,
                         const float* obs_K);
+
+/// Model-aware variant.  obs_K10 is laid out as
+/// {fx,fy,cx,cy,k1,k2,k3,p1,p2,k4}; model is 0 for Brown and 1 for
+/// OpenCV fisheye.  Results use the same pixel-domain error as the CPU
+/// projection kernel.
+void gpu_reproj_compute_model(GpuReprojContext* ctx,
+                              int n_obs, int n_tracks,
+                              const float* track_xyz,
+                              const int* obs_track_id,
+                              const float* obs_u, const float* obs_v,
+                              const float* obs_R, const float* obs_C,
+                              const float* obs_K10,
+                              const uint8_t* obs_model);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Outlier classification
@@ -133,6 +148,14 @@ void gpu_reproj_single_image(GpuReprojContext* ctx,
                              int n_pts,
                              float threshold_px,
                              uint8_t* out_flags_host);
+
+void gpu_reproj_single_image_model(GpuReprojContext* ctx,
+                                   const float* R, const float* C,
+                                   const float* K10, int camera_model,
+                                   const float* pts3d,
+                                   const float* pts2d_u, const float* pts2d_v,
+                                   int n_pts, float threshold_px,
+                                   uint8_t* out_flags_host);
 
 }  // namespace cuda
 }  // namespace insight

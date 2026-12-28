@@ -47,6 +47,7 @@
 #include "algorithm/modules/cpu_cascade_hash/cpu_cascade_hash.h"
 #include "cli_logging.h"
 #include "cmdLine/cmdLine.h"
+#include "fisheye_mask_cli.h"
 #include "pair_json_utils.h"
 #include "task_queue/task_queue.hpp"
 
@@ -98,6 +99,7 @@ struct LoadedImage {
   std::string feature_file;
   FeatureData features;
   insight::algorithm::cpu_cascade_hash::ImageFeatures hash_index;
+  std::vector<uint16_t> orig_indices;
   bool valid = false;
 
   // Called by GpuStage after upload to free CPU RAM immediately.
@@ -534,6 +536,7 @@ int main(int argc, char* argv[]) {
   std::string output_dir;
   std::string output_pairs_json;
   std::string feature_dir;
+  std::string image_list_file;
   int num_threads = -1;
   int sample_images = 256;
   int image_block_size = 1000;  // max images held simultaneously in GPU (= 2*B for inter-block)
@@ -546,6 +549,9 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, output_pairs_json, "output-pairs-json")
               .doc("Optional JSON path listing only pairs whose .isat_match files were written."));
   cmd.add(make_option('f', feature_dir, "feature-dir").doc("Feature directory (.isat_feat files)"));
+  cmd.add(make_option(0, image_list_file, "image-list")
+              .doc("Optional images_all.json. Fisheye circle-outside features and matches "
+                   "are dropped."));
   cmd.add(make_option('j', num_threads, "threads").doc("I/O worker threads (-1 = auto)"));
   cmd.add(make_option(0, sample_images, "sample-images")
               .doc("Images for global mean descriptor (default: 256)"));
@@ -582,6 +588,12 @@ int main(int argc, char* argv[]) {
     return 1;
   }
   insight::tools::apply_log_level(cmd.used('v'), cmd.used('q'), log_level);
+
+  insight::tools::ProjectData mask_project;
+  const bool enable_fisheye_mask =
+      !image_list_file.empty() && insight::tools::load_mask_project(image_list_file, &mask_project);
+  if (!image_list_file.empty() && !enable_fisheye_mask)
+    return 1;
 
   // ── Load pair list ────────────────────────────────────────────────────────
   std::vector<PairTask> pair_tasks = load_pairs_json(pairs_json, feature_dir);
@@ -639,7 +651,7 @@ int main(int argc, char* argv[]) {
   // Bounded queue capacity 3: LoadStage may be at most 3 jobs ahead of GpuStage.
   Stage load_stage(
       "GpuLoadBlockPair", 1, 3,
-      [&block_jobs, &hash_model, num_threads](int job_idx) {
+      [&block_jobs, &hash_model, num_threads, enable_fisheye_mask, &mask_project](int job_idx) {
         auto& job = block_jobs[static_cast<size_t>(job_idx)];
         const auto t0 = std::chrono::high_resolution_clock::now();
 
@@ -649,10 +661,14 @@ int main(int argc, char* argv[]) {
 
         // Parallel feature file loading for all images in this job.
         Stage inner_load(
-            "InnerLoad", num_threads, 64, [&job, n_a](int flat) {
+            "InnerLoad", num_threads, 64, [&job, n_a, enable_fisheye_mask, &mask_project](int flat) {
               LoadedImage& li = (flat < n_a) ? job.loaded_a[static_cast<size_t>(flat)]
                                              : job.loaded_b[static_cast<size_t>(flat - n_a)];
               li.features = load_features_idc(li.feature_file);
+              if (enable_fisheye_mask) {
+                insight::tools::mask_loaded_features(&li.features, static_cast<int>(li.image_index),
+                                                     &mask_project, &li.orig_indices);
+              }
               li.valid = (li.features.num_features > 0);
             });
         inner_load.setTaskCount(total_img);
@@ -682,7 +698,7 @@ int main(int argc, char* argv[]) {
   StageCurrent gpu_stage(
       "GpuMatchStage", 1, 2,
       [&block_jobs, &pair_tasks, &mean_descriptor, cuda_device, &jobs_done,
-       total_jobs, &t_pipeline_start](int job_idx) {
+       total_jobs, &t_pipeline_start, enable_fisheye_mask, &mask_project](int job_idx) {
         auto& job = block_jobs[static_cast<size_t>(job_idx)];
         const auto t0 = std::chrono::high_resolution_clock::now();
 
@@ -728,9 +744,28 @@ int main(int argc, char* argv[]) {
           const auto it2 = image_features.find(pair.image2_index);
           if (it1 == image_features.end() || it2 == image_features.end()) {
             job.result_scales.emplace_back(job.results[k].num_matches * 2, 1.0f);
-            continue;
+          } else {
+            job.result_scales.push_back(
+                build_scales_flat(job.results[k], *it1->second, *it2->second));
           }
-          job.result_scales.push_back(build_scales_flat(job.results[k], *it1->second, *it2->second));
+          if (enable_fisheye_mask) {
+            const std::vector<uint16_t>* left_orig = nullptr;
+            const std::vector<uint16_t>* right_orig = nullptr;
+            for (const auto& li : job.loaded_a) {
+              if (li.image_index == pair.image1_index) left_orig = &li.orig_indices;
+              if (li.image_index == pair.image2_index) right_orig = &li.orig_indices;
+            }
+            for (const auto& li : job.loaded_b) {
+              if (li.image_index == pair.image1_index) left_orig = &li.orig_indices;
+              if (li.image_index == pair.image2_index) right_orig = &li.orig_indices;
+            }
+            static const std::vector<uint16_t> kEmpty;
+            insight::tools::finish_masked_matches(
+                &job.results[k], static_cast<int>(pair.image1_index),
+                static_cast<int>(pair.image2_index), &mask_project,
+                left_orig ? *left_orig : kEmpty, right_orig ? *right_orig : kEmpty,
+                &job.result_scales.back());
+          }
         }
 
         // matcher destructor frees all GPU (device) memory here.

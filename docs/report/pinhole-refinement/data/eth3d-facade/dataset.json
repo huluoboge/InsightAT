@@ -1,0 +1,859 @@
+{
+  "name": "eth3d-facade",
+  "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade",
+  "images": 76,
+  "ground_truth_images": 76,
+  "cameras": [
+    {
+      "camera_model": "brown",
+      "parameter_source": "imported",
+      "allow_refinement": false,
+      "fx": 881.0604741170778,
+      "fy": 881.0296416464892,
+      "cx": 803.343976777939,
+      "cy": 532.863200968523,
+      "width": 1600,
+      "height": 1066,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0
+    },
+    {
+      "camera_model": "brown",
+      "parameter_source": "imported",
+      "allow_refinement": false,
+      "fx": 880.9103803997422,
+      "fy": 880.7373523717329,
+      "cx": 803.5280464216635,
+      "cy": 531.617192642788,
+      "width": 1600,
+      "height": 1066,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0
+    },
+    {
+      "camera_model": "brown",
+      "parameter_source": "imported",
+      "allow_refinement": false,
+      "fx": 880.5754838709677,
+      "fy": 880.7415347373517,
+      "cx": 803.2645161290322,
+      "cy": 533.0309658678285,
+      "width": 1600,
+      "height": 1066,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0
+    },
+    {
+      "camera_model": "brown",
+      "parameter_source": "imported",
+      "allow_refinement": false,
+      "fx": 880.5522580645161,
+      "fy": 880.5309632139401,
+      "cx": 803.0709677419355,
+      "cy": 533.9029525653438,
+      "width": 1600,
+      "height": 1066,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0
+    },
+    {
+      "camera_model": "brown",
+      "parameter_source": "imported",
+      "allow_refinement": false,
+      "fx": 881.072178265784,
+      "fy": 881.2387206203053,
+      "cx": 801.3150331018893,
+      "cy": 530.9491058880543,
+      "width": 1600,
+      "height": 1066,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0
+    }
+  ],
+  "total_images": 76,
+  "sampling": "all",
+  "distortion": "none (undistorted ETH3D images)",
+  "ground_truth": "ETH3D reference camera poses",
+  "files": [
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0324.png",
+      "name": "DSC_0324.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "2e759a7b3b276533199d879366829901e2eba1194dbb1a2e72ddef928cf98932"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0325.png",
+      "name": "DSC_0325.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "a696e4ba6927d38f83b1d95313bbb9e6fa0dba9aefea967858489a2deb6aaffe"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0326.png",
+      "name": "DSC_0326.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "e7c9bfa853131d017b81967b8a5dbf88bea7ba050528be64312c0566956a486b"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0327.png",
+      "name": "DSC_0327.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "51c4f191e7f16b82c35de85d08f2ea02e01d3cd3ab35669c1a2424c028c8c257"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0328.png",
+      "name": "DSC_0328.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "bcc8c36e9ee25a5af8407326743f7d4dae6f14eb5c192bd33acf0a948f70dce9"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0329.png",
+      "name": "DSC_0329.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "2367ba0c8960af69353bbab1b403ce4c3a0df5c735fe02fa66f20a0ffa5b01c1"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0330.png",
+      "name": "DSC_0330.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "9759057df3cb6afebf5d474d8d9d2fade18ee1ad2a36c2b56bbe0072c3270bb9"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0331.png",
+      "name": "DSC_0331.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "80399341f1444a41263118626b6b4ee642b5d8af8029d02165dece03b4fb245a"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0332.png",
+      "name": "DSC_0332.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "d5c03f626e78a7b6e99b41693746635158809abd1d95721c59d0612de9ad2fb0"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0333.png",
+      "name": "DSC_0333.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "d6c8f7aa720fe2970cabc64c8294ba362d91b611304b19fb47fb72bb233ff39c"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0334.png",
+      "name": "DSC_0334.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "fe15c935eaa76eeef969e505560953742fe2f434ac4cb067efff57517f454fbc"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0335.png",
+      "name": "DSC_0335.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "e3c5d70a26bd74af31da842762611e5a926da0b8906308b824b82fb75cc100d7"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0336.png",
+      "name": "DSC_0336.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "2c0f8e77396e95f89f5ef6bad785b238566873f9cfb595571652b8510b8cd441"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0337.png",
+      "name": "DSC_0337.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "25ca0d31d3c3fc1fd00a27c61cc0f4cfe2b152c0f071fadc06414f57c71cd2e7"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0338.png",
+      "name": "DSC_0338.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "6407b6888563765898a6870d10305d4227796f1d114744fd582523a4a652343a"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0339.png",
+      "name": "DSC_0339.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "d18fbaf80551cbeb3db7300db5bcfb0605f985ff524c4cd2d8ca64892426f645"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0340.png",
+      "name": "DSC_0340.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "de41fe00fb60eed8ad32efdefe269fa39319920819b07922ca40288ecc3c1af7"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0341.png",
+      "name": "DSC_0341.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "664d47799e7f87b11bdd8ded725b5fcd7bb95a00357605a0c80f068ffb1db10e"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0342.png",
+      "name": "DSC_0342.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "01563c4aa9e6c9d22935e29b77adf04a76f29765703d8d520c6d817ac6809797"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0343.png",
+      "name": "DSC_0343.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "aa1a8787eeacc63ff7bb0888b96f30207f5888a70af89fefd0ae12c629d463da"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0344.png",
+      "name": "DSC_0344.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "97c854b6e6b50867cae6991d7129d626da82f513c7336da054bd2b070318ad37"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0345.png",
+      "name": "DSC_0345.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "ac83b440da76bc946c32e39c2777191d3f99c2e91b67cdf672e57df8afe6bf00"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0346.png",
+      "name": "DSC_0346.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "c0a92732614d8b276e6d4cd4140d5508d4688413a5c8e02e29ff6d1e77584ede"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0347.png",
+      "name": "DSC_0347.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "434938a08ceb140d2bd5612dadb18f629fda27e885dc17f044e600b2e9fcaab0"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0348.png",
+      "name": "DSC_0348.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "75c89357571b76924e9b7bcc31fd645579e12608e12ce81b81612c564980cd9a"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0349.png",
+      "name": "DSC_0349.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "fbdcd5aa5c8f2e3c22e30e06a441529c5ba7f56814a118dc3e66b28f80574ccc"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0350.png",
+      "name": "DSC_0350.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "d22253586d792665927d32ff0ff887990f267c2e037912dd32a76a00056e41b6"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0351.png",
+      "name": "DSC_0351.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "ed90ee09e95cd373483c8c0eecf400e39d154bb2210c66d50ee574601d1502b8"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0352.png",
+      "name": "DSC_0352.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "8fdad4df01096d3c7c95e10bae436b965a26f29e7127f7844d1cd9eed25c3b1f"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0353.png",
+      "name": "DSC_0353.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "961578b65844004a7d063469c4c64141b202c592822bc57f5684ab46302529bd"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0354.png",
+      "name": "DSC_0354.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "bb9885f95c1f5b3f244c938a6e21d2e5f4c89e9f0b2c35f77cf4f303fc6c8dc0"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0355.png",
+      "name": "DSC_0355.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "39404f7ba4f494740e7b2ca059f30bf36a4e94f13eca87317c3d2c3e2359a19d"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0356.png",
+      "name": "DSC_0356.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "b5b649225e149ad6eee7fa983d163ebb2e8fb56d275ead4391d86a01401c3f6f"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0357.png",
+      "name": "DSC_0357.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "6554f3a69d7976658417b8c01a92a56eb96c0661e4e9b2bcc6c0217ecf1a8291"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0358.png",
+      "name": "DSC_0358.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "f8fc5f6f40c550276182b79ba7ab36508d163118b2e6aeb4095568e710ff7e21"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0359.png",
+      "name": "DSC_0359.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "f395d79f4fddea32dec6fb154bc4af264656b9b5fb51230fb6aa7ea342ecc3b4"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0360.png",
+      "name": "DSC_0360.png",
+      "camera_index": 2,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "a6b0244ec006a78515295f019e19b72bbd9a14f89a070c61354177c5f1b2b994"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0361.png",
+      "name": "DSC_0361.png",
+      "camera_index": 3,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "6f7823e2c43c3729be1106e65a58f49313833a97fd574036965d4bbf46b0be21"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0362.png",
+      "name": "DSC_0362.png",
+      "camera_index": 2,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "324a5ff8645da7ddad7814fdf90c3546b530ffb40cce01055439ebf431cfc973"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0363.png",
+      "name": "DSC_0363.png",
+      "camera_index": 2,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "13b0b116c9dc2d55300230f4656ebebcff6566d99c918adc85b284df0692a802"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0364.png",
+      "name": "DSC_0364.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "db76ad1cdb100bbb0e59d167df23d5071f352dbe7bf8a6c240fb68506fef74ea"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0365.png",
+      "name": "DSC_0365.png",
+      "camera_index": 2,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "b1bd927585b2f8b61075288651e9b22773c829d063d954550ceb3c8ec2842775"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0366.png",
+      "name": "DSC_0366.png",
+      "camera_index": 3,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "d64d551e251481619dbe34c13617303a2bdeb27e362786f2445bfa6a6b844f89"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0386.png",
+      "name": "DSC_0386.png",
+      "camera_index": 4,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "59ec52de6c8140822e8717db3b7d06c27360a8167b6f0c085896dc5d6fe8dff4"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0387.png",
+      "name": "DSC_0387.png",
+      "camera_index": 2,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "375f2e39cc2874f94b75fcde646012131bcd8a5b07ba103b31496c1f7da61e6d"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0388.png",
+      "name": "DSC_0388.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "5bec0e4cdc2956940bc3cf9bca521e7e4acf0af73eea623e88ce5c411d0f4d11"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0389.png",
+      "name": "DSC_0389.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "e2cce3556274eff2e8e69a7f44ab186b1b0e6bde42b232fd4a69c0109fa1550b"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0390.png",
+      "name": "DSC_0390.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "f6277da807e162fb0048efdd507a26f09fc10f51993ba37bdf30fb725d95aad6"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0391.png",
+      "name": "DSC_0391.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "11e8a4953e2d6a4eeda411b76053b2bd1e6c57c39325e08f1b6a6233985bf107"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0392.png",
+      "name": "DSC_0392.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "4e28421e78a303db412645c84d1f57e537736dc4557c8fc12ad6e8e696cb9430"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0393.png",
+      "name": "DSC_0393.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "9c059aab4c33ce0bf620eb8b319d533bfb7a437d296a715b222f82d1b551c165"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0394.png",
+      "name": "DSC_0394.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "bfa64b2e2c08d4eb2ffd322aa27c5060902ce92feac0ba0277695b3e61699a01"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0395.png",
+      "name": "DSC_0395.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "5497f965f3d436fa9eab04d27d4f4a0d478785c9d77ed1342c21999ed3491381"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0396.png",
+      "name": "DSC_0396.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "ac2e17c8e46b5f5cf009199b61cf1b9d95cb0882fb92517cf2d33f7859774ad2"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0397.png",
+      "name": "DSC_0397.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "ee7075d8845988f4b37849d8f56f37877fc3c62e633d82b579e5ac752ea5b272"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0398.png",
+      "name": "DSC_0398.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "3d846a24594f539b926b47486fc46cccdd0252af73ff44a4c64b82aebeeea411"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0399.png",
+      "name": "DSC_0399.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "03571a21f497c7c4ec649d5af4608c372f15c2c7b13593eec8835d43f37a12d1"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0400.png",
+      "name": "DSC_0400.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "edb1a8da3c823e94d710ac3c96ad0cff94c98671ee7b5a051b54315dac313c94"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0401.png",
+      "name": "DSC_0401.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "64f5e65d2a213f093002a65fb0e1b63aa7f00c3a2a747c281199eeb1030b164d"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0402.png",
+      "name": "DSC_0402.png",
+      "camera_index": 0,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "0cb2a501367451b72fa3a10e8e6a193a045e0ca9b1d9918412b3535c5ca34555"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0404.png",
+      "name": "DSC_0404.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "442c7a9641214ebefb97da2dc77999fd9f17be1101bc13179f883fc313455baa"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0405.png",
+      "name": "DSC_0405.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "313d772b8e0a06b1e2456c66c009ad5a39917d5d7856a046bf869c584105b7c1"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0406.png",
+      "name": "DSC_0406.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "c4839c991e3b8ffe1d769039ed8a8974a3f39d37d25be5c1d27dd91b520dd658"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0407.png",
+      "name": "DSC_0407.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "63e7bc25f528e06d1ce60a1e7fa407fdee64c3a4639f337003dedace5f5d2965"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0408.png",
+      "name": "DSC_0408.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "9b953f516f23848fd1259ea90bf59e27813220c6f3f7c2d9e5b3eb84cfcc37a9"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0409.png",
+      "name": "DSC_0409.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "1a01f27cf281b8ae3a4ecabb0ec728708544e88a61ecb0b2da72c99002af5ae7"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0410.png",
+      "name": "DSC_0410.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "43f60ec58a0544cd0bcd91565f19f1735728e7fb35f1538c027e3d6e77d63d97"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0411.png",
+      "name": "DSC_0411.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "2151eba6f338ec1166ba6c18cb1ffcf693f9e5087fdbbb09e26d887036563d7b"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0412.png",
+      "name": "DSC_0412.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "99bf3041abc351a2f68d34a14d97ee2081f1b281260da5714f7f5faccfdaffed"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0413.png",
+      "name": "DSC_0413.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "db9e632131db36adcf6610a19f13f1a4d90b42082329f58b443ef6de33e8e14e"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0414.png",
+      "name": "DSC_0414.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "9180919760d44be0d011a238fa2b5bcd1a58a7e43e05e722f5064baaa1ef25b4"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0415.png",
+      "name": "DSC_0415.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "157a2508ab6d4c05225dfa7b5a1eec6f9dbda952d617ee4eb49f65d669ee513d"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0419.png",
+      "name": "DSC_0419.png",
+      "camera_index": 2,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "eb0495c0cf85fb7cf1b6a347f11104fcc60ac69d7d98f13e2af321afee1c8138"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0420.png",
+      "name": "DSC_0420.png",
+      "camera_index": 2,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "ea505bc146fef408c1a6defd562ce99a2e26429df542292525e82375fc66c550"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0421.png",
+      "name": "DSC_0421.png",
+      "camera_index": 2,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "dcdd56619674c85c28dbefd60b35d300e154c63da6f7bc11675e82964c326df7"
+    },
+    {
+      "source": "/home/recon/data/00scene/sfm/eth3d/raw/facade/images/DSC_0422.png",
+      "name": "DSC_0422.png",
+      "camera_index": 1,
+      "size": [
+        1600,
+        1066
+      ],
+      "sha256": "9ac3d03b50a8a9b390743e43feeec7518b0282d197bb1546ceecc641d24f8c29"
+    }
+  ]
+}
