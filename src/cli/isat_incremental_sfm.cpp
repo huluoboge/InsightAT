@@ -500,7 +500,8 @@ static bool write_colmap(const std::string& out_dir, const std::vector<std::stri
       const bool spherical = ci >= 0 && ci < static_cast<int>(cameras.size()) &&
                              cameras[static_cast<size_t>(ci)].is_equirectangular();
       img_obs[static_cast<size_t>(im)].push_back(
-          {o.u + (spherical ? 0.5 : 0.0), o.v + (spherical ? 0.5 : 0.0), next_pt_id});
+          {static_cast<float>(o.u + (spherical ? 0.5 : 0.0)),
+           static_cast<float>(o.v + (spherical ? 0.5 : 0.0)), next_pt_id});
       pt.track.emplace_back(cmap_img_id, pt2d_idx);
     }
 
