@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-28",
+  "timezone": "Asia/Shanghai",
+  "branch": "cursor/calibrated-sfm-integration-b235",
+  "commit": "f040f467fd9029fe66c0650ba6f42d785bda0119",
+  "python": "3.9.23",
+  "platform": "Linux-6.8.0-124-generic-x86_64-with-glibc2.35",
+  "binaries_sha256": {
+    "isat_sfm": "bfaffab804aa5245dd22735560e62bb7df8495a5777c31a41c16a0f4430f9a20",
+    "isat_extract": "bb697bcf16e3b83ce7c01c1803e9b1d4bcd19f674493d498784b56cce776e6f1",
+    "isat_match": "160394234fc774bebe5edbdff90b39a3ea457a165e769d28b268532a2be8bdb8",
+    "isat_geo": "cdc459523939aee03eed58f5c7593575c653ae17ad063d26199a681c2cd7b10a",
+    "isat_geo_cuda": "0b7df7a3cc20b834c0cadf93566f17658bf0f2e56b02544482d3beb136833440",
+    "isat_tracks": "43a6ed74e53bdf61dddfc5ffa1b4d854f98ce9c28f4094df79013eaa70cfe9de",
+    "isat_seed_eval": "05c8ade96d7fa8bdfdd23ce2b193d982ce2d294c8d74bd5787ce445039d03cd7",
+    "isat_incremental_sfm": "32fdd273c256d6e3dbab97d9ffd0ee3d71b63928e4624dc97d33251742a7feb0"
+  },
+  "experiment_directory": "/tmp/mixed-camera-analysis-f8d9"
+}
