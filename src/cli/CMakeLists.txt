@@ -22,6 +22,9 @@ target_include_directories(test_seed_eval_common
         ${CMAKE_SOURCE_DIR}/third_party
 )
 set_property(TARGET test_seed_eval_common PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME SeedEvalCommonTests COMMAND test_seed_eval_common)
+endif()
 
 # ─────────────────────────────────────────────────────────────
 # CLI Tools (shared logging helper)
@@ -555,4 +558,7 @@ if(Python3_Interpreter_FOUND AND UNIX)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_camera_reset_seed_eval.py
                    --build $<TARGET_FILE_DIR:isat_sfm>)
   set_tests_properties(camera_reset_and_seed_eval PROPERTIES TIMEOUT 120)
+  add_test(NAME add_images_stable_order
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_add_images_order.py
+                   --build $<TARGET_FILE_DIR:isat_project>)
 endif()

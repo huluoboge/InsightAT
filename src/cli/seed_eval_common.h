@@ -21,6 +21,7 @@ struct SeedStrategyProfile {
 struct SeedEvalMetrics {
   int registered_images = 0;
   int triangulated_points = 0;
+  int remaining_expandable_images = 0;
   double runtime_sec = 0.0;
   double points_per_image = 0.0;
   double score = 0.0;
@@ -35,14 +36,24 @@ inline std::vector<SeedStrategyProfile> default_seed_profiles() {
   };
 }
 
-inline double compute_seed_eval_score(int registered_images, int triangulated_points) {
-  // Score prioritizes registered image count (geometric coverage) over triangle density.
-  // Baseline: 100 per registered image; triangulated points as tiebreaker.
+inline double compute_seed_eval_score(int registered_images, int triangulated_points,
+                                      int remaining_expandable_images = 0) {
+  // Score prioritizes registered image count, then whether unregistered images can still
+  // grow from the current model, then triangulated points as a final tiebreaker.
   if (registered_images == 0)
     return 0.0;
   const double reg_term = 100.0 * static_cast<double>(registered_images);
+  const double grow_term = 10.0 * static_cast<double>(std::max(0, remaining_expandable_images));
   const double tri_term = 5.0 * std::log1p(std::max(0, triangulated_points));
-  return reg_term + tri_term;
+  return reg_term + grow_term + tri_term;
+}
+
+/// Small scenes can finish seed evaluation instead of stopping at the short window.
+inline int seed_eval_registration_cap(int max_eval_images, int num_images,
+                                      int full_eval_max_images = 60) {
+  if (num_images > 0 && num_images <= full_eval_max_images)
+    return std::max(max_eval_images, num_images);
+  return max_eval_images;
 }
 
 } // namespace tools

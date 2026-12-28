@@ -6946,6 +6946,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   // Only give up when we fail twice in a row with no improvement.
   int no_candidate_consecutive = 0;
   constexpr int kMaxNoCandidateRetries = 2;
+  bool expansion_last_chance = false;
   int next_periodic_global_registered = -1; ///< Late-phase linear milestone for periodic global BA.
   int next_mid_global_registered = -1; ///< Mid-phase linear milestone for full global BA cadence.
   const auto retriangulate = [&](const IncrementalRetriangulationOptions& ro,
@@ -7109,6 +7110,21 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
             << "ms";
     if (resection_candidates.empty()) {
       if (no_candidate_consecutive >= kMaxNoCandidateRetries) {
+        if (!track_strategy && !expansion_last_chance) {
+          expansion_last_chance = true;
+          LOG(INFO) << "  Last-chance expansion: re-ranking remaining pinhole images";
+          resection_score_cache.invalidate_all();
+          resection_candidates = choose_resection_candidates(
+              *store_out, *registered_out, *cameras, image_to_camera_index,
+              std::max(opts.resection.min_inliers, opts.resection.min_3d2d_count / 2), n_images,
+              opts.resection.min_visibility_coverage,
+              static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
+              &resection_score_cache);
+          if (!resection_candidates.empty()) {
+            no_candidate_consecutive = 0;
+            goto has_candidates;
+          }
+        }
         LOG(INFO) << "  No resection candidates after " << no_candidate_consecutive
                   << " consecutive BA+triangulation retries, stopping";
         break;
@@ -7499,20 +7515,40 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
 
     int best_idx = -1;
     {
+      auto expansion_of = [&](int image_index) {
+        for (const auto& cand : resection_candidates) {
+          if (cand.image_index == image_index)
+            return cand.expansion;
+        }
+        return 0;
+      };
       int best_pref = -1;
       double best_pref_score = -1.0;
+      int best_pref_expansion = -1;
       int best_any = -1;
       double best_any_score = -1.0;
+      int best_any_expansion = -1;
       for (int i = 0; i < static_cast<int>(trials.size()); ++i) {
         const auto& tr = trials[static_cast<size_t>(i)];
         if (!tr.acceptable)
           continue;
-        if (tr.preferred && tr.score > best_pref_score) {
-          best_pref_score = tr.score;
-          best_pref = i;
+        const int expansion = track_strategy ? 0 : expansion_of(tr.image_index);
+        if (tr.preferred) {
+          const bool better_expansion = expansion > best_pref_expansion;
+          const bool same_expansion_better_score =
+              expansion == best_pref_expansion && tr.score > best_pref_score;
+          if (best_pref < 0 || better_expansion || same_expansion_better_score) {
+            best_pref_score = tr.score;
+            best_pref_expansion = expansion;
+            best_pref = i;
+          }
         }
-        if (tr.score > best_any_score) {
+        const bool better_any_expansion = expansion > best_any_expansion;
+        const bool same_any_expansion_better_score =
+            expansion == best_any_expansion && tr.score > best_any_score;
+        if (best_any < 0 || better_any_expansion || same_any_expansion_better_score) {
           best_any_score = tr.score;
+          best_any_expansion = expansion;
           best_any = i;
         }
       }
@@ -7675,6 +7711,14 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                 << resection_candidates.size()
                 << " candidate(s) failed PnP-RANSAC (iter=" << sfm_iter << ")";
       if (no_candidate_consecutive >= kMaxNoCandidateRetries) {
+        if (!track_strategy && !expansion_last_chance) {
+          expansion_last_chance = true;
+          LOG(INFO) << "  Last-chance expansion: retrying remaining pinhole candidates after "
+                       "resection failure";
+          resection_score_cache.invalidate_all();
+          no_candidate_consecutive = 0;
+          continue;
+        }
         LOG(INFO) << "  No progress after " << no_candidate_consecutive
                   << " consecutive retry(s), stopping";
         break;
@@ -7728,6 +7772,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       continue; // re-run choose_resection_candidates next iteration
     }
     no_candidate_consecutive = 0; // reset on successful resection
+    expansion_last_chance = false;
     double rmse = 0.0;
     if (dynamic_early_ba && use_local_ba && num_registered <= mid_end) {
       const auto masks = opts.intrinsics.fix_masks_per_camera(

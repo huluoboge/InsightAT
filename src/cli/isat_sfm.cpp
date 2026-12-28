@@ -434,6 +434,95 @@ static bool load_seed_eval_best_profile(const fs::path& best_seed_path,
   }
 }
 
+static int count_registered_poses(const fs::path& poses_json_path) {
+  try {
+    std::ifstream f(poses_json_path);
+    if (!f)
+      return 0;
+    json j;
+    f >> j;
+    if (!j.contains("poses") || !j["poses"].is_array())
+      return 0;
+    return static_cast<int>(j["poses"].size());
+  } catch (...) {
+    return 0;
+  }
+}
+
+static int count_reconstruction_points(const fs::path& sfm_out) {
+  std::ifstream f(sfm_out / "bundler" / "bundle.out");
+  if (f) {
+    std::string line1, line2;
+    if (std::getline(f, line1) && std::getline(f, line2)) {
+      std::istringstream iss(line2);
+      int cams = 0, pts = 0;
+      if (iss >> cams >> pts)
+        return pts;
+    }
+  }
+  return insight::tools::read_colmap_point_count(sfm_out).value_or(0);
+}
+
+static void set_cmd_option(std::vector<std::string>* args, const std::string& name,
+                           const std::string& value) {
+  if (!args)
+    return;
+  for (size_t i = 1; i + 1 < args->size(); ++i) {
+    if ((*args)[i] == name) {
+      (*args)[i + 1] = value;
+      return;
+    }
+  }
+  args->push_back(name);
+  args->push_back(value);
+}
+
+static void apply_seed_profile_to_sfm_cmd(std::vector<std::string>* sfm_cmd,
+                                          const insight::tools::SeedStrategyProfile& profile) {
+  set_cmd_option(sfm_cmd, "--init-min-inliers", std::to_string(profile.init_min_inliers));
+  set_cmd_option(sfm_cmd, "--init-max-forward-motion",
+                 std::to_string(profile.init_max_forward_motion));
+  set_cmd_option(sfm_cmd, "--init-min-angle-deg", std::to_string(profile.init_min_angle_deg));
+  set_cmd_option(sfm_cmd, "--init-min-median-angle-deg",
+                 std::to_string(profile.init_min_median_angle_deg));
+  set_cmd_option(sfm_cmd, "--resection-min-inliers",
+                 std::to_string(std::max(30, profile.resection_min_inliers)));
+}
+
+static bool load_seed_eval_ranked_profiles(const fs::path& report_path,
+                                           std::vector<insight::tools::SeedStrategyProfile>* out) {
+  if (!out)
+    return false;
+  out->clear();
+  try {
+    std::ifstream f(report_path);
+    if (!f)
+      return false;
+    json report;
+    f >> report;
+    if (!report.contains("results") || !report["results"].is_array())
+      return false;
+    for (const auto& row : report["results"]) {
+      if (!row.contains("strategy"))
+        continue;
+      insight::tools::SeedStrategyProfile profile;
+      const auto& strategy = row["strategy"];
+      profile.id = strategy.value("id", std::string());
+      profile.name = strategy.value("name", std::string());
+      profile.init_min_inliers = strategy.value("init_min_inliers", 100);
+      profile.init_max_forward_motion = strategy.value("init_max_forward_motion", 0.95);
+      profile.init_min_angle_deg = strategy.value("init_min_angle_deg", 2.0);
+      profile.init_min_median_angle_deg = strategy.value("init_min_median_angle_deg", 30.0);
+      profile.resection_min_inliers = std::max(30, strategy.value("resection_min_inliers", 30));
+      if (!profile.name.empty())
+        out->push_back(profile);
+    }
+    return !out->empty();
+  } catch (...) {
+    return false;
+  }
+}
+
 static std::string build_cmd(const std::vector<std::string>& args) {
   std::string cmd;
   for (size_t i = 0; i < args.size(); ++i) {
@@ -3708,6 +3797,55 @@ int main(int argc, char* argv[]) {
       }
     }
     run_or_die("incremental-sfm", sfm_cmd);
+
+    const int input_images = count_images_in_images_all_json(images_all);
+    int best_registered = count_registered_poses(sfm_out / "poses.json");
+    int best_points = count_reconstruction_points(sfm_out);
+    if (input_images > 0 && best_registered < input_images) {
+      LOG(WARNING) << "Incremental SfM registered " << best_registered << " / " << input_images
+                   << " images; retrying remaining seed strategies";
+      std::vector<insight::tools::SeedStrategyProfile> ranked;
+      if (!load_seed_eval_ranked_profiles(seed_eval_out / "report.json", &ranked))
+        ranked = insight::tools::default_seed_profiles();
+      const std::string used_name = use_seed_profile ? seed_profile.name : std::string();
+      fs::path best_dir = sfm_out;
+      for (const auto& profile : ranked) {
+        if (!used_name.empty() && profile.name == used_name)
+          continue;
+        const fs::path retry_dir = work_path / ("incremental_sfm_retry_" + profile.name);
+        std::error_code retry_ec;
+        fs::remove_all(retry_dir, retry_ec);
+        fs::create_directories(retry_dir);
+        std::vector<std::string> retry_cmd = sfm_cmd;
+        set_cmd_option(&retry_cmd, "-o", retry_dir.string());
+        apply_seed_profile_to_sfm_cmd(&retry_cmd, profile);
+        LOG(INFO) << "Retrying incremental SfM with seed strategy " << profile.name;
+        run_or_die("incremental-sfm-retry", retry_cmd);
+        const int retry_registered = count_registered_poses(retry_dir / "poses.json");
+        int retry_points = count_reconstruction_points(retry_dir);
+        LOG(INFO) << "Seed retry " << profile.name << " registered " << retry_registered << " / "
+                  << input_images << " images, points=" << retry_points;
+        const bool better = retry_registered > best_registered ||
+                            (retry_registered == best_registered && retry_points > best_points);
+        if (better) {
+          best_registered = retry_registered;
+          best_points = retry_points;
+          best_dir = retry_dir;
+        }
+        if (best_registered >= input_images)
+          break;
+      }
+      if (best_dir != sfm_out) {
+        LOG(INFO) << "Keeping retry reconstruction from " << best_dir.string() << " with "
+                  << best_registered << " registered images";
+        std::error_code copy_ec;
+        fs::remove_all(sfm_out, copy_ec);
+        fs::copy(best_dir, sfm_out,
+                 fs::copy_options::recursive | fs::copy_options::overwrite_existing, copy_ec);
+        if (copy_ec)
+          return fail_pipeline("failed to keep retried reconstruction: " + copy_ec.message());
+      }
+    }
     end_pipeline_step("incremental_sfm", true);
   }
 

@@ -32,6 +32,7 @@
 #include <regex>
 #include <sstream>
 #include <unordered_set>
+#include <vector>
 
 #include "algorithm/modules/camera/camera_types.h"
 #include "algorithm/modules/camera/camera_utils.h"
@@ -479,6 +480,9 @@ static int runAddImages(int argc, char* argv[]) {
     added++;
   };
 
+  // Directory iteration order is filesystem-dependent. Number images by a stable
+  // path order so the same folder always produces the same image_index sequence.
+  std::vector<fs::path> found;
   if (recursive) {
     for (auto it = fs::recursive_directory_iterator(input_dir);
          it != fs::recursive_directory_iterator(); ++it) {
@@ -486,7 +490,7 @@ static int runAddImages(int argc, char* argv[]) {
         continue;
       if (!accept(it->path()))
         continue;
-      addOne(it->path());
+      found.push_back(it->path());
     }
   } else {
     for (auto it = fs::directory_iterator(input_dir); it != fs::directory_iterator(); ++it) {
@@ -494,9 +498,20 @@ static int runAddImages(int argc, char* argv[]) {
         continue;
       if (!accept(it->path()))
         continue;
-      addOne(it->path());
+      found.push_back(it->path());
     }
   }
+  std::sort(found.begin(), found.end(), [&](const fs::path& a, const fs::path& b) {
+    const std::string ka = recursive ? a.lexically_normal().generic_string()
+                                     : a.filename().generic_string();
+    const std::string kb = recursive ? b.lexically_normal().generic_string()
+                                     : b.filename().generic_string();
+    if (ka != kb)
+      return ka < kb;
+    return a.generic_string() < b.generic_string();
+  });
+  for (const auto& path : found)
+    addOne(path);
 
   project.last_modified_time = static_cast<int64_t>(std::time(nullptr));
   if (!saveProjectToFile(project_file, project)) {

@@ -73,12 +73,15 @@ struct ResectionCandidate {
   int   num_3d2d    = 0;    ///< Triangulated 3D-2D correspondences.
   /// Normalized COLMAP-style VisibilityPyramid score in [0,1] (absolute image coords).
   float coverage    = 0.0f;
+  /// Unregistered images that share a track with this candidate. Default pinhole ranking uses it.
+  int   expansion   = 0;
 };
 
 /**
  * All unregistered images with ≥ min_3d2d_count triangulated matches, then sort:
  *   1. Prefer coverage ≥ min_coverage_good (normalized VisibilityPyramid score in [0,1]).
- *   2. Then num_3d2d descending, then coverage descending, then image_index ascending.
+ *   2. Prefer candidates that share tracks with more remaining unregistered images.
+ *   3. Then num_3d2d descending, then coverage descending, then image_index ascending.
  * Truncate to max_candidates. Pipeline tries candidates one image per iteration.
  *
  * @param cameras                  Per-camera intrinsics (width/height used for absolute pyramid).

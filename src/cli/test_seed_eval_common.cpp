@@ -41,6 +41,17 @@ int test_scoring_monotonicity() {
   if (!(s_high_pts > s_low))
     return fail("score must increase with triangulated points");
 
+  const double s_dead_end = insight::tools::compute_seed_eval_score(6, 1814, 0);
+  const double s_expandable = insight::tools::compute_seed_eval_score(6, 1445, 8);
+  if (!(s_expandable > s_dead_end))
+    return fail("equal registration must prefer a seed that can still grow");
+  if (!(insight::tools::compute_seed_eval_score(7, 100, 0) > s_expandable))
+    return fail("registered image count must still dominate growability");
+  if (insight::tools::seed_eval_registration_cap(6, 26) != 26)
+    return fail("small scenes must evaluate through the full image set");
+  if (insight::tools::seed_eval_registration_cap(6, 120) != 6)
+    return fail("large scenes must keep the short evaluation window");
+
   return 0;
 }
 

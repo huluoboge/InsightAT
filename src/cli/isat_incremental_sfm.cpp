@@ -1461,6 +1461,31 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  {
+    store.rebuild_image_n_tri();
+    const int min_support = std::max(1, opts.resection.min_3d2d_count);
+    int remaining_expandable = 0;
+    for (int i = 0; i < project.num_images(); ++i) {
+      if (registered[static_cast<size_t>(i)])
+        continue;
+      if (store.image_tri_count(i) >= min_support)
+        ++remaining_expandable;
+    }
+    json growth = {{"registered_images", n_reg},
+                   {"input_images", project.num_images()},
+                   {"remaining_expandable_images", remaining_expandable},
+                   {"min_3d2d_count", min_support}};
+    const std::filesystem::path growth_path =
+        std::filesystem::path(output_dir) / "growth.json";
+    std::ofstream gf(growth_path);
+    gf << growth.dump(2) << "\n";
+    if (!gf)
+      LOG(WARNING) << "Failed to write " << growth_path.string();
+    else
+      LOG(INFO) << "Wrote " << growth_path.string() << " remaining_expandable_images="
+                << remaining_expandable;
+  }
+
   insight::tools::print_event(insight::tools::make_event(
       "incremental_sfm.complete", true,
       {{"output", output_dir},
