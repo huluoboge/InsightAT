@@ -6825,16 +6825,19 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
 
   store_out->set_twoview_neighbors(std::move(edges));
   const auto& twoview_neighbors = store_out->twoview_neighbors();
-  const bool use_direct_match = project_has_fisheye;
+  // Default pinhole prebuilt tracks keep the same F tracks and seed search, but next-image
+  // selection and trial PnP now use the verified direct-match graph, same as fisheye.
+  const bool use_direct_match = project_has_fisheye || !incremental_mode;
+  const bool pinhole_direct_resection = use_direct_match && !track_strategy && !incremental_mode;
   if (use_direct_match && !incremental_mode) {
     std::string match_path = opts.verified_matches_path;
     if (match_path.empty())
       match_path = verified_matches_path_from_tracks(tracks_idc_path);
     if (!verified_matches.open(match_path) || !direct_support.init(*store_out, &verified_matches)) {
-      LOG(ERROR) << "Fisheye resection requires verified matches at " << match_path;
+      LOG(ERROR) << "Direct-match resection requires verified matches at " << match_path;
       return false;
     }
-    LOG(INFO) << "run_incremental_sfm_pipeline: fisheye resection uses verified direct matches";
+    LOG(INFO) << "run_incremental_sfm_pipeline: resection uses verified direct matches";
   }
   const bool logical =
       project_has_fisheye && opts.refine_logical_tracks && store_out->has_components();
@@ -6853,6 +6856,28 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   // n_tri watermark ensures automatic invalidation after triangulation without explicit
   // bookkeeping.
   ResectionScoreCache resection_score_cache;
+  auto choose_next_images = [&](int min_3d2d, int max_cands) {
+    if (track_strategy) {
+      CandidateOptions co;
+      co.min_3d2d = min_3d2d;
+      co.max_candidates = max_cands;
+      co.min_coverage = opts.resection.min_visibility_coverage;
+      co.pyramid_levels =
+          static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels));
+      return track_strategy->choose_candidates(track_ctx, co);
+    }
+    if (pinhole_direct_resection) {
+      return choose_fisheye_direct_match_resection_candidates(
+          *store_out, direct_support, *registered_out, *cameras, image_to_camera_index, min_3d2d,
+          max_cands, opts.resection.min_visibility_coverage,
+          static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)));
+    }
+    return choose_resection_candidates(
+        *store_out, *registered_out, *cameras, image_to_camera_index, min_3d2d, max_cands,
+        opts.resection.min_visibility_coverage,
+        static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
+        &resection_score_cache);
+  };
   // Experimental ranking is isolated from the PoseLib CUDA PnP switch.
   const char* degree_rank_env = std::getenv("ISAT_EXPERIMENTAL_DEGREE_RANK");
   const bool degree_rank_enabled = degree_rank_env && degree_rank_env[0] == '1';
@@ -7087,22 +7112,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     auto t_choose0 = Clock::now();
     std::vector<int> new_registered_image_indices;
     int resection_candidate_min_3d2d = opts.resection.min_3d2d_count;
-    if (track_strategy) {
-      CandidateOptions co;
-      co.min_3d2d = resection_candidate_min_3d2d;
-      co.max_candidates = resection_max_candidates;
-      co.min_coverage = opts.resection.min_visibility_coverage;
-      co.pyramid_levels =
-          static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels));
-      resection_candidates = track_strategy->choose_candidates(track_ctx, co);
-    } else {
-      resection_candidates = choose_resection_candidates(
-          *store_out, *registered_out, *cameras, image_to_camera_index,
-          resection_candidate_min_3d2d, resection_max_candidates,
-          opts.resection.min_visibility_coverage,
-          static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
-          &resection_score_cache);
-    }
+    resection_candidates =
+        choose_next_images(resection_candidate_min_3d2d, resection_max_candidates);
     auto t_choose1 = Clock::now();
     add_ms(&ms_choose_candidates, t_choose0, t_choose1);
     VLOG(1) << "[PERF] choose_resection_candidates: "
@@ -7114,12 +7125,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           expansion_last_chance = true;
           LOG(INFO) << "  Last-chance expansion: re-ranking remaining pinhole images";
           resection_score_cache.invalidate_all();
-          resection_candidates = choose_resection_candidates(
-              *store_out, *registered_out, *cameras, image_to_camera_index,
-              std::max(opts.resection.min_inliers, opts.resection.min_3d2d_count / 2), n_images,
-              opts.resection.min_visibility_coverage,
-              static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
-              &resection_score_cache);
+          resection_candidates = choose_next_images(
+              std::max(opts.resection.min_inliers, opts.resection.min_3d2d_count / 2), n_images);
           if (!resection_candidates.empty()) {
             no_candidate_consecutive = 0;
             goto has_candidates;
@@ -7191,21 +7198,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         const int relaxed_min =
             std::max(opts.resection.min_inliers, opts.resection.min_3d2d_count / 2);
         if (relaxed_min < opts.resection.min_3d2d_count) {
-          auto relaxed_candidates =
-              track_strategy
-                  ? track_strategy->choose_candidates(
-                        track_ctx,
-                        CandidateOptions{
-                            relaxed_min, resection_max_candidates,
-                            opts.resection.min_visibility_coverage,
-                            static_cast<size_t>(
-                                std::max(1, opts.resection.visibility_pyramid_levels)),
-                            nullptr})
-                  : choose_resection_candidates(
-                        *store_out, *registered_out, *cameras, image_to_camera_index, relaxed_min,
-                        resection_max_candidates, opts.resection.min_visibility_coverage,
-                        static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)),
-                        &resection_score_cache);
+          auto relaxed_candidates = choose_next_images(relaxed_min, resection_max_candidates);
           if (!relaxed_candidates.empty()) {
             LOG(INFO) << "  [no_cand_retry] relaxed min_3d2d=" << relaxed_min << " unlocked "
                       << relaxed_candidates.size() << " candidates"
@@ -7418,6 +7411,23 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           tr.pnp_obs_ids.push_back(c.obs_id);
           tr.pnp_track_ids.push_back(c.track_id);
         }
+      } else if (pinhole_direct_resection) {
+        std::vector<DirectMatchCorrespondence> corrs;
+        direct_support.collect_correspondences(*store_out, im, *registered_out, &corrs);
+        tr.n_3d2d = static_cast<int>(corrs.size());
+        tr.solved = resection_direct_match(
+            K, *store_out, im, corrs, &tr.R, &tr.t, resection_minliers,
+            opts.resection.ransac_max_error_px, &tr.inliers, &tr.rmse_px, &tr.pnp_obs_ids,
+            &tr.inlier_mask);
+        tr.pnp_track_ids.assign(tr.pnp_obs_ids.size(), -1);
+        for (size_t i = 0; i < tr.pnp_obs_ids.size(); ++i) {
+          for (const auto& c : corrs) {
+            if (c.obs_id == tr.pnp_obs_ids[i]) {
+              tr.pnp_track_ids[i] = c.track_id;
+              break;
+            }
+          }
+        }
       } else {
         tr.n_3d2d = cand.num_3d2d > 0 ? cand.num_3d2d : store_out->image_tri_count(im);
         if (camera_aware_project) {
@@ -7581,6 +7591,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           const bool committed =
             commit_resection_result(*store_out, best.pnp_obs_ids, best.inlier_mask);
         if (committed) {
+          if (pinhole_direct_resection)
+            attach_direct_match_inliers(store_out, best.pnp_obs_ids, best.pnp_track_ids,
+                                        best.inlier_mask);
           const Eigen::Vector3d C = -best.R.transpose() * best.t;
           if (opts.resection.post_resection_reproj_thresh_px > 0.0) {
             const int n_pr = prune_resection_observations_reprojection(

@@ -717,7 +717,7 @@ int main(int argc, char* argv[]) {
                    "intrinsics in the last round with priors: on|off (default off)."));
   std::string verified_matches_path;
   cmd.add(make_option(0, verified_matches_path, "verified-matches")
-              .doc("Fisheye verified-match graph (.isat_cg). Default: sibling of the tracks file."));
+              .doc("Verified-match graph (.isat_cg). Default: sibling of the tracks file."));
   std::string track_mode = "prebuilt";
   std::string initial_pair, initial_poses, save_initial_poses_path, pose_snapshots;
   std::string track_mode_config, weak_image_recovery, estimate_direct_initial;

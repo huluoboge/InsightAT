@@ -111,7 +111,7 @@ int collect_twoview_supported_observations(
  * Fisheye next-image selection.  Eligibility, coverage, and ranking use only
  * supported observations from collect_twoview_supported_observations().
  * Thresholds and the candidate cap match choose_resection_candidates().
- * Perspective callers must keep using choose_resection_candidates().
+ * Default pinhole prebuilt reconstruction now uses direct-match selection instead.
  */
 std::vector<ResectionCandidate> choose_fisheye_twoview_resection_candidates(
     TrackStore& store, const std::vector<bool>& registered,
@@ -128,7 +128,7 @@ void rank_fisheye_candidates(std::vector<ResectionCandidate>* candidates, int nu
 
 class DirectMatchSupport;
 
-/// Fisheye next-image selection from verified direct matches to registered 3D observations.
+/// Next-image selection from verified direct matches to registered 3D observations.
 std::vector<ResectionCandidate> choose_fisheye_direct_match_resection_candidates(
     TrackStore& store, DirectMatchSupport& support, const std::vector<bool>& registered,
     const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
