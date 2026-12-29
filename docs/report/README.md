@@ -17,5 +17,6 @@
 | [针孔针对性评测阶段 0/1A 与定向诊断](pinhole-targeted-evaluation-2026-12-29/README.md) | WAI/ETH3D 主评测、TUM/EuRoC 序列结果、MH_05 压力案例、MH_01 内存证据及航拍数据缺口 |
 | [ETH3D 第二批场景当前 SHA 回归](eth3d-second-batch-2026-12-29/README.md) | `feature/pinhole` 当前 SHA 上的 delivery_area、terrains 回归，完整一手运行证据、评估口径及失败记录 |
 | [第二批多视图 SfM 整体评测报告](second-batch-evaluation-2026-12-29/README.md) | ETH3D 两场景目标 SHA 回归与 HEIG-VD 32 图航拍 pilot；含自标定/独立 CP 口径、逐点误差、内参、资源和评估修正记录 |
+| [视频支持讨论结论与调研](video-support-research/README.md) | 2026-12-29 视频支持讨论结论，以及[架构调研](video-support-research/architecture.md)和[前端调研](video-support-research/frontend.md) |
 
 [返回文档索引](../README.md)。

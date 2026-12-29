@@ -38,6 +38,7 @@
 | 开发日记 | [`journal/`](journal/README.md) |
 | TODO：想法和确定的做法 | [`todo/`](todo/README.md) |
 | 视频支持分阶段实施计划 | [`todo/2026-12-29-video-support.md`](todo/2026-12-29-video-support.md) |
+| 视频支持讨论结论与调研 | [`report/video-support-research/`](report/video-support-research/README.md) |
 | 文档图片 | [`assets/`](assets/) |
 
 2026-09-28 及以前的开发记录和设计稿见 [`journal/`](journal/README.md)。
