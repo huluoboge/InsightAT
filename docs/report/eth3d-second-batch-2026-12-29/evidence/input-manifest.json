@@ -1,0 +1,905 @@
+{
+  "schema": "insightat_eth3d_current_feature_pinhole_preflight_v1",
+  "dataset_root": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+  "target_commit": "c7bca9551874232a951e2cb53ea6622351e4e3fe",
+  "scenes": [
+    {
+      "scene": "delivery_area",
+      "source_scene": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area",
+      "scene_meta": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/scene_meta.json",
+      "scene_meta_sha256": "b4208b0de21b4ee97ef078efe3d016d4898fd1cf276907ba06821bbb8ec004c4",
+      "image_count": 44,
+      "image_bytes_total": 529550276,
+      "image_list_sha256": "c65ca59d1295e9bbd788aa3b3c3468d53b5d3050f0e1d28d99d4d7f584f33a18",
+      "ground_truth_count": 44,
+      "gt_source": "external scene_meta.json camera_to_world transform_matrix; not used by SfM command",
+      "camera_model": "PINHOLE",
+      "scale_type": "metric",
+      "camera_intrinsics": [
+        "{\"cx\": 2070.93, \"cy\": 3117.24, \"fl_x\": 3408.87, \"fl_y\": 3408.59, \"h\": 6208, \"w\": 4135}",
+        "{\"cx\": 3117.24, \"cy\": 2064.07, \"fl_x\": 3408.59, \"fl_y\": 3408.87, \"h\": 4135, \"w\": 6208}"
+      ],
+      "images": [
+        {
+          "name": "DSC_0675.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0675.png",
+          "sha256": "593a3c7ae5de60cc3e76776744d0b169351f8ebe9494e21fb1ee287f4e23fb66",
+          "bytes": 9326172,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0676.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0676.png",
+          "sha256": "05ea2415ee61ba0451380e9cc266b25874aab31823cd45f769cb5dd40b1ac9c2",
+          "bytes": 9413174,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0677.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0677.png",
+          "sha256": "dd34e716caf258cfddc3e336a19d6954b6b2d1599bb972b4eec31eb4ac47be06",
+          "bytes": 9411438,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0678.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0678.png",
+          "sha256": "18db101088bbe568572e7aa786f6112de97255a77b0bd51808c14e7527445b3b",
+          "bytes": 9551784,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0679.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0679.png",
+          "sha256": "46510c66dc15200a070632197860597f9e86a62de086a6f7f77d9cb9f9b78f9b",
+          "bytes": 9822249,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0680.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0680.png",
+          "sha256": "2fa0f34b32e31201c66ece1ebe37dc4e951a6919ac22c0190b79f8a8a5d3b0b0",
+          "bytes": 9854241,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0681.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0681.png",
+          "sha256": "405057eb139756fceb724072527761e72781661f05f099a4290dc8ddd7f93572",
+          "bytes": 10168116,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0682.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0682.png",
+          "sha256": "883ce70de5b766bacddb5fdb959643c114c671f14e49efdc388a504050545f3a",
+          "bytes": 11516881,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0683.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0683.png",
+          "sha256": "8e74ed969c860eec5a5cedafae6b077809a1053982208e290ca9c0ffe1b0af5d",
+          "bytes": 11671306,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0684.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0684.png",
+          "sha256": "1e3d8369dbf6565f65125a3a7147ae9177feae87c9fca335a3827dab6a8bd96a",
+          "bytes": 11498261,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0685.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0685.png",
+          "sha256": "fe0af689680a83480c15129f2756ff90110db4ff4f79f2d0d76b488bd1e2266e",
+          "bytes": 11840237,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0686.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0686.png",
+          "sha256": "8f67e30a3b39e174dbe42cae2e4ffa9f4cda01885fdb75b488a76d6178315eef",
+          "bytes": 12002791,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0687.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0687.png",
+          "sha256": "404e2e694b965717ff56053dce8f0b0e0086f9003bdafc3208876debedbd35f2",
+          "bytes": 11885343,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0688.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0688.png",
+          "sha256": "e93c683a3a9b95d3351253fd5fc75394f45b367711ace078347b05bb74075808",
+          "bytes": 11920665,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0689.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0689.png",
+          "sha256": "87453c55a1209ff0ac1e7036953ad735ed24bbe10bc2ebeb04dd48769137cd1b",
+          "bytes": 11922302,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0690.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0690.png",
+          "sha256": "64f9d7f269ff7e6092b6a557913c20764a4e32fbf9e79a2ef66f30c3fdbe02ee",
+          "bytes": 11658307,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0691.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0691.png",
+          "sha256": "d111e4291f7d5d0e400b68018974f6ed7c1ad07a9e79d8a228a084cb0eae231e",
+          "bytes": 11379263,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0692.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0692.png",
+          "sha256": "616f65faa7d98ae27480d8078eea31da25517472a045d1be78f08479e94008b0",
+          "bytes": 11002976,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0693.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0693.png",
+          "sha256": "923a9fab866e05fc8cdc32742a9e1192e10fe2a898f3d6db6bd4edfd5c93ed8e",
+          "bytes": 10635153,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0694.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0694.png",
+          "sha256": "125fef9aa79d9ca9b6338d649b41d979bbe6e63ee7ae5a9b94fb2a06c827def4",
+          "bytes": 10939153,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0695.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0695.png",
+          "sha256": "7537680fb427d441c8633c887ad2354320c2e9174950685814916f5ce49eece3",
+          "bytes": 10961379,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0696.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0696.png",
+          "sha256": "3bb46e225b4dc70c958b3e1c3a7dcf8630797e7940da795987d24e4fa698cc64",
+          "bytes": 11031791,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0697.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0697.png",
+          "sha256": "5bfa1e7cd00ddab1671c85e53a7f4f4d20b909d5bda76f34d401886addff0263",
+          "bytes": 11320474,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0698.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0698.png",
+          "sha256": "111badc1820ccbcbd6229d6e5cbc89e2e752e16f9d37fa92a4b2465fb749733a",
+          "bytes": 11189284,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0699.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0699.png",
+          "sha256": "9b0bae274c0efe1358533b9abde7fe6f9d6bfb214799f653e289ca5ed6c55a79",
+          "bytes": 11071620,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0700.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0700.png",
+          "sha256": "9ab400ebc1f1889bfe96c295d12ab7390f84d2d25f0058dca7463b67e507ce75",
+          "bytes": 11059168,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0701.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0701.png",
+          "sha256": "c9bf2e69264664b01270eeae47247822802af6b6d3d5eb3a19cf8eed86d9f11a",
+          "bytes": 11563499,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0702.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0702.png",
+          "sha256": "b971bec10b4637bee4e1bc2cf6fe818e1e1d2d91291204004fa3ff4fa0a910a0",
+          "bytes": 11749920,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0703.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0703.png",
+          "sha256": "4b56e242d7a5e2c1e757d5981b7b369d62873018f3c8ad6f0865d715edf13e19",
+          "bytes": 11605442,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0704.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0704.png",
+          "sha256": "b75fcaf9b297963cf010aa6acb4977ddfa6b9b4bee130900529226b48a023f88",
+          "bytes": 11351172,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0705.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0705.png",
+          "sha256": "7039da83502e933df1baff2ee5db8095fa7ee48dd1d762d8cbac8bd766678c6f",
+          "bytes": 11164339,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0706.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0706.png",
+          "sha256": "b18ae18f95697fc8f2def11c6ee34a12cc7e5936856fb5fca9e7201c5ea14011",
+          "bytes": 10411944,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0707.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0707.png",
+          "sha256": "94d023fd0b52cf6e7d50a1ac0b78dd61fb6955903b33a67d78380a3f465bb0a4",
+          "bytes": 9655027,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0708.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0708.png",
+          "sha256": "d95aa24542ee79e2cb285c1bb227d04a9d0aec9e404f55030a9fc4c7f7ca0df7",
+          "bytes": 9408905,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0709.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0709.png",
+          "sha256": "6c2fd82da3726686fcaae566af63457560004d3c87e1d2b0fb0c473e16840e95",
+          "bytes": 11124952,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0710.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0710.png",
+          "sha256": "68c15942b5734108bfc0004b3fbe73ac28d3eb592a24f535bd057f462686b4c8",
+          "bytes": 11610190,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0711.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0711.png",
+          "sha256": "fb6195bb8778933e57380f5750aa48cfc15892075bc080a8742793ce2177ac46",
+          "bytes": 23957811,
+          "width": 4135,
+          "height": 6208,
+          "mode": "RGB",
+          "format": "PNG"
+        },
+        {
+          "name": "DSC_0712.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0712.png",
+          "sha256": "d81a5a43195a2e7d87c0b99cc33045a2be239501552b17089e2d97df096d5b68",
+          "bytes": 22991645,
+          "width": 4135,
+          "height": 6208,
+          "mode": "RGB",
+          "format": "PNG"
+        },
+        {
+          "name": "DSC_0713.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0713.png",
+          "sha256": "97b3244348779f26e4ecfc80b355befdccd2b11ccbb6faa5de296234ad387a5a",
+          "bytes": 21936206,
+          "width": 4135,
+          "height": 6208,
+          "mode": "RGB",
+          "format": "PNG"
+        },
+        {
+          "name": "DSC_0714.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0714.png",
+          "sha256": "3a1bae544540240f8e97b46ef9acf4825a3db7e311d1826f701604892e22ee9a",
+          "bytes": 21634809,
+          "width": 4135,
+          "height": 6208,
+          "mode": "RGB",
+          "format": "PNG"
+        },
+        {
+          "name": "DSC_0715.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0715.png",
+          "sha256": "378ac782253ef8a9efa81df3f5ff6cab15da8e5b00ff6fd824b934e3d0f1db1e",
+          "bytes": 10838194,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0716.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0716.png",
+          "sha256": "26e5b34121ac5efaf9571a8991de70a96df8d7fd3e1b45ce6082bccf5c6763e1",
+          "bytes": 11536206,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0717.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0717.png",
+          "sha256": "2f785e19ede0a0d5b9405942aee12614f12f46287fbc1f9cf4d9aa78b0bcadcb",
+          "bytes": 11816867,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0718.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/delivery_area/images/DSC_0718.png",
+          "sha256": "7963700967321d0d3a0f8cb82a02e19e0b9e43b1ebeb3c26e7794c7e5568f694",
+          "bytes": 11139620,
+          "width": 6208,
+          "height": 4135,
+          "mode": "RGB",
+          "format": "JPEG"
+        }
+      ]
+    },
+    {
+      "scene": "terrains",
+      "source_scene": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains",
+      "scene_meta": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/scene_meta.json",
+      "scene_meta_sha256": "665251afaedf5038beb59119e3259beac7e34b34fe773391108f84474f3ff2fc",
+      "image_count": 42,
+      "image_bytes_total": 467387571,
+      "image_list_sha256": "ebf4d22dfb785193da68fe374e1fba34b5848fe2d694f08ca79a3e3a8004af1f",
+      "ground_truth_count": 42,
+      "gt_source": "external scene_meta.json camera_to_world transform_matrix; not used by SfM command",
+      "camera_model": "PINHOLE",
+      "scale_type": "metric",
+      "camera_intrinsics": [
+        "{\"cx\": 3117.45, \"cy\": 2069.8, \"fl_x\": 3422.09, \"fl_y\": 3419.97, \"h\": 4148, \"w\": 6223}",
+        "{\"cx\": 3117.98, \"cy\": 2061.68, \"fl_x\": 3429.76, \"fl_y\": 3429.06, \"h\": 4147, \"w\": 6215}"
+      ],
+      "images": [
+        {
+          "name": "DSC_0614.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0614.png",
+          "sha256": "639d808a1df238e144f4d6578406bd8c7d31bdb8f1cb49216c93a0a1e5f39fc6",
+          "bytes": 9612007,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0615.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0615.png",
+          "sha256": "eb43133cad14889d6c51e3d2e492015c510b0ba0872e3e5a7a47adff8d119440",
+          "bytes": 9965582,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0616.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0616.png",
+          "sha256": "6902f0d2e30b2664d887bca46fea2bb34913117d705854f8e4b65a3cb087ab99",
+          "bytes": 10372100,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0617.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0617.png",
+          "sha256": "e4343c3718796dd378ff4e1603127177066bfa4b48332d3041dc084ceec6a52e",
+          "bytes": 10336849,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0618.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0618.png",
+          "sha256": "0d2a740f8615514541b464cf3d32344a3fd18ef7050a522846095925fb17d408",
+          "bytes": 10521435,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0619.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0619.png",
+          "sha256": "00f994b302fc4a00775ef4090349921de5de0b0f119f92fb6e7a1a5fd0c8c750",
+          "bytes": 10646312,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0620.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0620.png",
+          "sha256": "71ec6416729a2dcbc5d4f79d0e3ec5f5710712b8b1524c6666b9a79017ece334",
+          "bytes": 10887299,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0622.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0622.png",
+          "sha256": "36c603ddb4bd4072bb222347289b19d23e74df8b44d5b1dec8ead5f06bac21b7",
+          "bytes": 11297872,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0623.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0623.png",
+          "sha256": "307584e0c08c59524720876d531a1b49eee76c9ef5c9016b5cd7c085eacc8584",
+          "bytes": 11218055,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0624.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0624.png",
+          "sha256": "45f360a87b62fdf3a172807b37371481d79bd7665b1b6eeb4a2148a9ec279c96",
+          "bytes": 11143416,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0625.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0625.png",
+          "sha256": "79f21d8bbed028e509ad8ef112eae80ad369e2eb662a12512fc7833543c2711a",
+          "bytes": 10960693,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0626.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0626.png",
+          "sha256": "f98ad4b3ee9e339935582c4dd22168d2f9d1478b2348a2a110119129d5669fc4",
+          "bytes": 11257242,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0627.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0627.png",
+          "sha256": "53ea9037f6860c79da7af1b5e51b0ff45f296a0c91a34dec878bedcd98160c77",
+          "bytes": 11229993,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0628.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0628.png",
+          "sha256": "13483eec7c59f5a9b86e0c76addbc79cd737417a7f6cf4c17d62c981e26cf627",
+          "bytes": 11079199,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0629.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0629.png",
+          "sha256": "4205820f4dd07083b5abd0d1f8bc845eaaf96aa1ffddfd1f754f0a5362deb7c5",
+          "bytes": 10561411,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0630.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0630.png",
+          "sha256": "5c8d775d91d88b8b1c6a6ffdb94b44069e13e97cf8fafbf5746a97fd6afed930",
+          "bytes": 10177354,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0631.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0631.png",
+          "sha256": "97f48246c722758e33fb09a839b76cb1b28683c72bc8b730c807d883c92b1481",
+          "bytes": 10335552,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0632.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0632.png",
+          "sha256": "61da0cb3414e07ccc38d8d64c03389c53ff7e7bb07741673dcefc630a6f35691",
+          "bytes": 9957384,
+          "width": 6223,
+          "height": 4148,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0648.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0648.png",
+          "sha256": "136851f93aaf839dffb53cd454e7dc3cb86d6259d879f2aff0e8388f0368158c",
+          "bytes": 12024754,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0649.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0649.png",
+          "sha256": "a98b807171fc2a22486fe679142b3d5710d857c70f45dd0703a6c8a7460dd662",
+          "bytes": 12175368,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0650.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0650.png",
+          "sha256": "0bb84fa4bbc4d9d3fa1f52cf6bec3157ebfb1f466328397e8b05e48623323df0",
+          "bytes": 12300289,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0651.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0651.png",
+          "sha256": "c5a9f522d5abd65814278629cc4d577a6fb9f97b050db1e1648606e2c51afe53",
+          "bytes": 12178603,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0652.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0652.png",
+          "sha256": "0cc939674ba5d2c8bc56bdee9dbd7c50b7ed3c16eb421d9468841e8233e1adae",
+          "bytes": 11977411,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0653.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0653.png",
+          "sha256": "9a56c33109adc956a3d2d87dc1f922f63350f61c16184c8b1770ea8407fddeee",
+          "bytes": 11428480,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0654.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0654.png",
+          "sha256": "3b9304d7482b8ca13b59ef8a544b65c374acd64b4f2ed7eb8fa80dc060378973",
+          "bytes": 11310544,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0655.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0655.png",
+          "sha256": "a8a75e6c5786091190eae21fe3a11f18007685563c22fece677946ab902cb8a4",
+          "bytes": 11494304,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0656.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0656.png",
+          "sha256": "325a200a615639324f4258484f45bd3ca9fc6bccd3048644503124c5128b7289",
+          "bytes": 11576449,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0657.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0657.png",
+          "sha256": "ffaf055dd6bf5a9553fef99f41db88709c1c242e47d2b651349549559da947a1",
+          "bytes": 11823870,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0658.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0658.png",
+          "sha256": "d13696144c9fb5f3584e22a9914e2b363c01a0db7a7d10f6ac2c5c13ef2fb3bd",
+          "bytes": 11440698,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0659.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0659.png",
+          "sha256": "fb308ac98808988f6ba40cfa704b69ea5d0b136d1cb7d679bb933cbcaf3f92ee",
+          "bytes": 11254480,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0660.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0660.png",
+          "sha256": "1d07fa117ffaa63e6fc5c8c29aa9facfa8df012435ab9d2eaf3e233f3ce0a01e",
+          "bytes": 10946736,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0661.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0661.png",
+          "sha256": "30d6264e5ea312aa7abcb335fea8d054b9202125a2f84e990257e30e500ec395",
+          "bytes": 11013178,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0662.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0662.png",
+          "sha256": "ad3049b913b19e0923e060fbcb3dd5845db07ec1573cb25597da137106fecfdf",
+          "bytes": 10736739,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0663.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0663.png",
+          "sha256": "b2a62e015438871e1abea00fcd3c2e9d45ae2163726f4bf69d7f23699cd01871",
+          "bytes": 10608531,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0664.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0664.png",
+          "sha256": "69750d38eb50f8c3f2f066e7e18a670043cd4e6211f6ab3f6f92002e979c4001",
+          "bytes": 10654381,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0665.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0665.png",
+          "sha256": "098fe64a1efde5a429539e9f448d796540bc7e3facfc1d3bbadc88db8dd12d84",
+          "bytes": 10712006,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0666.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0666.png",
+          "sha256": "762149063841de205e44721bd6166daedbd3029b3f7bbc3a47dee10edd8f746e",
+          "bytes": 11483561,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0667.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0667.png",
+          "sha256": "f480d90768dfafda2ffc3ed6aa6a804d0aa55aa48af9e6b046df77c245ab900b",
+          "bytes": 11964614,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0668.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0668.png",
+          "sha256": "ac684f0a6e4c8ab8a19e6f8fb248ede9fa0b3fa9eeaacfa53cc1f5d1e53c352d",
+          "bytes": 11984897,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0669.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0669.png",
+          "sha256": "a63d153f70b0c33d470852d6ebe17da30daf15338a9288198ff30d4ceff7630d",
+          "bytes": 11823625,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0670.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0670.png",
+          "sha256": "44ac69c8156b80552217efc31ce240e3a793c8c263147c51afc8be873165bef9",
+          "bytes": 11555986,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        },
+        {
+          "name": "DSC_0671.png",
+          "path": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/terrains/images/DSC_0671.png",
+          "sha256": "f4480ced619f172cb3d6cb0b03247591d9e3649c55d536eaed17382c2cb1ef8f",
+          "bytes": 11358312,
+          "width": 6215,
+          "height": 4147,
+          "mode": "RGB",
+          "format": "JPEG"
+        }
+      ]
+    }
+  ]
+}

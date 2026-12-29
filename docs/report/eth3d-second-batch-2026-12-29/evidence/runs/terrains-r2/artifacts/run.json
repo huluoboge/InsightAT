@@ -1,0 +1,26 @@
+{
+  "scene": "terrains",
+  "started_at": "2026-12-29T12:52:48.407136+00:00",
+  "finished_at": "2026-12-29T12:58:08.897342+00:00",
+  "elapsed_wall_s": 320.49,
+  "exit_code": 0,
+  "command": [
+    "/home/recon/Git/04jones/InsightAT/build/isat_sfm",
+    "-i",
+    "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/terrains-r2/prj/terrains/images",
+    "-w",
+    "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/terrains-r2/prj/terrains/work",
+    "--undistort",
+    "--binary"
+  ],
+  "input_images": 42,
+  "outputs": {
+    "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/terrains-r2/prj/terrains/work",
+    "poses_json": "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/terrains-r2/prj/terrains/work/incremental_sfm/poses.json",
+    "colmap_sparse_binary": "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/terrains-r2/prj/terrains/work/incremental_sfm/colmap/sparse/0",
+    "colmap_binary_complete": true,
+    "undistorted_images": "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/terrains-r2/prj/terrains/work/incremental_sfm/colmap/images",
+    "undistorted_image_count": 42,
+    "log": "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/terrains-r2/prj/terrains/isat_sfm.log"
+  }
+}
