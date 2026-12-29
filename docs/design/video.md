@@ -41,3 +41,11 @@ build/isat inspect-result --work work
 - `video/poses.json` 按输入顺序逐帧记录路径、帧号、时间戳、状态和来源。成功时 `R` 为行主序世界到相机旋转，`C` 为世界坐标系相机中心，投影前坐标为 `R (X - C)`。尺度与单目 SfM 一致。来源为 sfm、pnp 或 none。PnP 附带内点数、像素 RMSE 和初值。失败帧没有 R、C。
 - `video/summary.json` 记录覆盖率计数和耗时。以 `video.complete` 作为 Python 流程完成事件。原生 `pipeline.end` 仅表示建图完成。`isat inspect-result` 通过 run_id 检查结果归属，返回 video 摘要和 artifacts.video_poses。重建地图后需重新定位。
 - [真实序列实验与误差](../report/video-flow/README.md)。原生固定抽帧和接入其他选帧器参见 [Agent 接口](agent.md#已标定视频帧序列)。
+
+## 尺度异常与片段重建
+
+Python 入口在建图后、重定位前检查按时间排列的已注册相机中心。相邻距离中位数必须为正，距离必须有限。某步超过中位数 10 倍，且这一步之前或之后最多 10 步中至少 6 步小于中位数的 1%，则拒绝传播位姿，返回非零退出码。此时看 `video/summary.json` 的 rejected 和 suggested_ranges。原生 SfM 结果保留用于诊断。旧版输出重放失败后可能仍有旧 poses 文件，以新摘要为准。
+
+分段建议取相邻有效锚点的地图点距离中位数之比超过 √10 的位置，每帧至少需要 10 个有效观测。切点位于左锚点与其后首个入选关键帧的中间。使用 `--frame-range START STOP` 从原输入单独重建，每次指定新工作目录。范围为从零开始、左闭右开的输入序号，保留原帧号。必要时扩大区间以提供初始化基线。各段尺度和坐标系独立。该启发式检查可能漏掉缓慢漂移，静止后跳切也可能触发拒绝。[扩展验证](../report/video-validation/README.md)
+
+连续漏注册超过两个关键帧时，停止跨缺口合并。仅从两侧各跟踪到第三个漏注册关键帧之前，其余帧保留 no_anchor。摘要的 registered 和 longest_gap 分别记录注册数量和连续未定位帧数最大值。完成事件 ok 表示处理结束，仍需检查 status 是否为 partial。只建图时按关键帧覆盖率判定，定位后按所有输入帧判定。
