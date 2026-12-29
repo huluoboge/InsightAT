@@ -25,6 +25,7 @@
 | 已知内参重建流程独立复审 | [`report/calibrated-sfm-review-fixes/rereview.md`](report/calibrated-sfm-review-fixes/rereview.md) |
 | 混合针孔与鱼眼相机重建质量分析 | [`report/mixed-camera-quality/`](report/mixed-camera-quality/README.md)；[全部实验数据](report/mixed-camera-quality/experiment-data.md) |
 | ETH3D office 默认针孔注册修复 | [`report/eth3d-office-registration/`](report/eth3d-office-registration/README.md) |
+| WAI office 针孔特征预算评测 | [`report/pinhole-targeted-evaluation/`](report/pinhole-targeted-evaluation/README.md) |
 | 重建策略与已知内参输入 | [`design/pipeline-strategies.md`](design/pipeline-strategies.md) |
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |

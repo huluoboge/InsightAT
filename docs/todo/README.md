@@ -6,7 +6,7 @@
 
 ## 想法
 
-- 2026-12-29 [按场景稀密自动选择特征数量](2026-12-29-pinhole-feature-budget.md)：方案已写，尚未实测和实现，还没有确认采用。
+- 2026-12-29 [按场景稀密自动选择特征数量](2026-12-29-pinhole-feature-budget.md)：WAI office A–F 特征预算试验已完成，尚未实现或决定采用；[实验结果](../report/pinhole-targeted-evaluation/README.md)。
 
 ## 确定的做法
 

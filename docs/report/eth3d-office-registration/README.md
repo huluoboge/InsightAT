@@ -4,6 +4,7 @@
 |---|---|---|
 | 2026-12-29 | [诊断与修复报告](eth3d-office-registration.md) | WAI office 7/26 的原因、修复、5090 对照、旧顺序重放、track 连接、提高特征数对照，以及修复后的第一手结果 |
 | 2026-12-29 | [开发日记](../../journal/2026-12-29-eth3d-office-registration.md) | 耗时拆分、点数和注册数对照 |
+| 2026-12-29 | [WAI office 特征预算评测](../pinhole-targeted-evaluation/README.md) | 固定 `feature/pinhole` 提交的 A–F 单因素对照，含 26 张总特征数与 A 组 runner 退出码调查 |
 
 ## 使用方法
 

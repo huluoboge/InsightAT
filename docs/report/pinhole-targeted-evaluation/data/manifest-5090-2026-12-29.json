@@ -1,0 +1,1231 @@
+{
+  "schema_version": 1,
+  "evaluation": "WAI office feature-budget stage 0 and stage 1B",
+  "host": {
+    "hostname": "jones-5090",
+    "os": "Ubuntu 24.04.5 LTS",
+    "cpu": "Intel Core Ultra 7 270K Plus, 24 cores / 24 threads",
+    "gpu": "NVIDIA GeForce RTX 5090 D v2, 24455 MiB VRAM",
+    "nvidia_driver": "590.48.01",
+    "cuda_runtime_reported_by_driver": "13.1",
+    "cuda_toolkit_for_build": "12.8",
+    "memory_total_gib": 30,
+    "memory_available_at_preflight_gib": 20,
+    "home_filesystem_available_gib": 330,
+    "gpu_memory_used_at_preflight_mib": 15
+  },
+  "repository": {
+    "url": "git@github.com:huluoboge/InsightAT.git",
+    "branch": "feature/pinhole",
+    "commit": "4565870fb0caa60f3825175b980c8ea830f9c661",
+    "expected_merge_commit": "4565870fb0caa60f3825175b980c8ea830f9c661",
+    "commit_verified_by": [
+      "git ls-remote origin refs/heads/feature/pinhole",
+      "GitHub branch API"
+    ],
+    "source_checkout": "./src (isolated clone; clean feature/pinhole branch)",
+    "build_directory": "./build (independent of existing checkouts)",
+    "build_type": "Release",
+    "build_command": "cmake configure with CUDA/SiftGPU/CUDA BA enabled, then cmake --build --parallel 6",
+    "cuda_architectures": "60-virtual;61-virtual;70-virtual;75-virtual;80-virtual;86-virtual;89-virtual;90-virtual;120-virtual",
+    "ceres_dir": "/home/jones/.local/ceres-cuda128/lib/cmake/Ceres",
+    "cudss_dir": "/usr/lib/x86_64-linux-gnu/libcudss/12/cmake/cudss",
+    "build_status": "success",
+    "binary_sha256_file": "./binaries.sha256",
+    "binary_sha256_file_sha256": "d3884dfbb032e728d1a8c3e8903b4b77691288738be0f3334d9ce9bf9d4308ce",
+    "source_worktree_status": "clean at feature/pinhole; no source changes"
+  },
+  "input": {
+    "dataset": "ETH3D office WAI",
+    "recon_source": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d/office/images",
+    "local_path": "/home/jones/Git/01jones/insight-at/wai-office-sync-20261229/images",
+    "count": 26,
+    "total_bytes": 292732249,
+    "source_archive": "wai-office-sync-20261229/office-wai-images.tar.gz",
+    "archive_sha256": "52ec3a0fea0c0635b730d260879547bfb98bfaf17e8d925e669758dcf83dfdeb",
+    "recon_manifest": "wai-office-sync-20261229/manifest.tsv",
+    "input_sha256_check": "sha256sum -c SHA256SUMS passed for all 26 images",
+    "source_destination_sha256_match": "recon manifest records source SHA256 equal to each local image SHA256",
+    "format": "JPEG data with .png filenames",
+    "width": 6221,
+    "height": 4146,
+    "verified_original_long_edge": 6221,
+    "camera_and_pose_ground_truth": "No independent pose ground truth identified; absolute pose accuracy is unavailable.",
+    "camera_estimator": {
+      "source": "fallback; image EXIF make/model were empty",
+      "focal_length_35mm": 35.0,
+      "fx": 6047.596962020328,
+      "fy": 6047.596962020328,
+      "cx": 3110.5,
+      "cy": 2073.0,
+      "camera_model": "brown",
+      "note": "Recorded for transparency; not independent calibration ground truth."
+    },
+    "checksums_file_sha256": "2380a54bb13c5a99a8b7346cd5dc2b8bf273337ef20a957a4e360b04f94d3290",
+    "recon_manifest_sha256": "b55a1862cf07283be10771a5a319ebeba32d85170b2b5c4f0008b1a4b436624c"
+  },
+  "image_order": {
+    "source": "Existing original WAI office project image list (office-original-default/images_all.json) on this host",
+    "reason": "The original failure sequence is non-alphabetical; all six runs must share it.",
+    "files": [
+      "DSC_0254.png",
+      "DSC_0223.png",
+      "DSC_0221.png",
+      "DSC_0230.png",
+      "DSC_0220.png",
+      "DSC_0248.png",
+      "DSC_0239.png",
+      "DSC_0240.png",
+      "DSC_0231.png",
+      "DSC_0249.png",
+      "DSC_0235.png",
+      "DSC_0250.png",
+      "DSC_0222.png",
+      "DSC_0251.png",
+      "DSC_0237.png",
+      "DSC_0243.png",
+      "DSC_0228.png",
+      "DSC_0242.png",
+      "DSC_0238.png",
+      "DSC_0253.png",
+      "DSC_0229.png",
+      "DSC_0241.png",
+      "DSC_0252.png",
+      "DSC_0255.png",
+      "DSC_0219.png",
+      "DSC_0236.png"
+    ]
+  },
+  "fixed_parameters": {
+    "random_seed": 1,
+    "extract_backend": "cuda",
+    "image_extensions": ".png",
+    "sift_octaves": -1,
+    "sift_levels": 3,
+    "normalization": "l1root",
+    "adapt": false,
+    "descriptor_storage": "uint8",
+    "nms": true,
+    "nms_max_per_cell": 4,
+    "io_threads": 24,
+    "ba_threads": 0,
+    "ba_threads_note": "Auto hardware default; fixed across runs on the same host.",
+    "matcher": "cascade-gpu (build default)",
+    "match_backend": "cuda (build default)",
+    "geometry_backend": "cuda (build default)",
+    "refine": "off",
+    "notes": "All pipeline and matching parameters remain at feature/pinhole commit defaults unless explicitly listed in the plan matrix."
+  },
+  "runs": [
+    {
+      "id": "A",
+      "image_max_dim": 3200,
+      "sift_threshold": 0.0067,
+      "nfeatures": 15000,
+      "status": "completed",
+      "launcher_exit_code": 2,
+      "run_manifest": "runs/A/run_manifest.json",
+      "features_summary": "runs/A/features_summary.json",
+      "reprojection": "runs/A/reprojection.json",
+      "log_directory": "runs/A/logs",
+      "result": {
+        "id": "A",
+        "status": "completed",
+        "image_max_dim": 3200,
+        "sift_threshold": 0.0067,
+        "nfeatures": 15000,
+        "random_seed": 1,
+        "image_count": 26,
+        "image_list_initial_sha256": "45ce24bce57cb8ce73536ef811e26ab18debf5819ac8a6426531840128b38f62",
+        "launcher_exit_code": 2,
+        "launcher_note": "Timed extract, retrieval and SfM commands each completed; the shell launcher returned 2 after an in-runner script edit. Results were finalized offline and independently inspected.",
+        "pre_nms_detector_features": 242641,
+        "post_nms_features": 239517,
+        "aggregate_nms_retention_ratio": 0.9871250118487807,
+        "low_peak_image_count": 26,
+        "mean_coverage_64x64_cells": 3087.0384615384614,
+        "mean_coverage_64x64_fraction": 0.7536714993990384,
+        "registered_images": 26,
+        "sparse_points": 8548,
+        "observations_with_3d_points": 22186,
+        "reprojection_rmse_px": 1.6296977445598957,
+        "absolute_pose_accuracy": null,
+        "stage_wall_seconds": {
+          "extract": 4.27,
+          "retrieval": 0.67,
+          "sfm": 47.52
+        },
+        "algorithm_wall_seconds": 52.46,
+        "stage_max_rss_mib": {
+          "extract": 2160.8,
+          "retrieval": 2236.2,
+          "sfm": 509.3
+        },
+        "artifacts": {
+          "runs/A/run_manifest.json": {
+            "sha256": "6f5951d6223cafb17753b1b08ca4dd657c7f54f2c8195a7dce0265c8bb8d5222",
+            "bytes": 872
+          },
+          "runs/A/features_summary.json": {
+            "sha256": "57a1058d2592dec446a15678f809b1d224319e4158a49413a51b4f3912d17713",
+            "bytes": 17904
+          },
+          "runs/A/reprojection.json": {
+            "sha256": "f6cd39348e18c1479f659793c784aefffc1c1fc063a66b49e505252457d2dca8",
+            "bytes": 530
+          },
+          "runs/A/images_all.json": {
+            "sha256": "cea24e5fbb681ae1b6cce2825fb8f383c9389496cae342847fdab3c9877f02b3",
+            "bytes": 5832
+          },
+          "runs/A/logs/commands.txt": {
+            "sha256": "d6b06e6f755f7e8b16998b0c88cba53e459db176a40a26b6e2d56ac4098b9cca",
+            "bytes": 1768
+          },
+          "runs/A/logs/extract.log": {
+            "sha256": "86a512766a5b5b90b336655dc3321ad5fe02c4af7112389dd93c7e570b9cc4ea",
+            "bytes": 39870
+          },
+          "runs/A/logs/retrieval.log": {
+            "sha256": "1fade67868dc8df6a77bd0a0f7e9e0cc48d46b9d05be298154faa3ba617f9da9",
+            "bytes": 35118
+          },
+          "runs/A/logs/sfm.log": {
+            "sha256": "4a6cb94046ec6ee393dbec4e5e625327eb9565019a0ac6deb8bdd41cb5f8012f",
+            "bytes": 304579
+          },
+          "runs/A/logs/extract.time": {
+            "sha256": "3669fba373c4cc5af0e10945effa2e6c26bbcf8ca752181c0dd137170b471626",
+            "bytes": 1342
+          },
+          "runs/A/logs/retrieval.time": {
+            "sha256": "a41f08ec97f4ef32e57f123b6f0a4d6988cb84b962dd6d50621372084e27fc0d",
+            "bytes": 1523
+          },
+          "runs/A/logs/sfm.time": {
+            "sha256": "cdfcf96bf8559721aaa12cbef30fa96a6732f68e45b5f8d5e30641808182669c",
+            "bytes": 1089
+          },
+          "A-run.log": {
+            "sha256": "cd5661ce482b57168e743fc70b73e2b8650391e3bfbd6a12d940fe148e4740e4",
+            "bytes": 236
+          }
+        }
+      }
+    },
+    {
+      "id": "B",
+      "image_max_dim": 3200,
+      "sift_threshold": 0.0067,
+      "nfeatures": 40000,
+      "status": "completed",
+      "launcher_exit_code": 0,
+      "run_manifest": "runs/B/run_manifest.json",
+      "features_summary": "runs/B/features_summary.json",
+      "reprojection": "runs/B/reprojection.json",
+      "log_directory": "runs/B/logs",
+      "result": {
+        "id": "B",
+        "status": "completed",
+        "image_max_dim": 3200,
+        "sift_threshold": 0.0067,
+        "nfeatures": 40000,
+        "random_seed": 1,
+        "image_count": 26,
+        "image_list_initial_sha256": "45ce24bce57cb8ce73536ef811e26ab18debf5819ac8a6426531840128b38f62",
+        "launcher_exit_code": 0,
+        "launcher_note": null,
+        "pre_nms_detector_features": 242641,
+        "post_nms_features": 239517,
+        "aggregate_nms_retention_ratio": 0.9871250118487807,
+        "low_peak_image_count": 26,
+        "mean_coverage_64x64_cells": 3087.0384615384614,
+        "mean_coverage_64x64_fraction": 0.7536714993990384,
+        "registered_images": 26,
+        "sparse_points": 8548,
+        "observations_with_3d_points": 22186,
+        "reprojection_rmse_px": 1.6296977445598957,
+        "absolute_pose_accuracy": null,
+        "stage_wall_seconds": {
+          "extract": 2.8,
+          "retrieval": 0.61,
+          "sfm": 46.84
+        },
+        "algorithm_wall_seconds": 50.25,
+        "stage_max_rss_mib": {
+          "extract": 2273.5,
+          "retrieval": 2292.0,
+          "sfm": 438.3
+        },
+        "artifacts": {
+          "runs/B/run_manifest.json": {
+            "sha256": "40fc995a73757eb22d85496d8673543417003de045fd167bb916f745a26b589d",
+            "bytes": 669
+          },
+          "runs/B/features_summary.json": {
+            "sha256": "cc800be2f8eb175cde6f3cfcbaa2e783cdd3c50e8ef96f8e58e47e6eabdc629c",
+            "bytes": 17904
+          },
+          "runs/B/reprojection.json": {
+            "sha256": "5231bf97bda23a2229ad0e122b3267bb7dd650d68c2e47babd1febcaa3708eca",
+            "bytes": 530
+          },
+          "runs/B/images_all.json": {
+            "sha256": "cea24e5fbb681ae1b6cce2825fb8f383c9389496cae342847fdab3c9877f02b3",
+            "bytes": 5832
+          },
+          "runs/B/logs/commands.txt": {
+            "sha256": "f382cf12e70342bcd0d5ee439f06dc18453303d45564d9b68c9a96e0fa589801",
+            "bytes": 1768
+          },
+          "runs/B/logs/extract.log": {
+            "sha256": "87dc24037617fefd867b5e01775b8c2c81c90a929682948e2740972ff91b644f",
+            "bytes": 39870
+          },
+          "runs/B/logs/retrieval.log": {
+            "sha256": "10f4e0b30d4e91879d9b25ea95309aed2022a9911a811c99d6cea028623b7f1a",
+            "bytes": 35118
+          },
+          "runs/B/logs/sfm.log": {
+            "sha256": "0c6b955d1a997d014c2839327f9d1a3b768988835fe34ed8b2da33b06da6acb2",
+            "bytes": 304583
+          },
+          "runs/B/logs/extract.time": {
+            "sha256": "88412a11fe730788910230f879b083ea44008210078757e73e199e917cc844b5",
+            "bytes": 1340
+          },
+          "runs/B/logs/retrieval.time": {
+            "sha256": "48193c1e0082d8dd29b79a68b03c19038f168610a917dc834c73b002ac9b2ad1",
+            "bytes": 1523
+          },
+          "runs/B/logs/sfm.time": {
+            "sha256": "efbf9c97c8f106e18fe021879ad13809daaea33167407dfd2e0bf36770bca5bc",
+            "bytes": 1088
+          },
+          "B-run.log": {
+            "sha256": "2f95c437e2890c9570924562335a389a71d4872c63ff26f3922e7bdd3bb4f760",
+            "bytes": 336
+          }
+        }
+      }
+    },
+    {
+      "id": "C",
+      "image_max_dim": 3200,
+      "sift_threshold": 0.00067,
+      "nfeatures": 40000,
+      "status": "completed",
+      "launcher_exit_code": 0,
+      "run_manifest": "runs/C/run_manifest.json",
+      "features_summary": "runs/C/features_summary.json",
+      "reprojection": "runs/C/reprojection.json",
+      "log_directory": "runs/C/logs",
+      "result": {
+        "id": "C",
+        "status": "completed",
+        "image_max_dim": 3200,
+        "sift_threshold": 0.00067,
+        "nfeatures": 40000,
+        "random_seed": 1,
+        "image_count": 26,
+        "image_list_initial_sha256": "45ce24bce57cb8ce73536ef811e26ab18debf5819ac8a6426531840128b38f62",
+        "launcher_exit_code": 0,
+        "launcher_note": null,
+        "pre_nms_detector_features": 257538,
+        "post_nms_features": 254304,
+        "aggregate_nms_retention_ratio": 0.9874426298255015,
+        "low_peak_image_count": 17,
+        "mean_coverage_64x64_cells": 3268.153846153846,
+        "mean_coverage_64x64_fraction": 0.7978891225961539,
+        "registered_images": 26,
+        "sparse_points": 7719,
+        "observations_with_3d_points": 20465,
+        "reprojection_rmse_px": 1.471397919464207,
+        "absolute_pose_accuracy": null,
+        "stage_wall_seconds": {
+          "extract": 2.1,
+          "retrieval": 0.63,
+          "sfm": 60.06
+        },
+        "algorithm_wall_seconds": 62.79,
+        "stage_max_rss_mib": {
+          "extract": 2196.2,
+          "retrieval": 2304.9,
+          "sfm": 438.6
+        },
+        "artifacts": {
+          "runs/C/run_manifest.json": {
+            "sha256": "6d53a576dcbdbbd3ba175291af71c9f6a2d8984b012128f0a2826b98b99feb92",
+            "bytes": 670
+          },
+          "runs/C/features_summary.json": {
+            "sha256": "7429b89ccadf36f494cc0d2bc037dcd616490d314187912d13c5f149a9ee5930",
+            "bytes": 17922
+          },
+          "runs/C/reprojection.json": {
+            "sha256": "649cb19eb867c61013919c2d954ae00f1fae0906c9483cfe92406b6723542fdd",
+            "bytes": 528
+          },
+          "runs/C/images_all.json": {
+            "sha256": "27cc7e612b5b9cf3aee4656d818e6dbf488ec311b2a63f481ac1ffc2213b5fe1",
+            "bytes": 5832
+          },
+          "runs/C/logs/commands.txt": {
+            "sha256": "471ccc2a933dedc588fe4a5ccae98eeb445695a22b3ce03c1f33ea53a536f2e6",
+            "bytes": 1770
+          },
+          "runs/C/logs/extract.log": {
+            "sha256": "4f6830fba6485aeeb626658f1cea7ecb4ecab79a85cce1cf857b6cbb6ee6b213",
+            "bytes": 37269
+          },
+          "runs/C/logs/retrieval.log": {
+            "sha256": "756a6319f42c7627235f5397f69bc2e9c746657c918dfa854bab48621f804f4a",
+            "bytes": 35119
+          },
+          "runs/C/logs/sfm.log": {
+            "sha256": "dfded30436f697744cdba79c9e616213f4fb7a5558d3ae2b2f4e6d83b6d9e524",
+            "bytes": 230527
+          },
+          "runs/C/logs/extract.time": {
+            "sha256": "97006293cb106b22bc943c6426b53d8a7b2cdab2fe3acfffa50ecd4491209fef",
+            "bytes": 1341
+          },
+          "runs/C/logs/retrieval.time": {
+            "sha256": "1eddc16c9e483d2b69e9622dacca5b9ceb481dbd5cbf9ade3c5141a72b964b19",
+            "bytes": 1523
+          },
+          "runs/C/logs/sfm.time": {
+            "sha256": "b162eb1ecda10f10662bbd34d1e1bffc282235e59ed3b7c0c3642748b1043e37",
+            "bytes": 1090
+          },
+          "C-run.log": {
+            "sha256": "f2cee56b3a358d65e956ca94b6fa08e105196bf3dabda5b1931f33b905a1626c",
+            "bytes": 336
+          }
+        }
+      }
+    },
+    {
+      "id": "D",
+      "image_max_dim": 6221,
+      "sift_threshold": 0.0067,
+      "nfeatures": 40000,
+      "status": "completed",
+      "launcher_exit_code": 0,
+      "run_manifest": "runs/D/run_manifest.json",
+      "features_summary": "runs/D/features_summary.json",
+      "reprojection": "runs/D/reprojection.json",
+      "log_directory": "runs/D/logs",
+      "result": {
+        "id": "D",
+        "status": "completed",
+        "image_max_dim": 6221,
+        "sift_threshold": 0.0067,
+        "nfeatures": 40000,
+        "random_seed": 1,
+        "image_count": 26,
+        "image_list_initial_sha256": "45ce24bce57cb8ce73536ef811e26ab18debf5819ac8a6426531840128b38f62",
+        "launcher_exit_code": 0,
+        "launcher_note": null,
+        "pre_nms_detector_features": 650255,
+        "post_nms_features": 634018,
+        "aggregate_nms_retention_ratio": 0.9750297960031065,
+        "low_peak_image_count": 10,
+        "mean_coverage_64x64_cells": 2632.423076923077,
+        "mean_coverage_64x64_fraction": 0.6426814152644231,
+        "registered_images": 26,
+        "sparse_points": 28332,
+        "observations_with_3d_points": 74535,
+        "reprojection_rmse_px": 1.3568690274758781,
+        "absolute_pose_accuracy": null,
+        "stage_wall_seconds": {
+          "extract": 2.3,
+          "retrieval": 0.55,
+          "sfm": 92.71000000000001
+        },
+        "algorithm_wall_seconds": 95.56,
+        "stage_max_rss_mib": {
+          "extract": 2282.6,
+          "retrieval": 2117.6,
+          "sfm": 466.8
+        },
+        "artifacts": {
+          "runs/D/run_manifest.json": {
+            "sha256": "523816f381f47a1b4e9c6592c647c9114b89b5685f4efe3b3f3f86d855620467",
+            "bytes": 681
+          },
+          "runs/D/features_summary.json": {
+            "sha256": "e34ead750c05e4a5295e2dd3b793dbf1a35c7002856cf63cd0c49eaf244c2e47",
+            "bytes": 18105
+          },
+          "runs/D/reprojection.json": {
+            "sha256": "6323c3f298da68a094c916d22e9908e5511fb28b2b3abb9e9dcb904a7be8c2cf",
+            "bytes": 531
+          },
+          "runs/D/images_all.json": {
+            "sha256": "e1930e5dcdd025fe4550c74d36fbaade2888e5b4421e3620324f90e0edc4818e",
+            "bytes": 5834
+          },
+          "runs/D/logs/commands.txt": {
+            "sha256": "2ee1e009843e0a10f4b60fdc993d7033922f0e7563d6ca7d69c702e3b70f6717",
+            "bytes": 1768
+          },
+          "runs/D/logs/extract.log": {
+            "sha256": "e7219a19b3fe4a026435c744b7745a7591a2b2607997261637e3625ace3e6ee0",
+            "bytes": 32517
+          },
+          "runs/D/logs/retrieval.log": {
+            "sha256": "8c76f4f3978625bc81c94a7e45cbe648115c1685b879cd92da0a510a8e655e89",
+            "bytes": 32257
+          },
+          "runs/D/logs/sfm.log": {
+            "sha256": "6cfb6c22e171103f1ed6d40a6e3e45b35b6a56fa92ab5e6203fce9469a7c9d3c",
+            "bytes": 259939
+          },
+          "runs/D/logs/extract.time": {
+            "sha256": "12268382aec90037bab374629ce100e8914c9f9faeb816a526e03b926377bb96",
+            "bytes": 1340
+          },
+          "runs/D/logs/retrieval.time": {
+            "sha256": "f91e4483a2db1172e23818a7a6a3b1f1786504ad4dede9bb6671b87f7852eac1",
+            "bytes": 1522
+          },
+          "runs/D/logs/sfm.time": {
+            "sha256": "fe76b34ca2de3ff9f291fab8889f5ec60d4891916b00f5747d26069876e85b7d",
+            "bytes": 1090
+          },
+          "D-run.log": {
+            "sha256": "040f1ac7f95306b88e1090a2db94e86dcb093af50c3ee4b9a135cf8431053f99",
+            "bytes": 336
+          }
+        }
+      }
+    },
+    {
+      "id": "E",
+      "image_max_dim": 6221,
+      "sift_threshold": 0.00067,
+      "nfeatures": 40000,
+      "status": "completed",
+      "launcher_exit_code": 0,
+      "run_manifest": "runs/E/run_manifest.json",
+      "features_summary": "runs/E/features_summary.json",
+      "reprojection": "runs/E/reprojection.json",
+      "log_directory": "runs/E/logs",
+      "result": {
+        "id": "E",
+        "status": "completed",
+        "image_max_dim": 6221,
+        "sift_threshold": 0.00067,
+        "nfeatures": 40000,
+        "random_seed": 1,
+        "image_count": 26,
+        "image_list_initial_sha256": "45ce24bce57cb8ce73536ef811e26ab18debf5819ac8a6426531840128b38f62",
+        "launcher_exit_code": 0,
+        "launcher_note": null,
+        "pre_nms_detector_features": 1098141,
+        "post_nms_features": 994387,
+        "aggregate_nms_retention_ratio": 0.9055185080968655,
+        "low_peak_image_count": 0,
+        "mean_coverage_64x64_cells": 4070.269230769231,
+        "mean_coverage_64x64_fraction": 0.9937180739182693,
+        "registered_images": 26,
+        "sparse_points": 21320,
+        "observations_with_3d_points": 55099,
+        "reprojection_rmse_px": 1.5193582911103525,
+        "absolute_pose_accuracy": null,
+        "stage_wall_seconds": {
+          "extract": 1.29,
+          "retrieval": 0.56,
+          "sfm": 54.76
+        },
+        "algorithm_wall_seconds": 56.61,
+        "stage_max_rss_mib": {
+          "extract": 2332.4,
+          "retrieval": 2137.1,
+          "sfm": 544.7
+        },
+        "artifacts": {
+          "runs/E/run_manifest.json": {
+            "sha256": "aad586218a0cdddf22ca32df30a79aa51a66c209e31b901149f91af245d37eb9",
+            "bytes": 671
+          },
+          "runs/E/features_summary.json": {
+            "sha256": "f690443e8f6a0f4d77f4ff6c92b305d6605036140bd26ce179879ef750b69685",
+            "bytes": 17968
+          },
+          "runs/E/reprojection.json": {
+            "sha256": "e0892ba8a91c87a13768c5ab2dddc5e611fbcc378890e1c7ff868599a3887c2b",
+            "bytes": 531
+          },
+          "runs/E/images_all.json": {
+            "sha256": "585c519255a54ab2f10c606478d64cb7843a3e09986496838fd176747dc182d4",
+            "bytes": 5834
+          },
+          "runs/E/logs/commands.txt": {
+            "sha256": "fe909f1a2c03c4281d1a50ac655ca6ccd4eb711cbf17a024a06c545f722dafcb",
+            "bytes": 1770
+          },
+          "runs/E/logs/extract.log": {
+            "sha256": "3df2a3f714339590bb7b0511fb9dcbf217d472792c5bb5a46493a35b00686177",
+            "bytes": 29591
+          },
+          "runs/E/logs/retrieval.log": {
+            "sha256": "6794a25eaccb838e249427327591f0907f2dde49fbd9fc5b5636ba70287fd996",
+            "bytes": 32257
+          },
+          "runs/E/logs/sfm.log": {
+            "sha256": "6fa9714a5e184ef85bcead98b57de5dff900c48eeb6465fa8887bd71f6b2b9f3",
+            "bytes": 288728
+          },
+          "runs/E/logs/extract.time": {
+            "sha256": "709960b71821438368bf9ef9b4e880f4e3c81a8763916445368666e1cb8aba05",
+            "bytes": 1341
+          },
+          "runs/E/logs/retrieval.time": {
+            "sha256": "0eb3fe29dd0c6601fff6b9f5f57de476031623e2a090ab071736135e4d0bac88",
+            "bytes": 1524
+          },
+          "runs/E/logs/sfm.time": {
+            "sha256": "d99fabcdea141a34eccb7705d95d38f3047d8214758da36ecd9a8a8ed8aa8b46",
+            "bytes": 1092
+          },
+          "E-run.log": {
+            "sha256": "883b30c3aa7378cc8e775d296fb2e909244f044dc04e60ece70b97f3ed287649",
+            "bytes": 336
+          }
+        }
+      }
+    },
+    {
+      "id": "F",
+      "image_max_dim": 6221,
+      "sift_threshold": 0.00067,
+      "nfeatures": 80000,
+      "status": "completed",
+      "launcher_exit_code": 0,
+      "run_manifest": "runs/F/run_manifest.json",
+      "features_summary": "runs/F/features_summary.json",
+      "reprojection": "runs/F/reprojection.json",
+      "log_directory": "runs/F/logs",
+      "result": {
+        "id": "F",
+        "status": "completed",
+        "image_max_dim": 6221,
+        "sift_threshold": 0.00067,
+        "nfeatures": 80000,
+        "random_seed": 1,
+        "image_count": 26,
+        "image_list_initial_sha256": "45ce24bce57cb8ce73536ef811e26ab18debf5819ac8a6426531840128b38f62",
+        "launcher_exit_code": 0,
+        "launcher_note": null,
+        "pre_nms_detector_features": 1114755,
+        "post_nms_features": 1095211,
+        "aggregate_nms_retention_ratio": 0.982467896533319,
+        "low_peak_image_count": 0,
+        "mean_coverage_64x64_cells": 4078.653846153846,
+        "mean_coverage_64x64_fraction": 0.9957650991586539,
+        "registered_images": 26,
+        "sparse_points": 20048,
+        "observations_with_3d_points": 53719,
+        "reprojection_rmse_px": 1.3528179137425085,
+        "absolute_pose_accuracy": null,
+        "stage_wall_seconds": {
+          "extract": 1.35,
+          "retrieval": 0.53,
+          "sfm": 105.25999999999999
+        },
+        "algorithm_wall_seconds": 107.13999999999999,
+        "stage_max_rss_mib": {
+          "extract": 2317.1,
+          "retrieval": 2139.9,
+          "sfm": 581.0
+        },
+        "artifacts": {
+          "runs/F/run_manifest.json": {
+            "sha256": "a70913a6289dce355fd819610dec190f9fbc521266e3b2f430e6c5820d61a1f8",
+            "bytes": 697
+          },
+          "runs/F/features_summary.json": {
+            "sha256": "73603f1559e9c5f2f8485c24e12f4c914641c0100154a400fd0fd3ed0d3ef372",
+            "bytes": 17971
+          },
+          "runs/F/reprojection.json": {
+            "sha256": "e713bd4d2fa3797721b7cd270140c41dfe32d01682a854648e715ca3a98d66e5",
+            "bytes": 531
+          },
+          "runs/F/images_all.json": {
+            "sha256": "66b3234e46d8867ab714c60cbc28f397f7236ad2b0ba1ba883a0bde61f55fe7f",
+            "bytes": 5832
+          },
+          "runs/F/logs/commands.txt": {
+            "sha256": "5745e89ff954fb23039eff0b258cfdc50f7497ba4dcb7c0e13b425720fcfca8b",
+            "bytes": 1770
+          },
+          "runs/F/logs/extract.log": {
+            "sha256": "4ff128960c4aa3ed4d5d7ac40e6ae720e4f1dfc5965c8bb1e15d9ce789581d7b",
+            "bytes": 29591
+          },
+          "runs/F/logs/retrieval.log": {
+            "sha256": "2047fb941e7c430e915cf4a0f17da70d25b34a41c5b48b91de67c0df624acf39",
+            "bytes": 32257
+          },
+          "runs/F/logs/sfm.log": {
+            "sha256": "fcf5df5ac6fcdf49f62e973d5487638c86d20a317e8ec00607064bf82760fc16",
+            "bytes": 248089
+          },
+          "runs/F/logs/extract.time": {
+            "sha256": "b7e9ac78a93e022b8d1037781866181af9fa255d7c303b185c17a44cb3bd6c7f",
+            "bytes": 1342
+          },
+          "runs/F/logs/retrieval.time": {
+            "sha256": "858f0dff72eb265bc064e8f846f0d177bbcca625c5fb11d0c3e2ba70fde46999",
+            "bytes": 1523
+          },
+          "runs/F/logs/sfm.time": {
+            "sha256": "9fc109491e52f569ce227cd6aec2c94c311f68f8102a444a0e05bb2d51b7608f",
+            "bytes": 1092
+          },
+          "F-run.log": {
+            "sha256": "ee4934fb77c54fe52eb855ef2c8aa4b202cd7ed5257f0d2c3213688745a09f0b",
+            "bytes": 338
+          }
+        }
+      }
+    }
+  ],
+  "resource_safety": {
+    "preflight_gpu_compute_utilization_percent": 0,
+    "benchmark_reconstruction_processes_at_preflight": 0,
+    "unrelated_existing_viewer_process": "Idle SfM viewer using existing main checkout; left untouched.",
+    "stop_if": [
+      "Unexpected GPU memory pressure or system memory exhaustion",
+      "Runtime or memory use materially exceeds the prior 26-image default run",
+      "Registration crash or severe resource pressure"
+    ]
+  },
+  "timing_comparison": "Report this host's timings separately; do not compare directly with recon.",
+  "results": [
+    {
+      "id": "A",
+      "status": "completed",
+      "image_max_dim": 3200,
+      "sift_threshold": 0.0067,
+      "nfeatures": 15000,
+      "random_seed": 1,
+      "image_count": 26,
+      "image_list_initial_sha256": "45ce24bce57cb8ce73536ef811e26ab18debf5819ac8a6426531840128b38f62",
+      "launcher_exit_code": 2,
+      "launcher_note": "Timed extract, retrieval and SfM commands each completed; the shell launcher returned 2 after an in-runner script edit. Results were finalized offline and independently inspected.",
+      "pre_nms_detector_features": 242641,
+      "post_nms_features": 239517,
+      "aggregate_nms_retention_ratio": 0.9871250118487807,
+      "low_peak_image_count": 26,
+      "mean_coverage_64x64_cells": 3087.0384615384614,
+      "mean_coverage_64x64_fraction": 0.7536714993990384,
+      "registered_images": 26,
+      "sparse_points": 8548,
+      "observations_with_3d_points": 22186,
+      "reprojection_rmse_px": 1.6296977445598957,
+      "absolute_pose_accuracy": null,
+      "stage_wall_seconds": {
+        "extract": 4.27,
+        "retrieval": 0.67,
+        "sfm": 47.52
+      },
+      "algorithm_wall_seconds": 52.46,
+      "stage_max_rss_mib": {
+        "extract": 2160.8,
+        "retrieval": 2236.2,
+        "sfm": 509.3
+      },
+      "artifacts": {
+        "runs/A/run_manifest.json": {
+          "sha256": "6f5951d6223cafb17753b1b08ca4dd657c7f54f2c8195a7dce0265c8bb8d5222",
+          "bytes": 872
+        },
+        "runs/A/features_summary.json": {
+          "sha256": "57a1058d2592dec446a15678f809b1d224319e4158a49413a51b4f3912d17713",
+          "bytes": 17904
+        },
+        "runs/A/reprojection.json": {
+          "sha256": "f6cd39348e18c1479f659793c784aefffc1c1fc063a66b49e505252457d2dca8",
+          "bytes": 530
+        },
+        "runs/A/images_all.json": {
+          "sha256": "cea24e5fbb681ae1b6cce2825fb8f383c9389496cae342847fdab3c9877f02b3",
+          "bytes": 5832
+        },
+        "runs/A/logs/commands.txt": {
+          "sha256": "d6b06e6f755f7e8b16998b0c88cba53e459db176a40a26b6e2d56ac4098b9cca",
+          "bytes": 1768
+        },
+        "runs/A/logs/extract.log": {
+          "sha256": "86a512766a5b5b90b336655dc3321ad5fe02c4af7112389dd93c7e570b9cc4ea",
+          "bytes": 39870
+        },
+        "runs/A/logs/retrieval.log": {
+          "sha256": "1fade67868dc8df6a77bd0a0f7e9e0cc48d46b9d05be298154faa3ba617f9da9",
+          "bytes": 35118
+        },
+        "runs/A/logs/sfm.log": {
+          "sha256": "4a6cb94046ec6ee393dbec4e5e625327eb9565019a0ac6deb8bdd41cb5f8012f",
+          "bytes": 304579
+        },
+        "runs/A/logs/extract.time": {
+          "sha256": "3669fba373c4cc5af0e10945effa2e6c26bbcf8ca752181c0dd137170b471626",
+          "bytes": 1342
+        },
+        "runs/A/logs/retrieval.time": {
+          "sha256": "a41f08ec97f4ef32e57f123b6f0a4d6988cb84b962dd6d50621372084e27fc0d",
+          "bytes": 1523
+        },
+        "runs/A/logs/sfm.time": {
+          "sha256": "cdfcf96bf8559721aaa12cbef30fa96a6732f68e45b5f8d5e30641808182669c",
+          "bytes": 1089
+        },
+        "A-run.log": {
+          "sha256": "cd5661ce482b57168e743fc70b73e2b8650391e3bfbd6a12d940fe148e4740e4",
+          "bytes": 236
+        }
+      }
+    },
+    {
+      "id": "B",
+      "status": "completed",
+      "image_max_dim": 3200,
+      "sift_threshold": 0.0067,
+      "nfeatures": 40000,
+      "random_seed": 1,
+      "image_count": 26,
+      "image_list_initial_sha256": "45ce24bce57cb8ce73536ef811e26ab18debf5819ac8a6426531840128b38f62",
+      "launcher_exit_code": 0,
+      "launcher_note": null,
+      "pre_nms_detector_features": 242641,
+      "post_nms_features": 239517,
+      "aggregate_nms_retention_ratio": 0.9871250118487807,
+      "low_peak_image_count": 26,
+      "mean_coverage_64x64_cells": 3087.0384615384614,
+      "mean_coverage_64x64_fraction": 0.7536714993990384,
+      "registered_images": 26,
+      "sparse_points": 8548,
+      "observations_with_3d_points": 22186,
+      "reprojection_rmse_px": 1.6296977445598957,
+      "absolute_pose_accuracy": null,
+      "stage_wall_seconds": {
+        "extract": 2.8,
+        "retrieval": 0.61,
+        "sfm": 46.84
+      },
+      "algorithm_wall_seconds": 50.25,
+      "stage_max_rss_mib": {
+        "extract": 2273.5,
+        "retrieval": 2292.0,
+        "sfm": 438.3
+      },
+      "artifacts": {
+        "runs/B/run_manifest.json": {
+          "sha256": "40fc995a73757eb22d85496d8673543417003de045fd167bb916f745a26b589d",
+          "bytes": 669
+        },
+        "runs/B/features_summary.json": {
+          "sha256": "cc800be2f8eb175cde6f3cfcbaa2e783cdd3c50e8ef96f8e58e47e6eabdc629c",
+          "bytes": 17904
+        },
+        "runs/B/reprojection.json": {
+          "sha256": "5231bf97bda23a2229ad0e122b3267bb7dd650d68c2e47babd1febcaa3708eca",
+          "bytes": 530
+        },
+        "runs/B/images_all.json": {
+          "sha256": "cea24e5fbb681ae1b6cce2825fb8f383c9389496cae342847fdab3c9877f02b3",
+          "bytes": 5832
+        },
+        "runs/B/logs/commands.txt": {
+          "sha256": "f382cf12e70342bcd0d5ee439f06dc18453303d45564d9b68c9a96e0fa589801",
+          "bytes": 1768
+        },
+        "runs/B/logs/extract.log": {
+          "sha256": "87dc24037617fefd867b5e01775b8c2c81c90a929682948e2740972ff91b644f",
+          "bytes": 39870
+        },
+        "runs/B/logs/retrieval.log": {
+          "sha256": "10f4e0b30d4e91879d9b25ea95309aed2022a9911a811c99d6cea028623b7f1a",
+          "bytes": 35118
+        },
+        "runs/B/logs/sfm.log": {
+          "sha256": "0c6b955d1a997d014c2839327f9d1a3b768988835fe34ed8b2da33b06da6acb2",
+          "bytes": 304583
+        },
+        "runs/B/logs/extract.time": {
+          "sha256": "88412a11fe730788910230f879b083ea44008210078757e73e199e917cc844b5",
+          "bytes": 1340
+        },
+        "runs/B/logs/retrieval.time": {
+          "sha256": "48193c1e0082d8dd29b79a68b03c19038f168610a917dc834c73b002ac9b2ad1",
+          "bytes": 1523
+        },
+        "runs/B/logs/sfm.time": {
+          "sha256": "efbf9c97c8f106e18fe021879ad13809daaea33167407dfd2e0bf36770bca5bc",
+          "bytes": 1088
+        },
+        "B-run.log": {
+          "sha256": "2f95c437e2890c9570924562335a389a71d4872c63ff26f3922e7bdd3bb4f760",
+          "bytes": 336
+        }
+      }
+    },
+    {
+      "id": "C",
+      "status": "completed",
+      "image_max_dim": 3200,
+      "sift_threshold": 0.00067,
+      "nfeatures": 40000,
+      "random_seed": 1,
+      "image_count": 26,
+      "image_list_initial_sha256": "45ce24bce57cb8ce73536ef811e26ab18debf5819ac8a6426531840128b38f62",
+      "launcher_exit_code": 0,
+      "launcher_note": null,
+      "pre_nms_detector_features": 257538,
+      "post_nms_features": 254304,
+      "aggregate_nms_retention_ratio": 0.9874426298255015,
+      "low_peak_image_count": 17,
+      "mean_coverage_64x64_cells": 3268.153846153846,
+      "mean_coverage_64x64_fraction": 0.7978891225961539,
+      "registered_images": 26,
+      "sparse_points": 7719,
+      "observations_with_3d_points": 20465,
+      "reprojection_rmse_px": 1.471397919464207,
+      "absolute_pose_accuracy": null,
+      "stage_wall_seconds": {
+        "extract": 2.1,
+        "retrieval": 0.63,
+        "sfm": 60.06
+      },
+      "algorithm_wall_seconds": 62.79,
+      "stage_max_rss_mib": {
+        "extract": 2196.2,
+        "retrieval": 2304.9,
+        "sfm": 438.6
+      },
+      "artifacts": {
+        "runs/C/run_manifest.json": {
+          "sha256": "6d53a576dcbdbbd3ba175291af71c9f6a2d8984b012128f0a2826b98b99feb92",
+          "bytes": 670
+        },
+        "runs/C/features_summary.json": {
+          "sha256": "7429b89ccadf36f494cc0d2bc037dcd616490d314187912d13c5f149a9ee5930",
+          "bytes": 17922
+        },
+        "runs/C/reprojection.json": {
+          "sha256": "649cb19eb867c61013919c2d954ae00f1fae0906c9483cfe92406b6723542fdd",
+          "bytes": 528
+        },
+        "runs/C/images_all.json": {
+          "sha256": "27cc7e612b5b9cf3aee4656d818e6dbf488ec311b2a63f481ac1ffc2213b5fe1",
+          "bytes": 5832
+        },
+        "runs/C/logs/commands.txt": {
+          "sha256": "471ccc2a933dedc588fe4a5ccae98eeb445695a22b3ce03c1f33ea53a536f2e6",
+          "bytes": 1770
+        },
+        "runs/C/logs/extract.log": {
+          "sha256": "4f6830fba6485aeeb626658f1cea7ecb4ecab79a85cce1cf857b6cbb6ee6b213",
+          "bytes": 37269
+        },
+        "runs/C/logs/retrieval.log": {
+          "sha256": "756a6319f42c7627235f5397f69bc2e9c746657c918dfa854bab48621f804f4a",
+          "bytes": 35119
+        },
+        "runs/C/logs/sfm.log": {
+          "sha256": "dfded30436f697744cdba79c9e616213f4fb7a5558d3ae2b2f4e6d83b6d9e524",
+          "bytes": 230527
+        },
+        "runs/C/logs/extract.time": {
+          "sha256": "97006293cb106b22bc943c6426b53d8a7b2cdab2fe3acfffa50ecd4491209fef",
+          "bytes": 1341
+        },
+        "runs/C/logs/retrieval.time": {
+          "sha256": "1eddc16c9e483d2b69e9622dacca5b9ceb481dbd5cbf9ade3c5141a72b964b19",
+          "bytes": 1523
+        },
+        "runs/C/logs/sfm.time": {
+          "sha256": "b162eb1ecda10f10662bbd34d1e1bffc282235e59ed3b7c0c3642748b1043e37",
+          "bytes": 1090
+        },
+        "C-run.log": {
+          "sha256": "f2cee56b3a358d65e956ca94b6fa08e105196bf3dabda5b1931f33b905a1626c",
+          "bytes": 336
+        }
+      }
+    },
+    {
+      "id": "D",
+      "status": "completed",
+      "image_max_dim": 6221,
+      "sift_threshold": 0.0067,
+      "nfeatures": 40000,
+      "random_seed": 1,
+      "image_count": 26,
+      "image_list_initial_sha256": "45ce24bce57cb8ce73536ef811e26ab18debf5819ac8a6426531840128b38f62",
+      "launcher_exit_code": 0,
+      "launcher_note": null,
+      "pre_nms_detector_features": 650255,
+      "post_nms_features": 634018,
+      "aggregate_nms_retention_ratio": 0.9750297960031065,
+      "low_peak_image_count": 10,
+      "mean_coverage_64x64_cells": 2632.423076923077,
+      "mean_coverage_64x64_fraction": 0.6426814152644231,
+      "registered_images": 26,
+      "sparse_points": 28332,
+      "observations_with_3d_points": 74535,
+      "reprojection_rmse_px": 1.3568690274758781,
+      "absolute_pose_accuracy": null,
+      "stage_wall_seconds": {
+        "extract": 2.3,
+        "retrieval": 0.55,
+        "sfm": 92.71000000000001
+      },
+      "algorithm_wall_seconds": 95.56,
+      "stage_max_rss_mib": {
+        "extract": 2282.6,
+        "retrieval": 2117.6,
+        "sfm": 466.8
+      },
+      "artifacts": {
+        "runs/D/run_manifest.json": {
+          "sha256": "523816f381f47a1b4e9c6592c647c9114b89b5685f4efe3b3f3f86d855620467",
+          "bytes": 681
+        },
+        "runs/D/features_summary.json": {
+          "sha256": "e34ead750c05e4a5295e2dd3b793dbf1a35c7002856cf63cd0c49eaf244c2e47",
+          "bytes": 18105
+        },
+        "runs/D/reprojection.json": {
+          "sha256": "6323c3f298da68a094c916d22e9908e5511fb28b2b3abb9e9dcb904a7be8c2cf",
+          "bytes": 531
+        },
+        "runs/D/images_all.json": {
+          "sha256": "e1930e5dcdd025fe4550c74d36fbaade2888e5b4421e3620324f90e0edc4818e",
+          "bytes": 5834
+        },
+        "runs/D/logs/commands.txt": {
+          "sha256": "2ee1e009843e0a10f4b60fdc993d7033922f0e7563d6ca7d69c702e3b70f6717",
+          "bytes": 1768
+        },
+        "runs/D/logs/extract.log": {
+          "sha256": "e7219a19b3fe4a026435c744b7745a7591a2b2607997261637e3625ace3e6ee0",
+          "bytes": 32517
+        },
+        "runs/D/logs/retrieval.log": {
+          "sha256": "8c76f4f3978625bc81c94a7e45cbe648115c1685b879cd92da0a510a8e655e89",
+          "bytes": 32257
+        },
+        "runs/D/logs/sfm.log": {
+          "sha256": "6cfb6c22e171103f1ed6d40a6e3e45b35b6a56fa92ab5e6203fce9469a7c9d3c",
+          "bytes": 259939
+        },
+        "runs/D/logs/extract.time": {
+          "sha256": "12268382aec90037bab374629ce100e8914c9f9faeb816a526e03b926377bb96",
+          "bytes": 1340
+        },
+        "runs/D/logs/retrieval.time": {
+          "sha256": "f91e4483a2db1172e23818a7a6a3b1f1786504ad4dede9bb6671b87f7852eac1",
+          "bytes": 1522
+        },
+        "runs/D/logs/sfm.time": {
+          "sha256": "fe76b34ca2de3ff9f291fab8889f5ec60d4891916b00f5747d26069876e85b7d",
+          "bytes": 1090
+        },
+        "D-run.log": {
+          "sha256": "040f1ac7f95306b88e1090a2db94e86dcb093af50c3ee4b9a135cf8431053f99",
+          "bytes": 336
+        }
+      }
+    },
+    {
+      "id": "E",
+      "status": "completed",
+      "image_max_dim": 6221,
+      "sift_threshold": 0.00067,
+      "nfeatures": 40000,
+      "random_seed": 1,
+      "image_count": 26,
+      "image_list_initial_sha256": "45ce24bce57cb8ce73536ef811e26ab18debf5819ac8a6426531840128b38f62",
+      "launcher_exit_code": 0,
+      "launcher_note": null,
+      "pre_nms_detector_features": 1098141,
+      "post_nms_features": 994387,
+      "aggregate_nms_retention_ratio": 0.9055185080968655,
+      "low_peak_image_count": 0,
+      "mean_coverage_64x64_cells": 4070.269230769231,
+      "mean_coverage_64x64_fraction": 0.9937180739182693,
+      "registered_images": 26,
+      "sparse_points": 21320,
+      "observations_with_3d_points": 55099,
+      "reprojection_rmse_px": 1.5193582911103525,
+      "absolute_pose_accuracy": null,
+      "stage_wall_seconds": {
+        "extract": 1.29,
+        "retrieval": 0.56,
+        "sfm": 54.76
+      },
+      "algorithm_wall_seconds": 56.61,
+      "stage_max_rss_mib": {
+        "extract": 2332.4,
+        "retrieval": 2137.1,
+        "sfm": 544.7
+      },
+      "artifacts": {
+        "runs/E/run_manifest.json": {
+          "sha256": "aad586218a0cdddf22ca32df30a79aa51a66c209e31b901149f91af245d37eb9",
+          "bytes": 671
+        },
+        "runs/E/features_summary.json": {
+          "sha256": "f690443e8f6a0f4d77f4ff6c92b305d6605036140bd26ce179879ef750b69685",
+          "bytes": 17968
+        },
+        "runs/E/reprojection.json": {
+          "sha256": "e0892ba8a91c87a13768c5ab2dddc5e611fbcc378890e1c7ff868599a3887c2b",
+          "bytes": 531
+        },
+        "runs/E/images_all.json": {
+          "sha256": "585c519255a54ab2f10c606478d64cb7843a3e09986496838fd176747dc182d4",
+          "bytes": 5834
+        },
+        "runs/E/logs/commands.txt": {
+          "sha256": "fe909f1a2c03c4281d1a50ac655ca6ccd4eb711cbf17a024a06c545f722dafcb",
+          "bytes": 1770
+        },
+        "runs/E/logs/extract.log": {
+          "sha256": "3df2a3f714339590bb7b0511fb9dcbf217d472792c5bb5a46493a35b00686177",
+          "bytes": 29591
+        },
+        "runs/E/logs/retrieval.log": {
+          "sha256": "6794a25eaccb838e249427327591f0907f2dde49fbd9fc5b5636ba70287fd996",
+          "bytes": 32257
+        },
+        "runs/E/logs/sfm.log": {
+          "sha256": "6fa9714a5e184ef85bcead98b57de5dff900c48eeb6465fa8887bd71f6b2b9f3",
+          "bytes": 288728
+        },
+        "runs/E/logs/extract.time": {
+          "sha256": "709960b71821438368bf9ef9b4e880f4e3c81a8763916445368666e1cb8aba05",
+          "bytes": 1341
+        },
+        "runs/E/logs/retrieval.time": {
+          "sha256": "0eb3fe29dd0c6601fff6b9f5f57de476031623e2a090ab071736135e4d0bac88",
+          "bytes": 1524
+        },
+        "runs/E/logs/sfm.time": {
+          "sha256": "d99fabcdea141a34eccb7705d95d38f3047d8214758da36ecd9a8a8ed8aa8b46",
+          "bytes": 1092
+        },
+        "E-run.log": {
+          "sha256": "883b30c3aa7378cc8e775d296fb2e909244f044dc04e60ece70b97f3ed287649",
+          "bytes": 336
+        }
+      }
+    },
+    {
+      "id": "F",
+      "status": "completed",
+      "image_max_dim": 6221,
+      "sift_threshold": 0.00067,
+      "nfeatures": 80000,
+      "random_seed": 1,
+      "image_count": 26,
+      "image_list_initial_sha256": "45ce24bce57cb8ce73536ef811e26ab18debf5819ac8a6426531840128b38f62",
+      "launcher_exit_code": 0,
+      "launcher_note": null,
+      "pre_nms_detector_features": 1114755,
+      "post_nms_features": 1095211,
+      "aggregate_nms_retention_ratio": 0.982467896533319,
+      "low_peak_image_count": 0,
+      "mean_coverage_64x64_cells": 4078.653846153846,
+      "mean_coverage_64x64_fraction": 0.9957650991586539,
+      "registered_images": 26,
+      "sparse_points": 20048,
+      "observations_with_3d_points": 53719,
+      "reprojection_rmse_px": 1.3528179137425085,
+      "absolute_pose_accuracy": null,
+      "stage_wall_seconds": {
+        "extract": 1.35,
+        "retrieval": 0.53,
+        "sfm": 105.25999999999999
+      },
+      "algorithm_wall_seconds": 107.13999999999999,
+      "stage_max_rss_mib": {
+        "extract": 2317.1,
+        "retrieval": 2139.9,
+        "sfm": 581.0
+      },
+      "artifacts": {
+        "runs/F/run_manifest.json": {
+          "sha256": "a70913a6289dce355fd819610dec190f9fbc521266e3b2f430e6c5820d61a1f8",
+          "bytes": 697
+        },
+        "runs/F/features_summary.json": {
+          "sha256": "73603f1559e9c5f2f8485c24e12f4c914641c0100154a400fd0fd3ed0d3ef372",
+          "bytes": 17971
+        },
+        "runs/F/reprojection.json": {
+          "sha256": "e713bd4d2fa3797721b7cd270140c41dfe32d01682a854648e715ca3a98d66e5",
+          "bytes": 531
+        },
+        "runs/F/images_all.json": {
+          "sha256": "66b3234e46d8867ab714c60cbc28f397f7236ad2b0ba1ba883a0bde61f55fe7f",
+          "bytes": 5832
+        },
+        "runs/F/logs/commands.txt": {
+          "sha256": "5745e89ff954fb23039eff0b258cfdc50f7497ba4dcb7c0e13b425720fcfca8b",
+          "bytes": 1770
+        },
+        "runs/F/logs/extract.log": {
+          "sha256": "4ff128960c4aa3ed4d5d7ac40e6ae720e4f1dfc5965c8bb1e15d9ce789581d7b",
+          "bytes": 29591
+        },
+        "runs/F/logs/retrieval.log": {
+          "sha256": "2047fb941e7c430e915cf4a0f17da70d25b34a41c5b48b91de67c0df624acf39",
+          "bytes": 32257
+        },
+        "runs/F/logs/sfm.log": {
+          "sha256": "fcf5df5ac6fcdf49f62e973d5487638c86d20a317e8ec00607064bf82760fc16",
+          "bytes": 248089
+        },
+        "runs/F/logs/extract.time": {
+          "sha256": "b7e9ac78a93e022b8d1037781866181af9fa255d7c303b185c17a44cb3bd6c7f",
+          "bytes": 1342
+        },
+        "runs/F/logs/retrieval.time": {
+          "sha256": "858f0dff72eb265bc064e8f846f0d177bbcca625c5fb11d0c3e2ba70fde46999",
+          "bytes": 1523
+        },
+        "runs/F/logs/sfm.time": {
+          "sha256": "9fc109491e52f569ce227cd6aec2c94c311f68f8102a444a0e05bb2d51b7608f",
+          "bytes": 1092
+        },
+        "F-run.log": {
+          "sha256": "ee4934fb77c54fe52eb855ef2c8aa4b202cd7ed5257f0d2c3213688745a09f0b",
+          "bytes": 338
+        }
+      }
+    }
+  ],
+  "result_interpretation": {
+    "pre_nms_count": "Raw SIFT extractor log count before grid distribution/NMS; may exceed nfeatures because max_total_features is applied inside grid distribution.",
+    "post_nms_count": "Keypoints stored in the matching .isat_feat files after grid distribution/NMS.",
+    "reprojection_rmse": "Internal bundle-adjusted reprojection residual, not independent pose ground truth accuracy.",
+    "pose_ground_truth": "Unavailable for this WAI office subset; do not interpret reprojection RMSE as absolute pose accuracy.",
+    "timing": "Sum of sequential GNU time wall measurements for extraction, retrieval extraction and SfM pipeline on jones-5090. Do not compare directly with recon.",
+    "stage_max_rss": "GNU time maximum resident set per timed command; reported as a process measurement, not GPU memory."
+  },
+  "evaluation_execution": {
+    "method": "Independent isat_extract for each listed feature budget, followed by isat_sfm --existing-task using same commit/build and run-local output. This avoids changing the wrapper\u2019s matching extraction defaults.",
+    "one_case_at_a_time": true,
+    "source_code_changed": false,
+    "original_worktree_modified": false,
+    "all_image_lists_share_initial_sha256": true,
+    "separate_working_directory": "/home/jones/Git/01jones/insight-at/pinhole-targeted-evaluation-5090-20261229",
+    "summary": "summary.md"
+  }
+}
