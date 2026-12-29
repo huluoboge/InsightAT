@@ -2,7 +2,7 @@
 
 本目录主要描述**当前代码实际采用的设计**。它随实现一起维护：代码变了，这里就要改。
 
-[fisheye.md](fisheye.md) 是例外：它是可修订的鱼眼架构与落地计划，文首标明“计划，供持续修订”。不要把它读成已经实现的能力。现行多模型缺口写在 [sfm.md](sfm.md)、[pipeline.md](pipeline.md)、[data.md](data.md) 和 [roadmap.md](roadmap.md)。
+[fisheye.md](fisheye.md) 是例外：它是可修订的鱼眼架构与落地计划，文首标明“计划，供持续修订”。不要把它读成已经实现的能力。[pinhole-feature-budget.md](pinhole-feature-budget.md) 也是例外：它是尚未实测和实现的方案。现行多模型缺口写在 [sfm.md](sfm.md)、[pipeline.md](pipeline.md)、[data.md](data.md) 和 [roadmap.md](roadmap.md)。
 
 | 文档 | 内容 |
 |------|------|
@@ -19,6 +19,7 @@
 | [release.md](release.md) | 版本对齐、预发布和 GitHub Release 步骤 |
 | [conventions.md](conventions.md) | 源码布局、依赖边界、命名与日志约定 |
 | [agent.md](agent.md) | Agent 发现、查询、事件和验收约定 |
+| [pinhole-feature-budget.md](pinhole-feature-budget.md) | 按场景稀密自动选择针孔特征数量的方案，尚未实测和实现 |
 | [roadmap.md](roadmap.md) | 明确尚未实现的能力 |
 | [ba-snapshot.md](ba-snapshot.md) | BA 快照格式 |
 | [idea.md](idea.md) | 系统设计初衷与取舍，作为现行设计的背景材料 |
