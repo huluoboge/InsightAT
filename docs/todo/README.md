@@ -12,3 +12,4 @@
 
 - [ ] 2026-12-29 [针孔默认使用 track 拆分和直接匹配](2026-12-29-pinhole-track-split-direct-match.md)：代码在 [PR #27](https://github.com/huluoboge/InsightAT/pull/27)，尚未合并。
 - [ ] 2026-12-29 [在 `feature/pinhole` 上评测针孔，稳定后合并到 `main`](2026-12-29-pinhole-evaluation.md)：进行中；目标 SHA 上的 ETH3D `delivery_area` / `terrains` 与 HEIG-VD 32 图自标定 pilot 已完成，更多场景、标定对照及整体矩阵仍待补测。
+- [ ] 2026-12-29 [InsightAT 视频支持分阶段实施计划](2026-12-29-video-support.md)：已批准实施，长期分支 `feature/video` 已从 `feature/pinhole`（`89fb31e`）建立。
