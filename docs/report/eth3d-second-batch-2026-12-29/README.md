@@ -10,7 +10,7 @@
 
 输入位姿来自 WAI 转换所得 `scene_meta.json` 中的 `camera_to_world`，SfM 命令未将其作为输入。它是外部 SfM 参考位姿，不是独立测量的相机 GT；下文精度一律称“对外部参考位姿的 Sim(3) 对齐误差”，不得解释为独立 survey GT 精度。
 
-本轮未将 MH_05 纳入主成绩，也没有开展航拍评测。此前航拍候选未能通过严格 TLS/服务访问取得：ISPRS 官方分享源 TLS 证书链验证失败，EuroSDR Zenodo API 返回 403；没有绕过证书、下载或传输未经验证的数据。因此本报告只覆盖两组地面近景数据，不支持航拍泛化结论。
+本报告的 ETH3D 成绩不包含航拍数据，也未将 MH_05 纳入主成绩。最初筛选时，ISPRS 官方分享源 TLS 证书链验证失败、EuroSDR Zenodo API 返回 403；没有绕过证书或传输未经验证的数据。之后另从固定 revision 的 HEIG-VD 官方数据源安全取得航拍样本并完成单独 pilot。该 pilot 及其限制、误差与一手证据见[第二批整体评测报告](../second-batch-evaluation-2026-12-29/README.md)，不计入本报告 ETH3D 表格，不支持已知内参或跨数据集的航拍泛化结论。
 
 ## 数据与构建
 
@@ -61,10 +61,8 @@
 - [归档文件 SHA-256 校验列表](evidence/SHA256SUMS)；不含自身，便于检查归档未被静默改写。
 - 原始完整重建工程输出（包含 work 数据）仍位于 `/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/`，体积较大，未复制到仓库。
 
-## 同日航拍样本获取后续（不计入 ETH3D 成绩）
+## 航拍 pilot（与 ETH3D 成绩分开）
 
-ETH3D 运行结束后，另行取得 HEIG-VD Geomatics 的 [SCOP 数据集](https://huggingface.co/datasets/heig-vd-geo/scop-datasets)，固定 revision 为 `5f7d2055e75981d829a7bfa5b11b5399d1bbf521`，子目录 `datasets/drone_heig_2019`。下载通过 Python 默认 TLS CA/主机名校验完成；此输入不属于上文任何 ETH3D run，也没有运行 SfM 或产生航拍精度成绩。完整本机来源、逐文件 SHA-256、下载元数据、观测拆分和传输清单保存在 `/tmp/insightat-second-batch/aerial-pilot/`；5090 输入包的 manifest 位于 `/tmp/insightat-second-batch/aerial-pilot/input/MANIFEST.json`。
+随后使用 HEIG-VD Geomatics [SCOP 数据集](https://huggingface.co/datasets/heig-vd-geo/scop-datasets)固定 revision `5f7d2055e75981d829a7bfa5b11b5399d1bbf521`、`datasets/drone_heig_2019` 完成 32 图完整 SfM pilot。该独立运行注册 32/32；8 个 GCP 只用于最终 Sim(3)，22 个 hold-out CP 只用于独立检查。传输输入获 5090 worker 确认本地 46 个文件完整性校验通过。评测是无正式内参/畸变标定的自标定/近似初值测试，`opk.txt` 不作为姿态真值；Sim(3) 评估脚本旋转约定曾出错并已修正，修正前后结果和逐点误差均有归档。
 
-样本包含 32 张 5472×3648 原图，合计 280,235,884 bytes；逐图 SHA-256 与固定 revision 的 LFS SHA-256 一致。根据实际的 206 条像素观测，拟定控制点 `{101, 200, 201, 303, 305, 400, 402, 405}` 的 8 个 ID 与 hold-out CP `{102, 103, 104, 105, 106, 107, 108, 203, 204, 205, 206, 207, 208, 209, 210, 300, 301, 302, 304, 401, 403, 404}` 的 22 个 ID 不相交，且每个点均有 3–9 条图像观测。坐标文件中的点 100 无像素观测且与点 206 重复，排除。观测覆盖 31/32 张影像，`EB-02-00761_0101_0075.JPG` 没有检查点观测。
-
-航拍试验口径与 ETH3D 不同：SfM 输入不含地面点坐标；仅 8 个控制点坐标可用于最终 similarity 对齐，22 个 hold-out 坐标不参加重建、对齐或参数调优，只用于独立检查误差。`opk.txt` 是以地面点为控制进行的 Metashape 调整产物，保留作来源材料但完全排除为独立位姿真值。该数据没有正式内参/畸变标定，未来运行须标记为自标定/近似初值测试，而非已知内参评测。全部 32 个原图分片已上传至 `jones-5090:/tmp/insightat-second-batch/aerial-pilot/input/`。5090 worker 报告其目标机本地完整性校验通过：46 个文件齐全且 SHA-256 通过，32 张图像尺寸与字节数正确，8/22 点位拆分哈希一致。输入包 `MANIFEST.json` 的 SHA-256 为 `c5acf968ee2905208ccafc378a896e096982f2a41c394c59d6ccd3611578a654`，`POINT_SPLIT.json` 为 `107f9dc920d3b26e579ed08a109114b64b9d06435423508ac654cabf6c65fc9f`；本机文件清单为 `input/TRANSFER-SHA256SUMS`。recon 后续通过相同 2224 端口回连时在 SSH 密钥交换前被断开，未能取回 worker 的校验日志；这是 recon 侧诊断限制，不代表目标端校验失败。数据尚未运行 SfM；pilot 结束后再补入最终评测设置、hold-out 误差和一手清单/日志引用。当前仍不得将该数据列入 ETH3D 成绩。获取、下载和传输一手记录见本机 `/tmp/insightat-second-batch/aerial-pilot/README.md`、`SOURCE-SHA256SUMS`、`transfer.log`、`transfer-parallel.log` 与 `transfer-image-shard-*.log`；pilot 产物和评测日志待 worker 完成后补档。
+完整设置、32 张原图逐图哈希、命令、构建/运行配置、环境、阶段时序、RSS/GPU 采样、GCP/hold-out 分组、平面/高程误差、内参、碗状变形诊断及评估脚本问题记录，见[第二批整体评测报告](../second-batch-evaluation-2026-12-29/README.md)及该目录的 `evidence/aerial-pilot/`。航拍结果只属于独立 pilot，不计作 ETH3D 场景成绩，也不改变本报告中的 ETH3D 位姿精度口径。

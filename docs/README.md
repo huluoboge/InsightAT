@@ -26,7 +26,9 @@
 | 混合针孔与鱼眼相机重建质量分析 | [`report/mixed-camera-quality/`](report/mixed-camera-quality/README.md)；[全部实验数据](report/mixed-camera-quality/experiment-data.md) |
 | ETH3D office 默认针孔注册修复 | [`report/eth3d-office-registration/`](report/eth3d-office-registration/README.md) |
 | ETH3D 第二批场景当前 SHA 回归 | [`report/eth3d-second-batch-2026-12-29/`](report/eth3d-second-batch-2026-12-29/README.md) |
+| 第二批多视图 SfM 整体评测报告 | [`report/second-batch-evaluation-2026-12-29/`](report/second-batch-evaluation-2026-12-29/README.md) |
 | ETH3D 第二批场景评测日记 | [`journal/2026-12-29-eth3d-second-batch.md`](journal/2026-12-29-eth3d-second-batch.md) |
+| 第二批整体评测日记 | [`journal/2026-12-29-second-batch-evaluation.md`](journal/2026-12-29-second-batch-evaluation.md) |
 | 重建策略与已知内参输入 | [`design/pipeline-strategies.md`](design/pipeline-strategies.md) |
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
