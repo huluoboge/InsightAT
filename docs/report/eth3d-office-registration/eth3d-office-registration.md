@@ -22,7 +22,7 @@
 
 把默认针孔的下一张选图和试验 PnP 改成直接匹配后，默认特征、失败未排序顺序仍注册 **26/26**，7776 点。文件名排序仍是 26/26，8875 点。TUM RGB-D `fr1_xyz` 前 120 帧和 TUM-VI room1 鱼眼 120 张仍全部注册。CTest 44/44 通过。默认特征上限仍是 15000。
 
-默认针孔建轨不做 track 拆分。鱼眼拆分针对一条 track 里混进多个三维点的观测。默认 F tracks 没有分量标签，把同一套拆分打开也不会改这些 track。这次没有按默认 F tracks 重跑拆分。
+默认针孔随后打开了与鱼眼相同的分层建轨和逻辑拆分，并把下一张选图和试验 PnP 接到直接匹配。失败未排序顺序上，默认流程和强制 `balanced` 都注册 **26/26**。到原来的 7 张时，`DSC_0220` 和 `DSC_0229` 都是候选，试验内点仍低于 30；用试验位姿临时三角化后再 PnP，才越过门槛。这条 office 跑的拆分次数是 0。文件名排序仍是 26/26。TUM RGB-D `fr1_xyz` 前 120 帧和 TUM-VI room1 鱼眼 120 张仍全部注册。CTest 44/44 通过。默认特征仍是 15000 / 0.0067 / 3200。
 
 7/26 不是影像损坏，也不是特征提取失败。失败跑的 tracks 完整，未注册图像与已注册图像之间仍有连接。卡住的是增量注册：导入顺序不稳定，seed-eval 只看前 6 张的点数，当时默认针孔下一张图按已三角化 3D-2D 选图，注册停下后不再换 seed。
 
@@ -156,6 +156,8 @@ ctest --test-dir /home/recon/Git/04jones/insightat-branches/office-robustness-20
 2026-12-29 02:17:49 到 02:19:18（Asia/Shanghai），100% tests passed, 0 tests failed out of 44，墙钟 89.33 s。新增 `SeedEvalCommonTests` 覆盖可扩展分数和小场景评估窗口；`add_images_stable_order` 检查导入后按 `a.png`、`b.png`、`c.png` 编号；`ResectionCandidateCacheTests` 检查默认针孔优先可扩展候选。
 
 默认针孔接上直接匹配后，2026-12-29 07:55:15 到 07:56:40（Asia/Shanghai）再跑同一套 CTest：100% tests passed, 0 tests failed out of 44，墙钟 85.66 s。
+
+针孔打开分层建轨、逻辑拆分和直接匹配 PnP 后，2026-12-29 08:37:16 到 08:38:43（Asia/Shanghai）再跑同一套 CTest：100% tests passed, 0 tests failed out of 44，墙钟 87.16 s。`DirectMatchSupportTests` 检查并集对应能保留没有直接边、但已经三角化的 track。`PipelineStrategy` 检查默认针孔建轨带 `--hierarchical-uf`，seed-eval 和增量重建带 `--logical-tracks`。
 
 ## 6. 限制
 
@@ -327,4 +329,64 @@ ctest --test-dir /home/recon/Git/04jones/insightat-branches/office-robustness-20
 
 已有对照可以引用。office 上用分层 E tracks、逻辑轨迹和直接匹配选图的那次诊断，日志每次都是 `split=0 merged=0`，最终仍停在 7/26。那次用的是 E 内点，tracks 9960 条。另一次已知内参、长边 1600 px 的 ETH3D office：原针孔流程 A 注册 26/26、2981 点；带拆分的策略 B 拆了 1 条 track、合并 0 条，注册 26/26、3104 点。那次场景本身已经注册满。
 
-对默认针孔，track 拆分只在 tracks 确实混进多个三维点、并且已经有分量标签时才有用。它解决不了这次默认 7/26 停住。默认行为这次没有改。
+对默认针孔，track 拆分只在 tracks 确实混进多个三维点、并且已经有分量标签时才有用。第 11 节写的是改默认行为之前的判断。后来的实现和重跑见第 12 节。
+
+## 12. 针孔 track 拆分与直接匹配 PnP
+
+默认特征仍是 `--nfeatures 15000 --threshold 0.0067 --image-max-dim 3200`。默认针孔建轨改为 `--hierarchical-uf`，先合并高共识内点，再补较弱边，并给观测写分量标签。增量重建默认带 `--logical-tracks`，按鱼眼同一套规则检查拆分。下一张图排序和试验 PnP 使用已验证直接匹配，并并入当前模型上已经三角化的 track 观测。PnP 提交后，内点接回对应三维 track。
+
+只打开拆分、选图和第一次 PnP 之后，强制 `balanced` 仍停在 7/26。到这 7 张时，没有任何 track 同时有 8 个已注册观测，鱼眼拆分规则不会触发。`DSC_0220` 和 `DSC_0229` 已经能作为候选出现，但第一次 PnP 内点仍是 25 和 21，低于门槛 30。多数共享 track 只被一张已注册影像看到，所以还没有三维点。
+
+因此默认针孔在第一次 PnP 失败后增加一次试验：用较低内点门槛 `max(12, min_inliers/2)` 求出试验位姿，把该候选看到、但尚未三角化的 track 临时三角化，再用原来的 30 内点门槛重做 PnP。成功或失败后都撤回临时三维点，提交后的正常三角化再生成这些点。对照开关 `--pinhole-track-resection` 让针孔回到只看预建 track 的 resection，用来单独报告拆分。
+
+### 12.1 失败未排序顺序，默认特征和两项一起打开
+
+工作目录：`runs/pinhole-eth3d-office-pnp-failed-order`。顺序与 recon 失败跑相同，第一张 `DSC_0228.png`。tracks 11579，观测 30666，分量标签最大 9。
+
+| 项目 | 值 |
+|---|---|
+| 开始 / 结束 | 2026-12-29 08:40:29 / 08:41:37（Asia/Shanghai） |
+| `isat_sfm` 墙钟 | 67.68 s |
+| 流水线 | 67.569 s |
+| seed-eval | 四种策略都注册 26/26。`balanced`、`wide_baseline`、`conservative` 各 5460 点，`support_first` 5636 点。选中 `support_first` |
+| 最终初始对 | `(11, 12)`，即 `DSC_0241` / `DSC_0239` |
+| 最终注册 | **26 / 26** |
+| 点数 | 7305 |
+| 拆分 | 全程 `split=0` |
+
+强制 `balanced` 使用同一套 tracks，初始对仍是 `(11, 3)`，即 `DSC_0241` / `DSC_0238`。它注册 **26/26**，5460 点，没有停在 7 张。
+
+到原来的 7 张 `DSC_0230`、`DSC_0236`–`DSC_0241` 时：
+
+| 图像 | 是否候选 | 第一次 3D-2D | 第一次内点 | 临时新增点 | 重试 3D-2D | 重试内点 |
+|---|---|---:|---:|---:|---:|---:|
+| `DSC_0220`（影像 19） | 是 | 34 | 25 | 375 | 409 | 396 |
+| `DSC_0229`（影像 6） | 是 | 32 | 21 | 281 | 313 | 298 |
+
+这一步两次试验都接受。排序选中 `DSC_0220`。此前的逻辑拆分检查是 `checked=76 split=0`。`balanced` 全程 24 次拆分检查，拆分次数合计 0。
+
+默认流程选中的 `support_first` 也经过 7 张。当时 `DSC_0220` 第一次 35 / 25，重试 390 / 376；`DSC_0229` 第一次 33 / 21，重试 298 / 280。
+
+### 12.2 两项单独打开
+
+同一条失败未排序顺序、同一套默认特征。只开拆分时，使用分层 tracks 和 `--logical-tracks --pinhole-track-resection`。只开直接匹配时，使用上一轮普通 F tracks，不带分量标签，也不带 `--logical-tracks`。
+
+| 打开方式 | `balanced` | `support_first` | 停在 7 张时的对照 |
+|---|---|---|---|
+| 只开拆分 | 7/26，2156 点 | 26/26，7125 点 | `DSC_0220` 候选，3D-2D 34，内点 25；`DSC_0229` 候选，3D-2D 32，内点 21；`split=0` |
+| 只开直接匹配 | 26/26，5465 点 | 26/26，6513 点 | `balanced` 仍先看到 34 / 25 和 32 / 21，随后试验三角化把重试内点提到 395 和 295 |
+| 两项一起打开 | 26/26，5460 点 | 26/26，5636 点 | 与第 12.1 节相同 |
+
+只开拆分时，`wide_baseline` 和 `conservative` 也停在 7/26。拆分检查仍然是 `split=0`。只开直接匹配时，四种策略都注册 26/26。`balanced` 不再停在 7 张，靠的是直接匹配候选加上试验位姿三角化，拆分次数仍是 0。
+
+### 12.3 文件名排序和回归
+
+| 场景 | 直接匹配接线后 | 这次 |
+|---|---|---|
+| WAI office，文件名排序 | 26/26，8875 点，70.47 s | **26/26**，8891 点，69.10 s |
+| TUM RGB-D `fr1_xyz` 前 120 帧 | 120/120，4633 点，110.52 s | **120/120**，4636 点，102.75 s |
+| TUM-VI room1 鱼眼 120 | 120/120，6657 点，41.77 s | **120/120**，6643 点，43.05 s |
+
+文件名排序工作目录是 `runs/pinhole-eth3d-office-pnp`。第一张 `DSC_0219.png`，tracks 11639，seed-eval 四种策略都是 26/26，选中 `balanced`，初始对 `(20, 19)`，即 `DSC_0250` / `DSC_0249`。这条跑的拆分次数也是 0。
+
+TUM 工作目录是 `runs/pinhole-tum-fr1-xyz-120-pnp`，tracks 5976，seed-eval 选中 `support_first`，拆分次数 0。room1 工作目录是 `runs/fisheye-room1-120-pnp`，仍走 `--calibrated-tracks` 和 `--logical-tracks`，seed-eval 选中 `support_first`，拆分次数合计 349。三条都保持全部注册。room1 点数从 6657 到 6643。
