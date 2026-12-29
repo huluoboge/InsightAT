@@ -60,6 +60,7 @@
 | 2026-12-28 | [已知内参重建流程独立复审](2026-12-28-calibrated-sfm-rereview.md) |
 | 2026-12-28 | [混合针孔与鱼眼相机重建质量分析](2026-12-28-mixed-camera-quality.md)：全部 43 次运行的精度、耗时和内存基准 |
 | 2026-12-29 | [ETH3D office 默认针孔注册修复](2026-12-29-eth3d-office-registration.md)：WAI office 从 7/26 到 26/26 的耗时和点数对照 |
+| 2026-12-29 | [针孔针对性评测阶段 0/1A 与定向诊断](2026-12-29-pinhole-targeted-evaluation.md)：WAI/ETH3D 主证据、MH_05 压力案例、MH_01 内存证据及航拍数据缺口 |
 
 ## 历史记录
 
