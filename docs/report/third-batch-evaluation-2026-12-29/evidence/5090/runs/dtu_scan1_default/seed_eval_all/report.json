@@ -1,0 +1,112 @@
+{
+  "best_strategy": "wide_baseline",
+  "config": {
+    "geo": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/geo",
+    "incremental_sfm_bin": "/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_incremental_sfm",
+    "max_eval_images": 6,
+    "pairs": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/geo/pairs.json",
+    "project": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/images_all.json",
+    "registration_cap": 49,
+    "tracks": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/tracks/tracks.isat_tracks"
+  },
+  "ok": true,
+  "results": [
+    {
+      "log": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/seed_eval_all/strategy_01_wide_baseline/run.log",
+      "metrics": {
+        "points_per_image": 214.10204081632654,
+        "registered_images": 49,
+        "remaining_expandable_images": 0,
+        "runtime_sec": 17.938213594,
+        "score": 4946.291841704934,
+        "triangulated_points": 10491
+      },
+      "output_dir": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/seed_eval_all/strategy_01_wide_baseline",
+      "rank": 1,
+      "return_code": 0,
+      "status": "ok",
+      "strategy": {
+        "id": "01_wide_baseline",
+        "init_max_forward_motion": 0.8,
+        "init_min_angle_deg": 3.0,
+        "init_min_inliers": 110,
+        "init_min_median_angle_deg": 30.0,
+        "name": "wide_baseline",
+        "resection_min_inliers": 30
+      }
+    },
+    {
+      "log": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/seed_eval_all/strategy_03_conservative/run.log",
+      "metrics": {
+        "points_per_image": 213.87755102040816,
+        "registered_images": 49,
+        "remaining_expandable_images": 0,
+        "runtime_sec": 27.793538774,
+        "score": 4946.286596865851,
+        "triangulated_points": 10480
+      },
+      "output_dir": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/seed_eval_all/strategy_03_conservative",
+      "rank": 2,
+      "return_code": 0,
+      "status": "ok",
+      "strategy": {
+        "id": "03_conservative",
+        "init_max_forward_motion": 0.75,
+        "init_min_angle_deg": 2.5,
+        "init_min_inliers": 120,
+        "init_min_median_angle_deg": 15.0,
+        "name": "conservative",
+        "resection_min_inliers": 30
+      }
+    },
+    {
+      "log": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/seed_eval_all/strategy_02_support_first/run.log",
+      "metrics": {
+        "points_per_image": 207.79591836734693,
+        "registered_images": 49,
+        "remaining_expandable_images": 0,
+        "runtime_sec": 23.011290468,
+        "score": 4946.142374710858,
+        "triangulated_points": 10182
+      },
+      "output_dir": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/seed_eval_all/strategy_02_support_first",
+      "rank": 3,
+      "return_code": 0,
+      "status": "ok",
+      "strategy": {
+        "id": "02_support_first",
+        "init_max_forward_motion": 0.95,
+        "init_min_angle_deg": 1.5,
+        "init_min_inliers": 80,
+        "init_min_median_angle_deg": 10.0,
+        "name": "support_first",
+        "resection_min_inliers": 30
+      }
+    },
+    {
+      "log": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/seed_eval_all/strategy_00_balanced/run.log",
+      "metrics": {
+        "points_per_image": 203.30612244897958,
+        "registered_images": 49,
+        "remaining_expandable_images": 0,
+        "runtime_sec": 20.258673071,
+        "score": 4946.033167550224,
+        "triangulated_points": 9962
+      },
+      "output_dir": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/seed_eval_all/strategy_00_balanced",
+      "rank": 4,
+      "return_code": 0,
+      "status": "ok",
+      "strategy": {
+        "id": "00_balanced",
+        "init_max_forward_motion": 0.95,
+        "init_min_angle_deg": 2.0,
+        "init_min_inliers": 100,
+        "init_min_median_angle_deg": 20.0,
+        "name": "balanced",
+        "resection_min_inliers": 30
+      }
+    }
+  ],
+  "type": "seed_eval.report"
+}

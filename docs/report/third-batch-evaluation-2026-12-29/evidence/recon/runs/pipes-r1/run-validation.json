@@ -1,0 +1,30 @@
+{
+  "scene": "pipes",
+  "run_id": "r1",
+  "complete": true,
+  "issues": [],
+  "run_exit_code": 0,
+  "registered": 14,
+  "expected": 14,
+  "external_reference_metrics": {
+    "scene": "pipes",
+    "ground_truth_count": 14,
+    "estimated_count": 14,
+    "common_count": 14,
+    "valid_common_count": 14,
+    "estimated_coverage": 1.0,
+    "common_coverage": 1.0,
+    "scale_est_to_gt": 1.5051758851406718,
+    "position_rmse_m": 0.0049747550372427505,
+    "position_median_m": 0.0038988034531605613,
+    "position_mean_m": 0.004615139321028821,
+    "position_max_m": 0.010228978706280577,
+    "rotation_rmse_deg": 0.2733988653890626,
+    "rotation_median_deg": 0.2686744579249039,
+    "rotation_mean_deg": 0.26633305011217817,
+    "rotation_max_deg": 0.3941695404455286,
+    "run_exit_code": 0,
+    "ok": true,
+    "error": ""
+  }
+}

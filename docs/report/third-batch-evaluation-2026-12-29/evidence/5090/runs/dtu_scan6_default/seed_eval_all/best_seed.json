@@ -1,0 +1,21 @@
+{
+  "best_strategy": {
+    "id": "02_support_first",
+    "init_max_forward_motion": 0.95,
+    "init_min_angle_deg": 1.5,
+    "init_min_inliers": 80,
+    "init_min_median_angle_deg": 10.0,
+    "name": "support_first",
+    "resection_min_inliers": 30
+  },
+  "log": "/tmp/insightat-third-batch/5090/runs/dtu_scan6_default/seed_eval_all/strategy_02_support_first/run.log",
+  "metrics": {
+    "points_per_image": 184.0204081632653,
+    "registered_images": 49,
+    "remaining_expandable_images": 0,
+    "runtime_sec": 27.98317401,
+    "score": 4945.534889294905,
+    "triangulated_points": 9017
+  },
+  "output_dir": "/tmp/insightat-third-batch/5090/runs/dtu_scan6_default/seed_eval_all/strategy_02_support_first"
+}

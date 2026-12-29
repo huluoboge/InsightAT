@@ -1,0 +1,26 @@
+{
+  "scene": "kicker",
+  "started_at": "2026-12-29T15:08:37.588741+00:00",
+  "finished_at": "2026-12-29T15:10:22.578887+00:00",
+  "elapsed_wall_s": 104.99,
+  "exit_code": 0,
+  "command": [
+    "/home/recon/Git/04jones/InsightAT/build/isat_sfm",
+    "-i",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images",
+    "-w",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/work",
+    "--undistort",
+    "--binary"
+  ],
+  "input_images": 31,
+  "outputs": {
+    "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/work",
+    "poses_json": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/work/incremental_sfm/poses.json",
+    "colmap_sparse_binary": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/work/incremental_sfm/colmap/sparse/0",
+    "colmap_binary_complete": true,
+    "undistorted_images": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/work/incremental_sfm/colmap/images",
+    "undistorted_image_count": 30,
+    "log": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/isat_sfm.log"
+  }
+}

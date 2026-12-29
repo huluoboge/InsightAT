@@ -1,0 +1,4 @@
+Reused from the successful second-batch run; not rerun here.
+Target source SHA: c7bca9551874232a951e2cb53ea6622351e4e3fe.
+The current 89fb31ef03fc309cff9bab7780ae42b0fcde09d8 branch differs from that source revision only in documentation; current `src/` is identical and the four checked binaries have matching SHA-256.
+Original evidence directory: /tmp/insightat-second-batch/eth3d-expansion/runs/delivery_area-r2 and /tmp/insightat-second-batch/eth3d-expansion/delivery_area-r2/evaluation.

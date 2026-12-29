@@ -1,0 +1,251 @@
+{
+  "$schema": "InsightAT Image List Format v2.0",
+  "cameras": [
+    {
+      "allow_refinement": false,
+      "camera_model": "brown",
+      "camera_name": " ",
+      "cx": 3105.5,
+      "cy": 2068.5,
+      "fx": 3393.744825021391,
+      "fy": 3393.744825021391,
+      "height": 4137,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0,
+      "parameter_source": "exif",
+      "width": 6211
+    }
+  ],
+  "images": [
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 1,
+      "image_index": 0,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6487.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 2,
+      "image_index": 1,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6489.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 3,
+      "image_index": 2,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6490.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 4,
+      "image_index": 3,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6491.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 5,
+      "image_index": 4,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6492.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 6,
+      "image_index": 5,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6493.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 7,
+      "image_index": 6,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6494.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 8,
+      "image_index": 7,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6495.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 9,
+      "image_index": 8,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6496.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 10,
+      "image_index": 9,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6497.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 11,
+      "image_index": 10,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6499.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 12,
+      "image_index": 11,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6500.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 13,
+      "image_index": 12,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6502.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 14,
+      "image_index": 13,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6503.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 15,
+      "image_index": 14,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6504.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 16,
+      "image_index": 15,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6505.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 17,
+      "image_index": 16,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6506.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 18,
+      "image_index": 17,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6507.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 19,
+      "image_index": 18,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6508.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 20,
+      "image_index": 19,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6509.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 21,
+      "image_index": 20,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6510.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 22,
+      "image_index": 21,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6511.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 23,
+      "image_index": 22,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6512.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 24,
+      "image_index": 23,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6513.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 25,
+      "image_index": 24,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6514.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 26,
+      "image_index": 25,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6515.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 27,
+      "image_index": 26,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6516.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 28,
+      "image_index": 27,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6517.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 29,
+      "image_index": 28,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6518.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 30,
+      "image_index": 29,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6519.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 31,
+      "image_index": 30,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3/prj/kicker/images/DSC_6520.png"
+    }
+  ],
+  "metadata": {
+    "coordinate_system": "Local",
+    "exported_at": 1798556917949913611,
+    "exported_from": "AT_0",
+    "format_version": "2.0",
+    "num_groups_exported": 1,
+    "task_id": 0,
+    "task_uuid": "067fe54d-f472-447a-b35f-a99541a36a27"
+  }
+}

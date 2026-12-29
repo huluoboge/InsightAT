@@ -1,0 +1,39 @@
+{
+  "scene": "drone_heig_2019",
+  "run": "all_intrinsics_fixed",
+  "command": "/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_sfm -i /tmp/insightat-second-batch/aerial-pilot/input/images -w /tmp/insightat-third-batch/5090/drone-diagnostics/all_intrinsics_fixed --refine on --random-seed 42 --fix-intrinsics --image-max-dim 3200",
+  "lock_scope": "all camera intrinsics, not focal alone",
+  "values": {
+    "model": "Brown / OpenCV",
+    "image_size_px": [
+      5472,
+      3648
+    ],
+    "fx_px": 4256.000521891982,
+    "fy_px": 4256.000521891982,
+    "cx_px": 2736.0,
+    "cy_px": 1824.0,
+    "distortion": {
+      "k1": 0,
+      "k2": 0,
+      "k3": 0,
+      "p1": 0,
+      "p2": 0,
+      "k4": 0
+    }
+  },
+  "provenance": {
+    "camera_estimator_source": "EXIF focal35mm",
+    "exif_make": "senseFly",
+    "exif_model": "S.O.D.A.",
+    "formal_independent_calibration": false
+  },
+  "split_freeze_runs_available": false,
+  "reason": "The public CLI exposes --fix-intrinsics for the complete intrinsic vector; camera JSON intrinsics_mode is fixed/refine per camera, with no focal-only or distortion-only mask. Do not interpret full fixed/refined runs as partial locks.",
+  "related_prior_evidence": {
+    "camera_input_and_final": "drone-diagnostics/all_intrinsics_fixed/result.json",
+    "camera_project": "drone-diagnostics/all_intrinsics_fixed/images_all.json",
+    "source_meta": "drone-diagnostics/all_intrinsics_fixed/camera_estimate_meta.json",
+    "holdout_metrics": "drone-diagnostics/comparison-metrics.json"
+  }
+}

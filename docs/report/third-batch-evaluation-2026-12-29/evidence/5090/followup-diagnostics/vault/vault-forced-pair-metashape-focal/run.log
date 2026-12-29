@@ -1,0 +1,37 @@
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+I20261229 23:09:56.649958 533474 isat_incremental_sfm.cpp:863] No feature directory found; COLMAP/Bundler points will use gray RGB
+I20261229 23:09:56.650092 533474 project_loader.h:135] project_loader: 40 images, 2 cameras from /tmp/insightat-third-batch/5090/followup/vault-forced-pair-metashape-focal/images_all.json
+I20261229 23:09:56.650107 533474 isat_incremental_sfm.cpp:68] [timing] load_project_data: 0 ms
+I20261229 23:09:56.650112 533474 isat_incremental_sfm.cpp:943] --resection-min-inliers=30: candidate minimum 3D-2D count=30
+I20261229 23:09:56.650125 533474 isat_incremental_sfm.cpp:1075] --fix-intrinsics: camera intrinsics will be held constant in all BA runs.
+I20261229 23:09:56.650125 533474 isat_incremental_sfm.cpp:1082] [opts] skip_2deg=1 grid_subset=1 grid_target=1000 max_obs_per_track(global/local)=12/8 fixed_pose_skip=1
+I20261229 23:09:56.842124 533474 isat_incremental_sfm.cpp:68] [timing] input_checksums: 191 ms
+I20261229 23:09:56.862063 533474 incremental_sfm_pipeline.cpp:6422] run_incremental_sfm_pipeline: using embedded view graph from tracks IDC (780 pairs)
+I20261229 23:09:56.883311 533474 incremental_sfm_pipeline.cpp:2282]     pair (0,20): E-RANSAC inliers=3326/3452
+I20261229 23:09:57.021170 533474 bundle_adjustment_analytic.cpp:1715]   [cuda_ba][detail_ms] factor_graph=134.252
+I20261229 23:09:57.113418 533474 cuda_ba_backend.cpp:283]   [cuda_ba][detail_ms] input_convert=0.118308 solve=19.4954 writeback=0.012668
+I20261229 23:09:57.113448 533474 cuda_ba_backend.cpp:289] global_bundle_analytic: cuda-ba FP32 + CUDA Graph; cost 788.855 -> 786.12, accepted steps=7, CG iterations=35
+I20261229 23:09:57.114655 533474 incremental_sfm_pipeline.cpp:2637]     pair (0,20) MAD filter: median=0.191827 MAD=0.136717 sigma_hat=0.202696 thr=2 geom_ok=3326
+I20261229 23:09:57.114689 533474 incremental_sfm_pipeline.cpp:2655]     pair (0,20): tri=3326 geom_ok=3326 inlier=3300 RMSE=0.34377 px mad_thr=2
+I20261229 23:09:57.114755 533474 incremental_sfm_pipeline.cpp:2691]     pair (0,20): median tri angle = 21.6928° (min=20°)
+I20261229 23:09:57.114964 533474 incremental_sfm_pipeline.cpp:2734]   >> ACCEPTED pair (0, 20): 3300 inlier tracks, RMSE=0.34377 px, reproj_thr=2 px, min_median_angle_deg=20
+I20261229 23:09:57.116705 533474 incremental_sfm_pipeline.cpp:2765]   After commit: valid_tracks=3300, rejected_obs=17731 (MAD-consistent, image reverse-index)
+I20261229 23:09:57.116712 533474 incremental_sfm_pipeline.cpp:2782] ================================================================
+I20261229 23:09:57.116916 533474 incremental_sfm_pipeline.cpp:6817] Early stop: max_registered_images reached at initial pair (2/2)
+I20261229 23:09:57.116925 533474 isat_incremental_sfm.cpp:68] [timing] run_incremental_sfm_pipeline: 274 ms
+I20261229 23:09:57.117033 533474 isat_incremental_sfm.cpp:1344] Registered 2 / 40 images
+I20261229 23:09:57.117067 533474 isat_incremental_sfm.cpp:68] [timing] write_poses_json: 0 ms
+I20261229 23:09:57.117069 533474 isat_incremental_sfm.cpp:1358] Wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-metashape-focal/poses.json
+I20261229 23:09:57.117929 533474 isat_incremental_sfm.cpp:258] Wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-metashape-focal/bundler/list.txt
+I20261229 23:09:57.121371 533474 isat_incremental_sfm.cpp:303] Wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-metashape-focal/bundler/bundle.out (2 cameras, 3300 points)
+I20261229 23:09:57.121414 533474 isat_incremental_sfm.cpp:68] [timing] write_bundler: 4 ms
+I20261229 23:09:57.121459 533474 isat_incremental_sfm.cpp:437] write_colmap: wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-metashape-focal/colmap/sparse/0/cameras.bin
+I20261229 23:09:57.122586 533474 isat_incremental_sfm.cpp:604] write_colmap: wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-metashape-focal/colmap/sparse/0/images.bin
+I20261229 23:09:57.122848 533474 isat_incremental_sfm.cpp:657] write_colmap: wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-metashape-focal/colmap/sparse/0/points3D.bin (3300 points)
+I20261229 23:09:57.122851 533474 isat_incremental_sfm.cpp:658] [timing] write_colmap reproj_eval observations=111530
+I20261229 23:09:57.122903 533474 isat_incremental_sfm.cpp:68] [timing] write_colmap total: 1 ms
+I20261229 23:09:57.122905 533474 isat_incremental_sfm.cpp:68] [timing] write_colmap: 1 ms
+I20261229 23:09:57.141973 533474 isat_incremental_sfm.cpp:1459] Saved TrackStore → /tmp/insightat-third-batch/5090/followup/vault-forced-pair-metashape-focal/tracks.isat_tracks (with 2 embedded poses, 2 cameras)
+I20261229 23:09:57.141994 533474 isat_incremental_sfm.cpp:68] [timing] save_track_store_to_idc: 19 ms
+I20261229 23:09:57.142619 533474 isat_incremental_sfm.cpp:1488] Wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-metashape-focal/growth.json remaining_expandable_images=38
+ISAT_EVENT {"data":{"input_images":40,"output":"/tmp/insightat-third-batch/5090/followup/vault-forced-pair-metashape-focal","poses":"/tmp/insightat-third-batch/5090/followup/vault-forced-pair-metashape-focal/poses.json","registered_images":2},"ok":true,"type":"incremental_sfm.complete"}

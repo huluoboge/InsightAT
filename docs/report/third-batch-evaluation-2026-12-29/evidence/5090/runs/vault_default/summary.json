@@ -1,0 +1,23 @@
+{
+  "name": "vault_default",
+  "exit_code": 1,
+  "abort_reason": null,
+  "registered_images": null,
+  "input_image_count": 40,
+  "image_manifest_sha256": "7e186a1afd72a359843b8372e860f9953172b8a579bb2be65c0a0efa8c5e5b73",
+  "source_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_sfm",
+    "-i",
+    "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images",
+    "-w",
+    "/tmp/insightat-third-batch/5090/runs/vault_default",
+    "--random-seed",
+    "42",
+    "--image-max-dim",
+    "3200"
+  ],
+  "peak_sampled_process_tree_rss_gib": 0.6340446472167969,
+  "peak_sampled_gpu_used_mib": 689,
+  "evaluation": null
+}

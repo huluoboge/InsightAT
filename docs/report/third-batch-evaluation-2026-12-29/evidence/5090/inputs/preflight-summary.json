@@ -1,0 +1,73 @@
+{
+  "yverdon": {
+    "scene": "HEIG-VD DJI Phantom 4 RTK Yverdon flight 100_0045",
+    "images": 32,
+    "observed_points": 21,
+    "control_ids": [
+      1003,
+      1006,
+      1008,
+      1013,
+      1017,
+      1020,
+      1022,
+      1025
+    ],
+    "holdout_ids": [
+      1004,
+      1005,
+      1007,
+      1009,
+      1012,
+      1014,
+      1015,
+      1018,
+      1019,
+      1021,
+      1023,
+      1024
+    ],
+    "excluded_ids_fewer_than_two_observations": [
+      1002
+    ],
+    "holdout_lt_2_obs": {},
+    "marker_reference_coordinates_disabled_in_source_project": true
+  },
+  "vault": {
+    "scene": "low-cost stereo rig, masonry vault",
+    "images": 40,
+    "pairs": 20,
+    "dimension": [
+      2448,
+      2048
+    ]
+  },
+  "dtu": {
+    "scan1": {
+      "images": 49,
+      "intrinsics_median": [
+        2892.3305141905803,
+        2883.175455006734,
+        823.2053064335234,
+        619.0700403055206
+      ],
+      "width_height": [
+        1600,
+        1200
+      ]
+    },
+    "scan6": {
+      "images": 49,
+      "intrinsics_median": [
+        2892.3305141905803,
+        2883.175455006734,
+        823.2053064335234,
+        619.0700403055206
+      ],
+      "width_height": [
+        1600,
+        1200
+      ]
+    }
+  }
+}

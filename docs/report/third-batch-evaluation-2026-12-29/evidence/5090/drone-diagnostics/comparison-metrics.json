@@ -1,0 +1,142 @@
+[
+  {
+    "variant": "baseline",
+    "registered": 32,
+    "holdout_count": 22,
+    "rmse_3d_m": 0.44889171171431,
+    "horizontal_rmse_m": 0.08353137657407542,
+    "vertical_rmse_m": 0.4410513325832302,
+    "vertical_mean_m": -0.17538774521139286,
+    "vertical_min_m": -0.5677700889748394,
+    "vertical_max_m": 0.93581302064581,
+    "vertical_plane_fit_rmse_m": 0.17306996802575889,
+    "vertical_plane_fit_r2": 0.8170968302272903,
+    "radial_quadratic_coeff_m_per_100m2": 0.3139273297399999,
+    "radial_quadratic_fit_rmse_m": 0.0379311301475043,
+    "radial_quadratic_fit_r2": 0.9912144415936319,
+    "plane_coefficients": [
+      -0.17538774521088313,
+      0.06215284493049557,
+      0.5216253235822956
+    ],
+    "quadratic_coefficients": [
+      -0.4744368890812019,
+      0.06394958630309022,
+      0.3275776103482326,
+      0.3139273297399999
+    ],
+    "posthoc_only": true
+  },
+  {
+    "variant": "all_intrinsics_fixed",
+    "registered": 32,
+    "holdout_count": 22,
+    "rmse_3d_m": 0.22193284893539192,
+    "horizontal_rmse_m": 0.11687788449495003,
+    "vertical_rmse_m": 0.1886630582614535,
+    "vertical_mean_m": -0.07817637430018336,
+    "vertical_min_m": -0.31343049105817045,
+    "vertical_max_m": 0.23166436471285579,
+    "vertical_plane_fit_rmse_m": 0.046608563435124734,
+    "vertical_plane_fit_r2": 0.9263162895990154,
+    "radial_quadratic_coeff_m_per_100m2": -0.0007646006754784829,
+    "radial_quadratic_fit_rmse_m": 0.04660674880239542,
+    "radial_quadratic_fit_r2": 0.9263220270111896,
+    "plane_coefficients": [
+      -0.07817637430079667,
+      0.1718411142318722,
+      0.07703166625897931
+    ],
+    "quadratic_coefficients": [
+      -0.07744801090028004,
+      0.17183673809275632,
+      0.077504288418817,
+      -0.0007646006754784829
+    ],
+    "posthoc_only": true
+  },
+  {
+    "variant": "full_resolution",
+    "registered": 32,
+    "holdout_count": 22,
+    "rmse_3d_m": 0.44827624372555075,
+    "horizontal_rmse_m": 0.07896118684348022,
+    "vertical_rmse_m": 0.4412671771851589,
+    "vertical_mean_m": -0.17808025928492943,
+    "vertical_min_m": -0.5723236923521426,
+    "vertical_max_m": 0.9353342068450274,
+    "vertical_plane_fit_rmse_m": 0.17663321164426934,
+    "vertical_plane_fit_r2": 0.8085981687457146,
+    "radial_quadratic_coeff_m_per_100m2": 0.32115023545084387,
+    "radial_quadratic_fit_rmse_m": 0.03684590604710621,
+    "radial_quadratic_fit_r2": 0.9916712497721687,
+    "plane_coefficients": [
+      -0.17808025928445625,
+      0.06758019541702034,
+      0.5124336904843106
+    ],
+    "quadratic_coefficients": [
+      -0.48400998845097354,
+      0.06941827659119165,
+      0.31392128684799653,
+      0.32115023545084387
+    ],
+    "posthoc_only": true
+  },
+  {
+    "variant": "focal_initial_90pct",
+    "registered": 32,
+    "holdout_count": 22,
+    "rmse_3d_m": 0.2290323005842822,
+    "horizontal_rmse_m": 0.06123091287074722,
+    "vertical_rmse_m": 0.22069565020621487,
+    "vertical_mean_m": -0.07005029873569284,
+    "vertical_min_m": -0.292414969579454,
+    "vertical_max_m": 0.5079102555550321,
+    "vertical_plane_fit_rmse_m": 0.0852320385887846,
+    "vertical_plane_fit_r2": 0.8341420302760034,
+    "radial_quadratic_coeff_m_per_100m2": 0.15128807639104858,
+    "radial_quadratic_fit_rmse_m": 0.02533950863446808,
+    "radial_quadratic_fit_r2": 0.985340236268351,
+    "plane_coefficients": [
+      -0.07005029873522461,
+      -0.004308014227466045,
+      0.30372217910209864
+    ],
+    "quadratic_coefficients": [
+      -0.21416826947705572,
+      -0.003442127379522042,
+      0.21020657060895698,
+      0.15128807639104858
+    ],
+    "posthoc_only": true
+  },
+  {
+    "variant": "focal_initial_110pct",
+    "registered": 32,
+    "holdout_count": 22,
+    "rmse_3d_m": 0.22287829914946508,
+    "horizontal_rmse_m": 0.06066962236172525,
+    "vertical_rmse_m": 0.21446196202180956,
+    "vertical_mean_m": -0.0687457833392438,
+    "vertical_min_m": -0.28577205695944485,
+    "vertical_max_m": 0.49367521819431204,
+    "vertical_plane_fit_rmse_m": 0.08239971463541104,
+    "vertical_plane_fit_r2": 0.8354724937465603,
+    "radial_quadratic_coeff_m_per_100m2": 0.14572613299724985,
+    "radial_quadratic_fit_rmse_m": 0.025402441798379284,
+    "radial_quadratic_fit_r2": 0.9843635547043574,
+    "plane_coefficients": [
+      -0.06874578333877558,
+      -0.006649887168050178,
+      0.2970261821752307
+    ],
+    "quadratic_coefficients": [
+      -0.20756541190839672,
+      -0.005815833718669894,
+      0.20694857443722506,
+      0.14572613299724985
+    ],
+    "posthoc_only": true
+  }
+]

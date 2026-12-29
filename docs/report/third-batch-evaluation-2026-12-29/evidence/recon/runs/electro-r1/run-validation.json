@@ -1,0 +1,33 @@
+{
+  "scene": "electro",
+  "run_id": "r1",
+  "complete": false,
+  "issues": [
+    "undistorted image count=42",
+    "registered/common poses=42/45"
+  ],
+  "run_exit_code": 0,
+  "registered": 42,
+  "expected": 45,
+  "external_reference_metrics": {
+    "scene": "electro",
+    "ground_truth_count": 45,
+    "estimated_count": 42,
+    "common_count": 42,
+    "valid_common_count": 42,
+    "estimated_coverage": 0.9333333333333333,
+    "common_coverage": 0.9333333333333333,
+    "scale_est_to_gt": 7.7899358412095125,
+    "position_rmse_m": 0.3951941659419865,
+    "position_median_m": 0.10971751924529585,
+    "position_mean_m": 0.18301026723989905,
+    "position_max_m": 2.3460150238600397,
+    "rotation_rmse_deg": 2.646956830102277,
+    "rotation_median_deg": 2.3050752885637054,
+    "rotation_mean_deg": 2.496999642550297,
+    "rotation_max_deg": 7.061364966048815,
+    "run_exit_code": 0,
+    "ok": true,
+    "error": ""
+  }
+}

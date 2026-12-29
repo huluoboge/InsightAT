@@ -1,0 +1,260 @@
+{
+  "$schema": "InsightAT Image List Format v2.0",
+  "cameras": [
+    {
+      "allow_refinement": false,
+      "camera_model": "brown",
+      "camera_name": "senseFly S.O.D.A.",
+      "cx": 2736.0,
+      "cy": 1824.0,
+      "fx": 4256.000521891982,
+      "fy": 4256.000521891982,
+      "height": 3648,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "make": "senseFly",
+      "model": "S.O.D.A.",
+      "p1": 0.0,
+      "p2": 0.0,
+      "parameter_source": "exif",
+      "width": 5472
+    }
+  ],
+  "images": [
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 1,
+      "image_index": 0,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0031.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 2,
+      "image_index": 1,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0032.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 3,
+      "image_index": 2,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0033.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 4,
+      "image_index": 3,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0034.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 5,
+      "image_index": 4,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0035.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 6,
+      "image_index": 5,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0036.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 7,
+      "image_index": 6,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0037.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 8,
+      "image_index": 7,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0041.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 9,
+      "image_index": 8,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0042.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 10,
+      "image_index": 9,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0043.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 11,
+      "image_index": 10,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0044.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 12,
+      "image_index": 11,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0045.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 13,
+      "image_index": 12,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0046.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 14,
+      "image_index": 13,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0047.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 15,
+      "image_index": 14,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0048.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 16,
+      "image_index": 15,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0049.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 17,
+      "image_index": 16,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0057.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 18,
+      "image_index": 17,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0058.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 19,
+      "image_index": 18,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0059.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 20,
+      "image_index": 19,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0060.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 21,
+      "image_index": 20,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0061.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 22,
+      "image_index": 21,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0062.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 23,
+      "image_index": 22,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0063.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 24,
+      "image_index": 23,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0067.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 25,
+      "image_index": 24,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0068.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 26,
+      "image_index": 25,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0069.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 27,
+      "image_index": 26,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0070.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 28,
+      "image_index": 27,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0071.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 29,
+      "image_index": 28,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0072.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 30,
+      "image_index": 29,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0073.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 31,
+      "image_index": 30,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0074.JPG"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 32,
+      "image_index": 31,
+      "path": "/tmp/insightat-second-batch/aerial-pilot/input/images/EB-02-00761_0101_0075.JPG"
+    }
+  ],
+  "metadata": {
+    "coordinate_system": "Local",
+    "exported_at": 1798555200414814037,
+    "exported_from": "AT_0",
+    "format_version": "2.0",
+    "num_groups_exported": 1,
+    "task_id": 0,
+    "task_uuid": "4f3c921b-ebc6-4ed9-b2bf-7e765498cc1d"
+  }
+}

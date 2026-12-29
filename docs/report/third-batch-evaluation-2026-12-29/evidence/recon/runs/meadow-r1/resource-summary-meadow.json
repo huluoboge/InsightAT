@@ -1,0 +1,33 @@
+{
+  "scene": "meadow",
+  "started_at_local": "2026-12-29T23:10:23.019507+08:00",
+  "finished_at_local": "2026-12-29T23:10:59.088283+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "meadow"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 1487187968,
+  "min_mem_available_bytes": 29143011328,
+  "min_home_free_bytes": 76702162944,
+  "min_tmp_free_bytes": 12522057728,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/meadow-r1/runner-meadow.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/meadow-r1/resource-usage-meadow.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/meadow-r1/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
