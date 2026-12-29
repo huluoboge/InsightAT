@@ -1,0 +1,22 @@
+{
+  "controls": {
+    "n": 8,
+    "horizontal_rmse_m": 0.1202094015003945,
+    "vertical_rmse_m": 0.7989806392426679,
+    "vertical_mean_m": 1.4210854715202004e-14,
+    "rmse_3d_m": 0.8079729958938635,
+    "max_3d_m": 1.3154576513633673
+  },
+  "holdout": {
+    "n": 12,
+    "horizontal_rmse_m": 0.07804636099351721,
+    "vertical_rmse_m": 0.673660023215038,
+    "vertical_mean_m": 0.08372029196745245,
+    "rmse_3d_m": 0.6781659541310047,
+    "max_3d_m": 1.0839112910091755
+  },
+  "excluded_points": [
+    1002
+  ],
+  "holdout_independent_after_control_only_sim3": true
+}

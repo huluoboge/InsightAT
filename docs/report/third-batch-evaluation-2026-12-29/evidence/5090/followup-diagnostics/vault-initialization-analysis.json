@@ -1,0 +1,166 @@
+{
+  "scope": "initial-pair diagnostics only; no full reconstruction rerun",
+  "source_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "image_count": 40,
+  "dimensions": [
+    2448,
+    2048
+  ],
+  "max_dim": 3200,
+  "camera_groups": {
+    "camera_id_1": {
+      "directory": "cam_0",
+      "image_indices_zero_based": [
+        0,
+        19
+      ],
+      "count": 20
+    },
+    "camera_id_2": {
+      "directory": "cam_1",
+      "image_indices_zero_based": [
+        20,
+        39
+      ],
+      "count": 20
+    },
+    "synchronized_pair_example": {
+      "indices_zero_based": [
+        0,
+        20
+      ],
+      "files": [
+        "Cam_0_0100.jpg",
+        "Cam_1_0100.jpg"
+      ]
+    }
+  },
+  "intrinsics": {
+    "calibration_status": "no independent lab calibration or usable EXIF make/model",
+    "initial_sensor_db_fallback_px": 2581.894539414405,
+    "principal_point_px": [
+      1224.0,
+      1024.0
+    ],
+    "initial_distortion": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "focal_from_geo": {
+      "constraints_per_camera": 294,
+      "cross_camera_constraints_per_camera": 294,
+      "median_focal_px": 1713.6,
+      "bound_px": [
+        856.8,
+        3427.2
+      ],
+      "estimated_focal_px": 856.8,
+      "at_lower_bound": true
+    },
+    "metashape_adjusted_focal_px": 3640.0,
+    "metashape_value_is_independent_calibration": false
+  },
+  "balanced_profile": {
+    "init_min_inliers": 100,
+    "init_max_forward_motion": 0.95,
+    "init_min_angle_deg": 2.0,
+    "init_min_median_angle_schedule_deg": [
+      20.0,
+      15.0,
+      10.0
+    ],
+    "distinct_candidate_pairs": 125,
+    "fallback_passes": 3,
+    "pair_trials": 375,
+    "e_ransac_inliers_range": [
+      1787,
+      9580
+    ],
+    "e_ransac_inliers_median": 5824,
+    "forward_motion_rejections": 0,
+    "same_camera_pairs_with_fewer_than_8_tri_tracks": {
+      "distinct_pairs": 64,
+      "zero_tracks": 60,
+      "one_track": 3,
+      "three_tracks": 1
+    },
+    "cross_camera_pairs_reaching_two_view_ba": 61,
+    "cross_camera_median_angle_deg": {
+      "min": 8.55863,
+      "median": 8.79403,
+      "max": 8.98237,
+      "under_lowest_10_degree_gate": 61
+    },
+    "ba_rmse_px_range": [
+      0.413765,
+      0.664998
+    ],
+    "robust_inlier_tracks_range": [
+      1663,
+      1996
+    ],
+    "median_angle_rejections_over_three_passes": 183
+  },
+  "forced_synchronized_pair_trials": [
+    {
+      "name": "current_estimate",
+      "focal_px": 856.8,
+      "e_ransac_inliers": [
+        2152,
+        3452
+      ],
+      "median_angle_deg": 8.82558,
+      "median_gate_deg": [
+        20,
+        15,
+        10
+      ],
+      "outcome": "rejected at every fallback threshold"
+    },
+    {
+      "name": "current_estimate_angle_floor_5",
+      "focal_px": 856.8,
+      "e_ransac_inliers": [
+        2152,
+        3452
+      ],
+      "median_angle_deg": 8.82558,
+      "median_gate_deg": 5,
+      "outcome": "accepted with 1780 inlier tracks; reprojection RMSE 0.603337 px"
+    },
+    {
+      "name": "EXIF_sensor_db_fallback_fixed",
+      "focal_px": 2581.894539414405,
+      "e_ransac_inliers": [
+        3325,
+        3452
+      ],
+      "median_angle_deg": 15.5434,
+      "median_gate_deg": [
+        20,
+        15
+      ],
+      "outcome": "accepted at the 15-degree fallback with 3298 inlier tracks; reprojection RMSE 0.356533 px"
+    },
+    {
+      "name": "Metashape_adjusted_value_fixed",
+      "focal_px": 3640.0,
+      "e_ransac_inliers": [
+        3326,
+        3452
+      ],
+      "median_angle_deg": 21.6928,
+      "median_gate_deg": 20,
+      "outcome": "accepted with 3300 inlier tracks; reprojection RMSE 0.34377 px",
+      "caveat": "Metashape adjusted from control points; not independent calibration"
+    }
+  ],
+  "limits": [
+    "These tests stop at the two-image initial model and do not claim a full reconstruction.",
+    "The original default four seed profiles all failed; the controlled replay isolates the balanced profile.",
+    "Changing focal changes the relative-pose/triangulation solution; adjusted Metashape focal is only a diagnostic hypothesis."
+  ]
+}

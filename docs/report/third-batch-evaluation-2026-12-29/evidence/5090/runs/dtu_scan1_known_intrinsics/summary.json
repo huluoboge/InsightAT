@@ -1,0 +1,88 @@
+{
+  "name": "dtu_scan1_known_intrinsics",
+  "exit_code": 0,
+  "abort_reason": null,
+  "registered_images": 49,
+  "input_image_count": 49,
+  "image_manifest_sha256": "cbe421125429d74127251c9930882e8292f912de017a9c9aa1979f4e535cb0d4",
+  "source_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_sfm",
+    "-i",
+    "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1",
+    "-w",
+    "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics",
+    "--random-seed",
+    "42",
+    "--image-max-dim",
+    "3200",
+    "--camera",
+    "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/camera.json"
+  ],
+  "peak_sampled_process_tree_rss_gib": 0.8406906127929688,
+  "peak_sampled_gpu_used_mib": 819,
+  "evaluation": "pose-evaluation.json",
+  "pipeline_elapsed_s": 17.133923473,
+  "stage_timings": [
+    {
+      "elapsed_s": 0.031348822,
+      "step": "create-project"
+    },
+    {
+      "elapsed_s": 0.024332397,
+      "step": "add-group"
+    },
+    {
+      "elapsed_s": 0.025030269,
+      "step": "add-images"
+    },
+    {
+      "elapsed_s": 0.06046871,
+      "step": "set-camera"
+    },
+    {
+      "elapsed_s": 0.026987872,
+      "step": "create-at-task"
+    },
+    {
+      "elapsed_s": 0.025059562,
+      "step": "export-images"
+    },
+    {
+      "elapsed_s": 3.889393268,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.386204767,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.422768821,
+      "step": "match"
+    },
+    {
+      "elapsed_s": 0.262805558,
+      "step": "geo"
+    },
+    {
+      "elapsed_s": 0.111040611,
+      "step": "tracks"
+    },
+    {
+      "elapsed_s": 8.703566208,
+      "step": "seed-eval"
+    },
+    {
+      "elapsed_s": 3.160396871,
+      "step": "incremental-sfm"
+    }
+  ],
+  "holdout_summary_m": {
+    "evaluated": 41,
+    "missing": 0,
+    "rmse_3d": 0.0007452526126050976,
+    "mean_3d": 0.0007159232310736504,
+    "median_3d": 0.0007239980073816318,
+    "max_3d": 0.0011274420383746617
+  }
+}

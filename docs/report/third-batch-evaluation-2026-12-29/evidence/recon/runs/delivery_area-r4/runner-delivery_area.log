@@ -1,0 +1,10 @@
+COMMAND: ["/home/recon/miniconda3/envs/py39/bin/python3", "-u", "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py", "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d", "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r4", "--isat-bin", "/home/recon/Git/04jones/InsightAT/build", "--scene", "delivery_area"]
+TARGET_COMMIT: 89fb31ef03fc309cff9bab7780ae42b0fcde09d8
+[eth3d-batch] isat_sfm: /home/recon/Git/04jones/InsightAT/build/isat_sfm
+[eth3d-batch] 只读数据源: /home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d
+[eth3d-batch] 输出目录: /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r4
+[eth3d-batch] 发现 1 个场景；原始场景仅以读取方式访问
+[eth3d-batch] delivery_area: 开始 SfM，日志 /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r4/prj/delivery_area/isat_sfm.log
+[eth3d-batch] delivery_area: 结束，exit=0，耗时=368.4s
+[eth3d-batch] 汇总位姿: /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r4/prj/poses.json
+[eth3d-batch] 批处理摘要: /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r4/prj/batch_summary.json

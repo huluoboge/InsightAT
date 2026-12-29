@@ -1,0 +1,11 @@
+[
+  "/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_sfm",
+  "-i",
+  "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045",
+  "-w",
+  "/tmp/insightat-third-batch/5090/runs/yverdon_default",
+  "--random-seed",
+  "42",
+  "--image-max-dim",
+  "6000"
+]

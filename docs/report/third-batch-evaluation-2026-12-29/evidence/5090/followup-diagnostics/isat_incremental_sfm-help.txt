@@ -1,0 +1,82 @@
+Incremental SfM: tracks IDC + project JSON + pairs + geo → poses
+
+Usage: /tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_incremental_sfm [options]
+
+Options:
+  -t, --tracks <value>          Path to .isat_tracks IDC
+  -p, --project <value>         Path to project JSON
+  -m, --pairs <value>           Path to pairs JSON (view graph)
+  -g, --geo <value>             Directory of .isat_geo files
+  -o, --output <value>          Output directory
+  -f, --features <value>        Override .isat_feat directory for point RGB (default: auto-detect work/feat next to tracks/geo)
+  --log-level <value>           Log level: error|warn|info|debug
+  --debug-dir <value>           Directory for per-iteration Bundler snapshots (debug pose drift)
+  --debug-interval <value>      Write snapshot every N SfM iterations (default: 1, requires --debug-dir)
+  --bundler-max-cameras <value> Subsample to at most N cameras in Bundler output (default: all)
+  --logical-tracks              Experimental fisheye split/merge after global BA (requires hierarchical tracks)
+  --pinhole-direct-match        Experimental: direct-match prebuilt tracks and final refinement for pinhole/Brown cameras.
+  --pinhole-track-resection     Use prebuilt-track resection for pinhole instead of direct-match PnP.
+  --calibrated-tracks           Use prebuilt direct-match selection for pinhole/Brown, fisheye or mixed projects; supports --logical-tracks.
+  --final-refinement-auto-intrinsics <value>
+                                Default-strategy final refinement: optimize automatically estimated intrinsics in the last round with priors: on|off (default off).
+  --verified-matches <value>    Verified-match graph (.isat_cg). Default: sibling of the tracks file.
+  --track-mode <value>          Fisheye track mode: prebuilt (default) or incremental.
+  --initial-pair <value>        Use only the ordered initial image pair i,j (image indices).
+  --initial-poses <value>       JSON file with a shared initial pair and relative pose.
+  --save-initial-poses <value>  Save the initial relative pose to a JSON file.
+  --estimate-direct-initial-poses <value>
+                                Estimate the --initial-pair pose from direct matches, save JSON and exit.
+  --random-seed <value>         Nonnegative seed for relative pose, PnP and triangulation sampling.
+  --pose-snapshots <value>      Write JSON-lines pose snapshots after registrations and global BA.
+  --track-mode-config <value>   JSON configuration for incremental track mode.
+  --weak-image-recovery <value> Fisheye image deregistration: off, colmap or weak.
+  --final-reregistration <value>
+                                Final fisheye re-registration: off, record or on.
+  --high-precision-refinement <value>
+                                Final fisheye high-precision refinement: off or on.
+  --reregistration-criterion <value>
+                                Low-confidence criterion: pnp (default), coincident or count (controls).
+  --reregistration-gain <value> Minimum PnP inlier gain for low-confidence images.
+  --refinement-reverify <value> Re-verify matches during high-precision refinement: on|off.
+  --refinement-rebuild-tracks <value>
+                                Rebuild tracks during high-precision refinement: on|off.
+  --refinement-supplement-ba <value>
+                                Supplement BA observations for weak images: on|off.
+  --refinement-schedule <value> High-precision thresholds: default, 4px or 2px.
+  --refinement-max-observations <value>
+                                Maximum observations per track in final refinement BA (0: global BA setting).
+  --final-refinement-ba-only <value>
+                                Run only one additional global BA as a control: on|off.
+  --final-refinement-save <value>
+                                Save the incremental result to this checkpoint directory.
+  --final-refinement-resume <value>
+                                Run final refinement from a checkpoint or a previous output directory.
+  --final-refinement-stop-after-save <value>
+                                Stop after saving the incremental checkpoint: on|off.
+  --fix-intrinsics              Keep camera intrinsics fixed (do not optimize in BA). 
+  --skip-2degree-tracks <value> Skip stable 2-view tracks from global BA (1=on [default], 0=off).
+  --ba-grid-subset <value>      Grid-NMS BA subset selection (1=on [default], 0=off).
+  --ba-grid-target <value>      Target BA tracks per image for grid-NMS (default 1000).
+  --ba-fixed-pose-skip <value>  Fixed-pose Ceres solve for skipped tracks after global BA (1=on [default], 0=off).
+  --ba-threads <value>          Ceres num_threads for BA solves (default: 0 = use hardware concurrency).
+  --global-ba-schedule <value>  Global BA schedule: growth (default), legacy, or adaptive (experimental).
+  --ba-snapshot                 Write BA problems/results under a unique run below <output>/ba_snapshot/
+  --ba-snapshot-dir <value>     Explicit root directory for per-call BA problem/result snapshots.
+  --ba-snapshot-max-cases <value>
+                                Maximum BA snapshots to write (0=unlimited).
+  --ba-snapshot-capture-failures <value>
+                                Keep failed BA problems too (1=on, 0=off).
+  --text                        Write COLMAP text (.txt); default is binary (.bin).
+  --max-registered-images <value>
+                                Early stop when registered image count reaches this cap (0=disabled).
+  --init-min-inliers <value>    Initial pair gate: minimum E-RANSAC inliers (default: 100).
+  --init-max-forward-motion <value>
+                                Initial pair gate: max |tz|/||t|| forward-motion ratio (default: 0.95).
+  --init-min-angle-deg <value>  Initial pair gate: minimum per-point triangulation angle in degrees (default: 2.0).
+  --init-min-median-angle-deg <value>
+                                Initial pair gate: minimum median triangulation angle in degrees (default: 30.0).
+  --resection-min-inliers <value>
+                                Resection gate: minimum PnP RANSAC inliers to accept new image registration (default: 30).
+  -v, --verbose                 Verbose (INFO)
+  -q, --quiet                   Quiet (ERROR only)
+  -h, --help                    Show help

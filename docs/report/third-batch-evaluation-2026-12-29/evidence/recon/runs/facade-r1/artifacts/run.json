@@ -1,0 +1,26 @@
+{
+  "scene": "facade",
+  "started_at": "2026-12-29T15:01:38.396431+00:00",
+  "finished_at": "2026-12-29T15:04:49.391185+00:00",
+  "elapsed_wall_s": 190.994,
+  "exit_code": 0,
+  "command": [
+    "/home/recon/Git/04jones/InsightAT/build/isat_sfm",
+    "-i",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/images",
+    "-w",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/work",
+    "--undistort",
+    "--binary"
+  ],
+  "input_images": 76,
+  "outputs": {
+    "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/work",
+    "poses_json": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/work/incremental_sfm/poses.json",
+    "colmap_sparse_binary": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/work/incremental_sfm/colmap/sparse/0",
+    "colmap_binary_complete": true,
+    "undistorted_images": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/work/incremental_sfm/colmap/images",
+    "undistorted_image_count": 76,
+    "log": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/isat_sfm.log"
+  }
+}

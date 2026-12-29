@@ -11,4 +11,4 @@
 ## 确定的做法
 
 - [ ] 2026-12-29 [针孔默认使用 track 拆分和直接匹配](2026-12-29-pinhole-track-split-direct-match.md)：代码在 [PR #27](https://github.com/huluoboge/InsightAT/pull/27)，尚未合并。
-- [ ] 2026-12-29 [在 `feature/pinhole` 上评测针孔，稳定后合并到 `main`](2026-12-29-pinhole-evaluation.md)：进行中；目标 SHA 上的 ETH3D `delivery_area` / `terrains` 与 HEIG-VD 32 图自标定 pilot 已完成，更多场景、标定对照及整体矩阵仍待补测。
+- [ ] 2026-12-29 [在 `feature/pinhole` 上评测针孔，稳定后合并到 `main`](2026-12-29-pinhole-evaluation.md)：第三批双机评测已完成并归档；ISPRS 多相机/UAV+地面、静态鱼眼、ETH3D 原图畸变对照、Yverdon 重复和完整退化矩阵仍未覆盖。

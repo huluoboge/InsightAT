@@ -1,0 +1,6 @@
+[pose-eval] electro: ok, common=42/45, valid=42, pos_rmse=0.3952060878504801m, rot_rmse=2.6469443342130528deg
+[pose-eval] CSV: /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r2/evaluation/pose_evaluation.csv
+[pose-eval] GT poses CSV: /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r2/evaluation/ground_truth_poses.csv
+[pose-eval] estimated poses CSV: /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r2/evaluation/estimated_poses.csv
+[pose-eval] comparison CSV: /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r2/evaluation/pose_comparison.csv
+[pose-eval] JSON: /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r2/evaluation/pose_evaluation.json

@@ -1,0 +1,19 @@
+{
+  "source_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "source_branch": "feature/pinhole",
+  "input_directory": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045",
+  "registered_candidate_image_count": 32,
+  "command": [
+    "/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_sfm",
+    "-i",
+    "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045",
+    "-w",
+    "/tmp/insightat-third-batch/5090/runs/yverdon_default",
+    "--random-seed",
+    "42",
+    "--image-max-dim",
+    "6000"
+  ],
+  "camera_json": null,
+  "strategy_note": "InsightAT default strategy; no camera JSON supplied"
+}

@@ -1,0 +1,6 @@
+[pose-eval] delivery_area: ok, common=44/44, valid=44, pos_rmse=0.03965712940717853m, rot_rmse=0.13779340228706968deg
+[pose-eval] CSV: /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r4/evaluation/pose_evaluation.csv
+[pose-eval] GT poses CSV: /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r4/evaluation/ground_truth_poses.csv
+[pose-eval] estimated poses CSV: /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r4/evaluation/estimated_poses.csv
+[pose-eval] comparison CSV: /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r4/evaluation/pose_comparison.csv
+[pose-eval] JSON: /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r4/evaluation/pose_evaluation.json
