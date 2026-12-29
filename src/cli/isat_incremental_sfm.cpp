@@ -708,6 +708,8 @@ int main(int argc, char* argv[]) {
   cmd.add(make_switch(0, "pinhole-direct-match")
               .doc("Experimental: direct-match prebuilt tracks and final refinement for "
                    "pinhole/Brown cameras."));
+  cmd.add(make_switch(0, "pinhole-track-resection")
+              .doc("Use prebuilt-track resection for pinhole instead of direct-match PnP."));
   cmd.add(make_switch(0, "calibrated-tracks")
               .doc("Use prebuilt direct-match selection for pinhole/Brown, fisheye or mixed "
                    "projects; supports --logical-tracks."));
@@ -717,7 +719,7 @@ int main(int argc, char* argv[]) {
                    "intrinsics in the last round with priors: on|off (default off)."));
   std::string verified_matches_path;
   cmd.add(make_option(0, verified_matches_path, "verified-matches")
-              .doc("Fisheye verified-match graph (.isat_cg). Default: sibling of the tracks file."));
+              .doc("Verified-match graph (.isat_cg). Default: sibling of the tracks file."));
   std::string track_mode = "prebuilt";
   std::string initial_pair, initial_poses, save_initial_poses_path, pose_snapshots;
   std::string track_mode_config, weak_image_recovery, estimate_direct_initial;
@@ -962,6 +964,7 @@ int main(int argc, char* argv[]) {
   }
   opts.refine_logical_tracks = cmd.used("logical-tracks");
   opts.pinhole_direct_match = cmd.used("pinhole-direct-match");
+  opts.pinhole_track_resection = cmd.used("pinhole-track-resection");
   opts.calibrated_tracks = cmd.used("calibrated-tracks");
   opts.verified_matches_path = verified_matches_path;
   {
@@ -1459,6 +1462,31 @@ int main(int argc, char* argv[]) {
         LOG(ERROR) << "Failed to save TrackStore to " << tracks_out;
       }
     }
+  }
+
+  {
+    store.rebuild_image_n_tri();
+    const int min_support = std::max(1, opts.resection.min_3d2d_count);
+    int remaining_expandable = 0;
+    for (int i = 0; i < project.num_images(); ++i) {
+      if (registered[static_cast<size_t>(i)])
+        continue;
+      if (store.image_tri_count(i) >= min_support)
+        ++remaining_expandable;
+    }
+    json growth = {{"registered_images", n_reg},
+                   {"input_images", project.num_images()},
+                   {"remaining_expandable_images", remaining_expandable},
+                   {"min_3d2d_count", min_support}};
+    const std::filesystem::path growth_path =
+        std::filesystem::path(output_dir) / "growth.json";
+    std::ofstream gf(growth_path);
+    gf << growth.dump(2) << "\n";
+    if (!gf)
+      LOG(WARNING) << "Failed to write " << growth_path.string();
+    else
+      LOG(INFO) << "Wrote " << growth_path.string() << " remaining_expandable_images="
+                << remaining_expandable;
   }
 
   insight::tools::print_event(insight::tools::make_event(

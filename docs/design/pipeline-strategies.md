@@ -21,7 +21,7 @@ isat_sfm -w /data/work --existing-task --strategy calibrated
 | 内参 | 沿用原有估计或旧式鱼眼输入 | 读取相机文件或已有任务中的用户/导入标定，默认固定 |
 | 几何验证 | 原有路由 | CUDA 可用时使用 `--bearing-cuda`；不可用时使用 CPU `--calibrated-mixed` |
 | 建轨 | 原有建轨 | 分层并查集，只使用标定本质矩阵的内点 |
-| 增量重建 | 原有选图和 PnP | 预建轨迹、逻辑轨迹，以及基于直接匹配的选图 |
+| 增量重建 | 预建 F tracks，直接匹配选图和试验 PnP | 预建轨迹、逻辑轨迹，以及基于直接匹配的选图 |
 | 最终后处理 | 默认关闭 | 默认开启重新注册和高精度优化 |
 
 `--geometry-backend auto|bearing-cuda|cpu|legacy-cuda` 只用于 `calibrated`。自动选择时，CUDA 不可用会回退到 CPU，并在 `result.json` 中记录原因。显式指定不可用的后端会报错。`legacy-cuda` 是原有的已知内参 CUDA 路径，只支持 Brown 相机。
@@ -83,7 +83,7 @@ isat_sfm -w /data/work --existing-task --strategy calibrated
 
 `--refine off` 不运行后处理；`--refine on` 先重新注册不稳定影像，再重新验证匹配、重建轨迹并进行全局优化；`--refine record` 只记录低置信度影像。`--final-reregistration off|record|on` 和 `--high-precision-refinement off|on` 可分别控制两个阶段。同一优先级下不能把 `--refine` 与这两个单独开关同时使用。
 
-默认针孔流程开启后处理时，增量阶段仍使用原有选图和 PnP，并记录注册时的 PnP 内点。后处理先固定增量重建结束时的内参；最后一轮按原有内参优化规则继续优化自动估计的内参，并加入先验约束。用户提供且未允许细化的内参保持固定。
+默认针孔流程开启后处理时，增量阶段使用直接匹配选图和试验 PnP，并记录注册时的 PnP 内点。后处理先固定增量重建结束时的内参；最后一轮按原有内参优化规则继续优化自动估计的内参，并加入先验约束。用户提供且未允许细化的内参保持固定。
 
 包含 Brown 相机的项目优先从三个及以上视图的轨迹中选择留出观测，每个轨迹最多留出一个。若直接比较的留出误差超限，会用相同的其余观测重新三角化，再对优化前后的结果做对称比较。被拒绝的候选保存为 `incremental_sfm/final_refinement/rejected_candidate_*.json`。候选未通过验收时回滚到上一阶段，流水线仍可成功结束，并记录警告。
 

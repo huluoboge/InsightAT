@@ -255,7 +255,10 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(len(self.calls("isat_camera_estimator")), 1)
         self.assertEqual(len(self.calls("isat_seed_eval")), 1)
         sfm = self.calls("isat_incremental_sfm")[0]
-        for flag in ("--calibrated-tracks", "--logical-tracks", "--pinhole-direct-match",
+        self.assertIn("--hierarchical-uf", self.calls("isat_tracks")[0])
+        self.assertIn("--logical-tracks", self.calls("isat_seed_eval")[0])
+        self.assertIn("--logical-tracks", sfm)
+        for flag in ("--calibrated-tracks", "--pinhole-direct-match",
                      "--final-reregistration", "--high-precision-refinement", "--fix-intrinsics"):
             self.assertNotIn(flag, sfm)
         self.assertFalse((self.work / "pipeline_config.json").exists())
@@ -273,6 +276,8 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(value(sfm, "--final-refinement-auto-intrinsics"), "on")
         self.assertNotIn("--calibrated-tracks", sfm)
         self.assertNotIn("--calibrated-tracks", self.calls("isat_tracks")[0])
+        self.assertIn("--hierarchical-uf", self.calls("isat_tracks")[0])
+        self.assertIn("--logical-tracks", sfm)
         result = self.load("result.json")
         self.assertEqual(result["postprocessing"]["refinement"]["status"], "rolled_back")
         self.assertTrue(result["warnings"])

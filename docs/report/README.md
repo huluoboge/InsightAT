@@ -13,5 +13,6 @@
 | [统一已知内参重建流程](calibrated-sfm-pipeline/README.md) | 默认针孔、已知内参针孔、鱼眼和混合相机的统一流程及后处理实验 |
 | [已知内参重建流程评审修复](calibrated-sfm-review-fixes/README.md) | 独立评审结论、20 项阻塞问题的修复、与 origin/main 的对比、复用特征的实验及[独立复审](calibrated-sfm-review-fixes/rereview.md) |
 | [混合针孔与鱼眼相机重建质量分析](mixed-camera-quality/README.md) | 相同特征下的纯鱼眼、纯针孔和混合相机对照实验，以及未注册影像的原因分析；[全部实验设置与数据](mixed-camera-quality/experiment-data.md) |
+| [ETH3D office 默认针孔注册修复](eth3d-office-registration/README.md) | WAI office 7/26 的原因、5090 对照，以及修复后默认参数注册 26/26 |
 
 [返回文档索引](../README.md)。

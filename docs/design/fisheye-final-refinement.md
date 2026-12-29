@@ -406,4 +406,4 @@ isat_incremental_sfm -t room.isat_tracks -p images_all.json -m geo/pairs.json -g
 
 ## 13. 针孔相机的实验性适配
 
-日期：2026-12-27。`isat_tracks` 和 `isat_incremental_sfm` 增加默认关闭的 `--pinhole-direct-match`，使全 Brown 模型的预建轨迹项目可以使用直接匹配选图、分层逻辑轨迹和最终阶段。`isat_tracks` 需同时使用 `--hierarchical-uf`。未启用时，默认针孔流程和鱼眼流程保持原有行为。实验结果见 [针孔相机使用鱼眼重建策略的评测](../report/pinhole-refinement/pinhole-refinement-experiments.md)。
+日期：2026-12-27。`isat_tracks` 和 `isat_incremental_sfm` 增加默认关闭的 `--pinhole-direct-match`，使全 Brown 模型的预建轨迹项目可以使用直接匹配选图、分层逻辑轨迹和最终阶段。`isat_tracks` 需同时使用 `--hierarchical-uf`。实验结果见 [针孔相机使用鱼眼重建策略的评测](../report/pinhole-refinement/pinhole-refinement-experiments.md)。后来默认针孔预建重建的下一张选图和试验 PnP 也改用已验证直接匹配；默认建轨仍是原来的 F tracks，分层逻辑轨迹仍只在鱼眼或显式开关下使用。
