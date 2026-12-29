@@ -9,14 +9,14 @@
 #include <vector>
 
 using insight::camera::Intrinsics;
+using insight::sfm::attach_observation_to_track;
+using insight::sfm::choose_fisheye_direct_match_resection_candidates;
+using insight::sfm::choose_resection_candidates;
 using insight::sfm::DirectMatchCorrespondence;
 using insight::sfm::DirectMatchSupport;
 using insight::sfm::TrackStore;
 using insight::sfm::VerifiedMatchIndex;
 using insight::sfm::VerifiedMatchWriter;
-using insight::sfm::attach_observation_to_track;
-using insight::sfm::choose_fisheye_direct_match_resection_candidates;
-using insight::sfm::choose_resection_candidates;
 
 namespace {
 
@@ -161,6 +161,52 @@ static int test_chooser_uses_direct_support_impl(const std::string& path) {
   return 0;
 }
 
+static int test_pinhole_keeps_track_correspondence_impl(const std::string& path) {
+  std::cout << "[test] pinhole union keeps a triangulated track without a direct edge\n";
+  TrackStore store;
+  store.set_num_images(3);
+  const int tid = store.add_track(0, 0, 0);
+  add_obs(&store, tid, 0, 1, 10, 10);
+  add_obs(&store, tid, 2, 9, 30, 30);
+  store.set_track_xyz(tid, 1, 2, 5);
+
+  VerifiedMatchWriter writer(3);
+  writer.add_match(0, 1, 1, 7);
+  if (!writer.finish(path))
+    return fail("failed to write union graph");
+  VerifiedMatchIndex index;
+  if (!index.open(path))
+    return fail("failed to open union graph");
+  DirectMatchSupport support;
+  if (!support.init(store, &index))
+    return fail("union support init failed");
+  std::vector<bool> registered = {true, false, false};
+  support.sync(store, registered);
+  if (support.visible_count(store, 2) != 0)
+    return fail("image 2 has no direct match to the registered observation");
+  if (support.visible_count_with_tracks(store, 2, registered) != 1)
+    return fail("pinhole union must keep the observation already on the triangulated track");
+  std::vector<DirectMatchCorrespondence> corrs;
+  if (support.collect_correspondences_with_tracks(store, 2, registered, &corrs) != 1)
+    return fail("pinhole PnP must keep the triangulated track correspondence");
+  if (corrs[0].track_id != tid)
+    return fail("union correspondence must use the current logical track");
+  return 0;
+}
+
+int test_pinhole_keeps_track_correspondence() {
+  const auto path =
+      (std::filesystem::temp_directory_path() / "isat-direct-match-union.isat_cg").string();
+  const int result = test_pinhole_keeps_track_correspondence_impl(path);
+  std::error_code ec;
+  std::filesystem::remove(path, ec);
+  if (ec && result == 0)
+    return fail("failed to remove union match graph: " + ec.message());
+  if (result == 0)
+    std::cout << "  PASS\n";
+  return result;
+}
+
 int test_chooser_uses_direct_support() {
   const auto path =
       (std::filesystem::temp_directory_path() / "isat-direct-match-chooser.isat_cg").string();
@@ -180,6 +226,7 @@ int main() {
   failures += test_direct_match_ignores_union_find_track();
   failures += test_attach_after_pnp();
   failures += test_chooser_uses_direct_support();
+  failures += test_pinhole_keeps_track_correspondence();
   if (failures == 0)
     std::cout << "\nAll tests PASSED.\n";
   return failures == 0 ? 0 : 1;

@@ -2797,22 +2797,15 @@ int main(int argc, char* argv[]) {
         command->insert(command->end(), {"--track-mode", track_mode});
     }
     if (resolved.managed) {
-      if (resolved.calibrated()) {
-        const auto args = resolved.reconstruction_arguments(!include_final_refinement);
-        command->insert(command->end(), args.begin(), args.end());
-      } else {
-        if (advanced_tracks["logical-tracks"])
-          command->push_back("--logical-tracks");
-        if (advanced_tracks["pinhole-direct-match"])
-          command->push_back("--pinhole-direct-match");
-        if (include_final_refinement) {
-          const auto args = resolved.refinement_arguments();
-          command->insert(command->end(), args.begin(), args.end());
-        }
-      }
+      const auto args = resolved.reconstruction_arguments(!include_final_refinement);
+      command->insert(command->end(), args.begin(), args.end());
+      if (!resolved.calibrated() && advanced_tracks["pinhole-direct-match"])
+        command->push_back("--pinhole-direct-match");
       if (include_final_refinement && !resolved.calibrated() && resolved.postprocess() &&
           !fix_intrinsics && !advanced_tracks["pinhole-direct-match"])
         command->insert(command->end(), {"--final-refinement-auto-intrinsics", "on"});
+    } else {
+      command->push_back("--logical-tracks");
     }
     if (!include_final_refinement)
       return;
@@ -3648,11 +3641,11 @@ int main(int argc, char* argv[]) {
         const auto args = resolved.track_arguments();
         calibrated_cmd.insert(calibrated_cmd.end(), args.begin(), args.end());
         if (!resolved.calibrated()) {
-          if (advanced_tracks["hierarchical-uf"])
-            calibrated_cmd.push_back("--hierarchical-uf");
           if (advanced_tracks["pinhole-direct-match"])
             calibrated_cmd.push_back("--pinhole-direct-match");
         }
+      } else if (!cmd.used("calibrated-pinhole") && !cmd.used("bearing-cuda")) {
+        calibrated_cmd.push_back("--hierarchical-uf");
       }
       run_or_die("tracks", calibrated_cmd);
     }

@@ -133,7 +133,7 @@ std::vector<ResectionCandidate> choose_fisheye_direct_match_resection_candidates
     TrackStore& store, DirectMatchSupport& support, const std::vector<bool>& registered,
     const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
     int min_3d2d_count, int max_candidates, float min_coverage_good = 0.02f,
-    size_t visibility_pyramid_levels = 6);
+    size_t visibility_pyramid_levels = 6, bool include_track_correspondences = false);
 
 /**
  * Run resection for each image in the batch; intrinsics = cameras[image_to_camera_index[im]].

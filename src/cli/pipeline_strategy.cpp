@@ -841,9 +841,9 @@ json PipelineStrategy::describe() const {
           {"geometry_backend", geometry_backend},
           {"requested_geometry_backend", requested_geometry_backend},
           {"geometry_backend_reason", backend_reason},
-          {"tracks", calibrated() ? "hierarchical-uf" : "default"},
+          {"tracks", "hierarchical-uf"},
           {"track_mode", "prebuilt"},
-          {"logical_tracks", calibrated()},
+          {"logical_tracks", true},
           {"final_reregistration", reregistration},
           {"high_precision_refinement", high_precision},
           {"fix_intrinsics", fix_intrinsics},
@@ -854,13 +854,15 @@ json PipelineStrategy::describe() const {
 std::vector<std::string> PipelineStrategy::track_arguments() const {
   if (calibrated())
     return {"--calibrated-tracks"};
-  return {};
+  return {"--hierarchical-uf"};
 }
 
 std::vector<std::string> PipelineStrategy::reconstruction_arguments(bool seed_evaluation) const {
   std::vector<std::string> args;
   if (calibrated())
     args = {"--calibrated-tracks", "--logical-tracks"};
+  else
+    args = {"--logical-tracks"};
   if (!seed_evaluation) {
     const auto refinement = refinement_arguments();
     args.insert(args.end(), refinement.begin(), refinement.end());

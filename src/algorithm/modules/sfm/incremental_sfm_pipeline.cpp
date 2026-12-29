@@ -6202,6 +6202,87 @@ bool run_fixed_initial_pair(
 
 } // namespace
 
+// Temporarily triangulate tracks that the candidate image sees but that still
+// lack a 3D point. The caller rolls the new points back after the retry PnP.
+static int temporarily_triangulate_candidate_tracks(
+    TrackStore* store, int image, const Eigen::Matrix3d& R_new, const Eigen::Vector3d& C_new,
+    const std::vector<Eigen::Matrix3d>& poses_R, const std::vector<Eigen::Vector3d>& poses_C,
+    const std::vector<bool>& registered, const std::vector<camera::Intrinsics>& cameras,
+    const std::vector<int>& image_to_camera_index, double min_angle_deg, double commit_reproj_px,
+    std::vector<int>* added_tracks) {
+  if (!store || !added_tracks || image < 0 || image >= store->num_images())
+    return 0;
+  added_tracks->clear();
+  const int n_images = store->num_images();
+  if (static_cast<int>(registered.size()) != n_images ||
+      static_cast<int>(poses_R.size()) < n_images || static_cast<int>(poses_C.size()) < n_images ||
+      static_cast<int>(image_to_camera_index.size()) != n_images)
+    return 0;
+  const int cand_cam = image_to_camera_index[static_cast<size_t>(image)];
+  if (cand_cam < 0 || cand_cam >= static_cast<int>(cameras.size()))
+    return 0;
+  for (int oid : store->image_all_obs_ids_view(image)) {
+    if (!store->is_obs_valid(oid))
+      continue;
+    const int tid = store->obs_track_id(oid);
+    if (!store->is_track_valid(tid) || store->track_has_triangulated_xyz(tid))
+      continue;
+
+    std::vector<Eigen::Matrix3d> R_list;
+    std::vector<Eigen::Vector3d> C_list;
+    std::vector<Eigen::Vector2d> rays_n;
+    std::vector<double> u_px, v_px;
+    std::vector<camera::Intrinsics> K_list;
+    int candidate_slot = -1;
+    for (int other : store->track_all_obs_ids_view(tid)) {
+      if (!store->is_obs_valid(other))
+        continue;
+      const int im = static_cast<int>(store->obs_image_index(other));
+      if (im < 0 || im >= n_images)
+        continue;
+      const bool is_candidate = im == image;
+      if (!is_candidate && !registered[static_cast<size_t>(im)])
+        continue;
+      const int cam = image_to_camera_index[static_cast<size_t>(im)];
+      if (cam < 0 || cam >= static_cast<int>(cameras.size()))
+        continue;
+      const camera::Intrinsics& K = cameras[static_cast<size_t>(cam)];
+      const double u = static_cast<double>(store->obs_u(other));
+      const double v = static_cast<double>(store->obs_v(other));
+      Eigen::Vector2d ray;
+      if (!camera::pixel_to_virtual_pinhole(K, Eigen::Vector2d(u, v), &ray))
+        continue;
+      if (is_candidate)
+        candidate_slot = static_cast<int>(R_list.size());
+      R_list.push_back(is_candidate ? R_new : poses_R[static_cast<size_t>(im)]);
+      C_list.push_back(is_candidate ? C_new : poses_C[static_cast<size_t>(im)]);
+      rays_n.push_back(ray);
+      u_px.push_back(u);
+      v_px.push_back(v);
+      K_list.push_back(K);
+    }
+    if (candidate_slot < 0 || R_list.size() < 2)
+      continue;
+
+    RobustTriangulationOptions tri_opt;
+    tri_opt.min_inlier_views = 2;
+    tri_opt.min_tri_angle_deg = min_angle_deg;
+    tri_opt.ransac_inlier_px = commit_reproj_px;
+    RobustTriangulationResult tri;
+    if (!robust_triangulate_point_multiview(R_list, C_list, rays_n, K_list, u_px, v_px, tri_opt,
+                                            &tri) ||
+        !tri.success)
+      continue;
+    if (candidate_slot >= static_cast<int>(tri.inlier_mask.size()) ||
+        !tri.inlier_mask[static_cast<size_t>(candidate_slot)])
+      continue;
+    store->set_track_xyz(tid, static_cast<float>(tri.X.x()), static_cast<float>(tri.X.y()),
+                         static_cast<float>(tri.X.z()));
+    added_tracks->push_back(tid);
+  }
+  return static_cast<int>(added_tracks->size());
+}
+
 bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
                                   const std::string& pairs_json_path, const std::string& geo_dir,
                                   std::vector<camera::Intrinsics>* cameras,
@@ -6827,7 +6908,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
   const auto& twoview_neighbors = store_out->twoview_neighbors();
   // Default pinhole prebuilt tracks keep the same F tracks and seed search, but next-image
   // selection and trial PnP now use the verified direct-match graph, same as fisheye.
-  const bool use_direct_match = project_has_fisheye || !incremental_mode;
+  const bool use_direct_match =
+      (project_has_fisheye || !incremental_mode) &&
+      !(opts.pinhole_track_resection && !project_has_fisheye);
   const bool pinhole_direct_resection = use_direct_match && !track_strategy && !incremental_mode;
   if (use_direct_match && !incremental_mode) {
     std::string match_path = opts.verified_matches_path;
@@ -6839,15 +6922,16 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     }
     LOG(INFO) << "run_incremental_sfm_pipeline: resection uses verified direct matches";
   }
-  const bool logical =
-      project_has_fisheye && opts.refine_logical_tracks && store_out->has_components();
+  const bool logical = !incremental_mode && store_out->has_components() &&
+                       (opts.refine_logical_tracks || pinhole_direct_resection);
   if (logical) {
+    LOG(INFO) << "run_incremental_sfm_pipeline: logical track split enabled";
     store_out->reserve_tracks(store_out->num_tracks() + store_out->num_observations() / 4);
     for (int im = 0; im < n_images; ++im)
       if ((*registered_out)[im])
         refiner.observe(*store_out, im);
   } else if (opts.refine_logical_tracks) {
-    LOG(WARNING) << "Ignoring --logical-tracks without a fisheye project and component labels";
+    LOG(WARNING) << "Ignoring --logical-tracks without component labels";
   }
   std::vector<ResectionCandidate> resection_candidates;
 
@@ -6870,7 +6954,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       return choose_fisheye_direct_match_resection_candidates(
           *store_out, direct_support, *registered_out, *cameras, image_to_camera_index, min_3d2d,
           max_cands, opts.resection.min_visibility_coverage,
-          static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)));
+          static_cast<size_t>(std::max(1, opts.resection.visibility_pyramid_levels)), true);
     }
     return choose_resection_candidates(
         *store_out, *registered_out, *cameras, image_to_camera_index, min_3d2d, max_cands,
@@ -7120,13 +7204,28 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
             << std::chrono::duration_cast<std::chrono::milliseconds>(t_choose1 - t_choose0).count()
             << "ms";
     if (resection_candidates.empty()) {
+      if (pinhole_direct_resection) {
+        direct_support.sync(*store_out, *registered_out);
+        for (int im = 0; im < n_images; ++im) {
+          if ((*registered_out)[static_cast<size_t>(im)])
+            continue;
+          const int direct_n = direct_support.visible_count(*store_out, im);
+          const int union_n =
+              direct_support.visible_count_with_tracks(*store_out, im, *registered_out);
+          if (union_n <= 0 && direct_n <= 0)
+            continue;
+          LOG(INFO) << "  remaining image " << im << ": direct_3d2d=" << direct_n
+                    << " track_or_direct_3d2d=" << union_n
+                    << " candidate=" << (union_n >= resection_candidate_min_3d2d ? 1 : 0);
+        }
+      }
       if (no_candidate_consecutive >= kMaxNoCandidateRetries) {
         if (!track_strategy && !expansion_last_chance) {
           expansion_last_chance = true;
           LOG(INFO) << "  Last-chance expansion: re-ranking remaining pinhole images";
           resection_score_cache.invalidate_all();
-          resection_candidates = choose_next_images(
-              std::max(opts.resection.min_inliers, opts.resection.min_3d2d_count / 2), n_images);
+          resection_candidates =
+              choose_next_images(std::max(1, opts.resection.min_3d2d_count / 2), n_images);
           if (!resection_candidates.empty()) {
             no_candidate_consecutive = 0;
             goto has_candidates;
@@ -7413,7 +7512,7 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
         }
       } else if (pinhole_direct_resection) {
         std::vector<DirectMatchCorrespondence> corrs;
-        direct_support.collect_correspondences(*store_out, im, *registered_out, &corrs);
+        direct_support.collect_correspondences_with_tracks(*store_out, im, *registered_out, &corrs);
         tr.n_3d2d = static_cast<int>(corrs.size());
         tr.solved = resection_direct_match(
             K, *store_out, im, corrs, &tr.R, &tr.t, resection_minliers,
@@ -7457,6 +7556,79 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     evaluate_worker(0);
     for (auto& worker : trial_workers)
       worker.get();
+    // A failed trial can still have a usable pose. Most shared tracks of a
+    // bridge image are seen by only one registered camera, so the first PnP
+    // lacks 3D points. Triangulate those tracks with the trial pose, retry
+    // PnP against the original inlier gate, then roll the temporary points back.
+    if (pinhole_direct_resection) {
+      const int rescue_floor = std::max(12, resection_minliers / 2);
+      for (int ti = 0; ti < max_trials; ++ti) {
+        ResectionTrial& tr = trial_results[static_cast<size_t>(ti)];
+        const int im = tr.image_index;
+        if (im < 0 || tr.solved || tr.n_3d2d < rescue_floor)
+          continue;
+        const camera::Intrinsics& K =
+            (*cameras)[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
+        std::vector<DirectMatchCorrespondence> seed_corrs;
+        direct_support.collect_correspondences_with_tracks(*store_out, im, *registered_out,
+                                                           &seed_corrs);
+        Eigen::Matrix3d seed_R = Eigen::Matrix3d::Identity();
+        Eigen::Vector3d seed_t = Eigen::Vector3d::Zero();
+        int seed_inliers = 0;
+        double seed_rmse = 0.0;
+        if (!resection_direct_match(K, *store_out, im, seed_corrs, &seed_R, &seed_t, rescue_floor,
+                                    opts.resection.ransac_max_error_px, &seed_inliers, &seed_rmse,
+                                    nullptr, nullptr) ||
+            seed_inliers < rescue_floor || seed_rmse > opts.resection.max_pose_rmse_px)
+          continue;
+        const Eigen::Vector3d seed_C = -seed_R.transpose() * seed_t;
+        std::vector<int> added_tracks;
+        const int added = temporarily_triangulate_candidate_tracks(
+            store_out, im, seed_R, seed_C, *poses_R_out, *poses_C_out, *registered_out, *cameras,
+            image_to_camera_index, opts.triangulation.min_angle_deg,
+            opts.triangulation.commit_reproj_px, &added_tracks);
+        std::vector<DirectMatchCorrespondence> grown;
+        direct_support.sync(*store_out, *registered_out);
+        direct_support.collect_correspondences_with_tracks(*store_out, im, *registered_out, &grown);
+        Eigen::Matrix3d retry_R = Eigen::Matrix3d::Identity();
+        Eigen::Vector3d retry_t = Eigen::Vector3d::Zero();
+        int retry_inliers = 0;
+        double retry_rmse = 0.0;
+        std::vector<int> retry_obs;
+        std::vector<char> retry_mask;
+        const bool retry_ok =
+            added > 0 &&
+            resection_direct_match(K, *store_out, im, grown, &retry_R, &retry_t, resection_minliers,
+                                   opts.resection.ransac_max_error_px, &retry_inliers, &retry_rmse,
+                                   &retry_obs, &retry_mask);
+        LOG(INFO) << "  resection rescue image " << im << ": seed_3d2d=" << tr.n_3d2d
+                  << " seed_inliers=" << seed_inliers << " added_points=" << added
+                  << " retry_3d2d=" << grown.size() << " retry_inliers=" << retry_inliers
+                  << " retry_rmse=" << retry_rmse << (retry_ok ? " accepted" : " rejected");
+        for (int tid : added_tracks)
+          store_out->clear_track_xyz(tid);
+        direct_support.sync(*store_out, *registered_out);
+        if (!retry_ok)
+          continue;
+        tr.solved = true;
+        tr.R = retry_R;
+        tr.t = retry_t;
+        tr.inliers = retry_inliers;
+        tr.rmse_px = retry_rmse;
+        tr.n_3d2d = static_cast<int>(grown.size());
+        tr.pnp_obs_ids = std::move(retry_obs);
+        tr.inlier_mask = std::move(retry_mask);
+        tr.pnp_track_ids.assign(tr.pnp_obs_ids.size(), -1);
+        for (size_t i = 0; i < tr.pnp_obs_ids.size(); ++i) {
+          for (const auto& c : grown) {
+            if (c.obs_id == tr.pnp_obs_ids[i]) {
+              tr.pnp_track_ids[i] = c.track_id;
+              break;
+            }
+          }
+        }
+      }
+    }
     // Record wall time, not the sum of concurrent candidate solve times.
     const auto t_trials1 = Clock::now();
     add_ms(&ms_resection, t_trials0, t_trials1);
@@ -7594,6 +7766,8 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           if (pinhole_direct_resection)
             attach_direct_match_inliers(store_out, best.pnp_obs_ids, best.pnp_track_ids,
                                         best.inlier_mask);
+          if (logical)
+            refiner.observe(*store_out, best_im);
           const Eigen::Vector3d C = -best.R.transpose() * best.t;
           if (opts.resection.post_resection_reproj_thresh_px > 0.0) {
             const int n_pr = prune_resection_observations_reprojection(
@@ -8210,6 +8384,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
       track_strategy->refine_after_global_ba(track_ctx);
     else if (incremental_strategy && !ran_global_ba_this_iter)
       incremental_strategy->refine_after_global_ba(track_ctx);
+    else if (logical && global_ba_ok_this_iter)
+      refiner.refine(*store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras,
+                     image_to_camera_index);
     if (ran_global_ba_this_iter)
       recover_images();
     // Use the post-cleanup point count so points restored by this BA do not trigger the next one.
@@ -8276,6 +8453,9 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
 
   if (track_strategy)
     track_strategy->finish(track_ctx);
+  else if (logical && !refiner.pending.empty())
+    refiner.refine(*store_out, *poses_R_out, *poses_C_out, *registered_out, *cameras,
+                   image_to_camera_index);
   LOG(INFO) << "Running final global BA...";
   double rmse = 0.0;
   run_ba_with_outlier_detection(store_out, poses_R_out, poses_C_out, *registered_out,

@@ -554,6 +554,8 @@ struct IncrementalSfMOptions {
   bool refine_logical_tracks = false;
   /// Experimental: use direct-match prebuilt tracks and allow final refinement for Brown cameras.
   bool pinhole_direct_match = false;
+  /// Keep default pinhole on prebuilt-track resection instead of direct-match PnP.
+  bool pinhole_track_resection = false;
   /// Use prebuilt direct-match selection for Brown, fisheye and mixed projects.
   bool calibrated_tracks = false;
   FisheyeFinalRefinementOptions final_refinement;

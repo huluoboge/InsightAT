@@ -572,7 +572,7 @@ std::vector<ResectionCandidate> choose_fisheye_direct_match_resection_candidates
     TrackStore& store, DirectMatchSupport& support, const std::vector<bool>& registered,
     const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
     int min_3d2d_count, int max_candidates, float min_coverage_good,
-    size_t visibility_pyramid_levels) {
+    size_t visibility_pyramid_levels, bool include_track_correspondences) {
   const int n_images = store.num_images();
   if (n_images == 0 || static_cast<int>(registered.size()) != n_images || max_candidates <= 0)
     return {};
@@ -596,10 +596,15 @@ std::vector<ResectionCandidate> choose_fisheye_direct_match_resection_candidates
   for (int im = 0; im < n_images; ++im) {
     if (registered[static_cast<size_t>(im)])
       continue;
-    const int n_tri = support.visible_count(store, im);
+    const int n_tri = include_track_correspondences
+                          ? support.visible_count_with_tracks(store, im, registered)
+                          : support.visible_count(store, im);
     if (n_tri < min_3d2d_count)
       continue;
-    support.visible_observations(store, im, &visible_obs);
+    if (include_track_correspondences)
+      support.visible_observations_with_tracks(store, im, registered, &visible_obs);
+    else
+      support.visible_observations(store, im, &visible_obs);
     float coverage = 0.0f;
     const int cam_idx = image_to_camera_index[static_cast<size_t>(im)];
     if (cam_idx >= 0 && cam_idx < static_cast<int>(cameras.size())) {
