@@ -1,0 +1,1 @@
+/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_sfm -i /tmp/insightat-second-batch/aerial-pilot/input/images -w /tmp/insightat-second-batch/aerial-pilot/work-default-refine-on --refine on --random-seed 42

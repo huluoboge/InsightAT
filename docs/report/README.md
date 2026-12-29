@@ -15,5 +15,7 @@
 | [混合针孔与鱼眼相机重建质量分析](mixed-camera-quality/README.md) | 相同特征下的纯鱼眼、纯针孔和混合相机对照实验，以及未注册影像的原因分析；[全部实验设置与数据](mixed-camera-quality/experiment-data.md) |
 | [ETH3D office 默认针孔注册修复](eth3d-office-registration/README.md) | WAI office 7/26 的原因、5090 对照，以及修复后默认参数注册 26/26 |
 | [针孔针对性评测阶段 0/1A 与定向诊断](pinhole-targeted-evaluation-2026-12-29/README.md) | WAI/ETH3D 主评测、TUM/EuRoC 序列结果、MH_05 压力案例、MH_01 内存证据及航拍数据缺口 |
+| [ETH3D 第二批场景当前 SHA 回归](eth3d-second-batch-2026-12-29/README.md) | `feature/pinhole` 当前 SHA 上的 delivery_area、terrains 回归，完整一手运行证据、评估口径及失败记录 |
+| [第二批多视图 SfM 整体评测报告](second-batch-evaluation-2026-12-29/README.md) | ETH3D 两场景目标 SHA 回归与 HEIG-VD 32 图航拍 pilot；含自标定/独立 CP 口径、逐点误差、内参、资源和评估修正记录 |
 
 [返回文档索引](../README.md)。
