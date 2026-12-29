@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 try:
     import cv2
@@ -10,7 +11,7 @@ except ImportError:
     raise SystemExit(77)
 
 from video_flow import Camera, compact, motion, select, timeline
-from video_poses import interpolate, merge, solve, validate_map
+from video_poses import anchor_intervals, interpolate, merge, solve, suggested_ranges, validate_map
 
 
 class VideoFlowTest(unittest.TestCase):
@@ -67,6 +68,21 @@ class VideoFlowTest(unittest.TestCase):
                 check(normal + pan + jump + normal)
             with self.assertRaisesRegex(ValueError, "scale collapse"):
                 check(normal + jump + pan + normal)
+
+    def test_depth_break_across_unregistered_keyframe(self):
+        frames = [dict(keyframe=True, image_index=i, path=str(i)) for i in range(8)]
+        poses = [dict(image_index=i, C=[0, 0, 0]) for i in (0, 2, 5, 7)]
+        obs = {str(i): (range(10) if i < 3 else range(10, 20), None) for i in range(8)}
+        points = [[0, 0, 1]]*10 + [[0, 0, 100]]*10
+        with patch("video_poses.observations", return_value=(obs, points)):
+            self.assertEqual(suggested_ranges(self.path, frames, poses, None), [(0, 3), (3, 8)])
+
+    def test_unregistered_gap(self):
+        frames = [dict(keyframe=i % 2 == 0) for i in range(31)]
+        spans = list(anchor_intervals(frames, {0, 30}))
+        self.assertEqual(spans, [(-1, 0), (0, 6), (24, 30), (30, 31)])
+        self.assertEqual(list(anchor_intervals(frames[:7], {0, 6})),
+                         [(-1, 0), (0, 6), (6, 7)])
 
     def test_static(self):
         for value in (3, 128):

@@ -94,10 +94,14 @@ def endpoints(ref, solved):
     if len(valid) < 6:
         raise ValueError("Need reference data at both ends")
     cut = int(np.argmax(np.diff(valid))) + 1
+    if valid[cut]-valid[cut-1] <= 1:
+        raise ValueError("No gap in reference coverage")
     start, end = valid[:cut], valid[cut:]
     if len(end) < 3 or len(start) < 3:
         raise ValueError("Insufficient endpoint coverage")
     errors = {}
+    if len(set(start) & solved.keys()) < 3:
+        raise ValueError("Insufficient solved start poses")
     score(ref, solved, errors, set(start))
 
     def section(ids):

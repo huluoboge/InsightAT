@@ -193,6 +193,7 @@ def suggested_ranges(work, frames, poses, cam):
     obs, points = observations(work / "incremental_sfm/colmap/sparse/0", cam)
     indices = {f["image_index"]: i for i, f in enumerate(frames) if f["keyframe"]}
     cuts = [0]
+    keyframes = sorted(indices.values())
     prev = None
     for pose in sorted(poses, key=lambda p: p["image_index"]):
         i = indices[pose["image_index"]]
@@ -204,11 +205,31 @@ def suggested_ranges(work, frames, poses, cam):
         if prev is not None:
             j, last = prev
             if max(last, radius) > np.sqrt(10) * min(last, radius):
-                cut = (i+j)//2 + 1
+                # Split before any unregistered keyframes in the gap.
+                next_frame = keyframes[np.searchsorted(keyframes, j, side="right")]
+                cut = (next_frame+j)//2 + 1
                 if cut-cuts[-1] >= 2 and len(frames)-cut >= 2:
                     cuts.append(cut)
         prev = i, radius
     return list(zip(cuts, cuts[1:] + [len(frames)])) if len(cuts) > 1 else []
+
+
+def anchor_intervals(frames, anchors):
+    """Limit one-sided tracking to two missed map frames on each side of a gap."""
+    keys = [-1, *sorted(anchors), len(frames)]
+    for lo, hi in zip(keys, keys[1:]):
+        missing = [i for i in range(lo+1, hi) if frames[i]["keyframe"]]
+        if len(missing) <= 2:
+            yield lo, hi
+            continue
+        if lo in anchors:
+            yield lo, missing[2]
+        if hi in anchors:
+            # Never process overlapping intervals twice.
+            boundary = missing[-3]
+            if lo in anchors:
+                boundary = max(boundary, missing[2]-1)
+            yield boundary, hi
 
 
 def localize(directory, work, frames, cam):
@@ -237,9 +258,9 @@ def localize(directory, work, frames, cam):
             yield k, (ids, xy)
             prev = cur
 
-    keys = [-1, *sorted(anchors), len(frames)]
+    intervals = list(anchor_intervals(frames, anchors))
     weak = {}
-    for lo, hi in zip(keys, keys[1:]):
+    for lo, hi in intervals:
         if hi <= lo+1:
             continue
         both = lo in anchors and hi in anchors
@@ -272,7 +293,7 @@ def localize(directory, work, frames, cam):
         retry = solve(cam, xyz, xy, guess)
         if retry.get("inliers", 0) > results[k].get("inliers", 0):
             results[k].update(retry, retry=True)
-    for lo, hi in zip(keys, keys[1:]):
+    for lo, hi in intervals:
         for k in range(lo+1, hi):
             if results[k]["status"] == "solved":
                 continue

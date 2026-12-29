@@ -24,10 +24,19 @@ def finish(work, metrics, poses, started):
     video = work / "video"
     result = json.loads((work / "result.json").read_text())
     metrics["run_id"] = result["run_id"]
+    metrics["registered"] = len(json.loads(
+        (work / "incremental_sfm/poses.json").read_text())["poses"])
+    metrics["status"] = "complete" if metrics["registered"] == metrics["keyframes"] else "partial"
     if poses is not None:
         save(video / "poses.json", dict(schema_version=1, run_id=result["run_id"], frames=poses))
         metrics.update(solved=sum(f["status"] == "solved" for f in poses),
                        pnp=sum(f["source"] == "pnp" for f in poses))
+        gap = longest = 0
+        for frame in poses:
+            gap = 0 if frame["status"] == "solved" else gap + 1
+            longest = max(gap, longest)
+        metrics["longest_gap"] = longest
+        metrics["status"] = "partial" if longest else "complete"
     metrics["total_s"] = time.perf_counter()-started
     save(video / "summary.json", metrics)
     print("ISAT_EVENT " + json.dumps(dict(type="video.complete", ok=True, data=metrics)))
@@ -45,8 +54,8 @@ def check_anchors(work, camera):
                       input_frames=len(frames), registered=len(bundle["poses"]))
         save(video / "summary.json", report)
         ranges = suggested_ranges(work, frames, bundle["poses"], camera)
-        offset = json.loads((video / "selection.json").read_text()).get("offset", 0) \
-            if (video / "selection.json").exists() else 0
+        selection = video / "selection.json"
+        offset = json.loads(selection.read_text()).get("offset", 0) if selection.exists() else 0
         report["suggested_ranges"] = [[a+offset, b+offset] for a, b in ranges]
         save(video / "summary.json", report)
         print("ISAT_EVENT " + json.dumps(dict(type="video.complete", ok=False, data=report)))
