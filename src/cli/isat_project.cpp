@@ -347,6 +347,8 @@ static int runAddImages(int argc, char* argv[]) {
   cmd.add(make_option('g', group_id, "group-id").doc("Target group ID"));
   cmd.add(make_option('i', input_dir, "input").doc("Input directory containing images"));
   cmd.add(make_option(0, ext, "ext").doc("File extension filter (default: .jpg)"));
+  std::string frames;
+  cmd.add(make_option(0, frames, "frames").doc("Ordered video keyframe manifest"));
   cmd.add(make_switch('r', "recursive").doc("Recursively scan input directory"));
   cmd.add(make_switch(0, "no-dedup").doc("Do not deduplicate by filename"));
   std::string log_level;
@@ -510,8 +512,30 @@ static int runAddImages(int argc, char* argv[]) {
       return ka < kb;
     return a.generic_string() < b.generic_string();
   });
-  for (const auto& path : found)
-    addOne(path);
+  if (!frames.empty()) {
+    try {
+      const auto sequence = insight::tools::read_json_strict(frames);
+      std::unordered_set<std::string> available;
+      for (const auto& path : found)
+        available.insert(path.lexically_relative(input_dir).generic_string());
+      for (const auto& frame : sequence.at("frames")) {
+        if (!frame.at("keyframe").get<bool>())
+          continue;
+        const auto name = frame.at("path").get<std::string>();
+        if (!available.erase(name) || frame.at("image_index") != added)
+          throw std::invalid_argument("invalid video keyframe: " + name);
+        addOne(fs::path(input_dir) / name);
+      }
+      if (added != sequence.at("keyframes") || skipped)
+        throw std::invalid_argument("video keyframe import mismatch");
+    } catch (const std::exception& e) {
+      printEvent({{"type", "project.add_images"}, {"ok", false}, {"error", e.what()}});
+      return 1;
+    }
+  } else {
+    for (const auto& path : found)
+      addOne(path);
+  }
 
   project.last_modified_time = static_cast<int64_t>(std::time(nullptr));
   if (!saveProjectToFile(project_file, project)) {

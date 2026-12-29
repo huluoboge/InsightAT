@@ -431,7 +431,7 @@ target_include_directories(isat_focal_from_geo
 set_property(TARGET isat_focal_from_geo PROPERTY FOLDER InsightAT/CLI)
 
 # isat_sfm - End-to-end SfM pipeline driver (invokes sibling tools as subprocesses)
-add_executable(isat_sfm isat_sfm.cpp)
+add_executable(isat_sfm isat_sfm.cpp video_sequence.cpp)
 
 # Inject compile-time configuration based on CUDA availability
 if(CUDAToolkit_FOUND)
@@ -561,4 +561,10 @@ if(Python3_Interpreter_FOUND AND UNIX)
   add_test(NAME add_images_stable_order
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_add_images_order.py
                    --build $<TARGET_FILE_DIR:isat_project>)
+endif()
+
+if(Python3_Interpreter_FOUND)
+  add_test(NAME video_flow
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_flow.py)
+  set_tests_properties(video_flow PROPERTIES SKIP_RETURN_CODE 77)
 endif()

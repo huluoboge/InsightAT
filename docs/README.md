@@ -4,6 +4,8 @@
 
 | 内容 | 位置 |
 |------|------|
+| 离线视频流重建 | [视频入口](design/video.md) · [TUM 与 TUM-VI 实测](report/video-flow/README.md) · [复现](journal/2026-12-30-video-flow.md) |
+| 视频帧序列 | [接口](design/agent.md#已标定视频帧序列) · [针孔与鱼眼验证](report/video-sequence/README.md) · [实验日志](journal/2026-12-29-video-sequence.md) |
 | 项目主页 | [`index.html`](index.html) |
 | 现行设计（随实现维护） | [`design/`](design/README.md) |
 | 鱼眼完整支持计划 | [`design/fisheye.md`](design/fisheye.md) |

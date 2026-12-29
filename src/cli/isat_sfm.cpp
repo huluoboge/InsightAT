@@ -71,6 +71,7 @@
 #include "pipeline_strategy.h"
 #include "project_loader.h"
 #include "seed_eval_common.h"
+#include "video_sequence.h"
 
 #include "algorithm/modules/sfm/fisheye_final_refinement_options.h"
 #include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
@@ -1006,6 +1007,9 @@ int main(int argc, char* argv[]) {
     g_bin_dir = ".";
 
   // ── CLI options ──────────────────────────────────────────────────────────
+  std::string video_dir, video_pairing, video_manifest;
+  int video_stride = 1;
+  json video_frames;
   std::string input_dir;
   std::string work_dir;
   std::string steps_str = "create,extract,match,tracks,seed_eval,incremental_sfm";
@@ -1095,8 +1099,14 @@ int main(int argc, char* argv[]) {
   std::string camera_file, strategy_name, refine_mode, geometry_backend_option;
 
   CmdLine cmd("InsightAT SfM Pipeline – end-to-end incremental SfM");
+  cmd.add(
+      make_option(0, video_dir, "video").doc("Ordered frame directory with optional frames.json"));
+  cmd.add(make_option(0, video_manifest, "video-manifest")
+              .doc("External timeline, optionally with explicit keyframe flags"));
+  cmd.add(make_option(0, video_stride, "video-stride").doc("Sample every N frames (default 1)"));
+  cmd.add(make_option(0, video_pairing, "video-pairing").doc("temporal (default) or retrieval"));
   cmd.add(make_option('i', input_dir, "input")
-              .doc("Input directory containing images (required unless --existing-task)"));
+              .doc("Image directory (alternative to --video or --existing-task)"));
   cmd.add(make_option('w', work_dir, "work-dir")
               .doc("Working directory for all outputs (required; created if missing)"));
   cmd.add(make_switch(0, "existing-task")
@@ -1319,6 +1329,10 @@ int main(int argc, char* argv[]) {
               << "Common options:\n"
               << "  -i, --input DIR             Image directory\n"
               << "  -w, --work-dir DIR          Working directory\n"
+              << "  --video DIR                 Frame directory instead of -i, requires --camera\n"
+              << "  --video-manifest FILE       External timeline with optional keyframe flags\n"
+              << "  --video-stride N            Keep every Nth frame (default 1)\n"
+              << "  --video-pairing MODE        temporal (default) | retrieval (adds retrieval)\n"
               << "  --camera FILE               Known camera intrinsics and distortion (JSON)\n"
               << "  --strategy default|calibrated\n"
               << "  --refine off|on|record      Final re-registration and global refinement\n"
@@ -1403,6 +1417,8 @@ int main(int argc, char* argv[]) {
             throw std::invalid_argument("params." + it.key() + ": invalid value type");
           }
           const std::set<std::string> paths = {"input",
+                                               "video",
+                                               "video-manifest",
                                                "work-dir",
                                                "camera",
                                                "from-k",
@@ -1554,6 +1570,13 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
+  if (!video_dir.empty()) {
+    if (!input_dir.empty()) {
+      std::cerr << "--video and --input are mutually exclusive\n";
+      return 2;
+    }
+    input_dir = video_dir;
+  }
   // Resume a saved pipeline without requiring the input directory again.
   bool inferred_existing_task = false;
   if (!work_dir.empty() && input_dir.empty() && !cmd.used("existing-task") &&
@@ -1561,6 +1584,8 @@ int main(int argc, char* argv[]) {
     const fs::path saved_path = fs::path(work_dir) / "pipeline_config.json";
     const json saved = insight::tools::read_json_optional(saved_path);
     if (saved.is_object()) {
+      if (saved.contains("video"))
+        video_dir = saved.value("input", "");
       if (saved.value("existing_task", false))
         inferred_existing_task = true;
       else
@@ -1576,6 +1601,12 @@ int main(int argc, char* argv[]) {
   // ── Mode validation ──────────────────────────────────────────────────────
   const bool existing_task_mode =
       cmd.used("existing-task") || params_existing_task || inferred_existing_task;
+  const bool video = !video_dir.empty();
+  if ((video && (existing_task_mode || cmd.used("exhaustive-match"))) ||
+      (!video && (!video_manifest.empty() || cmd.used("video-stride") || cmd.used("video-pairing")))) {
+    std::cerr << "Video options require --video without --existing-task or --exhaustive-match\n";
+    return 2;
+  }
   if (existing_task_mode) {
     // Mode: existing ATTask
     // - Requires: -w
@@ -1809,7 +1840,7 @@ int main(int argc, char* argv[]) {
     LOG(ERROR) << "Work path exists but is not a directory: " << work_path;
     return 1;
   }
-  const bool new_options_used = new_job || cmd.used("camera") || cmd.used("strategy") ||
+  const bool new_options_used = video || new_job || cmd.used("camera") || cmd.used("strategy") ||
                                 cmd.used("refine") || cmd.used("geometry-backend") ||
                                 active_steps.count("final_refinement") ||
                                 fs::exists(work_path / "pipeline_config.json");
@@ -1879,6 +1910,21 @@ int main(int argc, char* argv[]) {
       saved = read_json_strict(config_path);
       if (!saved.is_object() || saved.value("schema_version", 0) != 1)
         throw std::invalid_argument("unsupported pipeline configuration: " + config_path.string());
+    }
+    if (saved.contains("video") && !video && (existing_task_mode || !active_steps.count("create")))
+      throw std::invalid_argument("resume video with -w alone or --video");
+    if (video) {
+      const json prior = saved.value("video", json::object());
+      if (video_manifest.empty() && !cmd.used("video-stride"))
+        video_manifest = prior.value("manifest", "");
+      if (!video_manifest.empty())
+        video_manifest = fs::absolute(video_manifest).lexically_normal().string();
+      if (!cmd.used("video-stride") && !cmd.used("video-manifest"))
+        video_stride = prior.value("stride", 1);
+      if (video_pairing.empty())
+        video_pairing = prior.value("pairing", "temporal");
+      if (video_pairing != "temporal" && video_pairing != "retrieval")
+        throw std::invalid_argument("--video-pairing must be temporal or retrieval");
     }
     json gui = read_json_optional(work_path / "isat_pipeline_options.json");
     if (!gui.is_object())
@@ -2183,6 +2229,20 @@ int main(int argc, char* argv[]) {
           existing_task_mode && !saved_input.empty() && fs::exists(project_file);
       if (!existing_task_mode) {
         const auto groups = insight::tools::scan_pipeline_images(input_path, ext);
+        if (video) {
+          if (groups.size() != 1 || resolved.camera_document.is_null() ||
+              resolved.camera_document.at("cameras").size() != 1 ||
+              resolved.camera_document.at("cameras")[0].at("camera_model") == "equirectangular")
+            throw std::invalid_argument("--video requires a flat directory and one calibrated "
+                                        "brown or opencv_fisheye camera (--camera)");
+          video_frames = insight::tools::video_sequence(groups.front(), video_stride,
+                                                        video_manifest);
+          if (!active_steps.count("create")) {
+            insight::tools::check_video_project(video_frames, read_json_strict(project_file));
+            if (read_json_strict(work_path / "video/frames.json") != video_frames)
+              throw std::invalid_argument("video sequence changed, rerun from --steps create");
+          }
+        }
         for (const auto& g : groups)
           for (const auto& image : g.images) {
             const auto size = fs::file_size(image);
@@ -2191,6 +2251,9 @@ int main(int argc, char* argv[]) {
             canonical_images[fs::absolute(image).lexically_normal().generic_string()] = size;
           }
       }
+
+      if (video)
+        image_manifest.push_back({{"sequence_sha256", insight::tools::json_sha256(video_frames)}});
 
       // Only create rescans the input directory. Check this before applying cameras to the
       // old project, which may refer to images that have since been removed.
@@ -2421,7 +2484,13 @@ int main(int argc, char* argv[]) {
       pipeline_config["images_sha256"] = insight::tools::json_sha256(image_manifest);
       pipeline_config["absolute_images_sha256"] =
           insight::tools::json_sha256(json(canonical_images));
-      pipeline_config["image_count"] = image_manifest.size();
+      pipeline_config["image_count"] =
+          video ? video_frames.at("keyframes") : json(image_manifest.size());
+      if (video)
+        pipeline_config["video"] = {{"stride", video_stride},
+                                    {"pairing", video_pairing},
+                                    {"manifest", video_manifest},
+                                    {"frames_sha256", insight::tools::json_sha256(video_frames)}};
       pipeline_config["intrinsics_override"] =
           intrinsics_override ? json(*intrinsics_override) : json(nullptr);
       pipeline_config["allow_refinement_override"] = allow_override;
@@ -2489,6 +2558,8 @@ int main(int argc, char* argv[]) {
           input_images_changed = true;
           change(0, "input images");
         }
+        if (video && saved.contains("video") && saved.at("video").at("pairing") != video_pairing)
+          change(video_pairing == "retrieval" ? 0 : 1, "video pairing");
         if (strategy_changed)
           change(1, "strategy");
         if (saved.value("geometry_backend", "") != resolved.geometry_backend)
@@ -2749,6 +2820,10 @@ int main(int argc, char* argv[]) {
     if (clear_postprocessing)
       remove_path(work_path / "result.json");
     try {
+      if (video && active_steps.count("create")) {
+        fs::create_directories(work_path / "video");
+        insight::tools::write_json_atomic(work_path / "video/frames.json", video_frames);
+      }
       if (!pending_project.is_null())
         insight::tools::write_json_atomic(work_path / "images_all.json", pending_project);
       insight::tools::write_json_atomic(work_path / "pipeline_config.json", pipeline_config);
@@ -3087,9 +3162,19 @@ int main(int argc, char* argv[]) {
 
     // Add images to each group using actual group_id
     for (size_t gi = 0; gi < groups.size(); ++gi) {
-      run_or_die("add-images",
-                 {tool_path("isat_project"), "add-images", "-p", project_path.string(), "-g",
-                  std::to_string(group_ids[gi]), "-i", groups[gi].second.string(), "--ext", ext});
+      std::vector<std::string> add = {tool_path("isat_project"),
+                                      "add-images",
+                                      "-p",
+                                      project_path.string(),
+                                      "-g",
+                                      std::to_string(group_ids[gi]),
+                                      "-i",
+                                      groups[gi].second.string(),
+                                      "--ext",
+                                      ext};
+      if (video)
+        add.insert(add.end(), {"--frames", (work_path / "video/frames.json").string()});
+      run_or_die("add-images", add);
     }
 
     if (!resolved.camera_document.is_null()) {
@@ -3185,6 +3270,8 @@ int main(int argc, char* argv[]) {
       // Keep one camera per input entry, including entries shared by several directories.
       try {
         const json project = insight::tools::read_json_strict(images_all);
+        if (video)
+          insight::tools::check_video_project(video_frames, project);
         insight::tools::write_json_atomic(
             images_all, insight::tools::apply_camera_to_project(project, resolved.camera_document,
                                                                 input_path, ext));
@@ -3258,7 +3345,7 @@ int main(int argc, char* argv[]) {
         extract_cmd.push_back("--use-sift-gpu");
       run_or_die("extract", extract_cmd);
     }
-    if (!exhaustive_match) { // 需要提取小图像
+    if (!exhaustive_match && video_pairing != "temporal") { // 需要提取小图像
       std::vector<std::string> extract_cmd = {tool_path("isat_extract"),
                                               "-i",
                                               images_all.string(),
@@ -3322,7 +3409,7 @@ int main(int argc, char* argv[]) {
     }
 
     const bool manual_exhaustive = exhaustive_match;
-    const bool auto_exhaustive = !manual_exhaustive && auto_exhaustive_max_images > 0 &&
+    const bool auto_exhaustive = !video && !manual_exhaustive && auto_exhaustive_max_images > 0 &&
                                  (n_img < auto_exhaustive_max_images);
     const bool use_exhaustive_pairs = manual_exhaustive || auto_exhaustive;
 
@@ -3358,7 +3445,7 @@ int main(int argc, char* argv[]) {
         LOG(ERROR) << werr;
         return fail_pipeline(werr);
       }
-    } else {
+    } else if (video_pairing != "temporal") {
       fs::path retrieval_work = work_path / "retrieval_match_work";
       fs::create_directories(retrieval_work);
 
@@ -3402,20 +3489,35 @@ int main(int argc, char* argv[]) {
           else
             calibrated_cmd.push_back("--calibrated-mixed");
         }
+        if (video)
+          calibrated_cmd.insert(calibrated_cmd.end(), {"--min-neighbours", "0"});
         run_or_die("retrieval-match", calibrated_cmd);
       }
 
-      const fs::path meta_path = feat_dir / "matching_extract_meta.json";
-      const std::vector<int> boost_idx = read_low_peak_matching_indices(meta_path);
-      if (!boost_idx.empty()) {
-        std::string werr;
-        if (!merge_retrieval_pairs_with_low_peak_boost(pairs_retrieve, n_img, boost_idx, &werr)) {
-          LOG(ERROR) << werr;
-          return fail_pipeline(werr);
+      if (!video) {
+        const fs::path meta_path = feat_dir / "matching_extract_meta.json";
+        const std::vector<int> boost_idx = read_low_peak_matching_indices(meta_path);
+        if (!boost_idx.empty()) {
+          std::string werr;
+          if (!merge_retrieval_pairs_with_low_peak_boost(pairs_retrieve, n_img, boost_idx, &werr)) {
+            LOG(ERROR) << werr;
+            return fail_pipeline(werr);
+          }
+        } else {
+          LOG(INFO) << "No low-peak boost (missing or empty " << meta_path.string()
+                    << "); pairs = retrieval output only.";
         }
-      } else {
-        LOG(INFO) << "No low-peak boost (missing or empty " << meta_path.string()
-                  << "); pairs = retrieval output only.";
+      }
+    }
+    if (video) {
+      try {
+        const auto retrieved = video_pairing == "temporal"
+                                   ? json::array()
+                                   : insight::tools::read_json_strict(pairs_retrieve).at("pairs");
+        insight::tools::write_json_atomic(pairs_retrieve,
+                                          insight::tools::video_pairs(video_frames, retrieved));
+      } catch (const std::exception& e) {
+        return fail_pipeline(e.what());
       }
     }
 
@@ -3794,7 +3896,7 @@ int main(int argc, char* argv[]) {
     const int input_images = count_images_in_images_all_json(images_all);
     int best_registered = count_registered_poses(sfm_out / "poses.json");
     int best_points = count_reconstruction_points(sfm_out);
-    if (input_images > 0 && best_registered < input_images) {
+    if (!video && input_images > 0 && best_registered < input_images) {
       LOG(WARNING) << "Incremental SfM registered " << best_registered << " / " << input_images
                    << " images; retrying remaining seed strategies";
       std::vector<insight::tools::SeedStrategyProfile> ranked;

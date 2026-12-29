@@ -2,6 +2,8 @@
 
 | 报告 | 内容 |
 |---|---|
+| [离线视频流重建实测](video-flow/README.md) | TUM fr1_xyz 和 TUM-VI room1、room2 光流选帧、逐帧定位与误差 |
+| [已标定视频帧序列](video-sequence/README.md) | 时序配对、重访轨迹与 18 次针孔和鱼眼合成验证 |
 | [InsightAT 技术报告（中文）](report.md) | InsightAT 系统总体设计与算法 |
 | [InsightAT technical report (English)](report-en.md) | 系统总体技术报告英文版 |
 | [2026-12-27 鱼眼重建技术报告](fisheye-2026-12-27/README.md) | 当天全部鱼眼实验、评估口径、原始数据、运行命令和可视化 |

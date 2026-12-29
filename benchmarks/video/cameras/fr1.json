@@ -1,0 +1,1 @@
+{"schema_version":1,"cameras":[{"camera_model":"brown","width":640,"height":480,"fx":517.3,"fy":516.5,"cx":318.6,"cy":255.3,"intrinsics_mode":"fixed","distortion":{"k1":0.2624,"k2":-0.9531,"k3":1.1633,"p1":-0.0054,"p2":0.0026}}]}
