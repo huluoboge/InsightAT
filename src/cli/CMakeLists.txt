@@ -572,6 +572,8 @@ if(Python3_Interpreter_FOUND AND UNIX)
 endif()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME rig_alignment COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_align.py)
+  set_tests_properties(rig_alignment PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME rig_import
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_import.py
                    $<TARGET_FILE:isat_sfm>)
