@@ -87,7 +87,7 @@ isat inspect-result --work /data/work --images unregistered --limit 100 --offset
 
 ## 已标定视频帧序列
 
-多相机项目使用 `isat_sfm --rig rigs.json --captures captures.csv -w work` 或 `--videos videos.csv`。当前支持创建项目与准备特征。清单格式和输出见 [Rig 导入](rig.md)。
+多相机项目使用 `isat_sfm --rig rigs.json --captures captures.csv -w work` 或 `--videos videos.csv`。同步重叠双目建项后可运行 `isat_sfm -w work --steps rig_sfm`。清单格式和输出见 [Rig 导入](rig.md)。
 
 需要自适应选帧、直接读取视频文件或逐帧位姿时，使用[离线视频流入口](video.md)。原生驱动接受 `--video-manifest FILE`，对包含逐帧布尔值 `keyframe` 的外部清单按显式选择导入。`isat inspect-result` 的 `video` 字段提供本次运行的逐帧覆盖计数，`artifacts.video_poses` 指向对应的位姿文件。
 

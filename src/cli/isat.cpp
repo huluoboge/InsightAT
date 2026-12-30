@@ -97,7 +97,7 @@ json catalog_tools() {
                    arg_desc("--video-pairing", "string", false, "temporal | retrieval", "temporal"),
                    arg_desc("-w/--work-dir", "dir", true, "Work directory"),
                    arg_desc("--existing-task", "flag", false, "Reuse images_all.json"),
-                   arg_desc("--steps", "string", false, "Comma-separated stages",
+                   arg_desc("--steps", "string", false, "Comma-separated stages or rig_sfm for imported stereo",
                             "create,extract,match,tracks,seed_eval,incremental_sfm"),
                    arg_desc("--undistort", "flag", false, "Also export undistorted images"),
                    arg_desc("--fix-intrinsics", "flag", false, "Hold intrinsics fixed in BA"),

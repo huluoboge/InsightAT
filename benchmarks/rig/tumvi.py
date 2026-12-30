@@ -1,4 +1,4 @@
-"""Convert a TUM-VI stereo sequence to Rig inputs with the IMU as body origin."""
+"""Convert a TUM-VI or EuRoC stereo sequence to Rig inputs with the IMU as body origin."""
 import argparse
 import csv
 import json
@@ -10,17 +10,24 @@ import yaml
 
 
 def convert(scene, output, limit):
-    chain = yaml.safe_load((scene / "dso/camchain.yaml").read_text())
+    chain_path = scene / "dso/camchain.yaml"
+    euroc = not chain_path.exists()
+    chain = yaml.safe_load(chain_path.read_text()) if not euroc else {}
     cameras, slots = [], []
     for name in ("cam0", "cam1"):
-        cam = chain[name]
-        if cam["distortion_model"] != "equidistant":
-            raise ValueError("expected equidistant calibration")
+        if euroc:
+            cam = yaml.safe_load((scene / "mav0" / name / "sensor.yaml").read_text())
+            cam["T_cam_imu"] = np.linalg.inv(np.array(cam["T_BS"]["data"]).reshape(4, 4))
+            cam["distortion_coeffs"] = cam["distortion_coefficients"] + [0.]
+        else:
+            cam = chain[name]
+        if cam["distortion_model"] != ("radial-tangential" if euroc else "equidistant"):
+            raise ValueError("unexpected distortion model")
         width, height = cam["resolution"]
         fx, fy, cx, cy = cam["intrinsics"]
-        cameras.append(dict(id=name, camera_model="opencv_fisheye", width=width, height=height,
+        cameras.append(dict(id=name, camera_model="brown" if euroc else "opencv_fisheye", width=width, height=height,
                             fx=fx, fy=fy, cx=cx, cy=cy, intrinsics_mode="fixed",
-                            distortion=dict(zip(("k1", "k2", "k3", "k4"), cam["distortion_coeffs"]))))
+                            distortion=dict(zip(("k1", "k2", "p1", "p2", "k3") if euroc else ("k1", "k2", "k3", "k4"), cam["distortion_coeffs"]))))
         transform = np.asarray(cam["T_cam_imu"])
         r, t = transform[:3, :3], transform[:3, 3]
         vector = cv2.Rodrigues(r)[0].ravel()
@@ -28,7 +35,7 @@ def convert(scene, output, limit):
         q = np.r_[vector * .5 * np.sinc(half/np.pi), np.cos(half)]
         slots.append(dict(id=name, camera_id=name, q_body_to_sensor_xyzw=q.tolist(),
                           center_in_body_m=(-r.T @ t).tolist()))
-    rig = dict(id="tumvi", body_frame="imu0", reference_slot="cam0", slots=slots)
+    rig = dict(id="euroc" if euroc else "tumvi", body_frame="imu0", reference_slot="cam0", slots=slots)
     output.mkdir(parents=True, exist_ok=True)
     (output / "rigs.json").write_text(json.dumps(dict(schema_version=1, cameras=cameras,
                                                       rigs=[rig]), indent=2))

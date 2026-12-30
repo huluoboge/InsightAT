@@ -1,6 +1,6 @@
-# Rig 项目导入（P0）
+# Rig 导入与同步双目重建
 
-P0 将多设备拍摄记录导入现有项目，支持标定校验、图像分组、缺图记录和特征准备。Rig 联合位姿求解、曝光延迟和读出时间估计安排在后续阶段。需要 Python 3.9+ 和 Python OpenCV。多路视频还需要 PATH 中的 ffprobe 和 ffmpeg。构建 isat_sfm 时将 rig_import.py 和 decode_video.py 放在可执行文件旁。
+P0 将多设备拍摄记录导入现有项目，支持标定校验、图像分组、缺图记录和特征准备。P1 支持重叠同步双目联合求解。曝光延迟和读出时间估计安排在后续阶段。需要 Python 3.9+ 和 Python OpenCV。多路视频还需要 PATH 中的 ffprobe 和 ffmpeg。构建 isat_sfm 时将 rig_import.py 和 decode_video.py 放在可执行文件旁。
 
 ```bash
 build/isat catalog
@@ -40,5 +40,24 @@ run1,A,rear,rear.mp4,1001000000
 每个设备槽位在 work/rig/images 下对应一个目录，优先创建原文件的符号链接，系统拒绝链接时复制。原图需持续可读。驱动调用已有 create 流程批量建立相机组，导出 project.iat、images_all.json 和 result.json。导出后按完整项目路径回填项目组、图像 ID、相机下标和 image_index，检查一一对应。运行时按槽位展开相机记录，原始共享关系保存在 rig/calibration.json。
 
 - 在 result.json 的 artifacts 中查找 rig_calibration 和 rig_captures。rig/captures.csv 保留原始键、绝对路径、纳秒时间和状态，missing 行的索引留空。再次导入时取前六列作为输入。
-- pipeline_config.json 保存标定、关联表和 images_all.json 的 SHA-256。恢复时验证这三个文件，校验失败需在新工作区重新导入。当前保护范围限于这些元数据文件。Rig 模式提供建项与特征准备，联合求解入口待 P1。
+- pipeline_config.json 保存标定、关联表和 images_all.json 的 SHA-256。恢复时验证这三个文件，校验失败需在新工作区重新导入。当前保护范围限于这些元数据文件。已建项的双目数据使用独立的 rig_sfm 步骤求解。
 - 使用 `python3 benchmarks/video/rig.py truth.json estimate.json` 按单张连通地图评测主体位姿。两份 JSON 都包含 poses 数组，每项给出 session_id、rig_id、group_id、C（三维米制中心）和 R（世界到主体的行主序旋转）。估计文件另含 scale_status。metric 同时报 SE(3) 与 Sim(3)，scale_unknown 仅报 Sim(3)。至少需要三个非共线已解组。位置误差单位为 mm。
+
+## 同步双目重建
+
+```bash
+cmake --build build --target isat isat_sfm isat_project -j6
+build/isat catalog
+python3 benchmarks/rig/tumvi.py /data/dataset-room1_512_16 inputs
+build/isat_sfm --rig inputs/rigs.json --captures inputs/captures.csv -w work
+OPENBLAS_NUM_THREADS=1 build/isat_sfm -w work --steps rig_sfm
+python3 benchmarks/video/rig_truth.py /data/dataset-room1_512_16 work
+```
+
+转换器另支持含 mav0/cam0 和 cam1 标定文件的 EuRoC 序列，依赖 PyYAML。评测脚本按转换器写入的纳秒组号插值主体真值，最大间隔 20 ms。
+
+每次求解输入一个 session、一套双目设备，两个槽位时间戳相同，offset_ms 和 readout_ms 取零或缺省。需要已知米制基线、重叠视场和足够视差。P0 的背靠背设备示例适用于测试导入。参考相机缺图时跳过该组，副相机缺图时沿用已建三维点定位。
+
+前端在原图做双向 KLT 和已知基线三角化，靠跨时间 PnP 注册新组，低覆盖时重试局部对比度增强。Ceres 内部以参考相机参数化刚体，每组一个位姿，内外参固定。第一轮 BA 后按视点邻近性搜索非相邻帧，用双向跟踪和 PnP 内点补充长轨迹，再进行全图 BA。输出主体原点和每槽位光心的世界坐标，旋转矩阵从世界指向对应传感器或主体。
+
+结果位于 result.json 的 artifacts。rig/body_poses.json 仅列出已解组，rig/camera_poses.json 按 image_index 给出相机位姿。rig/model.npz 包含米制 xyz、拍摄组 keys 和观测 observations，列依次为 keys 下标、槽位（参考为 0）、点下标、原始像素 u、v。组内相机位姿由主体外参推导。使用 summary 中的 solved / groups 评估覆盖率。特征跟踪与稀疏 BA 在 CPU 运行。
