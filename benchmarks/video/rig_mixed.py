@@ -8,7 +8,10 @@ from pathlib import Path
 parser = argparse.ArgumentParser(description=__doc__)
 for name in ("tum", "euroc", "output"):
     parser.add_argument(name, type=Path)
+parser.add_argument("--drop-right", type=float, default=0, help="fraction removed per session")
 args = parser.parse_args()
+if not 0 <= args.drop_right <= 1:
+    parser.error("--drop-right must be in [0,1]")
 doc = dict(schema_version=1, cameras=[], rigs=[])
 rows = []
 for folder, begin, count in [(args.tum, 180, 24), (args.euroc, 320, 48)]:
@@ -38,6 +41,12 @@ for folder, begin, count in [(args.tum, 180, 24), (args.euroc, 320, 48)]:
         row["timestamp_ns"] = ""
         rows.append(row)
 random.Random(42).shuffle(rows)
+rng = random.Random(19)
+for session in sorted({r["session_id"] for r in rows}):
+    right = sorted((r for r in rows if r["session_id"] == session and r["slot_id"] == "cam1"),
+                   key=lambda r: r["group_id"])
+    for row in rng.sample(right, int(len(right)*args.drop_right)):
+        rows.remove(row)
 args.output.mkdir(parents=True, exist_ok=True)
 (args.output / "rigs.json").write_text(json.dumps(doc))
 with (args.output / "captures.csv").open("w") as stream:

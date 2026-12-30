@@ -69,3 +69,7 @@ python3 benchmarks/video/rig_truth.py /data/dataset-room1_512_16 work
 组内用已知基线和有效视差三角化。跨组用 RootSIFT 词频检索，分别保留同批次和跨批次候选，用 PnP 和原始像素重投影验证。每个连通分量用最大支持生成树初始化，在同一个坐标系联合优化主体位姿和共享点，剔除超过 2.5 像素的观测后重算并检查连通和尺度支持。缺图组可通过其他组的三维点定位。完全无重叠的镜头仍需其他途径建立尺度，当前不会自动调用独立的 P2 对齐工具。
 
 以 result.json 的 artifacts.rig_components 指向的 rig/components.json 为准。maps 中每项的 path 相对于工作区，含 body_poses.json、camera_poses.json 和 model.npz。每张图的世界坐标独立，模型的 keys 为三列组标识，slots 为 (rig_id, slot_id)，observations 依次存组下标、槽位下标、点下标和原图 u、v。unresolved 列出无解组，rejected 记录未通过验证的分量。全部无解时命令失败，不发布新结果。示例与限制见 [P4 实验](../journal/2026-12-31-rig-p4.md)。
+
+P4 在 OpenCV 支持时开启 SIFT 精确上采样。若同一批次出现多个分量，每视图再检索最多 4 个该批其他分量的候选，沿用相同的几何门槛。components.json 的 recovery_edges 为新增的已验证视图对数。BA 后每个点以首个观测组为锚，连接到其他观测组，同一组的多个相机只计一次。只用有至少 6 个共享点的连接检查连通性，孤立的误匹配无法单独支撑合图。未通过时该分量不发布。
+
+评测可用 `rig_truth.py --reference path.csv` 显式提供纳秒、米制 xyz 和 qw qx qy qz 主体参考轨迹，默认仍用数据集原始文件。输出包含 reference_csv；比较不同版本时固定同一参考。详见[缺图及参考轨迹实验](../journal/2026-12-31-rig-p4-accuracy.md)。

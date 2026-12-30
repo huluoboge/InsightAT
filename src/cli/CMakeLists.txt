@@ -579,6 +579,8 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(rig_stereo PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME rig_multimap COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_multimap.py $<TARGET_FILE:isat_rig_ba>)
   set_tests_properties(rig_multimap PROPERTIES SKIP_RETURN_CODE 77)
+  add_test(NAME rig_truth COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/benchmarks/video/test_rig_truth.py)
+  set_tests_properties(rig_truth PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME rig_import
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_import.py
                    $<TARGET_FILE:isat_sfm>)

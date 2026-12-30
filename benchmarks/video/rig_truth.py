@@ -10,14 +10,18 @@ import numpy as np
 from trajectory import rotation, score
 
 
-def evaluate(scene, work, map_id=None):
+def evaluate(scene, work, map_id=None, reference=None):
     root = scene / "mav0"
     source = root / "mocap0/data.csv"
     if not source.exists():
         source = root / "state_groundtruth_estimate0/data.csv"
+    if reference is not None:
+        source = reference
     with source.open() as stream:
         data = [line[:8] for line in csv.reader(stream) if line and not line[0].startswith("#")]
     ts = np.array([int(row[0]) for row in data])
+    if not len(ts) or np.any(np.diff(ts) <= 0):
+        raise ValueError("reference timestamps must be strictly increasing")
     values = np.array([row[1:] for row in data], float)
     folder = work / "rig"
     if map_id is not None:
@@ -29,9 +33,13 @@ def evaluate(scene, work, map_id=None):
     truth = {}
     for t in poses:
         i = ts.searchsorted(t)
-        if i == len(ts) or t < ts[0]:
+        # Epoch times rounded through double can differ by one ULP (256 ns).
+        nearest = min((j for j in (i-1, i) if 0 <= j < len(ts)), key=lambda j: abs(ts[j]-t))
+        if abs(ts[nearest]-t) <= 256:
+            i = nearest
+        elif i == len(ts) or t < ts[0]:
             continue
-        if t == ts[i]:
+        if abs(t-ts[i]) <= 256:
             pos, rot = values[i, :3], rotation(values[i, [4, 5, 6, 3]])
         else:
             dt = ts[i]-ts[i-1]
@@ -42,7 +50,7 @@ def evaluate(scene, work, map_id=None):
             a, b = (rotation(values[j, [4, 5, 6, 3]]) for j in (i-1, i))
             rot = a @ cv2.Rodrigues(w*cv2.Rodrigues(a.T @ b)[0])[0]
         truth[t] = pos, rot
-    return dict(**doc["summary"], metric=score(truth, poses, metric=True),
+    return dict(**doc["summary"], reference_csv=str(source), metric=score(truth, poses, metric=True),
                 sim3=score(truth, poses))
 
 
@@ -51,5 +59,6 @@ if __name__ == "__main__":
     parser.add_argument("scene", type=Path)
     parser.add_argument("work", type=Path)
     parser.add_argument("--map", type=int)
+    parser.add_argument("--reference", type=Path, help="alternate ns,x,y,z,qw,qx,qy,qz CSV")
     args = parser.parse_args()
-    print(json.dumps(evaluate(args.scene, args.work, args.map)))
+    print(json.dumps(evaluate(args.scene, args.work, args.map, args.reference)))

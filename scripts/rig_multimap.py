@@ -36,8 +36,11 @@ def transform(r, t):
 
 def features(camera, path):
     image = camera.image(path)
-    keys, descriptors = cv2.SIFT_create(nfeatures=1000, contrastThreshold=.015).detectAndCompute(
-        image, camera.mask)
+    try:
+        sift = cv2.SIFT_create(nfeatures=1000, contrastThreshold=.015, enable_precise_upscale=True)
+    except (TypeError, cv2.error):
+        sift = cv2.SIFT_create(nfeatures=1000, contrastThreshold=.015)
+    keys, descriptors = sift.detectAndCompute(image, camera.mask)
     if not keys:
         return np.empty((0, 2)), np.empty((0, 128), np.float32), np.empty((0, 3))
     pixels = np.array([p.pt for p in keys])
@@ -137,11 +140,11 @@ def connect(a, b):
     return relative, pairs[keep]
 
 
-def candidates(views, keys):
+def vocabulary(views):
     # A small shared visual vocabulary bounds the number of descriptor comparisons.
     active = [i for i, v in enumerate(views) if len(v.pixels) >= 12]
     if len(active) < 2:
-        return []
+        return [], []
     sample = np.vstack([views[i].descriptors[:40] for i in active])
     cv2.setRNGSeed(42)
     _, _, centers = cv2.kmeans(sample[::max(1, len(sample)//12000)], min(96, len(sample)//2),
@@ -152,15 +155,21 @@ def candidates(views, keys):
         hist.append(np.bincount([m.trainIdx for m in words], minlength=len(centers)))
     hist = np.sqrt(hist)
     hist /= np.linalg.norm(hist, axis=1, keepdims=True)
+    return active, hist
+
+
+def candidates(views, keys, active, hist, labels=None):
     pairs = set()
     for i, scores in zip(active, hist):
         source = keys[views[i].group][:2]
-        quotas = [6, 6]
+        quotas = [6, 6] if labels is None else [4, 0]
         for k in np.argsort(-(hist @ scores)):
             j = active[k]
             if views[j].group == views[i].group:
                 continue
             external = int(source != keys[views[j].group][:2])
+            if labels is not None and labels[views[i].group] == labels[views[j].group]:
+                continue
             if quotas[external]:
                 pairs.add(tuple(sorted((i, j))))
                 quotas[external] -= 1
@@ -227,6 +236,7 @@ def components(views, edges):
 def validate_support(obs, mounts, size):
     """Outlier rejection must not disconnect the gauge or remove metric support."""
     graph = defaultdict(set)
+    shared = defaultdict(int)
     anchor, cameras = {}, {}
     stereo = set()
     centers = [-r.T @ t for r, t in mounts]
@@ -235,9 +245,13 @@ def validate_support(obs, mounts, size):
         camera = cameras.setdefault((frame, point), slot)
         if camera != slot and np.linalg.norm(centers[camera]-centers[slot]) > 1e-8:
             stereo.add(point)
-        if first != frame:
-            graph[first].add(frame)
-            graph[frame].add(first)
+        if first != frame and camera == slot:
+            # One vote per landmark and capture, irrespective of slot count.
+            pair = (min(first, frame), max(first, frame))
+            shared[pair] += 1
+            if shared[pair] == 6:
+                graph[first].add(frame)
+                graph[frame].add(first)
     reached, pending = set(), [0]
     while pending:
         node = pending.pop()
@@ -343,14 +357,36 @@ def reconstruct(work, binary, doc, table, records):
             tracks.join(i, j, triangulate(views[i], views[j]))
 
     edges = []
-    for i, j in candidates(views, keys):
-        link = connect(views[i], views[j])
-        if link is None:
-            continue
-        relative, pairs = link
-        if keys[views[i].group][:2] != keys[views[j].group][:2] and len(pairs) < 25:
-            continue
-        edges.append((len(pairs), i, j, relative, pairs))
+    tested = set()
+
+    def search(pairs_to_test):
+        for i, j in pairs_to_test:
+            if (i, j) in tested:
+                continue
+            tested.add((i, j))
+            link = connect(views[i], views[j])
+            if link is None:
+                continue
+            relative, pairs = link
+            if keys[views[i].group][:2] != keys[views[j].group][:2] and len(pairs) < 25:
+                continue
+            edges.append((len(pairs), i, j, relative, pairs))
+
+    active, hist = vocabulary(views)
+    search(candidates(views, keys, active, hist))
+    # Local neighbors can exhaust the retrieval budget on each side of a gap.
+    # Search across fragments within a session without relaxing PnP thresholds.
+    labels = list(range(len(keys)))
+    for poses in components(views, edges):
+        root = min(poses)
+        for group in poses:
+            labels[group] = root
+    sessions = defaultdict(set)
+    for v in views:
+        sessions[keys[v.group][:2]].add(labels[v.group])
+    first_pass = len(edges)
+    if any(len(parts) > 1 for parts in sessions.values()):
+        search(candidates(views, keys, active, hist, labels))
     for _, i, j, _, pairs in sorted(edges, key=lambda e: -e[0]):
         tracks.join(i, j, pairs)
 
@@ -384,6 +420,7 @@ def reconstruct(work, binary, doc, table, records):
         if not maps:
             raise ValueError(f"no verified metric maps, rejected components {rejected}")
         report = dict(groups=len(keys), solved=len(solved), maps=maps, rejected=rejected,
+                      recovery_edges=len(edges)-first_pass,
                       unresolved=[identity(k) for g, k in enumerate(keys) if g not in solved],
                       total_s=time.monotonic()-start)
         result = json.loads((work / "result.json").read_text())

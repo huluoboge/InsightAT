@@ -1,6 +1,7 @@
 """Shuffled captures with repeated IDs, a missing slot and two independent scenes."""
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import tempfile
 
@@ -10,7 +11,7 @@ try:
 except ImportError:
     sys.exit(77)
 
-from rig_multimap import reconstruct
+from rig_multimap import candidates, reconstruct, validate_support
 
 cv2.setNumThreads(2)
 rng = np.random.default_rng(83)
@@ -61,3 +62,27 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "no verified metric maps" in str(error)
     else:
         raise AssertionError("zero baseline declared metric")
+
+
+# A single track connecting otherwise well-supported maps is not a rigid constraint.
+mounts = [(np.eye(3), np.array([x, 0, 0])) for x in (0., .1)]
+obs = [(frame, slot, point) for frame in range(4) for slot in range(2)
+       for point in range(6*(frame//2), 6*(frame//2+1))]
+weak = obs + [(2, slot, 0) for slot in range(2)]
+try:
+    validate_support(np.array(weak), mounts, 4)
+except ValueError:
+    pass
+else:
+    raise AssertionError("accepted single-landmark bridge")
+validate_support(np.array(obs + [(2, 0, k) for k in range(6)]), mounts, 4)
+
+# Local neighbors crowd all six slots. A second query must reach the other fragment.
+views = [SimpleNamespace(group=i) for i in range(16)]
+keys = [("session", "rig", i) for i in range(16)]
+labels = np.repeat([0, 1], 8)
+hist = np.eye(2)[labels]
+initial = candidates(views, keys, range(16), hist)
+retry = candidates(views, keys, range(16), hist, labels)
+assert initial and all(labels[i] == labels[j] for i, j in initial)
+assert retry and all(labels[i] != labels[j] for i, j in retry)
