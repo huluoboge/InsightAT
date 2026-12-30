@@ -589,6 +589,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME video_submaps
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_submaps.py)
   set_tests_properties(video_submaps PROPERTIES SKIP_RETURN_CODE 77)
+  add_test(NAME rig_alignment COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_align.py)
+  set_tests_properties(rig_alignment PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME video_global
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_global.py
                    $<TARGET_FILE:isat_video_ba>)
