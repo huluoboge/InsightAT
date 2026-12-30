@@ -12,9 +12,40 @@ except ImportError:
 from video_global import (ba, compact, residual, similarity_align, triangulate,
                           validate_support)
 from video_flow import Camera
+from video_readout import Readout
 
 
 class GlobalTest(unittest.TestCase):
+    def test_row_motion(self):
+        cam = Camera(dict(cameras=[dict(width=640, height=480, fx=500, fy=500, cx=320,
+                                       cy=240, camera_model="brown")]))
+        times = np.array([0., .05, .1, .15, .2])
+        keys = [0, 2, 4]
+        t = times[keys]-.1
+        r = np.repeat(np.eye(3)[None], 3, axis=0)
+        c = np.column_stack((t, 0*t, 0*t))
+        xyz = np.array([[0., -1., 4.], [0., 0., 4.], [0., 1., 4.]])
+        middle = np.array([[320., 115.], [320., 240.], [320., 365.]])
+        for seconds in (.02, -.02, 0.):
+            motion = Readout(cam, seconds, times, keys, r, c)
+            raw = middle.copy()
+            raw[:, 0] -= 500*seconds*(raw[:, 1]/480-.5)/4
+            fixed = motion.landmarks(raw, xyz, np.ones(3, int), np.arange(3))
+            np.testing.assert_allclose(fixed, middle, atol=1e-5)
+            np.testing.assert_allclose(motion.frame(2, xyz, raw), fixed)
+        with self.assertRaises(ValueError):
+            Readout(cam, .02, [0.]*5, keys, r, c)
+
+    def test_row_rotation(self):
+        cam = Camera(dict(cameras=[dict(width=640, height=480, fx=500, fy=500, cx=320,
+                                       cy=240, camera_model="brown")]))
+        t = np.array([-.1, 0., .1])
+        r = np.array([cv2.Rodrigues(np.array([0., a, 0.]))[0] for a in t])
+        motion = Readout(cam, .02, t, [0, 1, 2], r, np.zeros((3, 3)))
+        raw = np.array([[320.+500*np.tan(.005), 360.]])
+        fixed = motion.frame(1, [[0., .24, 1.]], raw)
+        np.testing.assert_allclose(fixed, [[320., 360.]], atol=.01)
+
     def test_geometry(self):
         cam = Camera(dict(cameras=[dict(width=640, height=480, fx=510, fy=520, cx=320,
                                        cy=240, camera_model="brown",

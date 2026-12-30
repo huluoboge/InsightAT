@@ -4,6 +4,7 @@
 
 | 内容 | 位置 |
 |------|------|
+| 视频逐行曝光补偿 | [TUM fr1 精度验证](report/video-readout/README.md) · [复现](journal/2026-12-30-video-readout.md) |
 | 视频统一 SfM | [两种初值实测](report/video-global/README.md) · [复现](journal/2026-12-30-video-global.md) · [同机复测](journal/2026-12-30-video-accuracy.md) · [精度实验交接](journal/2026-12-30-video-accuracy-handoff.md) |
 | 视频质量检查 | [故障验证](report/video-quality/README.md) · [复现](journal/2026-12-30-video-quality.md) |
 | 重叠子图合并 | [全局轨迹分析](report/video-submaps/README.md) · [复现](journal/2026-12-30-video-submaps.md) |

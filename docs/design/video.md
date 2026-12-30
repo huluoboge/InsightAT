@@ -89,8 +89,12 @@ python3 scripts/video_submaps.py parent -w maps --length 480 --overlap 160 \
 
 ## 统一观测的全局 SfM 实验
 
-`python3 scripts/video_global.py PARENT SUBMAPS OUTPUT` 读取父图的原始图像路径、选帧、特征和轨迹，以及各窗口的选帧、特征和轨迹。SUBMAPS 需要完整初始位姿及原始窗口缓存，目前限固定 Brown 单相机，不支持前向拆分窗口。OUTPUT 须为新目录。使用 `--binary` 指定构建的 isat_video_ba，默认使用仓库 build 目录。
+`python3 scripts/video_global.py PARENT SUBMAPS OUTPUT` 读取父图的原始图像路径、选帧、特征和轨迹，以及各窗口的选帧、特征和轨迹。SUBMAPS 需要完整初始位姿及原始窗口缓存，支持固定 Brown 或 OpenCV 鱼眼单相机，不支持前向拆分窗口。OUTPUT 须为新目录。使用 `--binary` 指定构建的 isat_video_ba，默认使用仓库 build 目录。
 
 按源帧路径及精确像素坐标合并观测，先对每次提取核验特征索引。不同源帧间仅用已有轨迹或验证过的匹配建轨。同一轨迹出现同帧多坐标时拒绝此次合并。默认检查前后 4 个关键帧：跨窗配对一律补匹配，同窗配对仅在尚无共同验证轨迹时补匹配。`--neighbors 0` 可关闭。合并位姿只用于初始化。多视线三角化后，固定首相机，使用相机间距离先验约束尺度，原生 BA 同时优化所有其他关键帧和三维点。光流和 PnP 在新地图上重新定位中间帧。
 
 `model.npz` 中 keys 为源帧序号，R 将世界方向转到相机系，C 为相机中心，xyz 为三维坐标。image、point 分别索引 keys 和 xyz，uv 为原始像素。另存 camera.json、无色 sparse.ply、video/poses.json 和 video/summary.json。尺度为单目任意尺度。支撑不足或按每轨相邻观测至少六票形成的相机图断开时终止。图连通不能保证尺度可靠。该实验仍需独立初始化和留出集验收，详见[两种初值的对照](../report/video-global/README.md)。
+
+固定 Brown 相机可传 `--readout-ms` 启用[逐行曝光补偿](../report/video-readout/README.md)。参数为整帧有符号读出时长，单位毫秒，正值自上向下，负值自下向上，默认为零。要求逐帧时间戳严格递增且单位为秒。开启时 model.npz 的 uv 为中间行时刻的等效像素，raw_uv 保留原始观测，readout_ms 保存读出时间。原始坐标用于图像跟踪，等效坐标用于几何优化。
+
+进行精度对照时可加 `--serial-ba`，让各轮 Ceres 只用一个线程。该选项增加耗时，但在本机重复运行时消除了两组 fr1_room 地图的数值差异。默认保留六线程。
