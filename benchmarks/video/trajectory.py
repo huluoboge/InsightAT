@@ -114,6 +114,31 @@ def endpoints(ref, solved):
                 unobserved_solved=sum(i in solved for i in range(start[-1]+1, end[0])))
 
 
+def evaluate_submaps(scene, work, output=None, endpoint_only=False):
+    frames = json.loads((work / "video/poses.json").read_text())["frames"]
+    ref = reference(scene, frames)
+    solved = {i: p for i, p in enumerate(frames) if p["status"] == "solved"}
+    details = {}
+    overall = score(ref, solved, details)
+    report = dict(frames=len(frames), solved=len(solved),
+                  longest_gap=int(max(np.diff([-1, *solved, len(frames)]))-1))
+    if endpoint_only:
+        report["covered_only"] = overall
+        report["aligned_on_start"] = endpoints(ref, solved)
+    else:
+        report["all"] = overall
+    if output:
+        with gzip.open(output, "wt", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["frame", "path", "timestamp_s", "maps", "status",
+                             "position_mm", "rotation_deg"])
+            for i, p in enumerate(frames):
+                writer.writerow([p["frame"], p["path"], p["timestamp"],
+                                 " ".join(map(str, p.get("maps", []))), p["status"],
+                                 *details.get(i, ("", ""))])
+    return report
+
+
 def evaluate(scene, work, output=None, endpoint_only=False):
     frames = json.loads((work / "video/poses.json").read_text())["frames"]
     ref = reference(scene, frames)
@@ -153,5 +178,8 @@ if __name__ == "__main__":
     parser.add_argument("--per-frame", type=Path, help="Optional .csv.gz diagnostics")
     parser.add_argument("--endpoints", action="store_true",
                         help="Evaluate discontinuous GT and measure end drift after start alignment")
+    parser.add_argument("--submaps", action="store_true", help="Score merged video poses")
     args = parser.parse_args()
+    if args.submaps:
+        evaluate = evaluate_submaps
     print(json.dumps(evaluate(args.scene, args.work, args.per_frame, args.endpoints), indent=2))
