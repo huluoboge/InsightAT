@@ -88,6 +88,9 @@ json catalog_tools() {
   tools.push_back(tool_desc(
       "isat_sfm", "End-to-end sparse reconstruction driver",
       json::array({arg_desc("-i/--input", "dir", false, "Image directory"),
+                   arg_desc("--rig", "file", false, "Rig calibration JSON (create only)"),
+                   arg_desc("--captures", "file", false, "Rig capture CSV"),
+                   arg_desc("--videos", "file", false, "Rig video CSV"),
                    arg_desc("--video", "dir", false, "Ordered frames with calibrated camera"),
                    arg_desc("--video-manifest", "file", false, "Explicit frame timeline"),
                    arg_desc("--video-stride", "integer", false, "Frame interval", "1"),

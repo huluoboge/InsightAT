@@ -437,6 +437,9 @@ set_property(TARGET isat_focal_from_geo PROPERTY FOLDER InsightAT/CLI)
 
 # isat_sfm - End-to-end SfM pipeline driver (invokes sibling tools as subprocesses)
 add_executable(isat_sfm isat_sfm.cpp video_sequence.cpp)
+foreach(helper rig_import.py decode_video.py)
+  configure_file(${CMAKE_SOURCE_DIR}/scripts/${helper} ${CMAKE_BINARY_DIR}/${helper} COPYONLY)
+endforeach()
 
 # Inject compile-time configuration based on CUDA availability
 if(CUDAToolkit_FOUND)
@@ -569,6 +572,10 @@ if(Python3_Interpreter_FOUND AND UNIX)
 endif()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME rig_import
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_import.py
+                   $<TARGET_FILE:isat_sfm>)
+  set_tests_properties(rig_import PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME video_track_graph
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_track_graph.py)
   add_test(NAME video_flow
