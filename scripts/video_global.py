@@ -1,4 +1,4 @@
-"""Reconstruct one fixed-calibration Brown scene from cached video tracks."""
+"""Reconstruct one fixed-calibration scene from cached video tracks."""
 import argparse
 import io
 import json
@@ -38,7 +38,10 @@ def bridge_matches(keys, features, connected_pairs, shared_pairs, cam, neighbors
     # Cross-window tracks join only on identical pixels, so those pairs are rematched.
     # Same-window pairs are rematched only when no verified track already connects them.
     def correct(xy):
-        return cv2.undistortPoints(xy, cam.k, cam.d, P=cam.k).reshape(-1, 2)
+        pts = np.asarray(xy, float).reshape(-1, 1, 2)
+        if cam.fish:
+            return cv2.fisheye.undistortPoints(pts, cam.k, cam.d, P=cam.k).reshape(-1, 2)
+        return cv2.undistortPoints(pts, cam.k, cam.d, P=cam.k).reshape(-1, 2)
 
     matcher = cv2.BFMatcher()
     for a, b in bridge_candidates(keys, connected_pairs, neighbors, shared_pairs):
@@ -152,7 +155,11 @@ def triangulate(cam, r, c, image, point, uv):
 
 def residual(cam, r, c, xyz, image, point, uv):
     local = np.einsum('nij,nj->ni', r[image], xyz[point]-c[image])
-    pixels = cv2.projectPoints(local, np.zeros(3), np.zeros(3), cam.k, cam.d)[0][:, 0]
+    if cam.fish:
+        pixels = cv2.fisheye.projectPoints(
+            local[:, None], np.zeros(3), np.zeros(3), cam.k, cam.d)[0][:, 0]
+    else:
+        pixels = cv2.projectPoints(local, np.zeros(3), np.zeros(3), cam.k, cam.d)[0][:, 0]
     return np.where(local[:, 2] > 0, np.linalg.norm(pixels-uv, axis=1), np.inf)
 
 
@@ -277,7 +284,20 @@ def refine(binary, cam, r, c, image, point, uv):
         err = residual(cam, r, c, xyz, image, point, uv)
         rounds.append(dict(huber_px=delta, cutoff_px=threshold, points=len(xyz),
                            observations=len(image), median_px=float(np.median(err))))
-        image, point, uv, xyz = compact(err < threshold, image, point, uv, xyz)
+        kept = compact(err < threshold, image, point, uv, xyz)
+        try:
+            validate_support(len(c), kept[0], kept[1])
+        except ValueError as error:
+            if "Disconnected" not in str(error):
+                raise
+            # The BA points can leave a thin bridge below the existing cut.
+            # Rebuild points from the same cameras and apply the same gates.
+            rebuilt, strength = triangulate(cam, r, c, image, point, uv)
+            err = residual(cam, r, c, rebuilt, image, point, uv)
+            kept = compact((err < threshold) & (strength[point] > .00012),
+                           image, point, uv, rebuilt)
+            validate_support(len(c), kept[0], kept[1])
+        image, point, uv, xyz = kept
     # Discard landmarks that collapsed onto a camera during optimization.
     distance = np.linalg.norm(xyz[point]-c[image], axis=1)
     image, point, uv, xyz = compact(distance > .05*np.median(distance), image, point, uv, xyz)
@@ -289,7 +309,7 @@ def ba(binary, cam, r, c, xyz, image, point, uv, delta):
     validate_support(len(c), image, point)
     base = int(np.argmax(np.linalg.norm(c-c[0], axis=1)))
     data = io.StringIO()
-    print(len(c), len(xyz), len(image), base, delta, file=data)
+    print(len(c), len(xyz), len(image), base, delta, int(cam.fish), file=data)
     print(cam.k[0, 0], cam.k[1, 1], cam.k[0, 2], cam.k[1, 2], *cam.d,
           *cam.size[::-1], file=data)
     np.savetxt(data, np.c_[r.reshape(-1, 9), c], fmt="%.15g")
@@ -325,8 +345,6 @@ def run(args):
     cv2.setNumThreads(6)
     start = time.perf_counter()
     cam = Camera(args.work/"camera.json")
-    if cam.fish:
-        raise ValueError("Currently supports Brown only")
     frames = load(args.work/"video/poses.json")["frames"]
     summary = load(args.work/"video/summary.json")
     quality = args.work/"video/quality.json"

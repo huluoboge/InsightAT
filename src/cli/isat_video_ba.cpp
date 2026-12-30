@@ -1,5 +1,6 @@
 // Fixed-calibration BA worker for scripts/video_global.py. Input and output
 // are whitespace-separated, in the same order as the supplied track table.
+#include "algorithm/modules/camera/camera_types.h"
 #include "algorithm/modules/sfm/bundle_adjustment_analytic.h"
 
 #include <iomanip>
@@ -8,17 +9,29 @@
 int main() {
   using namespace insight::sfm;
   BAInput input;
-  int images, points, measurements, baseline;
+  int images, points, measurements, baseline, model = 0;
   if (!(std::cin >> images >> points >> measurements >> baseline >> input.huber_loss_delta) ||
       images < 2 || points < 1 || measurements < 2 || baseline <= 0 || baseline >= images ||
       !(input.huber_loss_delta > 0))
     return 1;
-  auto& c = input.cameras.emplace_back();
-  // OpenCV's p1 and p2 are reversed in the native Brown model.
-  if (!(std::cin >> c.fx >> c.fy >> c.cx >> c.cy >> c.k1 >> c.k2 >> c.p2 >> c.p1 >> c.k3 >>
-        c.width >> c.height) ||
-      c.fx <= 0 || c.fy <= 0)
+  // Older callers omit the model flag and stay on the Brown layout.
+  if (std::cin.peek() != '\n' && !(std::cin >> model))
     return 1;
+  if (model != 0 && model != 1)
+    return 1;
+  auto& c = input.cameras.emplace_back();
+  if (model == 1) {
+    c.model = insight::camera::CameraModelType::kOpenCVFisheye;
+    if (!(std::cin >> c.fx >> c.fy >> c.cx >> c.cy >> c.k1 >> c.k2 >> c.k3 >> c.k4 >>
+          c.width >> c.height) ||
+        c.fx <= 0 || c.fy <= 0)
+      return 1;
+  } else if (!(std::cin >> c.fx >> c.fy >> c.cx >> c.cy >> c.k1 >> c.k2 >> c.p2 >> c.p1 >> c.k3 >>
+               c.width >> c.height) ||
+             c.fx <= 0 || c.fy <= 0) {
+    // OpenCV's p1 and p2 are reversed in the native Brown model.
+    return 1;
+  }
   for (int i = 0; i < images; ++i) {
     auto& r = input.poses_R.emplace_back();
     for (int j = 0; j < 9; ++j)

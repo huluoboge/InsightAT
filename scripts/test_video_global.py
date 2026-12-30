@@ -27,6 +27,24 @@ class GlobalTest(unittest.TestCase):
         point = np.repeat(np.arange(len(xyz)), 3)
         uv = np.stack([cv2.projectPoints(xyz, rot, -rot@cen, cam.k, cam.d)[0][:, 0]
                        for rot, cen in zip(r, c)], axis=1).reshape(-1, 2)
+        self._check_scene(cam, r, c, xyz, image, point, uv)
+
+    def test_fisheye_geometry(self):
+        cam = Camera(dict(cameras=[dict(width=512, height=512, fx=190, fy=191, cx=255,
+                                       cy=256, camera_model="opencv_fisheye",
+                                       distortion=dict(k1=.003, k2=.001, k3=-.002, k4=.0002))]))
+        rng = np.random.default_rng(4)
+        xyz = rng.uniform([-0.6, -.5, 2.5], [0.6, .5, 4.5], size=(60, 3))
+        r = np.array([cv2.Rodrigues(np.array([0., a, 0.]))[0] for a in (0., .05, .11)])
+        c = np.array([[0., 0., 0.], [.28, .08, 0], [.55, 0., .04]])
+        image = np.tile(np.arange(3), len(xyz))
+        point = np.repeat(np.arange(len(xyz)), 3)
+        uv = np.stack([cv2.fisheye.projectPoints(
+            xyz[:, None], cv2.Rodrigues(rot)[0], -rot@cen, cam.k, cam.d)[0][:, 0]
+                       for rot, cen in zip(r, c)], axis=1).reshape(-1, 2)
+        self._check_scene(cam, r, c, xyz, image, point, uv)
+
+    def _check_scene(self, cam, r, c, xyz, image, point, uv):
         initial, strength = triangulate(cam, r, c, image, point, uv)
         np.testing.assert_allclose(initial, xyz, atol=1e-5)
         self.assertGreater(strength.min(), .00012)
