@@ -34,3 +34,16 @@
 |---|---|---|---|---|---|
 |[逐帧初值](room-serial.json)|31.148|57.192|106.196|1.901°|59.54 / [58.32](room-serial-summary.json)|
 |[仅关键帧初值](kf-serial.json)|38.854|76.266|93.541|2.511°|60.13 / [58.60](kf-serial-summary.json)|
+
+## 首次定位后更新运动估计
+
+使用同一读出时间假设和单线程 Ceres，另加 `--dense-readout`。用临时定位估计关键帧前后的速度，再从原始观测重建。表中时间包括两次非关键帧定位，测量时多任务并发。点击各行查看完整评分、逐帧记录和重建统计。
+
+|输入|已解 / 输入|位置 RMSE mm|P95 mm|最大 mm|旋转 RMSE|耗时 s|
+|---|---|---|---|---|---|---|
+|[逐帧初值](room-dense.json)|[1362/1362](room-dense.csv.gz)|27.014|48.934|86.250|1.897°|[84.57](room-dense-summary.json)|
+|[仅关键帧初值](kf-dense.json)|[1362/1362](kf-dense.csv.gz)|35.240|68.038|94.256|2.428°|[84.88](kf-dense-summary.json)|
+|[xyz](xyz-dense.json)|[798/798](xyz-dense.csv.gz)|5.792|10.927|27.117|1.558°|[55.61](xyz-dense-summary.json)|
+|[desk](desk-dense.json)|[613/613](desk-dense.csv.gz)|9.292|17.160|30.669|1.699°|[42.07](desk-dense-summary.json)|
+
+两组 fr1_room 对比单线程首次结果，RMSE 分别下降约 13% 和 9%。仅关键帧组峰值从 93.54 升至 94.26 mm。xyz 和 desk 对比早先六线程结果时，RMSE 下降但峰值分别升至 27.12 和 30.67 mm，线程配置也有差异。xyz 优化中有 Cholesky 分解失败的试探步，末轮收敛。该选项增加计算量，仍默认关闭。

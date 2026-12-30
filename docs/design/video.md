@@ -98,3 +98,5 @@ python3 scripts/video_submaps.py parent -w maps --length 480 --overlap 160 \
 固定 Brown 相机可传 `--readout-ms` 启用[逐行曝光补偿](../report/video-readout/README.md)。参数为整帧有符号读出时长，单位毫秒，正值自上向下，负值自下向上，默认为零。要求逐帧时间戳严格递增且单位为秒。开启时 model.npz 的 uv 为中间行时刻的等效像素，raw_uv 保留原始观测，readout_ms 保存读出时间。原始坐标用于图像跟踪，等效坐标用于几何优化。
 
 进行精度对照时可加 `--serial-ba`，让各轮 Ceres 只用一个线程。该选项增加耗时，但在本机重复运行时消除了两组 fr1_room 地图的数值差异。默认保留六线程。
+
+高精度实验可在非零读出时间下加 `--dense-readout`。首次逐帧定位后，从已解帧中取每个关键帧前后最近的有效位姿，按实际时间差重新估计行曝光期间的运动。只对原始关键帧像素重新施加一次修正，再做三轮 BA 和最终定位。临时 PnP 位姿不作为 BA 先验。此选项默认关闭，增加一次逐帧定位与一组三轮优化，summary 中 mapping_s 包含临时定位。

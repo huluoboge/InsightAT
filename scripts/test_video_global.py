@@ -36,6 +36,22 @@ class GlobalTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Readout(cam, .02, [0.]*5, keys, r, c)
 
+    def test_localized_readout(self):
+        cam = Camera(dict(cameras=[dict(width=640, height=480, fx=500, fy=500, cx=320,
+                                       cy=240, camera_model="brown")]))
+        t = np.arange(5)*.05
+        poses = [dict(status="solved", R=np.eye(3).ravel(), C=[s*s, 0., 0.]) for s in t]
+        poses[1] = dict(status="too_few_tracks")
+        keys = [0, 2, 4]
+        image = np.array([0, 2, 1, 2])
+        motion, rows = Readout.from_localized(cam, .02, t, poses, keys, image)
+        np.testing.assert_array_equal(rows, [0, 3, 1, 3])
+        np.testing.assert_allclose(motion.centers[rows, 0], t[np.array(keys)[image]]**2)
+        np.testing.assert_allclose(motion.velocity[:, 0], [.1, .15, .3, .35])
+        poses[2] = dict(status="pnp_rejected")
+        with self.assertRaisesRegex(ValueError, "Missing keyframe"):
+            Readout.from_localized(cam, .02, t, poses, keys, image)
+
     def test_row_rotation(self):
         cam = Camera(dict(cameras=[dict(width=640, height=480, fx=500, fy=500, cx=320,
                                        cy=240, camera_model="brown")]))

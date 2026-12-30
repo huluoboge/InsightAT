@@ -325,7 +325,7 @@ def ba(binary, cam, r, c, xyz, image, point, uv, delta, serial=False):
     return poses[:, :9].reshape(-1, 3, 3), poses[:, 9:], out[12*len(c):].reshape(-1, 3)
 
 
-def localize_scene(parent, work, output, model, readout=None):
+def localize_scene(parent, work, model, readout=None):
     frames = load(parent/"video/frames.json")["frames"]
     cam = Camera(work/"camera.json")
     source = Path(load(parent/"pipeline_config.json")["input"])
@@ -336,11 +336,7 @@ def localize_scene(parent, work, output, model, readout=None):
         anchors[k] = dict(image_index=i, R=r.ravel().tolist(), C=c.tolist())
         idx = np.flatnonzero(image == i)
         obs[frames[k]["path"]] = point[idx], uv[idx].astype("f")
-    poses = localize_frames(source, frames, cam, obs, model["xyz"], anchors, readout)
-    video = output/"video"
-    video.mkdir(exist_ok=True)
-    save(video/"poses.json", dict(schema_version=1, frames=poses))
-    return poses
+    return localize_frames(source, frames, cam, obs, model["xyz"], anchors, readout)
 
 
 def run(args):
@@ -354,6 +350,8 @@ def run(args):
         raise ValueError("Initialization did not produce a global trajectory")
     if args.neighbors < 0 or summary["status"] != "complete" or summary.get("forward"):
         raise ValueError("Expected complete, unsplit maps and a nonnegative neighbor count")
+    if args.dense_readout and not args.readout_ms:
+        raise ValueError("--dense-readout requires a nonzero --readout-ms")
     if args.readout_ms:
         times = Readout.validate(cam, args.readout_ms/1000, [f.get("timestamp") for f in frames])
     args.output.mkdir(parents=True, exist_ok=False)
@@ -382,13 +380,24 @@ def run(args):
     readout = None
     if args.readout_ms:
         motion = Readout(cam, args.readout_ms/1000, times, keys, r, c)
-        seed, _ = triangulate(cam, r, c, image, point, uv)
-        corrected = motion.landmarks(uv, seed, image, point)
-        # Carry raw measurements through the same masks for LK and SIFT.
-        r, c, xyz, image_ba, point_ba, uv_ba, adjusted = refine(
-            args.binary, cam, r, c, image, point, np.column_stack((corrected, uv)), args.serial_ba)
-        rounds.extend(adjusted)
-        readout = Readout(cam, args.readout_ms/1000, times, keys, r, c)
+        views = image
+        for iteration in range(2 if args.dense_readout else 1):
+            if iteration:
+                # Use the first localization only to estimate row velocities.
+                # Reapply the correction to the original pixels, never twice.
+                provisional = dict(keys=keys, R=r, C=c, xyz=xyz, image=image_ba,
+                                   point=point_ba, uv=uv_ba[:, 2:])
+                localized = localize_scene(args.parent, args.work, provisional, readout)
+                motion, views = Readout.from_localized(cam, args.readout_ms/1000, times,
+                                                       localized, keys, image)
+            seed, _ = triangulate(cam, r, c, image, point, uv)
+            corrected = motion.landmarks(uv, seed, views, point)
+            # Carry raw measurements through the same masks for LK and SIFT.
+            r, c, xyz, image_ba, point_ba, uv_ba, adjusted = refine(
+                args.binary, cam, r, c, image, point, np.column_stack((corrected, uv)),
+                args.serial_ba)
+            rounds.extend(adjusted)
+            readout = Readout(cam, args.readout_ms/1000, times, keys, r, c)
     image, point, uv = image_ba, point_ba, uv_ba[:, :2]
     support = validate_support(len(keys), image, point)
     err = residual(cam, r, c, xyz, image, point, uv)
@@ -403,9 +412,11 @@ def run(args):
                       "property float z\nend_header\n").encode())
         xyz.astype("<f4").tofile(stream)
     mapped = time.perf_counter()
-    poses = localize_scene(args.parent, args.work, args.output, model, readout)
+    poses = localize_scene(args.parent, args.work, model, readout)
+    (args.output/"video").mkdir(exist_ok=True)
+    save(args.output/"video/poses.json", dict(schema_version=1, frames=poses))
     report = dict(schema_version=1, method="global_sfm", readout_ms=args.readout_ms,
-                  neighbors=args.neighbors, serial_ba=args.serial_ba,
+                  neighbors=args.neighbors, serial_ba=args.serial_ba, dense_readout=args.dense_readout,
                   frames=len(frames), solved=sum(p["status"] == "solved" for p in poses),
                   keyframes=len(keys), matching=stats, rounds=rounds, restored=restored,
                   points=len(xyz), observations=len(image), support=support,
@@ -423,6 +434,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--neighbors", type=int, default=4,
                         help="Temporal keyframe matching radius (0 uses existing tracks only)")
+    parser.add_argument("--dense-readout", action="store_true",
+                        help="Re-estimate row motion from localized frames before final BA")
     parser.add_argument("--serial-ba", action="store_true",
                         help="Use one Ceres thread for repeatable numerical comparisons")
     parser.add_argument("--readout-ms", type=float, default=0.,

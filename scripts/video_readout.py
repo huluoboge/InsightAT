@@ -26,6 +26,16 @@ class Readout:
                                for a, b in zip(rotations[hi], rotations[lo])])/dt
         self.velocity = np.einsum("nij,nj->ni", rotations, (centers[hi]-centers[lo])/dt)
 
+    @classmethod
+    def from_localized(cls, cam, seconds, times, poses, keys, image):
+        solved = np.array([i for i, p in enumerate(poses) if p["status"] == "solved"], int)
+        indices = np.searchsorted(solved, keys)
+        if np.any(indices >= len(solved)) or not np.array_equal(solved[indices], keys):
+            raise ValueError("Missing keyframe in provisional localization")
+        rotations = np.array([poses[i]["R"] for i in solved]).reshape(-1, 3, 3)
+        centers = np.array([poses[i]["C"] for i in solved])
+        return cls(cam, seconds, times, solved, rotations, centers), indices[image]
+
     def correct(self, uv, distance, omega, velocity):
         # R maps world to camera. Subtract row motion to recover the mid-row ray.
         rays = self.cam.rays(uv)
