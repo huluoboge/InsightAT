@@ -10,7 +10,7 @@ import numpy as np
 from trajectory import rotation, score
 
 
-def evaluate(scene, work):
+def evaluate(scene, work, map_id=None):
     root = scene / "mav0"
     source = root / "mocap0/data.csv"
     if not source.exists():
@@ -19,8 +19,13 @@ def evaluate(scene, work):
         data = [line[:8] for line in csv.reader(stream) if line and not line[0].startswith("#")]
     ts = np.array([int(row[0]) for row in data])
     values = np.array([row[1:] for row in data], float)
-    doc = json.loads((work / "rig/body_poses.json").read_text())
+    folder = work / "rig"
+    if map_id is not None:
+        folder = folder / "maps" / str(map_id)
+    doc = json.loads((folder / "body_poses.json").read_text())
     poses = {int(p["group_id"]): p for p in doc["poses"]}
+    if len(poses) != len(doc["poses"]):
+        raise ValueError("scoring requires unique timestamp group IDs within a map")
     truth = {}
     for t in poses:
         i = ts.searchsorted(t)
@@ -45,5 +50,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scene", type=Path)
     parser.add_argument("work", type=Path)
+    parser.add_argument("--map", type=int)
     args = parser.parse_args()
-    print(json.dumps(evaluate(args.scene, args.work)))
+    print(json.dumps(evaluate(args.scene, args.work, args.map)))

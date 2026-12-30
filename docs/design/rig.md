@@ -1,6 +1,6 @@
-# Rig 导入与同步双目重建
+# Rig 导入与多设备重建
 
-P0 将多设备拍摄记录导入现有项目，支持标定校验、图像分组、缺图记录和特征准备。P1 支持重叠同步双目联合求解。曝光延迟和读出时间估计安排在后续阶段。需要 Python 3.9+ 和 Python OpenCV。多路视频还需要 PATH 中的 ffprobe 和 ffmpeg。构建 isat_sfm 时将 rig_import.py 和 decode_video.py 放在可执行文件旁。
+P0 将多设备拍摄记录导入现有项目，支持标定校验、图像分组、缺图记录和特征准备。P1 支持重叠同步双目联合求解。P4 支持多设备和无序照片的同步几何求解。时序估计工具独立运行。需要 Python 3.9+ 和 Python OpenCV。多路视频还需要 PATH 中的 ffprobe 和 ffmpeg。构建 isat_sfm 时将 rig_import.py 和 decode_video.py 放在可执行文件旁。
 
 ```bash
 build/isat catalog
@@ -61,3 +61,11 @@ python3 benchmarks/video/rig_truth.py /data/dataset-room1_512_16 work
 前端在原图做双向 KLT 和已知基线三角化，靠跨时间 PnP 注册新组，低覆盖时重试局部对比度增强。Ceres 内部以参考相机参数化刚体，每组一个位姿，内外参固定。第一轮 BA 后按视点邻近性搜索非相邻帧，用双向跟踪和 PnP 内点补充长轨迹，再进行全图 BA。输出主体原点和每槽位光心的世界坐标，旋转矩阵从世界指向对应传感器或主体。
 
 结果位于 result.json 的 artifacts。rig/body_poses.json 仅列出已解组，rig/camera_poses.json 按 image_index 给出相机位姿。rig/model.npz 包含米制 xyz、拍摄组 keys 和观测 observations，列依次为 keys 下标、槽位（参考为 0）、点下标、原始像素 u、v。组内相机位姿由主体外参推导。使用 summary 中的 solved / groups 评估覆盖率。特征跟踪与稀疏 BA 在 CPU 运行。
+
+## 多设备、多次采集和无序照片
+
+沿用同一个建项命令和 `isat_sfm -w work --steps rig_sfm`。多个 rig、多个 session、非双槽位或时间戳留空时自动进入 P4。单设备单次带时间戳的双目仍走 P1。组标识为 (session_id, rig_id, group_id)，各组有独立的主体位姿。相机内参、畸变及相对主体的外参固定。组内已导入图片的时间戳须相同或全部留空，曝光偏移和读出为零，暂不联合求解时序。
+
+组内用已知基线和有效视差三角化。跨组用 RootSIFT 词频检索，分别保留同批次和跨批次候选，用 PnP 和原始像素重投影验证。每个连通分量用最大支持生成树初始化，在同一个坐标系联合优化主体位姿和共享点，剔除超过 2.5 像素的观测后重算并检查连通和尺度支持。缺图组可通过其他组的三维点定位。完全无重叠的镜头仍需其他途径建立尺度，当前不会自动调用独立的 P2 对齐工具。
+
+以 result.json 的 artifacts.rig_components 指向的 rig/components.json 为准。maps 中每项的 path 相对于工作区，含 body_poses.json、camera_poses.json 和 model.npz。每张图的世界坐标独立，模型的 keys 为三列组标识，slots 为 (rig_id, slot_id)，observations 依次存组下标、槽位下标、点下标和原图 u、v。unresolved 列出无解组，rejected 记录未通过验证的分量。全部无解时命令失败，不发布新结果。示例与限制见 [P4 实验](../journal/2026-12-31-rig-p4.md)。

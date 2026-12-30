@@ -1332,7 +1332,7 @@ int main(int argc, char* argv[]) {
               << "  " << argv[0] << " -i IMAGES -w WORK --refine on\n"
               << "  " << argv[0] << " -w WORK --steps final_refinement --refine on\n\n"
               << "Common options:\n"
-              << "  -w WORK --steps rig_sfm     Solve an imported synchronized stereo project\n"
+              << "  -w WORK --steps rig_sfm     Solve an imported rig project\n"
               << "  --rig FILE (--captures CSV | --videos CSV) -w WORK   Import calibrated groups\n"
               << "  -i, --input DIR             Image directory\n"
               << "  -w, --work-dir DIR          Working directory\n"
@@ -1367,7 +1367,7 @@ int main(int argc, char* argv[]) {
       }
     }
     if (stereo && (work_dir.empty() || !rig.empty() || !captures.empty() || !videos.empty())) {
-      std::cerr << "Use -w WORK --steps rig_sfm on an imported stereo project\n";
+      std::cerr << "Use -w WORK --steps rig_sfm on an imported rig project\n";
       return 2;
     }
     if (!stereo && (rig.empty() || work_dir.empty() || captures.empty() == videos.empty() ||

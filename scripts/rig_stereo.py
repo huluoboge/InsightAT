@@ -127,10 +127,14 @@ def build(groups, cameras, r, t, enhance=False):
     return registered, np.array(poses), np.array(points), np.array(observations)
 
 
-def refine(binary, cameras, mounts, poses, points, obs):
+def refine(binary, cameras, mounts, poses, points, obs, *, multiview=False):
     # Discard stereo landmarks lacking temporal support.
     slots, ids = obs[:, 1:3].astype(int).T
-    counts = np.bincount(ids[slots == 0], minlength=len(points))
+    if multiview:
+        pairs = np.unique(obs[:, [0, 2]].astype(int), axis=0)
+        counts = np.bincount(pairs[:, 1], minlength=len(points))
+    else:
+        counts = np.bincount(ids[slots == 0], minlength=len(points))
     used = counts >= 2
     obs = obs[used[ids]].copy()
     obs[:, 2] = np.cumsum(used)[obs[:, 2].astype(int)]-1
@@ -138,7 +142,7 @@ def refine(binary, cameras, mounts, poses, points, obs):
     if len(np.unique(obs[:, 0])) != len(poses):
         raise ValueError("unsupported frame in stereo BA")
     data = io.StringIO()
-    print(len(poses), len(points), len(obs), file=data)
+    print(len(poses), len(points), len(obs), *([len(cameras)] if multiview else []), file=data)
     for c, (r, t) in zip(cameras, mounts):
         print(int(c.fish), *c.k.diagonal()[:2], *c.k[:2, 2], *np.pad(c.d, (0, 5-len(c.d))),
               *r.ravel(), *t, file=data)
@@ -214,6 +218,13 @@ def solve(work, binary):
             raise ValueError("Rig inputs changed")
     doc = json.loads((folder / "calibration.json").read_text())
     table = calibration(doc)
+    with (folder / "captures.csv").open(encoding="utf-8") as stream:
+        records = list(csv.DictReader(stream))
+    if (len(doc["rigs"]) != 1 or len(doc["rigs"][0]["slots"]) != 2 or
+            len({row["session_id"] for row in records}) > 1 or
+            any(not row["timestamp_ns"] for row in records)):
+        from rig_multimap import reconstruct
+        return reconstruct(work, binary, doc, table, records)
     rig, = doc["rigs"]
     slots = sorted(rig["slots"], key=lambda s: s["id"] != rig["reference_slot"])
     if len(slots) != 2 or any(s.get(k, 0) for s in slots for k in ("offset_ms", "readout_ms")):

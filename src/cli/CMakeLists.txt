@@ -440,7 +440,7 @@ set_property(TARGET isat_focal_from_geo PROPERTY FOLDER InsightAT/CLI)
 # isat_sfm - End-to-end SfM pipeline driver (invokes sibling tools as subprocesses)
 add_executable(isat_sfm isat_sfm.cpp video_sequence.cpp)
 add_dependencies(isat_sfm isat_rig_ba)
-foreach(helper rig_import.py decode_video.py rig_stereo.py video_flow.py)
+foreach(helper rig_import.py decode_video.py rig_stereo.py rig_multimap.py video_flow.py)
   configure_file(${CMAKE_SOURCE_DIR}/scripts/${helper} ${CMAKE_BINARY_DIR}/${helper} COPYONLY)
 endforeach()
 
@@ -577,6 +577,8 @@ endif()
 if(Python3_Interpreter_FOUND)
   add_test(NAME rig_stereo COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_stereo.py $<TARGET_FILE:isat_rig_ba>)
   set_tests_properties(rig_stereo PROPERTIES SKIP_RETURN_CODE 77)
+  add_test(NAME rig_multimap COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_multimap.py $<TARGET_FILE:isat_rig_ba>)
+  set_tests_properties(rig_multimap PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME rig_import
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_import.py
                    $<TARGET_FILE:isat_sfm>)

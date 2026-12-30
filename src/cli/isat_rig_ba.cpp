@@ -1,9 +1,10 @@
-// Fixed stereo calibration. Pose maps world points into the reference camera.
+// Fixed mounts. Each pose maps world points into the chosen body frame.
 #include <array>
 #include <ceres/ceres.h>
 #include <ceres/rotation.h>
 #include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <vector>
 
 struct Camera {
@@ -49,7 +50,15 @@ int main() {
   int n, m, count;
   if (!(std::cin >> n >> m >> count) || n < 2 || m < 6 || count < 2 * m)
     return 1;
-  Camera cameras[2];
+  int slots = 2;
+  std::string tail;
+  std::getline(std::cin, tail);
+  std::istringstream header(tail);
+  header >> std::ws;
+  const bool multimap = !header.eof();
+  if (multimap && (!(header >> slots) || slots < 2 || slots > 65536))
+    return 1;
+  std::vector<Camera> cameras(slots);
   for (auto& camera : cameras) {
     std::cin >> camera.fish;
     for (auto& value : camera.k)
@@ -73,7 +82,7 @@ int main() {
     int frame, slot, id;
     double u, v;
     if (!(std::cin >> frame >> slot >> id >> u >> v) || frame < 0 || frame >= n || slot < 0 ||
-        slot > 1 || id < 0 || id >= m)
+        slot >= slots || id < 0 || id >= m)
       return 1;
     problem.AddResidualBlock(
         new ceres::AutoDiffCostFunction<Pixel, 2, 6, 3>(new Pixel{cameras[slot], u, v}), loss,
@@ -85,7 +94,7 @@ int main() {
   ceres::Solver::Options options;
   options.linear_solver_type = ceres::SPARSE_SCHUR;
   options.num_threads = 6;
-  options.max_num_iterations = 18;
+  options.max_num_iterations = multimap ? 50 : 18;
   ceres::Solver::Summary summary;
   ceres::Solve(options, &problem, &summary);
   std::cerr << summary.BriefReport() << "\n";

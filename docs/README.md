@@ -4,6 +4,7 @@
 
 | 内容 | 位置 |
 |------|------|
+| Rig 多设备与无序照片 | [P4 混合场景验证](journal/2026-12-31-rig-p4.md) |
 | Rig 同步双目 | [使用说明](design/rig.md) · [P1 验证](journal/2026-12-31-rig-p1.md) |
 | Rig 多相机重建计划 | [标定、清单、短基线与评测](todo/2026-12-30-rig.md) |
 | 鱼眼逐行曝光补偿 | [读出时间与零对照](report/video-fisheye-readout/README.md) · [复现](journal/2026-12-30-video-fisheye-readout.md) |
