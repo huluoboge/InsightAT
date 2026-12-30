@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "cameras": [
+    {"id":"wide","camera_model":"opencv_fisheye","width":1024,"height":1024,
+     "fx":320,"fy":320,"cx":512,"cy":512,"intrinsics_mode":"fixed",
+     "distortion":{"k1":0,"k2":0,"k3":0,"k4":0}}
+  ],
+  "rigs": [{
+    "id":"A","body_frame":"imu0","reference_slot":"front",
+    "slots":[
+      {"id":"front","camera_id":"wide","q_body_to_sensor_xyzw":[0,0,0,1],
+       "center_in_body_m":[0,0,0.015],"readout_ms":"auto"},
+      {"id":"rear","camera_id":"wide","q_body_to_sensor_xyzw":[0,1,0,0],
+       "center_in_body_m":[0,0,-0.015],"offset_ms":"auto","readout_ms":"auto"}
+    ],
+    "imus":[{"id":"imu0","q_body_to_sensor_xyzw":[0,0,0,1],"center_in_body_m":[0,0,0]}]
+  }]
+}

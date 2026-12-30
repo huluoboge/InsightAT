@@ -5,6 +5,7 @@
 | 内容 | 位置 |
 |------|------|
 | 鱼眼逐行曝光补偿 | [读出时间与零对照](report/video-fisheye-readout/README.md) · [复现](journal/2026-12-30-video-fisheye-readout.md) |
+| Rig 项目导入 | [标定与清单](design/rig.md) · [P0 回归与性能](journal/2026-12-30-rig-p0.md) |
 | 视频逐行曝光补偿 | [TUM fr1 精度验证](report/video-readout/README.md) · [复现](journal/2026-12-30-video-readout.md) |
 | 视频统一 SfM | [两种初值实测](report/video-global/README.md) · [复现](journal/2026-12-30-video-global.md) · [同机复测](journal/2026-12-30-video-accuracy.md) · [精度实验交接](journal/2026-12-30-video-accuracy-handoff.md) |
 | 视频质量检查 | [故障验证](report/video-quality/README.md) · [复现](journal/2026-12-30-video-quality.md) |

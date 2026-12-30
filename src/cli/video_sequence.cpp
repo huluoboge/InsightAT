@@ -1,20 +1,133 @@
 #include "video_sequence.h"
 
 #include <algorithm>
+#include <charconv>
 #include <climits>
 #include <cmath>
+#include <fstream>
+#include <set>
 #include <stdexcept>
 
 namespace insight::tools {
 namespace fs = std::filesystem;
 using json = StrategyJson;
 
+namespace {
+std::vector<std::string> csv_fields(const std::string& line) {
+  std::vector<std::string> fields;
+  size_t pos = 0;
+  while (true) {
+    std::string field;
+    const bool quoted = pos < line.size() && line[pos] == '"';
+    if (quoted) {
+      ++pos;
+      if (pos == line.size())
+        throw std::invalid_argument("unterminated field");
+    }
+    while (pos < line.size()) {
+      if (!quoted && line[pos] == ',')
+        break;
+      if (line[pos] == '"') {
+        if (!quoted)
+          throw std::invalid_argument("unexpected quote");
+        ++pos;
+        if (pos == line.size() || line[pos] == ',')
+          break;
+        if (line[pos] != '"')
+          throw std::invalid_argument("invalid closing quote");
+      }
+      field.push_back(line[pos++]);
+      if (quoted && pos == line.size())
+        throw std::invalid_argument("unterminated field");
+    }
+    fields.push_back(std::move(field));
+    if (pos == line.size())
+      return fields;
+    ++pos;
+  }
+}
+
+int64_t integer_field(const std::string& text) {
+  int64_t result;
+  const char* end = text.data() + text.size();
+  auto parsed = std::from_chars(text.data(), end, result);
+  if (parsed.ec != std::errc() || parsed.ptr != end)
+    throw std::invalid_argument("invalid integer " + text);
+  return result;
+}
+
+json read_video_csv(const fs::path& path) {
+  std::ifstream file(path);
+  if (!file)
+    throw std::invalid_argument("cannot read " + path.string());
+  json frames = json::array();
+  std::string line;
+  std::vector<std::string> columns;
+  int number = 0;
+  try {
+    while (std::getline(file, line)) {
+      ++number;
+      if (!line.empty() && line.back() == '\r')
+        line.pop_back();
+      if (number == 1) {
+        if (line.compare(0, 3, "\xef\xbb\xbf") == 0)
+          line.erase(0, 3);
+        columns = csv_fields(line);
+        std::set<std::string> names(columns.begin(), columns.end());
+        if (names.size() != columns.size() || !names.count("path"))
+          throw std::invalid_argument("expected unique columns including path");
+        continue;
+      }
+      const auto values = csv_fields(line);
+      if (values.size() != columns.size())
+        throw std::invalid_argument("wrong field count");
+      json frame = json::object();
+      for (size_t i = 0; i < columns.size(); ++i) {
+        const auto& key = columns[i];
+        const auto& value = values[i];
+        if (key == "path")
+          frame[key] = value;
+        else if (key == "timestamp_ns") {
+          if (!value.empty())
+            frame["timestamp"] = integer_field(value) * 1e-9;
+        } else if (key == "frame" || key == "segment") {
+          if (!value.empty())
+            frame[key] = integer_field(value);
+        } else if (key == "keyframe") {
+          if (value == "1" || value == "true")
+            frame[key] = true;
+          else if (value == "0" || value == "false")
+            frame[key] = false;
+          else
+            throw std::invalid_argument("invalid keyframe");
+        } else {
+          throw std::invalid_argument("unknown column " + key);
+        }
+      }
+      frames.push_back(std::move(frame));
+    }
+  } catch (const std::invalid_argument& e) {
+    throw std::invalid_argument(path.string() + ":" + std::to_string(number) + ": " + e.what());
+  }
+  if (file.bad())
+    throw std::runtime_error("error reading " + path.string());
+  return frames;
+}
+} // namespace
+
 json video_sequence(const PipelineImageGroup& group, int stride, const fs::path& source) {
   if (stride < 1 || group.relative != ".")
     throw std::invalid_argument("video requires a flat frame directory and positive stride");
-  const auto manifest = source.empty() ? group.path / "frames.json" : source;
+  auto manifest = source.empty() ? group.path / "frames.json" : source;
+  if (source.empty() && fs::exists(group.path / "frames.csv")) {
+    if (fs::exists(manifest))
+      throw std::invalid_argument("choose frames.csv or frames.json with --video-manifest");
+    manifest = group.path / "frames.csv";
+  }
   json frames = json::array();
-  if (!source.empty() || fs::exists(manifest)) {
+  if (manifest.extension() == ".csv") {
+    frames = read_video_csv(manifest);
+  } else if (!source.empty() || fs::exists(manifest)) {
     const auto doc = read_json_strict(manifest);
     frames = doc.at("frames");
     if (!frames.is_array() || doc.at("schema_version") != 1)
@@ -23,7 +136,8 @@ json video_sequence(const PipelineImageGroup& group, int stride, const fs::path&
     for (const auto& image : group.images)
       frames.push_back({{"path", image.filename().string()}});
   }
-  const bool selected = !source.empty() && !frames.empty() && frames.front().contains("keyframe");
+  const bool selected = (!source.empty() || manifest.extension() == ".csv") && !frames.empty() &&
+                        frames.front().contains("keyframe");
   if (selected && stride != 1)
     throw std::invalid_argument("explicit keyframes cannot be combined with --video-stride");
   std::set<std::string> available;
@@ -57,7 +171,7 @@ json video_sequence(const PipelineImageGroup& group, int stride, const fs::path&
     const bool present = available.erase(name);
     if (!present && fs::exists(group.path / name))
       throw std::invalid_argument("duplicate or unsupported frame: " + name);
-    if (!source.empty() && f.contains("keyframe") != selected)
+    if ((!source.empty() || manifest.extension() == ".csv") && f.contains("keyframe") != selected)
       throw std::invalid_argument("specify keyframe on every frame or none");
     const bool keep =
         present && (selected ? f.at("keyframe").get<bool>() : (n - first_number) % stride == 0);

@@ -55,7 +55,7 @@ def reference(scene, frames):
     return matches
 
 
-def score(ref, poses, details=None, fit_ids=None, timestamps=None):
+def score(ref, poses, details=None, fit_ids=None, timestamps=None, *, metric=False):
     ids = sorted(ref.keys() & poses.keys())
     if len(ids) < 3:
         return {"count": len(ids)}
@@ -67,9 +67,12 @@ def score(ref, poses, details=None, fit_ids=None, timestamps=None):
     x, y = x-x[fit].mean(0), y-y[fit].mean(0)
     u, singular, vt = np.linalg.svd(x[fit].T @ y[fit])
     if singular[1] <= 1e-10 * singular[0]:
-        raise ValueError("Degenerate trajectory for Sim(3) alignment")
+        raise ValueError("Degenerate trajectory for alignment")
     a = u @ np.diag([1., 1., np.linalg.det(u @ vt)]) @ vt
     scale = (x[fit] @ a * y[fit]).sum() / (x[fit]**2).sum()
+    fitted_scale = scale
+    if metric:
+        scale = 1.0
     aligned = x @ a * scale
     errors = np.linalg.norm(aligned-y, axis=1)*1000
     rel = [ref[k][1].T @ a.T @ np.array(poses[k]["R"]).reshape(3, 3).T for k in ids]
@@ -78,6 +81,9 @@ def score(ref, poses, details=None, fit_ids=None, timestamps=None):
         details.update({i: (round(mm, 5), round(deg, 6))
                         for i, mm, deg in zip(ids, errors, degrees)})
     result = summary(errors, degrees)
+    if metric:
+        result.update(alignment="SE(3)", fitted_scale=fitted_scale,
+                      scale_error_pct=100 * abs(1 / fitted_scale - 1) if fitted_scale > 0 else None)
     if timestamps is not None:
         result["relative"] = {f"{dt}s": relative_error(ref, poses, timestamps, scale, dt)
                               for dt in (1, 5)}

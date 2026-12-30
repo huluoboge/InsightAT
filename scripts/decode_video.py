@@ -12,7 +12,7 @@ from fractions import Fraction
 from pathlib import Path
 
 
-def decode(source, target, calibration):
+def decode(source, target, calibration, *, relative_ns=False):
     if target.exists():
         raise ValueError(f"output already exists: {target}")
     for tool in ("ffprobe", "ffmpeg"):
@@ -29,10 +29,15 @@ def decode(source, target, calibration):
         if any(frame[k] != camera[k] for k in ("width", "height")):
             raise ValueError(f"frame {i} stored resolution differs from calibration "
                              "(display rotation ignored)")
-        timestamp = float(int(frame["best_effort_timestamp"]) * time_base)
+        pts = int(frame["best_effort_timestamp"])
+        if i == 0:
+            first_pts = pts
+        timestamp = float(pts * time_base)
         if frames and timestamp <= frames[-1]["timestamp"]:
             raise ValueError(f"non-increasing presentation time at frame {i}")
         frames.append(dict(frame=i, path=f"{i:09d}.png", timestamp=timestamp, segment=0))
+        if relative_ns:
+            frames[-1]["relative_ns"] = round((pts - first_pts) * time_base * 1_000_000_000)
     if len(frames) < 2:
         raise ValueError("expected at least two video frames")
     target.parent.mkdir(parents=True, exist_ok=True)
