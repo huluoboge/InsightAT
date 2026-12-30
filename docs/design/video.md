@@ -100,3 +100,5 @@ python3 scripts/video_submaps.py parent -w maps --length 480 --overlap 160 \
 进行精度对照时可加 `--serial-ba`，让各轮 Ceres 只用一个线程。该选项增加耗时，但在本机重复运行时消除了两组 fr1_room 地图的数值差异。默认保留六线程。
 
 高精度实验可在非零读出时间下加 `--dense-readout`。首次逐帧定位后，从已解帧中取每个关键帧前后最近的有效位姿，按实际时间差重新估计行曝光期间的运动。只对原始关键帧像素重新施加一次修正，再做三轮 BA 和最终定位。临时 PnP 位姿不作为 BA 先验。此选项默认关闭，增加一次逐帧定位与一组三轮优化，summary 中 mapping_s 包含临时定位。
+
+在 `--dense-readout` 和非零 `--readout-ms` 基础上，`--estimate-readout 1` 用初次地图和逐帧运动估计全段共享的有符号读出时间。`--estimate-readout 2` 在首次更新被接受后再定位、估计一次。输入值提供初值与读出方向。估计不可靠时沿用原值和原 BA 调度。接受更新后只调整当前一组三轮 BA 的 Huber 尺度及近点筛选时机。模型与统计中的 readout_ms 均为实际使用值，video/summary.json 的 readout_estimates 按轮次记录初值、信号、候选值、估计不确定度及接受或回退原因。该选项默认关闭，详见[读出时间实验](../journal/2026-12-30-video-readout.md#第三步从同名点估计读出时间)。

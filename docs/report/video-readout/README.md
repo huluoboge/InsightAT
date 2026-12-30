@@ -47,3 +47,29 @@
 |[desk](desk-dense.json)|[613/613](desk-dense.csv.gz)|9.292|17.160|30.669|1.699°|[42.07](desk-dense-summary.json)|
 
 两组 fr1_room 对比单线程首次结果，RMSE 分别下降约 13% 和 9%。仅关键帧组峰值从 93.54 升至 94.26 mm。xyz 和 desk 对比早先六线程结果时，RMSE 下降但峰值分别升至 27.12 和 30.67 mm，线程配置也有差异。xyz 优化中有 Cholesky 分解失败的试探步，末轮收敛。该选项增加计算量，仍默认关闭。
+
+## 从原始观测估计读出时间
+
+上一节相同输入和单线程参数，加 `--estimate-readout`。两种初值均复用原始轨迹和完整的前一轮定位流程。只在接受估计后缩小最后一组三轮 BA 的 Huber 尺度，并在轮次之间清除塌缩点。真值只用于评分。点击序列、覆盖数和时间可分别查看评分、逐帧误差和运行统计。
+
+|输入|已解 / 输入|估计 ms|原 → 新 RMSE mm|P95 mm|最大 mm|旋转 RMSE|缓存后 s|
+|---|---|---|---|---|---|---|---|
+|[逐帧初值](room-estimated.json)|[1362/1362](room-estimated.csv.gz)|21.561|27.014 → 21.743|39.138|58.181|1.957°|[84.33](room-estimated-summary.json)|
+|[仅关键帧初值](kf-estimated.json)|[1362/1362](kf-estimated.csv.gz)|21.386|35.240 → 24.554|44.919|62.507|2.077°|[85.62](kf-estimated-summary.json)|
+|[xyz](xyz-estimated.json)|[798/798](xyz-estimated.csv.gz)|22.615|5.792 → 5.181|9.628|24.753|1.542°|[53.68](xyz-estimated-summary.json)|
+|[desk](desk-estimated.json)|[613/613](desk-estimated.csv.gz)|22.177|9.292 → 7.991|14.416|27.052|1.577°|[41.63](desk-estimated-summary.json)|
+
+这一轮中，fr1_room 超过 50 mm 的帧数从 64 和 157 降至 5 和 25。5 s 相对位置 RMSE 从 48.10 和 49.89 降至 41.11 和 41.84 mm。逐帧组旋转 RMSE 从 1.897° 升至 1.957°。表中单次更新使用 `--estimate-readout 1`，首次实验统计文件的 readout_estimate 字段对应最终接口 readout_estimates 数组的首项。实验只使用一种读出时间初值，未验证其他初值下的稳定性。详见[开发对照与方法](../../journal/2026-12-30-video-readout.md#第三步从同名点估计读出时间)。
+
+## 第二次读出时间更新
+
+基于首次更新后的地图再执行逐帧定位、时间估计和三轮 BA。以下与固定 16.67 ms 的单线程逐帧速度方案比较，所有结果都使用相同的窗口缓存。单位、真值覆盖范围与前表相同。
+
+|输入|已解 / 输入|估计 ms|原 → 新 RMSE mm|P95 mm|最大 mm|旋转 RMSE|缓存后 s|
+|---|---|---|---|---|---|---|---|
+|[逐帧初值](room-twice.json)|[1362/1362](room-twice.csv.gz)|24.134|27.014 → 19.612|34.620|57.863|1.956°|[112.04](room-twice-summary.json)|
+|[仅关键帧初值](kf-twice.json)|[1362/1362](kf-twice.csv.gz)|24.016|35.240 → 19.610|35.400|55.908|1.971°|[113.96](kf-twice-summary.json)|
+|[xyz](xyz-twice.json)|[798/798](xyz-twice.csv.gz)|24.969|5.792 → 5.211|9.909|24.688|1.540°|[71.31](xyz-twice-summary.json)|
+|[desk](desk-twice.json)|[613/613](desk-twice.csv.gz)|25.121|9.292 → 7.886|13.923|27.596|1.526°|[54.85](desk-twice-summary.json)|
+
+两组 fr1_room 的超 50 mm 帧数由 64 和 157 降至 4 和 7，5 s 相对位置 RMSE 分别为 39.23 和 38.65 mm。缓存后耗时增加约 28 秒。逐帧组旋转 RMSE 较固定时间高约 0.06°。xyz 第二轮比第一轮位置 RMSE 高 0.030 mm，desk 第二轮比第一轮峰值高 0.544 mm。追求速度时可只做一次更新。两组 fr1_room 共用同一段视频，不能作为独立留出集。无新增鱼眼和跨设备结论。原始位姿归档为[逐帧组](room-twice-poses.json.gz)、[仅关键帧组](kf-twice-poses.json.gz)、[xyz](xyz-twice-poses.json.gz)和 [desk](desk-twice-poses.json.gz)。

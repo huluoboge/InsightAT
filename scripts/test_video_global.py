@@ -12,7 +12,7 @@ except ImportError:
 from video_global import (ba, compact, residual, similarity_align, triangulate,
                           validate_support)
 from video_flow import Camera
-from video_readout import Readout
+from video_readout import Readout, estimate_readout, _projector
 
 
 class GlobalTest(unittest.TestCase):
@@ -51,6 +51,53 @@ class GlobalTest(unittest.TestCase):
         poses[2] = dict(status="pnp_rejected")
         with self.assertRaisesRegex(ValueError, "Missing keyframe"):
             Readout.from_localized(cam, .02, t, poses, keys, image)
+
+    def test_readout_projection(self):
+        # Compare grouped elimination with an explicit weighted least-squares
+        # solve, including missing indices and a rank-deficient landmark.
+        rng = np.random.default_rng(15)
+        ids = np.array([7, 2, 4, 7, 2, 7, 4])
+        jac = rng.normal(size=(len(ids), 2, 3))
+        jac[ids == 4, :, 2] = 0.
+        weights = rng.uniform(.1, 1., len(ids))
+        values = rng.normal(size=(len(ids), 2, 2))
+        projected = _projector(jac, ids, weights)(values)
+        for i in np.unique(ids):
+            group = ids == i
+            a = (jac[group]*weights[group, None, None]).reshape(-1, 3)
+            b = values[group].reshape(-1, 2)
+            expected = b-a @ np.linalg.lstsq(a, b, rcond=None)[0]
+            np.testing.assert_allclose(projected[group].reshape(-1, 2), expected, atol=1e-10)
+
+    def test_estimate_readout(self):
+        cam = Camera(dict(cameras=[dict(width=640, height=480, fx=500, fy=500, cx=320,
+                                       cy=240, camera_model="brown")]))
+        t = np.arange(10)*.04
+        ids = np.arange(len(t))
+        c = np.column_stack((np.sin(t*12)*.15, t*.4, np.cos(t*15)*.1))
+        r = np.repeat(np.eye(3)[None], len(t), axis=0)
+        xyz = np.random.default_rng(21).uniform([-1., -1., 3.], [1., 1., 5.], (200, 3))
+        image = np.tile(ids, len(xyz))
+        point = np.repeat(np.arange(len(xyz)), len(ids))
+        local = xyz[point]-c[image]
+        ideal = cv2.projectPoints(local, np.zeros(3), np.zeros(3), cam.k, cam.d)[0][:, 0]
+        for sign in (1, -1):
+            motion = Readout(cam, sign*.012, t, ids, r, c)
+            for truth, status in [(.023, "accepted"), (.012, "weak_update"),
+                                  (.06, "outside_frame"),
+                                  (-.012, "outside_frame")]:
+                raw = ideal.copy()
+                for _ in range(6):
+                    dt = sign*truth*(raw[:, 1]/480-.5)
+                    x = local-dt[:, None]*motion.velocity[image]
+                    raw = cv2.projectPoints(x, np.zeros(3), np.zeros(3), cam.k, cam.d)[0][:, 0]
+                seconds, report = estimate_readout(motion, image, r, c, xyz, image, point, raw)
+                self.assertEqual(report["status"], status)
+                expected = sign*truth if status == "accepted" else motion.seconds
+                self.assertAlmostEqual(seconds, expected, delta=.0003)
+        still = Readout(cam, .012, t, ids, r, np.zeros_like(c))
+        _, report = estimate_readout(still, image, r, np.zeros_like(c), xyz, image, point, ideal)
+        self.assertEqual(report["status"], "unobservable")
 
     def test_row_rotation(self):
         cam = Camera(dict(cameras=[dict(width=640, height=480, fx=500, fy=500, cx=320,

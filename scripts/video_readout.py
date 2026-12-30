@@ -65,3 +65,60 @@ class Readout:
         distance = np.linalg.norm(xyz-blend(self.centers), axis=1)
         return self.correct(np.asarray(uv), np.maximum(distance, np.finfo(float).eps),
                             blend(self.omega), blend(self.velocity))
+
+
+def _projector(jacobian, ids, weight):
+    """Remove a least-squares increment per camera or per landmark."""
+    order = np.argsort(ids, kind="stable")
+    starts = np.r_[0, np.flatnonzero(np.diff(ids[order]))+1]
+    groups = ids[order[starts]]
+    index = np.searchsorted(groups, ids)
+    a = jacobian*weight[:, None, None]
+    at = a.transpose(0, 2, 1)
+    normal = np.add.reduceat((at @ a)[order], starts, axis=0)
+    inverse = np.linalg.pinv(normal, rcond=1e-9)
+
+    def remove(columns):
+        rhs = np.add.reduceat((at @ columns)[order], starts, axis=0)
+        return columns - a @ (inverse @ rhs)[index]
+
+    return remove
+
+
+def estimate_readout(motion, views, r, c, xyz, image, point, raw):
+    """Fit a shared readout from image evidence, keeping the supplied sign."""
+    cam = motion.cam
+    local = np.einsum("nij,nj->ni", r[image], xyz[point]-c[image])
+    projected, jac = cv2.projectPoints(local, np.zeros(3), np.zeros(3), cam.k, cam.d)
+    # Approximate the derivative w.r.t. a multiplier on the initial readout.
+    shift = motion.landmarks(raw, xyz, views, point)-raw
+    residual = projected[:, 0]-raw-shift
+    weight = np.maximum(1., np.linalg.norm(residual, axis=1))**-.5
+    columns = np.stack((residual, shift), axis=-1)*weight[:, None, None]
+    jac = jac[:, :6].reshape(-1, 2, 6)
+    camera = _projector(jac, image, weight)
+    landmark = _projector(jac[:, :, 3:] @ r[image], point, weight)
+    # Alternating projections approximate elimination of both nuisance blocks
+    # without a dense matrix spanning the whole reconstruction.
+    for _ in range(16):
+        columns = landmark(camera(columns))
+    error, direction = columns.transpose(2, 0, 1)
+    energy = float(np.sum(direction**2))
+    info = dict(seed_ms=motion.seconds*1000)
+    if not np.isfinite(energy) or energy <= 1e-12:
+        return motion.seconds, dict(info, status="unobservable")
+    info["signal_px"] = float(np.sqrt(energy/len(raw)))
+    change = float(np.sum(error*direction)/energy)
+    seconds = motion.seconds*(1+change)
+    if not np.isfinite(seconds) or seconds*motion.seconds <= 0 or abs(seconds) > np.median(
+            np.diff(motion.times)):
+        return motion.seconds, dict(info, status="outside_frame")
+    # Cluster residual scores by view. Retain a one-pixel noise floor so
+    # near-static noiseless samples cannot imply arbitrarily high precision.
+    scores = np.sum((error-change*direction)*direction, axis=1)
+    uncertainty = max(float(np.linalg.norm(np.bincount(image, weights=scores))/energy),
+                      float(1/np.sqrt(energy)))
+    info.update(candidate_ms=seconds*1000, uncertainty_ms=abs(motion.seconds)*uncertainty*1000)
+    if abs(change) <= 3*uncertainty:
+        return motion.seconds, dict(info, status="weak_update")
+    return seconds, dict(info, status="accepted")
