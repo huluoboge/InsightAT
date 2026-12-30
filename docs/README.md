@@ -4,6 +4,7 @@
 
 | 内容 | 位置 |
 |------|------|
+| Rig 同步双目 | [使用说明](design/rig.md) · [P1 验证](journal/2026-12-31-rig-p1.md) |
 | Rig 多相机重建计划 | [标定、清单、短基线与评测](todo/2026-12-30-rig.md) |
 | 鱼眼逐行曝光补偿 | [读出时间与零对照](report/video-fisheye-readout/README.md) · [复现](journal/2026-12-30-video-fisheye-readout.md) |
 | Rig 项目导入 | [标定与清单](design/rig.md) · [P0 回归与性能](journal/2026-12-30-rig-p0.md) |

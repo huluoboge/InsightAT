@@ -1332,6 +1332,7 @@ int main(int argc, char* argv[]) {
               << "  " << argv[0] << " -i IMAGES -w WORK --refine on\n"
               << "  " << argv[0] << " -w WORK --steps final_refinement --refine on\n\n"
               << "Common options:\n"
+              << "  -w WORK --steps rig_sfm     Solve an imported synchronized stereo project\n"
               << "  --rig FILE (--captures CSV | --videos CSV) -w WORK   Import calibrated groups\n"
               << "  -i, --input DIR             Image directory\n"
               << "  -w, --work-dir DIR          Working directory\n"
@@ -1356,7 +1357,8 @@ int main(int argc, char* argv[]) {
     return 0;
   }
 
-  if (cmd.used("rig") || cmd.used("captures") || cmd.used("videos")) {
+  const bool stereo = steps_str == "rig_sfm";
+  if (stereo || cmd.used("rig") || cmd.used("captures") || cmd.used("videos")) {
     for (const auto& option : cmd.options()) {
       static const std::set<std::string> allowed{"rig", "captures", "videos", "steps", "work-dir"};
       if (option.used && !allowed.count(option.name)) {
@@ -1364,8 +1366,12 @@ int main(int argc, char* argv[]) {
         return 2;
       }
     }
-    if (rig.empty() || work_dir.empty() || captures.empty() == videos.empty() ||
-        (cmd.used("steps") && steps_str != "create")) {
+    if (stereo && (work_dir.empty() || !rig.empty() || !captures.empty() || !videos.empty())) {
+      std::cerr << "Use -w WORK --steps rig_sfm on an imported stereo project\n";
+      return 2;
+    }
+    if (!stereo && (rig.empty() || work_dir.empty() || captures.empty() == videos.empty() ||
+                    (cmd.used("steps") && steps_str != "create"))) {
       std::cerr << "Rig import requires --rig FILE (--captures CSV | --videos CSV) -w WORK "
                    "and supports --steps create only\n";
       return 2;
@@ -1374,14 +1380,18 @@ int main(int argc, char* argv[]) {
 #ifdef __linux__
     executable = fs::read_symlink("/proc/self/exe");
 #endif
-    const auto helper = executable.parent_path() / "rig_import.py";
+    const auto helper = executable.parent_path() / (stereo ? "rig_stereo.py" : "rig_import.py");
     if (!fs::is_regular_file(helper)) {
       std::cerr << "Missing Rig import script " << helper << "\n";
       return 1;
     }
-    std::vector<std::string> args{"python3", helper.string(), "--sfm", executable.string(), "--rig", rig,
-                                  captures.empty() ? "--videos" : "--captures",
-                                  captures.empty() ? videos : captures, "-w", work_dir};
+    std::vector<std::string> args{"python3", helper.string()};
+    if (stereo)
+      args.insert(args.end(), {work_dir, "--binary", (executable.parent_path() / "isat_rig_ba").string()});
+    else
+      args.insert(args.end(), {"--sfm", executable.string(), "--rig", rig,
+                               captures.empty() ? "--videos" : "--captures",
+                               captures.empty() ? videos : captures, "-w", work_dir});
     std::vector<char*> arguments;
     for (auto& arg : args)
       arguments.push_back(arg.data());

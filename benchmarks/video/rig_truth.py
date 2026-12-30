@@ -1,0 +1,49 @@
+"""Score a single synchronized Rig sequence using body-frame ground truth."""
+import argparse
+import csv
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from trajectory import rotation, score
+
+
+def evaluate(scene, work):
+    root = scene / "mav0"
+    source = root / "mocap0/data.csv"
+    if not source.exists():
+        source = root / "state_groundtruth_estimate0/data.csv"
+    with source.open() as stream:
+        data = [line[:8] for line in csv.reader(stream) if line and not line[0].startswith("#")]
+    ts = np.array([int(row[0]) for row in data])
+    values = np.array([row[1:] for row in data], float)
+    doc = json.loads((work / "rig/body_poses.json").read_text())
+    poses = {int(p["group_id"]): p for p in doc["poses"]}
+    truth = {}
+    for t in poses:
+        i = ts.searchsorted(t)
+        if i == len(ts) or t < ts[0]:
+            continue
+        if t == ts[i]:
+            pos, rot = values[i, :3], rotation(values[i, [4, 5, 6, 3]])
+        else:
+            dt = ts[i]-ts[i-1]
+            if dt > 20000000:
+                continue
+            w = (t-ts[i-1])/dt
+            pos = (1-w)*values[i-1, :3]+w*values[i, :3]
+            a, b = (rotation(values[j, [4, 5, 6, 3]]) for j in (i-1, i))
+            rot = a @ cv2.Rodrigues(w*cv2.Rodrigues(a.T @ b)[0])[0]
+        truth[t] = pos, rot
+    return dict(**doc["summary"], metric=score(truth, poses, metric=True),
+                sim3=score(truth, poses))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("scene", type=Path)
+    parser.add_argument("work", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(evaluate(args.scene, args.work)))
