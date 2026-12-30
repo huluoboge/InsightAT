@@ -2,6 +2,7 @@
 
 | 报告 | 内容 |
 |---|---|
+| [视频 Sim(3) 子图合并](video-submaps/README.md) | fr1_room 和 corridor1 的连续重建、失败诊断与真值范围 |
 | [视频流扩展验证](video-validation/README.md) | fr1_desk、fr1_room、room4、corridor1 和尺度异常处理 |
 | [离线视频流重建实测](video-flow/README.md) | TUM fr1_xyz 和 TUM-VI room1、room2 光流选帧、逐帧定位与误差 |
 | [已标定视频帧序列](video-sequence/README.md) | 时序配对、重访轨迹与 18 次针孔和鱼眼合成验证 |

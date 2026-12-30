@@ -46,8 +46,8 @@ def interpolate(left, right, fraction):
     return cv2.Rodrigues(rot)[0], (-rot @ center).reshape(3, 1)
 
 
-def solve(cam, xyz, pixels, prior):
-    if len(xyz) < 30:
+def solve(cam, xyz, pixels, prior, min_inliers=30):
+    if len(xyz) < min_inliers:
         return dict(status="too_few_tracks", tracks=len(xyz))
     xyz = np.asarray(xyz, float)
     pixels = np.asarray(pixels, float)
@@ -91,7 +91,7 @@ def solve(cam, xyz, pixels, prior):
             continue
         for radius in (8., 6., 4., 4., 4., 4.):
             mask, error, err, jac = residual(r, t, radius)
-            if mask.sum() < 30:
+            if mask.sum() < min_inliers:
                 break
             weights = np.minimum(1., 1.5 / np.maximum(error[mask], 1e-6))**.5
             j = jac[mask.repeat(2)] * weights.repeat(2)[:, None]
@@ -102,7 +102,7 @@ def solve(cam, xyz, pixels, prior):
                 break
         mask, error, _, _ = residual(r, t)
         count = int(mask.sum())
-        if count < 30:
+        if count < min_inliers:
             continue
         rmse = float(np.sqrt(np.mean(error[mask]**2)))
         if best is None or (count, -rmse) > (best["inliers"], -best["rmse_px"]):
@@ -232,8 +232,8 @@ def anchor_intervals(frames, anchors):
             yield boundary, hi
 
 
-def localize(directory, work, frames, cam):
-    sfm = work / "incremental_sfm"
+def localize(directory, work, frames, cam, model=None):
+    sfm = model or work / "incremental_sfm"
     observations_by_name, points = observations(sfm / "colmap/sparse/0", cam)
     project = json.loads((work / "images_all.json").read_text())["images"]
     poses = json.loads((sfm / "poses.json").read_text())["poses"]
