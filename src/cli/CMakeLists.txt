@@ -569,6 +569,8 @@ if(Python3_Interpreter_FOUND AND UNIX)
 endif()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME video_track_graph
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_track_graph.py)
   add_test(NAME video_flow
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_flow.py)
   set_tests_properties(video_flow PROPERTIES SKIP_RETURN_CODE 77)

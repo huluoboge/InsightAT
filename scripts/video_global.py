@@ -13,6 +13,7 @@ import numpy as np
 
 from video_flow import Camera
 from video_sfm import save
+from video_track_graph import bridge_candidates, connected_track_pairs
 from video_poses import localize_frames
 from video_submaps import load
 
@@ -33,36 +34,33 @@ def arrays(path):
             .reshape(s["shape"]) for s in header["blobs"]}
 
 
-def bridge_matches(keys, features, groups, cam, neighbors):
-    # Match temporal neighbors that were never present in one extraction.
+def bridge_matches(keys, features, connected_pairs, cam, neighbors):
+    # A shared source window is not evidence that these images share a track.
     def correct(xy):
         return cv2.undistortPoints(xy, cam.k, cam.d, P=cam.k).reshape(-1, 2)
 
     matcher = cv2.BFMatcher()
-    for i, a in enumerate(keys):
-        for b in keys[i+1:i+1+neighbors]:
-            if any(a in g and b in g for g in groups):
-                continue
-            x, u = features[a]
-            y, v = features[b]
-            if min(len(u), len(v)) < 2:
-                continue
-            pairs = [(m.queryIdx, m.trainIdx) for m, n in matcher.knnMatch(u, v, k=2)
-                     if m.distance < .78*n.distance]
-            if len(pairs) < 15:
-                continue
-            first, second = np.array(pairs).T
-            rev = matcher.match(v[second], u)
-            mutual = first == [m.trainIdx for m in rev]
-            if mutual.sum() < 15:
-                continue
-            left, right = x[first[mutual]], y[second[mutual]]
-            _, mask = cv2.findFundamentalMat(correct(left), correct(right), cv2.USAC_MAGSAC,
-                                             1.5, .999, 1000)
-            if mask is None or mask.sum() < 15:
-                continue
-            for l, r in zip(left[mask.ravel()>0], right[mask.ravel()>0]):
-                yield (a, *l.tolist()), (b, *r.tolist())
+    for a, b in bridge_candidates(keys, connected_pairs, neighbors):
+        x, u = features[a]
+        y, v = features[b]
+        if min(len(u), len(v)) < 2:
+            continue
+        pairs = [(m.queryIdx, m.trainIdx) for m, n in matcher.knnMatch(u, v, k=2)
+                 if m.distance < .78*n.distance]
+        if len(pairs) < 15:
+            continue
+        first, second = np.array(pairs).T
+        rev = matcher.match(v[second], u)
+        mutual = first == [m.trainIdx for m in rev]
+        if mutual.sum() < 15:
+            continue
+        left, right = x[first[mutual]], y[second[mutual]]
+        _, mask = cv2.findFundamentalMat(correct(left), correct(right), cv2.USAC_MAGSAC,
+                                         1.5, .999, 1000)
+        if mask is None or mask.sum() < 15:
+            continue
+        for l, r in zip(left[mask.ravel()>0], right[mask.ravel()>0]):
+            yield (a, *l.tolist()), (b, *r.tolist())
 
 
 def collect(parent, work, frames, summary, cam, neighbors):
@@ -129,7 +127,8 @@ def collect(parent, work, frames, summary, cam, neighbors):
             join(obs)
     ids = sorted(set.union(*groups))
     verified = accepted = 0
-    for pair in bridge_matches(ids, features, groups, cam, neighbors):
+    connected = connected_track_pairs(ids, tracks, neighbors)
+    for pair in bridge_matches(ids, features, connected, cam, neighbors):
         verified += 1
         accepted += join(pair)
     if not tracks:
