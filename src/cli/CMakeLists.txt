@@ -576,6 +576,8 @@ if(Python3_Interpreter_FOUND)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_import.py
                    $<TARGET_FILE:isat_sfm>)
   set_tests_properties(rig_import PROPERTIES SKIP_RETURN_CODE 77)
+  add_test(NAME rig_timing COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_timing.py)
+  set_tests_properties(rig_timing PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME video_track_graph
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_track_graph.py)
   add_test(NAME video_flow
