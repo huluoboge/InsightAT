@@ -4,6 +4,8 @@
 
 | 内容 | 位置 |
 |------|------|
+| 视频统一 SfM | [两种初值实测](report/video-global/README.md) · [复现](journal/2026-12-30-video-global.md) |
+| 视频质量检查 | [故障验证](report/video-quality/README.md) · [复现](journal/2026-12-30-video-quality.md) |
 | 重叠子图合并 | [全局轨迹分析](report/video-submaps/README.md) · [复现](journal/2026-12-30-video-submaps.md) |
 | 视频流扩展验证 | [长走廊和尺度异常](report/video-validation/README.md) · [复现](journal/2026-12-30-video-validation.md) |
 | 离线视频流重建 | [视频入口](design/video.md) · [TUM 与 TUM-VI 实测](report/video-flow/README.md) · [复现](journal/2026-12-30-video-flow.md) |

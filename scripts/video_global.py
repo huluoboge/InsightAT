@@ -1,0 +1,300 @@
+"""Reconstruct one fixed-calibration Brown scene from cached video tracks."""
+import argparse
+import io
+import json
+import math
+from pathlib import Path
+import struct
+import subprocess
+import time
+
+import cv2
+import numpy as np
+
+from video_flow import Camera
+from video_sfm import save
+from video_poses import localize_frames
+from video_submaps import load
+
+
+def arrays(path):
+    with path.open("rb") as stream:
+        magic, version, size = struct.unpack("<4sIQ", stream.read(16))
+        if magic != b"ISAT" or version != 1:
+            raise ValueError(f"Unsupported ISAT file: {path}")
+        if size > path.stat().st_size - 16:
+            raise ValueError(f"Truncated ISAT header: {path}")
+        header = json.loads(stream.read(size))
+        stream.seek(-stream.tell() % 8, 1)
+        data = stream.read()
+    types = dict(float32="<f4", uint32="<u4", uint16="<u2", uint8="u1")
+    return {s["name"]: np.frombuffer(data, types[s["dtype"]],
+                                      count=math.prod(s["shape"]), offset=s["offset"])
+            .reshape(s["shape"]) for s in header["blobs"]}
+
+
+def bridge_matches(keys, features, groups, cam, neighbors):
+    # Match temporal neighbors that were never present in one extraction.
+    def correct(xy):
+        return cv2.undistortPoints(xy, cam.k, cam.d, P=cam.k).reshape(-1, 2)
+
+    matcher = cv2.BFMatcher()
+    for i, a in enumerate(keys):
+        for b in keys[i+1:i+1+neighbors]:
+            if any(a in g and b in g for g in groups):
+                continue
+            x, u = features[a]
+            y, v = features[b]
+            if min(len(u), len(v)) < 2:
+                continue
+            pairs = [(m.queryIdx, m.trainIdx) for m, n in matcher.knnMatch(u, v, k=2)
+                     if m.distance < .78*n.distance]
+            if len(pairs) < 15:
+                continue
+            first, second = np.array(pairs).T
+            rev = matcher.match(v[second], u)
+            mutual = first == [m.trainIdx for m in rev]
+            if mutual.sum() < 15:
+                continue
+            left, right = x[first[mutual]], y[second[mutual]]
+            _, mask = cv2.findFundamentalMat(correct(left), correct(right), cv2.USAC_MAGSAC,
+                                             1.5, .999, 1000)
+            if mask is None or mask.sum() < 15:
+                continue
+            for l, r in zip(left[mask.ravel()>0], right[mask.ravel()>0]):
+                yield (a, *l.tolist()), (b, *r.tolist())
+
+
+def collect(parent, work, frames, summary, cam, neighbors):
+    features = {}
+    by_name = {p["path"]: i for i, p in enumerate(frames)}
+    owner, tracks, groups = {}, {}, []
+    conflicts = 0
+
+    def join(obs):
+        nonlocal conflicts
+        hits = {owner[o] for o in obs if o in owner}
+        merged = set(obs)
+        if len(merged) < 2:
+            return False
+        for h in hits:
+            merged.update(tracks[h])
+        if len({o[0] for o in merged}) != len(merged):
+            conflicts += 1
+            return False
+        for h in hits:
+            del tracks[h]
+        idx = len(owner) if not hits else min(hits)
+        tracks[idx] = merged
+        for o in merged:
+            owner[o] = idx
+        return True
+
+    if len(by_name) != len(frames):
+        raise ValueError("Duplicate frame names")
+    calibration = load(work/"camera.json")
+    for start, end, w in [(a, b, work/f"{a}-{b}") for a, b in summary["ranges"]] + [
+            (0, len(frames), parent)]:
+        if load(w/"pipeline_config.json")["effective_camera_document"] != calibration:
+            raise ValueError(f"Calibration mismatch: {w}")
+        rows = load(w/"video/frames.json")["frames"]
+        if [f["path"] for f in rows] != [f["path"] for f in frames[start:end]]:
+            raise ValueError(f"Frame mismatch: {w}")
+        selected = [f for f in rows if f["keyframe"]]
+        keys = [by_name[f["path"]] for f in selected]
+        groups.append(set(keys))
+        d = arrays(w/"tracks/tracks.isat_tracks")
+        for j, (k, row) in enumerate(zip(keys, selected)):
+            data = arrays(w/f"feat/{j}.isat_feat")
+            xy = data["keypoints"][:, :2]
+            mask = d["obs_image_index"] == j
+            measured = np.column_stack((d["obs_u"][mask], d["obs_v"][mask]))
+            if row["image_index"] != j or not np.array_equal(
+                    xy[d["obs_feature_id"][mask]], measured):
+                raise ValueError(f"Inconsistent feature indices: {w}, image {j}")
+            if k not in features and neighbors:
+                features[k] = (xy.copy(), data["descriptors"].astype("f"))
+        # Native SIFT indices are per extraction. Only identical measured
+        # coordinates on the same source frame can join two local tracks.
+        observations = list(zip(np.asarray(keys)[d["obs_image_index"]].tolist(),
+                                d["obs_u"].tolist(), d["obs_v"].tolist()))
+        offsets = d["track_obs_offset"].tolist()
+        if not offsets or offsets[0] or offsets[-1] != len(observations) or any(
+                a > b for a, b in zip(offsets, offsets[1:])):
+            raise ValueError(f"Invalid track offsets: {w}")
+        for first, last in zip(offsets, offsets[1:]):
+            obs = observations[first:last]
+            if len(obs) < 2:
+                continue
+            join(obs)
+    ids = sorted(set.union(*groups))
+    verified = accepted = 0
+    for pair in bridge_matches(ids, features, groups, cam, neighbors):
+        verified += 1
+        accepted += join(pair)
+    if not tracks:
+        raise ValueError("No multi-view tracks")
+    return ids, list(tracks.values()), dict(verified_pairs=verified, compatible_pairs=accepted,
+                                          conflicts=conflicts, tracks=len(tracks))
+
+
+def triangulate(cam, r, c, image, point, uv):
+    ray = np.einsum('nji,nj->ni', r[image], cam.rays(uv))
+    # Minimize squared distance to the observation rays.
+    mat = np.eye(3)-ray[:, :, None]*ray[:, None, :]
+    starts = np.r_[0, np.flatnonzero(np.diff(point))+1]
+    lhs = np.add.reduceat(mat, starts, axis=0)
+    rhs = np.add.reduceat(np.einsum('nij,nj->ni', mat, c[image]), starts, axis=0)
+    xyz = np.linalg.solve(lhs+np.eye(3)*1.e-10, rhs[..., None])[..., 0]
+    return xyz, np.linalg.eigvalsh(lhs)[:, 0]
+
+
+def residual(cam, r, c, xyz, image, point, uv):
+    local = np.einsum('nij,nj->ni', r[image], xyz[point]-c[image])
+    pixels = cv2.projectPoints(local, np.zeros(3), np.zeros(3), cam.k, cam.d)[0][:, 0]
+    return np.where(local[:, 2] > 0, np.linalg.norm(pixels-uv, axis=1), np.inf)
+
+
+def compact(mask, image, point, uv, xyz):
+    valid = mask & (np.bincount(point[mask], minlength=len(xyz))[point] >= 2)
+    ids, new = np.unique(point[valid], return_inverse=True)
+    return image[valid], new, uv[valid], xyz[ids]
+
+
+def validate_support(count, image, point):
+    support = np.bincount(image, minlength=count)
+    if count < 2 or support.min() < 6:
+        raise ValueError(f"Insufficient support at cameras {np.flatnonzero(support < 6)}")
+    # Each track is sorted by camera. Its consecutive edges span that track.
+    edges = np.diff(point) == 0
+    left, right = image[:-1][edges], image[1:][edges]
+    if (left >= right).any():
+        raise ValueError("Repeated or unordered camera in track")
+    parent = list(range(count))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    pairs, votes = np.unique(left*count + right, return_counts=True)
+    # A single shared landmark must not connect otherwise independent maps.
+    for pair in pairs[votes >= 6]:
+        i, j = divmod(int(pair), count)
+        parent[root(i)] = root(j)
+    if len({root(i) for i in range(count)}) != 1:
+        raise ValueError("Disconnected observation graph")
+    adjacent = np.bincount(left[right == left+1], minlength=count-1)
+    return dict(min_support=int(support.min()), min_adjacent=int(adjacent.min()),
+                median_adjacent=float(np.median(adjacent)))
+
+
+def ba(binary, cam, r, c, xyz, image, point, uv, delta):
+    validate_support(len(c), image, point)
+    base = int(np.argmax(np.linalg.norm(c-c[0], axis=1)))
+    data = io.StringIO()
+    print(len(c), len(xyz), len(image), base, delta, file=data)
+    print(cam.k[0, 0], cam.k[1, 1], cam.k[0, 2], cam.k[1, 2], *cam.d,
+          *cam.size[::-1], file=data)
+    np.savetxt(data, np.c_[r.reshape(-1, 9), c], fmt="%.15g")
+    np.savetxt(data, xyz, fmt="%.15g")
+    np.savetxt(data, np.c_[image, point, uv], fmt="%d %d %.10g %.10g")
+    raw = subprocess.check_output([binary], input=data.getvalue().encode())
+    out = np.fromstring(raw.decode(), sep=" ")
+    if not np.isfinite(out).all() or len(out) != 12*len(c)+3*len(xyz):
+        raise ValueError("Invalid BA result")
+    poses = out[:12*len(c)].reshape(-1, 12)
+    return poses[:, :9].reshape(-1, 3, 3), poses[:, 9:], out[12*len(c):].reshape(-1, 3)
+
+
+def localize_scene(parent, work, output, model):
+    frames = load(parent/"video/frames.json")["frames"]
+    cam = Camera(work/"camera.json")
+    source = Path(load(parent/"pipeline_config.json")["input"])
+    keys = model["keys"]
+    image, point, uv = model["image"], model["point"], model["uv"]
+    anchors, obs = {}, {}
+    for i, (k, r, c) in enumerate(zip(keys, model["R"], model["C"])):
+        anchors[k] = dict(image_index=i, R=r.ravel().tolist(), C=c.tolist())
+        idx = np.flatnonzero(image == i)
+        obs[frames[k]["path"]] = point[idx], uv[idx].astype("f")
+    poses = localize_frames(source, frames, cam, obs, model["xyz"], anchors)
+    video = output/"video"
+    video.mkdir(exist_ok=True)
+    save(video/"poses.json", dict(schema_version=1, frames=poses))
+    return poses
+
+
+def run(args):
+    cv2.setNumThreads(6)
+    start = time.perf_counter()
+    cam = Camera(args.work/"camera.json")
+    if cam.fish:
+        raise ValueError("Currently supports Brown only")
+    frames = load(args.work/"video/poses.json")["frames"]
+    summary = load(args.work/"video/summary.json")
+    quality = args.work/"video/quality.json"
+    if quality.exists() and load(quality)["status"] not in ("supported", "warning", "low_confidence"):
+        raise ValueError("Initialization did not produce a global trajectory")
+    if args.neighbors < 0 or summary["status"] != "complete" or summary.get("forward"):
+        raise ValueError("Expected complete, unsplit maps and a nonnegative neighbor count")
+    args.output.mkdir(parents=True, exist_ok=False)
+    keys, tracks, stats = collect(args.parent, args.work, frames, summary, cam, args.neighbors)
+    if any(frames[k]["status"] != "solved" for k in keys):
+        raise ValueError("Missing initial keyframe poses")
+    r = np.array([frames[k]["R"] for k in keys]).reshape(-1, 3, 3)
+    c = np.array([frames[k]["C"] for k in keys])
+    flat = np.array([o for t in tracks for o in sorted(t)])
+    if not all(np.isfinite(x).all() for x in (r, c, flat)):
+        raise ValueError("Invalid initial geometry")
+    image = np.searchsorted(keys, flat[:, 0])
+    point = np.repeat(np.arange(len(tracks)), [len(t) for t in tracks])
+    uv = flat[:, 1:].copy()
+    matched = time.perf_counter()
+    xyz, strength = triangulate(cam, r, c, image, point, uv)
+    err = residual(cam, r, c, xyz, image, point, uv)
+    image, point, uv, xyz = compact((err < 25) & (strength[point] > .00012),
+                                    image, point, uv, xyz)
+    rounds = []
+    for delta, threshold in [(4, 6), (1.5, 3), (1., 3)]:
+        r, c, xyz = ba(args.binary, cam, r, c, xyz, image, point, uv, delta)
+        err = residual(cam, r, c, xyz, image, point, uv)
+        rounds.append(dict(huber_px=delta, cutoff_px=threshold, points=len(xyz),
+                           observations=len(image), median_px=float(np.median(err))))
+        image, point, uv, xyz = compact(err < threshold, image, point, uv, xyz)
+
+    # Discard landmarks that collapsed onto a camera during optimization.
+    distance = np.linalg.norm(xyz[point]-c[image], axis=1)
+    image, point, uv, xyz = compact(distance > .05*np.median(distance), image, point, uv, xyz)
+    support = validate_support(len(keys), image, point)
+    err = residual(cam, r, c, xyz, image, point, uv)
+    model = dict(keys=keys, R=r, C=c, xyz=xyz, image=image, point=point, uv=uv)
+    np.savez(args.output/"model.npz", **model)
+    save(args.output/"camera.json", load(args.work/"camera.json"))
+    with (args.output/"sparse.ply").open("wb") as stream:
+        stream.write(("ply\nformat binary_little_endian 1.0\n"
+                      f"element vertex {len(xyz)}\nproperty float x\nproperty float y\n"
+                      "property float z\nend_header\n").encode())
+        xyz.astype("<f4").tofile(stream)
+    mapped = time.perf_counter()
+    poses = localize_scene(args.parent, args.work, args.output, model)
+    report = dict(schema_version=1, method="global_sfm", neighbors=args.neighbors,
+                  frames=len(frames), solved=sum(p["status"] == "solved" for p in poses),
+                  keyframes=len(keys), matching=stats, rounds=rounds, points=len(xyz),
+                  observations=len(image), support=support, rmse_px=float(np.mean(err**2)**.5),
+                  matching_s=matched-start, mapping_s=mapped-matched,
+                  elapsed_s=time.perf_counter()-start)
+    save(args.output/"video/summary.json", report)
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("parent", type=Path)
+    parser.add_argument("work", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--neighbors", type=int, default=4,
+                        help="Temporal keyframe matching radius (0 uses existing tracks only)")
+    parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1]/"build/isat_video_ba")
+    run(parser.parse_args())

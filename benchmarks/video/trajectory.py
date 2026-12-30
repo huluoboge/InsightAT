@@ -55,7 +55,7 @@ def reference(scene, frames):
     return matches
 
 
-def score(ref, poses, details=None, fit_ids=None):
+def score(ref, poses, details=None, fit_ids=None, timestamps=None):
     ids = sorted(ref.keys() & poses.keys())
     if len(ids) < 3:
         return {"count": len(ids)}
@@ -69,14 +69,48 @@ def score(ref, poses, details=None, fit_ids=None):
     if singular[1] <= 1e-10 * singular[0]:
         raise ValueError("Degenerate trajectory for Sim(3) alignment")
     a = u @ np.diag([1., 1., np.linalg.det(u @ vt)]) @ vt
-    aligned = x @ a * ((x[fit] @ a * y[fit]).sum() / (x[fit]**2).sum())
+    scale = (x[fit] @ a * y[fit]).sum() / (x[fit]**2).sum()
+    aligned = x @ a * scale
     errors = np.linalg.norm(aligned-y, axis=1)*1000
     rel = [ref[k][1].T @ a.T @ np.array(poses[k]["R"]).reshape(3, 3).T for k in ids]
     degrees = np.degrees(np.arccos(np.clip((np.trace(rel, axis1=1, axis2=2)-1)/2, -1, 1)))
     if details is not None:
         details.update({i: (round(mm, 5), round(deg, 6))
                         for i, mm, deg in zip(ids, errors, degrees)})
-    return summary(errors, degrees)
+    result = summary(errors, degrees)
+    if timestamps is not None:
+        result["relative"] = {f"{dt}s": relative_error(ref, poses, timestamps, scale, dt)
+                              for dt in (1, 5)}
+    return result
+
+
+def relative_error(ref, poses, timestamps, scale, dt):
+    """RPE in the first camera frame. Reuse the single global scale for all pairs."""
+    t = np.asarray(timestamps, dtype=float)
+    if not np.isfinite(t).all() or np.any(np.diff(t) <= 0):
+        raise ValueError("RPE requires increasing timestamps in seconds")
+    errors, angles = [], []
+    available = 0
+    for i, j in enumerate(np.searchsorted(t, t+dt)):
+        k = min(len(t)-1, j)
+        if k and abs(t[k-1]-t[i]-dt) < abs(t[k]-t[i]-dt):
+            k -= 1
+        if abs(t[k]-t[i]-dt) > .03 or i not in ref or k not in ref:
+            continue
+        available += 1
+        if i not in poses or k not in poses:
+            continue
+        p, q = poses[i], poses[k]
+        rp, rq = (np.reshape(z["R"], (3, 3)) for z in (p, q))
+        (a, u), (b, v) = ref[i], ref[k]
+        delta = scale*(rp @ np.subtract(q["C"], p["C"])) - u.T @ (b-a)
+        rotation_error = (rp @ rq.T).T @ (u.T @ v)
+        errors.append(np.linalg.norm(delta)*1000)
+        angles.append(np.degrees(np.arccos(np.clip((np.trace(rotation_error)-1)/2, -1, 1))))
+    metrics = summary(np.asarray(errors), np.asarray(angles))
+    if angles:
+        metrics["p95_deg"] = float(np.percentile(angles, 95))
+    return dict(available=available, **metrics)
 
 
 def summary(errors, degrees):
@@ -115,13 +149,24 @@ def endpoints(ref, solved):
 
 
 def evaluate_submaps(scene, work, output=None, endpoint_only=False):
+    quality = work / "video/quality.json"
+    state = json.loads(quality.read_text())["status"] if quality.exists() else "unknown"
+    if state not in ("unknown", "supported", "warning", "low_confidence"):
+        raise ValueError("Latest merge did not produce a global trajectory")
     frames = json.loads((work / "video/poses.json").read_text())["frames"]
     ref = reference(scene, frames)
     solved = {i: p for i, p in enumerate(frames) if p["status"] == "solved"}
     details = {}
-    overall = score(ref, solved, details)
-    report = dict(frames=len(frames), solved=len(solved),
+    overall = score(ref, solved, details, timestamps=[p["timestamp"] for p in frames])
+    report = dict(frames=len(frames), solved=len(solved), geometry_status=state,
                   longest_gap=int(max(np.diff([-1, *solved, len(frames)]))-1))
+    # Partition the already aligned errors, retaining one scale and transform.
+    if any(p.get("source") == "sfm" for p in solved.values()):
+        report["by_source"] = {}
+        for source in ("sfm", "pnp"):
+            samples = [value for i, value in details.items() if solved[i]["source"] == source]
+            mm, degrees = np.asarray(samples).reshape(-1, 2).T
+            report["by_source"][source] = summary(mm, degrees)
     if endpoint_only:
         report["covered_only"] = overall
         report["aligned_on_start"] = endpoints(ref, solved)
@@ -131,11 +176,11 @@ def evaluate_submaps(scene, work, output=None, endpoint_only=False):
         with gzip.open(output, "wt", newline="") as stream:
             writer = csv.writer(stream)
             writer.writerow(["frame", "path", "timestamp_s", "maps", "status",
-                             "position_mm", "rotation_deg"])
+                             "position_mm", "rotation_deg", "source"])
             for i, p in enumerate(frames):
                 writer.writerow([p["frame"], p["path"], p["timestamp"],
                                  " ".join(map(str, p.get("maps", []))), p["status"],
-                                 *details.get(i, ("", ""))])
+                                 *details.get(i, ("", "")), p.get("source", "")])
     return report
 
 
@@ -178,7 +223,7 @@ if __name__ == "__main__":
     parser.add_argument("--per-frame", type=Path, help="Optional .csv.gz diagnostics")
     parser.add_argument("--endpoints", action="store_true",
                         help="Evaluate discontinuous GT and measure end drift after start alignment")
-    parser.add_argument("--submaps", action="store_true", help="Score merged video poses")
+    parser.add_argument("--submaps", action="store_true", help="Score merged or globally adjusted video poses")
     args = parser.parse_args()
     if args.submaps:
         evaluate = evaluate_submaps

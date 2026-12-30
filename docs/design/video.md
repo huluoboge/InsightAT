@@ -68,3 +68,29 @@ python3 scripts/video_submaps.py parent -w maps --length 480 --overlap 160 \
 - `sparse.ply` 是变换后的彩色稀疏点集合，附带 submap 字段。重复地标仍然存在。跨断点两侧共享且归属不明的点丢弃。未生成统一的观测轨迹、全局 BA 或稠密模型。
 
 [实验与误差分析](../report/video-submaps/README.md) · [数据和复现](../journal/2026-12-30-video-submaps.md)
+
+## P0 几何质量检查
+
+`video_submaps.py` 默认输出 `video/quality.json`。先看本次质量状态，再看 `summary.json` 的覆盖率。两者含义独立。只有 supported 表示几何检查没有发现风险，仍不保证真实精度。
+
+|质量状态|处理方式|
+|---|---|
+|supported|可用，仍需按场景评估漂移|
+|warning|检查 flags、nodes 和 constraints 中标记的窗口，尤其是桥边、闭环无法独立验证或补定位的片段|
+|low_confidence|闭环已撤销，时序图重新初始化并求解。可能存在严重累积漂移。若已有全局输出，写入前将其复制到 previous 下单独目录，路径见 previous 字段|
+|disconnected|没有共同尺度。components.json 中的各分量有独立 gauge 和局部位姿，禁止拼接。进程非零退出|
+|pending 或 rejected|本次尚未发布或未通过检测。原目录中的全局文件可能属于之前的运行|
+
+每条完整约束记录全部共享帧的范围、拟合内点占比、优化后的尺度对数残差、朝向残差（度）、以重叠区尺度归一的中心残差及前后半程相对尺度变化。side_speeds 是共同区间中点两侧的中位速度，单位为第一张地图的尺度每秒，无时间戳时按帧号。alternate_paths 为去掉被测边后边不相交的替代路径条数，上限 2。短接缝不提供尺度。节点编号对应 ranges，末尾额外节点为父图。windows 中的 seed_eval_s 从原窗口日志读取，缺失时为 null。
+
+闭环先用不含父图的时序约束预测各个闭环节点的位姿。比例差超过 2 倍、旋转差超过 25° 或中心差超过累计局部路径长度的 20% 时撤销闭环。路径长度包含重叠，阈值是启发式。时序尺度图不连通时，必须有短接缝提供接触证据，仍标记 unverified。优化后严重矛盾或速度突跳可触发一次去闭环重求。缺失独立证据时不能排除重复纹理导致的自洽误配。
+
+`--repair` 在原有增量失败重试之外，允许对本次 run_id 对应的 rejected 局部图复用轨迹重新初始化。仅合并时不新建局部图。详见[故障验证](../report/video-quality/README.md)。
+
+## 统一观测的全局 SfM 实验
+
+`python3 scripts/video_global.py PARENT SUBMAPS OUTPUT` 读取父图的原始图像路径、选帧、特征和轨迹，以及各窗口的选帧、特征和轨迹。SUBMAPS 需要完整初始位姿及原始窗口缓存，目前限固定 Brown 单相机，不支持前向拆分窗口。OUTPUT 须为新目录。使用 `--binary` 指定构建的 isat_video_ba，默认使用仓库 build 目录。
+
+按源帧路径及精确像素坐标合并观测，先对每次提取核验特征索引。不同源帧间仅用已有轨迹或验证过的匹配建轨。同一轨迹出现同帧多坐标时拒绝此次合并。默认对前后 4 个关键帧内未共同提取过的配对补匹配，`--neighbors 0` 可关闭。合并位姿只用于初始化。多视线三角化后，固定首相机，使用相机间距离先验约束尺度，原生 BA 同时优化所有其他关键帧和三维点。光流和 PnP 在新地图上重新定位中间帧。
+
+`model.npz` 中 keys 为源帧序号，R 将世界方向转到相机系，C 为相机中心，xyz 为三维坐标。image、point 分别索引 keys 和 xyz，uv 为原始像素。另存 camera.json、无色 sparse.ply、video/poses.json 和 video/summary.json。尺度为单目任意尺度。支撑不足或按每轨相邻观测至少六票形成的相机图断开时终止。图连通不能保证尺度可靠。该实验仍需独立初始化和留出集验收，详见[两种初值的对照](../report/video-global/README.md)。

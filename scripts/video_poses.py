@@ -242,6 +242,10 @@ def localize(directory, work, frames, cam, model=None):
     for pose in poses:
         name = project[pose["image_index"]]["path"].replace("\\", "/").split("/")[-1]
         anchors[indices[name]] = pose
+    return localize_frames(directory, frames, cam, observations_by_name, points, anchors)
+
+
+def localize_frames(directory, frames, cam, observations_by_name, points, anchors):
     results = [dict(frame=f["frame"], timestamp=f.get("timestamp"), path=f["path"],
                     status="no_anchor", source="none") for f in frames]
     for i, p in anchors.items():

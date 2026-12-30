@@ -3,7 +3,9 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 import json
+import math
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
@@ -15,6 +17,7 @@ import numpy as np
 from video_flow import Camera, flow, timeline
 from video_poses import localize, observations, solve, suggested_ranges, validate_map
 from video_sfm import save
+from video_quality import audit_loop, components, diagnostics
 from video_sim3 import Sim3, fit, optimize, rotation_mean
 
 
@@ -104,23 +107,40 @@ def endpoint_track(parent, frames, camera):
     return track
 
 
-def graph(tracks, loop):
+class DisconnectedGraph(ValueError):
+    def __init__(self, groups, edges):
+        super().__init__(f"Disconnected submaps: {groups}")
+        self.groups = groups
+        self.edges = edges
+
+
+def graph(tracks, loop, quality=None):
+    if quality is None:
+        quality = {}
+    quality.setdefault("loop", dict(decision="disabled"))
+    quality["rejected_pairs"] = []
     edges = []
     for j, right in enumerate(tracks):
         for i in range(j):
             alignment = fit(tracks[i], right)
             if alignment:
                 edges.append((i, j, *alignment))
+            elif len(tracks[i].keys() & right.keys()) >= 12:
+                quality["rejected_pairs"].append([i, j])
     # A previous map may connect the endpoints even when it lost the middle.
     # Use it only to close the graph, never to fill missing frames.
     count = len(tracks)
+    if loop and count == 1:
+        quality["loop"] = dict(decision="disabled", reason="single_map")
     if loop and count > 1:
         links = [fit(loop, track) for track in tracks]
-        if links[0] and links[-1]:
+        quality["loop"] = audit_loop(tracks, edges, links)
+        if quality["loop"]["decision"] != "rollback":
             edges.extend((count, i, *link) for i, link in enumerate(links) if link)
             count += 1
-        else:
-            raise ValueError("Endpoint map does not support both ends")
+    groups = components(count, edges)
+    if len(groups) != 1:
+        raise DisconnectedGraph(groups, edges)
     seams = []
     for j, right in enumerate(tracks):
         for i, left in enumerate(tracks[:j]):
@@ -136,11 +156,37 @@ def graph(tracks, loop):
                                  np.reshape(right[k]["R"], (3, 3)) for k in common])
             t = Sim3(1., rot, x.mean(0)-rot @ y.mean(0))
             seams.append((i, j, t, y.mean(0), 3*step, len(common), .05))
+    if quality["loop"]["decision"] == "unverified":
+        temporal = [e for e in edges if e[0] != len(tracks)]
+        if len(components(len(tracks), temporal+seams)) > 1:
+            quality["loop"].update(decision="rollback", reason="no_temporal_contact")
+            raise DisconnectedGraph(components(len(tracks), temporal), temporal)
     maps = optimize(count, edges, seams)
     for n, m in maps.items():
         if not (np.isfinite(m.scale) and m.scale > 0 and np.isfinite(m.shift).all()
                 and np.isfinite(m.rotation).all()):
             raise ValueError(f"Invalid similarity transform for submap {n}")
+    nodes = [*tracks, loop] if count > len(tracks) else tracks
+    rows = diagnostics(nodes, maps, edges, seams)
+    if len(maps) > len(tracks) and any(
+            row["rotation_deg"] > 25 or row["relative_position"] > 1 or
+            abs(row["log_scale"] or 0) > math.log(2) for row in rows):
+        quality["loop"].update(decision="rollback", reason="post_fit_conflict")
+        quality["discarded_constraints"] = rows
+        return graph(tracks, None, quality)
+    quality["constraints"] = rows
+    flags = {flag for row in rows for flag in row["flags"]}
+    if quality["loop"]["decision"] in ("rollback", "unverified"):
+        flags.add("loop_"+quality["loop"]["decision"])
+    if quality["rejected_pairs"]:
+        flags.add("rejected_overlap")
+    quality["nodes"] = []
+    for i, track in enumerate(tracks):
+        related = [r for r in rows if i in (r["left"], r["right"])]
+        issues = sorted({flag for row in related for flag in row["flags"]})
+        quality["nodes"].append(dict(node=i, solved=len(track), flags=issues,
+                                     constraints=len(related)))
+    quality.update(status="warning" if flags else "supported", flags=sorted(flags))
     return maps, edges, seams
 
 
@@ -237,12 +283,19 @@ def export_cloud(work, folders, maps, tracks):
     return count
 
 
+def needs_retry(result, summary):
+    return (result.get("failed_step") == "incremental_sfm" or
+            (result["status"] == "completed" and summary.get("status") == "rejected" and
+             summary.get("run_id") == result["run_id"]))
+
+
 def retry_forward(folder, source, frames, camera, merge_only):
     """Retry only the failed incremental stage using precomputed calibrated tracks."""
     root = folder / "forward"
     model = root / "incremental_sfm"
     result = load(folder / "result.json")
-    if result.get("failed_step") != "incremental_sfm":
+    summary = folder / "video/summary.json"
+    if not needs_retry(result, load(summary) if summary.exists() else {}):
         raise ValueError(f"Cannot reuse failed preprocessing in {folder}")
     if (model / "poses.json").exists() and not (root / "localized.json").exists():
         if (model / "poses.json").stat().st_mtime_ns < (folder / "result.json").stat().st_mtime_ns:
@@ -327,9 +380,77 @@ def fill_exposure_gaps(source, frames, track, folder, camera, missing):
                     1.5*np.linalg.norm(a-b)):
                 continue
         key = frames[i]["frame"]
+        pose["timestamp"] = frames[i]["timestamp"]
         track[key] = pose
         accepted[key] = dict(inliers=pose["inliers"], rmse_px=pose["rmse_px"])
     return accepted
+
+
+def window_record(folder):
+    root = folder.parent if folder.name == "forward" else folder
+    result = load(root / "result.json")
+    timing = root / "sfm_timing.json"
+    steps = load(timing)["steps"] if timing.exists() else []
+    return dict(window=root.name, run_id=result["run_id"],
+                initialization="forward_retry" if folder.name == "forward" else "standard",
+                seed_eval_s=next((x["elapsed_s"] for x in steps if x["step"] == "seed-eval"), None))
+
+
+def checked_merge(video, frames, tracks, loop, quality):
+    graph_start = time.perf_counter()
+    while True:
+        try:
+            maps, edges, seams = graph(tracks, loop, quality)
+        except DisconnectedGraph as error:
+            quality.pop("constraints", None)
+            groups = []
+            for group in error.groups:
+                ids = [i for i in group if i < len(tracks)]
+                if not ids:
+                    continue
+                local_edges = [(group.index(i), group.index(j), *rest)
+                               for i, j, *rest in error.edges if i in group and j in group]
+                local = optimize(len(group), local_edges)
+                subset = [tracks[i] for i in ids]
+                local_frames = [f for f in frames if any(f["frame"] in t for t in subset)]
+                groups.append(dict(nodes=ids, gauge=ids[0],
+                                   frames=fuse(local_frames, subset, local)))
+            save(video / "components.json", dict(schema_version=1, components=groups))
+            quality.update(status="disconnected", components=[g["nodes"] for g in groups])
+            save(video / "quality.json", quality)
+            raise
+        poses = fuse(frames, tracks, maps)
+        discontinuity = jump(frames, {p["frame"]: p for p in poses if "C" in p})
+        if discontinuity is None:
+            break
+        if loop and len(maps) > len(tracks):
+            quality["loop"] = dict(decision="rollback", reason="post_merge_jump",
+                                   frame=discontinuity)
+            loop = None
+            continue
+        quality.update(status="rejected", discontinuity=discontinuity)
+        save(video / "quality.json", quality)
+        raise ValueError(f"Unresolved global discontinuity at {discontinuity}")
+    quality["graph_s"] = time.perf_counter()-graph_start
+    return maps, edges, seams, poses
+
+
+def preserve_previous(work, quality, previous_quality):
+    """Keep the last published solution when replacing it with an open-chain fallback."""
+    if quality["loop"]["decision"] != "rollback":
+        return
+    quality["status"] = "low_confidence"
+    video = work / "video"
+    if not (video / "poses.json").exists() or not (video / "summary.json").exists():
+        return
+    backup = work / "previous" / str(time.time_ns())
+    backup.mkdir(parents=True)
+    for path in (video / "poses.json", video / "summary.json", work / "sparse.ply"):
+        if path.exists():
+            shutil.copy2(path, backup / path.name)
+    if previous_quality:
+        save(backup / "quality.json", previous_quality)
+    quality["previous"] = str(backup.relative_to(work))
 
 
 def run(args):
@@ -355,6 +476,11 @@ def run(args):
     if not camera.exists():
         save(camera, config["camera_document"])
     ranges = list(windows(len(frames), args.length, args.overlap))
+    video = work / "video"
+    video.mkdir(exist_ok=True)
+    prior = video / "quality.json"
+    previous_quality = load(prior) if prior.exists() else None
+    save(prior, dict(status="pending", ranges=ranges))
 
     def build(bounds, parallax=args.parallax):
         a, b = bounds
@@ -380,7 +506,11 @@ def run(args):
                 any(p[k] != f[k] for k in ("frame", "path", "timestamp"))
                 for p, f in zip(manifest, frames[a:b])):
             raise ValueError(f"Cached segment timeline mismatch in {folder}")
-        if load(folder / "result.json")["status"] == "failed" and args.repair:
+        result = load(folder / "result.json")
+        summary = folder / "video/summary.json"
+        if needs_retry(result, load(summary) if summary.exists() else {}):
+            if not args.repair:
+                raise ValueError(f"Failed or rejected map in {folder}. Try --repair")
             folder, track = retry_forward(folder, source, manifest, camera, args.merge_only)
         else:
             track = read_track(folder, frames[a:b])
@@ -451,19 +581,29 @@ def run(args):
                     break
     ordered = sorted(zip(ranges, folders, tracks))
     ranges, folders, tracks = zip(*ordered)
-    loop = endpoint_track(parent, frames, camera) if args.close_loop else None
-    maps, edges, seams = graph(tracks, loop)
-    poses = fuse(frames, tracks, maps)
-    discontinuity = jump(frames, {p["frame"]: p for p in poses if "C" in p})
-    if discontinuity is not None:
-        raise ValueError(f"Unresolved global discontinuity at {discontinuity}")
+    quality = dict(ranges=ranges, windows=[window_record(folder) for folder in folders],
+                   source=dict(parent=parent.name, run_id=load(parent / "result.json")["run_id"],
+                               parent_poses=(parent / "video/poses.json").exists(),
+                               close_loop=args.close_loop))
+    loop = None
+    if args.close_loop:
+        try:
+            loop = endpoint_track(parent, frames, camera)
+        except ValueError as error:
+            quality["loop"] = dict(decision="rollback", reason=str(error))
+        if not loop:
+            quality.setdefault("loop", dict(decision="rollback", reason="empty_parent"))
+    maps, edges, seams, poses = checked_merge(video, frames, tracks, loop, quality)
+    if replacements or recovered or repairs or any(f.name == "forward" for f in folders):
+        quality["status"] = "warning"
+        quality["flags"].append("recovery_used")
+    preserve_previous(work, quality, previous_quality)
     points = export_cloud(work, folders, maps, tracks)
-    video = work / "video"
-    video.mkdir(exist_ok=True)
     solved = sum(p["status"] == "solved" for p in poses)
     summary = dict(status="complete" if solved == len(frames) else "partial",
                    input_frames=len(frames), solved=solved, points=points,
-                   ranges=ranges, repairs=repairs, gaps=gaps(frames, tracks), parent_loop=args.close_loop,
+                   ranges=ranges, repairs=repairs, gaps=gaps(frames, tracks),
+                   parent_loop=len(maps) > len(tracks), geometry_status=quality["status"],
                    replacements=replacements, exposure_recovery=recovered,
                    forward=[i for i, f in enumerate(folders) if f.name == "forward"],
                    seams=[[i, j, n] for i, j, _, _, _, n, _ in seams],
@@ -474,6 +614,7 @@ def run(args):
                    elapsed_s=time.perf_counter()-start)
     save(video / "poses.json", dict(schema_version=1, frames=poses))
     save(video / "summary.json", summary)
+    save(video / "quality.json", quality)
     print(json.dumps({k: v for k, v in summary.items() if k not in ("transforms", "edges")}))
 
 

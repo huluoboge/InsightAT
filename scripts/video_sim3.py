@@ -62,6 +62,14 @@ def fit_shared(left, right, shared):
     q = a.transpose(0, 2, 1) @ b
     if not all(np.isfinite(v).all() for v in (x, y, q)):
         return None
+    # Absolute distances have arbitrary monocular scale. Judge baseline
+    # relative to each map's own extent and floating point resolution.
+    for track, overlap in ((left, x), (right, y)):
+        full = np.array([v["C"] for v in track.values()])
+        extent = np.linalg.norm(np.ptp(full, axis=0))
+        noise = 64*np.spacing(np.max(np.abs(full)))
+        if np.linalg.norm(np.ptp(overlap, axis=0)) <= max(1.e-4*extent, noise):
+            return None
     rot = rotation_mean([np.median(q, axis=0)])
     angular = np.linalg.norm(q-rot, axis=(1, 2)) < .12
     if angular.sum() < max(12, .6*len(x)):

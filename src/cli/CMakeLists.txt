@@ -359,6 +359,11 @@ add_dependencies(isat_incremental_sfm incremental_build_version)
 target_include_directories(isat_incremental_sfm PRIVATE "${incremental_version_dir}")
 set_property(TARGET isat_incremental_sfm PROPERTY FOLDER InsightAT/CLI)
 
+add_executable(isat_video_ba isat_video_ba.cpp)
+target_link_libraries(isat_video_ba PRIVATE sfm_module InsightATAlgorithm glog::glog)
+target_include_directories(isat_video_ba PRIVATE ${CMAKE_SOURCE_DIR}/src)
+set_property(TARGET isat_video_ba PROPERTY FOLDER InsightAT/CLI)
+
 # isat_ba_replay - Replay a serialized Ceres BA problem
 add_executable(isat_ba_replay isat_ba_replay.cpp)
 target_link_libraries(isat_ba_replay
@@ -570,4 +575,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME video_submaps
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_submaps.py)
   set_tests_properties(video_submaps PROPERTIES SKIP_RETURN_CODE 77)
+  add_test(NAME video_global
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_global.py
+                   $<TARGET_FILE:isat_video_ba>)
+  set_tests_properties(video_global PROPERTIES SKIP_RETURN_CODE 77)
 endif()

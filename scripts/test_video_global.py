@@ -1,0 +1,63 @@
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+try:
+    import cv2
+    import numpy as np
+except ImportError:
+    raise SystemExit(77)
+
+from video_global import ba, compact, residual, triangulate, validate_support
+from video_flow import Camera
+
+
+class GlobalTest(unittest.TestCase):
+    def test_geometry(self):
+        cam = Camera(dict(cameras=[dict(width=640, height=480, fx=510, fy=520, cx=320,
+                                       cy=240, camera_model="brown",
+                                       distortion=dict(k1=.04, p1=-.006, p2=.01))]))
+        rng = np.random.default_rng(9)
+        xyz = rng.uniform([-1, -.8, 3], [1, .8, 6], size=(80, 3))
+        r = np.array([cv2.Rodrigues(np.array([0., a, 0.]))[0] for a in (0., .06, .13)])
+        c = np.array([[0., 0., 0.], [.35, .12, 0], [.75, 0., .05]])
+        image = np.tile(np.arange(3), len(xyz))
+        point = np.repeat(np.arange(len(xyz)), 3)
+        uv = np.stack([cv2.projectPoints(xyz, rot, -rot@cen, cam.k, cam.d)[0][:, 0]
+                       for rot, cen in zip(r, c)], axis=1).reshape(-1, 2)
+        initial, strength = triangulate(cam, r, c, image, point, uv)
+        np.testing.assert_allclose(initial, xyz, atol=1e-5)
+        self.assertGreater(strength.min(), .00012)
+        perturbed = c.copy()
+        perturbed[1, 2] += .04
+        rot, cen, pts = ba(binary, cam, r, perturbed, initial, image, point, uv, 2)
+        np.testing.assert_allclose(cen, c, atol=1e-4)
+        np.testing.assert_allclose(rot[0], r[0], atol=1e-10)
+        self.assertLess(residual(cam, rot, cen, pts, image, point, uv).max(), .001)
+
+    def test_reject_disconnected(self):
+        with self.assertRaisesRegex(ValueError, "Disconnected"):
+            validate_support(4, np.tile([0, 1, 2, 3], 6), np.repeat(np.arange(12), 2))
+        with self.assertRaisesRegex(ValueError, "Disconnected"):
+            validate_support(4, np.r_[np.tile([0, 1, 2, 3], 6), 1, 2],
+                             np.repeat(np.arange(13), 2))
+        with self.assertRaisesRegex(ValueError, "Repeated"):
+            validate_support(2, np.tile([0, 0, 1], 6), np.repeat(np.arange(6), 3))
+
+    def test_drop_singleton(self):
+        image, point, _, xyz = compact(np.array([True, False, True, True]),
+                                       np.array([0, 1, 0, 1]), np.array([0, 0, 1, 1]),
+                                       np.zeros((4, 2)), np.eye(2, 3))
+        np.testing.assert_array_equal(image, [0, 1])
+        np.testing.assert_array_equal(point, [0, 0])
+        np.testing.assert_array_equal(xyz, [[0, 1, 0]])
+
+    def test_invalid_baseline(self):
+        result = subprocess.run([binary], input=b"2 10 20 0 4\n")
+        self.assertEqual(result.returncode, 1)
+
+
+if __name__ == "__main__":
+    binary = Path(sys.argv.pop(1)) if len(sys.argv) > 1 else Path("build/isat_video_ba")
+    unittest.main()
