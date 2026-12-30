@@ -24,6 +24,7 @@
 | 已知内参重建流程评审修复 | [`report/calibrated-sfm-review-fixes/`](report/calibrated-sfm-review-fixes/README.md) |
 | 已知内参重建流程独立复审 | [`report/calibrated-sfm-review-fixes/rereview.md`](report/calibrated-sfm-review-fixes/rereview.md) |
 | 混合针孔与鱼眼相机重建质量分析 | [`report/mixed-camera-quality/`](report/mixed-camera-quality/README.md)；[全部实验数据](report/mixed-camera-quality/experiment-data.md) |
+| 公开数据集精度文献 | [`report/dataset-accuracy-literature.md`](report/dataset-accuracy-literature.md) |
 | 重建策略与已知内参输入 | [`design/pipeline-strategies.md`](design/pipeline-strategies.md) |
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
