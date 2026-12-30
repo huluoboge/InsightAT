@@ -191,6 +191,100 @@ def validate_support(count, image, point):
                 median_adjacent=float(np.median(adjacent)))
 
 
+def similarity_align(src, dst):
+    if len(src) < 3:
+        raise ValueError("Not enough cameras for similarity alignment")
+    x, y = src-src.mean(0), dst-dst.mean(0)
+    u, singular, vt = np.linalg.svd(x.T @ y)
+    if singular[1] <= 1e-10 * singular[0]:
+        raise ValueError("Degenerate window for similarity alignment")
+    rotation = u @ np.diag([1., 1., np.linalg.det(u @ vt)]) @ vt
+    scale = float((x @ rotation * y).sum() / (x * x).sum())
+    if not scale > 0:
+        raise ValueError("Invalid window scale")
+    aligned = x @ rotation * scale + dst.mean(0)
+    error = float(np.sqrt(np.mean(np.sum((aligned-dst)**2, axis=1))))
+    diameter = float(np.linalg.norm(dst.max(0)-dst.min(0)))
+    translation = dst.mean(0) - scale * (src.mean(0) @ rotation)
+    return rotation, scale, translation, error / max(diameter, 1e-9)
+
+
+def orthonormal(rotation):
+    u, _, vt = np.linalg.svd(rotation)
+    rotation = u @ vt
+    if np.linalg.det(rotation) < 0:
+        u = u.copy()
+        u[:, -1] *= -1
+        rotation = u @ vt
+    return rotation
+
+
+def window_residual(cam, keys, image, point, uv, r, c, start, end):
+    inside = np.array([start <= key < end for key in keys])
+    starts = np.r_[0, np.flatnonzero(np.diff(point))+1, len(point)]
+    keep = np.zeros(len(point), dtype=bool)
+    for first, last in zip(starts[:-1], starts[1:]):
+        keep[first:last] = inside[image[first:last]].all()
+    if keep.sum() < 2:
+        return np.inf
+    local_image, local_point, local_uv = image[keep], point[keep], uv[keep]
+    _, mapped = np.unique(local_point, return_inverse=True)
+    xyz, _ = triangulate(cam, r, c, local_image, mapped, local_uv)
+    error = residual(cam, r, c, xyz, local_image, mapped, local_uv)
+    usable = np.isfinite(error) & (error < 25)
+    return float(np.median(error[usable])) if usable.any() else np.inf
+
+
+def restore_stable_windows(work, summary, keys, cam, image, point, uv, r0, c0, r, c):
+    # A fully registered window can already fit its own observations. If global BA
+    # changes that window's shape without improving the same fit, put the initial
+    # window poses back before the map is optimized again.
+    restored = []
+    for start, end in summary["ranges"]:
+        path = work/f"{start}-{end}/video/summary.json"
+        if not path.exists():
+            continue
+        window = load(path)
+        if window.get("status") != "complete" or window.get("registered") != window.get("keyframes"):
+            continue
+        ids = [i for i, key in enumerate(keys) if start <= key < end]
+        if len(ids) < 3:
+            continue
+        try:
+            rotation, scale, translation, shape = similarity_align(c0[ids], c[ids])
+        except ValueError:
+            continue
+        before = window_residual(cam, keys, image, point, uv, r0, c0, start, end)
+        after = window_residual(cam, keys, image, point, uv, r, c, start, end)
+        gain = (before-after)/before if np.isfinite(before) and before > 0 else 0.
+        if shape <= .03 or gain >= .05:
+            continue
+        for i in ids:
+            c[i] = scale * (c0[i] @ rotation) + translation
+            r[i] = orthonormal(r0[i] @ rotation)
+        restored.append([start, end, shape, gain])
+    return restored
+
+
+def refine(binary, cam, r, c, image, point, uv):
+    xyz, strength = triangulate(cam, r, c, image, point, uv)
+    err = residual(cam, r, c, xyz, image, point, uv)
+    image, point, uv, xyz = compact((err < 25) & (strength[point] > .00012),
+                                    image, point, uv, xyz)
+    rounds = []
+    for delta, threshold in [(4, 6), (1.5, 3), (1., 3)]:
+        r, c, xyz = ba(binary, cam, r, c, xyz, image, point, uv, delta)
+        err = residual(cam, r, c, xyz, image, point, uv)
+        rounds.append(dict(huber_px=delta, cutoff_px=threshold, points=len(xyz),
+                           observations=len(image), median_px=float(np.median(err))))
+        image, point, uv, xyz = compact(err < threshold, image, point, uv, xyz)
+    # Discard landmarks that collapsed onto a camera during optimization.
+    distance = np.linalg.norm(xyz[point]-c[image], axis=1)
+    image, point, uv, xyz = compact(distance > .05*np.median(distance), image, point, uv, xyz)
+    validate_support(len(c), image, point)
+    return r, c, xyz, image, point, uv, rounds
+
+
 def ba(binary, cam, r, c, xyz, image, point, uv, delta):
     validate_support(len(c), image, point)
     base = int(np.argmax(np.linalg.norm(c-c[0], axis=1)))
@@ -253,21 +347,17 @@ def run(args):
     point = np.repeat(np.arange(len(tracks)), [len(t) for t in tracks])
     uv = flat[:, 1:].copy()
     matched = time.perf_counter()
-    xyz, strength = triangulate(cam, r, c, image, point, uv)
-    err = residual(cam, r, c, xyz, image, point, uv)
-    image, point, uv, xyz = compact((err < 25) & (strength[point] > .00012),
-                                    image, point, uv, xyz)
-    rounds = []
-    for delta, threshold in [(4, 6), (1.5, 3), (1., 3)]:
-        r, c, xyz = ba(args.binary, cam, r, c, xyz, image, point, uv, delta)
-        err = residual(cam, r, c, xyz, image, point, uv)
-        rounds.append(dict(huber_px=delta, cutoff_px=threshold, points=len(xyz),
-                           observations=len(image), median_px=float(np.median(err))))
-        image, point, uv, xyz = compact(err < threshold, image, point, uv, xyz)
-
-    # Discard landmarks that collapsed onto a camera during optimization.
-    distance = np.linalg.norm(xyz[point]-c[image], axis=1)
-    image, point, uv, xyz = compact(distance > .05*np.median(distance), image, point, uv, xyz)
+    initial_r, initial_c = r.copy(), c.copy()
+    r, c, xyz, image_ba, point_ba, uv_ba, rounds = refine(
+        args.binary, cam, r, c, image, point, uv)
+    restored = restore_stable_windows(args.work, summary, keys, cam, image, point, uv,
+                                      initial_r, initial_c, r, c)
+    # Points were triangulated from the window initialization. After the cameras
+    # move, rebuild them and repeat the same gated BA rounds.
+    r, c, xyz, image_ba, point_ba, uv_ba, refined = refine(
+        args.binary, cam, r, c, image, point, uv)
+    rounds.extend(refined)
+    image, point, uv = image_ba, point_ba, uv_ba
     support = validate_support(len(keys), image, point)
     err = residual(cam, r, c, xyz, image, point, uv)
     model = dict(keys=keys, R=r, C=c, xyz=xyz, image=image, point=point, uv=uv)
@@ -282,8 +372,9 @@ def run(args):
     poses = localize_scene(args.parent, args.work, args.output, model)
     report = dict(schema_version=1, method="global_sfm", neighbors=args.neighbors,
                   frames=len(frames), solved=sum(p["status"] == "solved" for p in poses),
-                  keyframes=len(keys), matching=stats, rounds=rounds, points=len(xyz),
-                  observations=len(image), support=support, rmse_px=float(np.mean(err**2)**.5),
+                  keyframes=len(keys), matching=stats, rounds=rounds, restored=restored,
+                  points=len(xyz), observations=len(image), support=support,
+                  rmse_px=float(np.mean(err**2)**.5),
                   matching_s=matched-start, mapping_s=mapped-matched,
                   elapsed_s=time.perf_counter()-start)
     save(args.output/"video/summary.json", report)

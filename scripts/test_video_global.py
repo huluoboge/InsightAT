@@ -9,7 +9,8 @@ try:
 except ImportError:
     raise SystemExit(77)
 
-from video_global import ba, compact, residual, triangulate, validate_support
+from video_global import (ba, compact, residual, similarity_align, triangulate,
+                          validate_support)
 from video_flow import Camera
 
 
@@ -52,6 +53,15 @@ class GlobalTest(unittest.TestCase):
         np.testing.assert_array_equal(image, [0, 1])
         np.testing.assert_array_equal(point, [0, 0])
         np.testing.assert_array_equal(xyz, [[0, 1, 0]])
+
+    def test_similarity_align(self):
+        src = np.array([[0., 0., 0.], [1., 0., 0.], [0., 2., 0.], [0., 0., 3.]])
+        rotation = cv2.Rodrigues(np.array([0.2, -0.1, 0.3]))[0]
+        dst = 1.7 * (src @ rotation) + np.array([0.4, -0.2, 0.8])
+        fitted, scale, translation, error = similarity_align(src, dst)
+        np.testing.assert_allclose(scale, 1.7, atol=1e-9)
+        np.testing.assert_allclose(src @ fitted * scale + translation, dst, atol=1e-9)
+        self.assertLess(error, 1e-9)
 
     def test_invalid_baseline(self):
         result = subprocess.run([binary], input=b"2 10 20 0 4\n")
