@@ -2,7 +2,7 @@
 
 | 报告 | 内容 |
 |---|---|
-| [视频统一 SfM](video-global/README.md) | 同名观测、全局 BA 与 fr1_room 两种初值验证 |
+| [视频统一 SfM](video-global/README.md) | 同名观测、全局 BA 与 fr1_room 两种初值验证。暂停后的保留结果和复现见[精度实验交接](../journal/2026-12-30-video-accuracy-handoff.md) |
 | [视频几何质量与故障验证](video-quality/README.md) | 错误闭环回退、独立分量与相对误差 |
 | [视频 Sim(3) 子图合并](video-submaps/README.md) | fr1_room 和 corridor1 的连续重建、失败诊断与真值范围 |
 | [视频流扩展验证](video-validation/README.md) | fr1_desk、fr1_room、room4、corridor1 和尺度异常处理 |
