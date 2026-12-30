@@ -1,4 +1,7 @@
-"""Decode a calibrated video into an ordered isat_sfm --video directory."""
+"""Decode a calibrated video into an ordered isat_sfm --video directory.
+
+Display rotation metadata is ignored. Calibrate against the stored pixel orientation.
+"""
 import argparse
 import json
 import shutil
@@ -24,7 +27,8 @@ def decode(source, target, calibration):
     frames = []
     for i, frame in enumerate(info["frames"]):
         if any(frame[k] != camera[k] for k in ("width", "height")):
-            raise ValueError(f"frame {i} resolution differs from calibration")
+            raise ValueError(f"frame {i} stored resolution differs from calibration "
+                             "(display rotation ignored)")
         timestamp = float(int(frame["best_effort_timestamp"]) * time_base)
         if frames and timestamp <= frames[-1]["timestamp"]:
             raise ValueError(f"non-increasing presentation time at frame {i}")
@@ -50,7 +54,7 @@ if __name__ == "__main__":
     parser.add_argument("target", type=Path)
     parser.add_argument("--camera", required=True, type=Path)
     args = parser.parse_args()
-    print("Use fixed zoom and disabled stabilization. Rolling shutter is not modeled.",
+    print("Use fixed zoom and disabled stabilization. Display rotation is ignored.",
           file=sys.stderr)
     try:
         decode(args.source, args.target, args.camera)

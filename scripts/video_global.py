@@ -467,6 +467,8 @@ if __name__ == "__main__":
     parser.add_argument("--serial-ba", action="store_true",
                         help="Use one Ceres thread for repeatable numerical comparisons")
     parser.add_argument("--readout-ms", type=float, default=0.,
-                        help="Signed full-frame readout in ms (positive top to bottom, Brown or fisheye)")
+                        help="Full-frame readout in ms for Brown or fisheye. "
+                             "Stored rows define direction (+ down, - up). "
+                             "Display rotation does not change the sign.")
     parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1]/"build/isat_video_ba")
     run(parser.parse_args())
