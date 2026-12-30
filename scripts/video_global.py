@@ -13,7 +13,7 @@ import numpy as np
 
 from video_flow import Camera
 from video_sfm import save
-from video_track_graph import bridge_candidates, connected_track_pairs
+from video_track_graph import bridge_candidates, connected_track_pairs, shared_window_pairs
 from video_poses import localize_frames
 from video_submaps import load
 
@@ -34,13 +34,14 @@ def arrays(path):
             .reshape(s["shape"]) for s in header["blobs"]}
 
 
-def bridge_matches(keys, features, connected_pairs, cam, neighbors):
-    # A shared source window is not evidence that these images share a track.
+def bridge_matches(keys, features, connected_pairs, shared_pairs, cam, neighbors):
+    # Cross-window tracks join only on identical pixels, so those pairs are rematched.
+    # Same-window pairs are rematched only when no verified track already connects them.
     def correct(xy):
         return cv2.undistortPoints(xy, cam.k, cam.d, P=cam.k).reshape(-1, 2)
 
     matcher = cv2.BFMatcher()
-    for a, b in bridge_candidates(keys, connected_pairs, neighbors):
+    for a, b in bridge_candidates(keys, connected_pairs, neighbors, shared_pairs):
         x, u = features[a]
         y, v = features[b]
         if min(len(u), len(v)) < 2:
@@ -128,7 +129,8 @@ def collect(parent, work, frames, summary, cam, neighbors):
     ids = sorted(set.union(*groups))
     verified = accepted = 0
     connected = connected_track_pairs(ids, tracks, neighbors)
-    for pair in bridge_matches(ids, features, connected, cam, neighbors):
+    shared = shared_window_pairs(ids, groups, neighbors)
+    for pair in bridge_matches(ids, features, connected, shared, cam, neighbors):
         verified += 1
         accepted += join(pair)
     if not tracks:
