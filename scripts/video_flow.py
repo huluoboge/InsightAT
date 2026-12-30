@@ -44,9 +44,19 @@ class Camera:
         return ((x >= 4) & (x < w-4) & (y >= 4) & (y < h-4) &
                 (self.mask[y.clip(0, h-1), x.clip(0, w-1)] != 0))
 
+    def project_local(self, local):
+        """Project camera-frame points and return rotation/translation Jacobians."""
+        if self.fish:
+            xy, jac = cv2.fisheye.projectPoints(
+                np.ascontiguousarray(local, dtype=float).reshape(-1, 1, 3),
+                np.zeros(3), np.zeros(3), self.k, self.d)
+            return xy[:, 0], jac[:, 8:14]
+        xy, jac = cv2.projectPoints(local, np.zeros(3), np.zeros(3), self.k, self.d)
+        return xy[:, 0], jac[:, :6]
+
     def rays(self, pts):
         undistort = cv2.fisheye.undistortPoints if self.fish else cv2.undistortPoints
-        xy = undistort(np.asarray(pts, float).reshape(-1, 1, 2), self.k, self.d).reshape(-1, 2)
+        xy = undistort(np.ascontiguousarray(pts, float).reshape(-1, 1, 2), self.k, self.d).reshape(-1, 2)
         xyz = np.column_stack((xy, np.ones(len(xy))))
         return xyz / np.linalg.norm(xyz, axis=1)[:, None]
 

@@ -1,4 +1,4 @@
-"""First-order rolling shutter compensation for fixed Brown video cameras."""
+"""First-order rolling shutter compensation for fixed Brown and OpenCV fisheye cameras."""
 import cv2
 import numpy as np
 
@@ -7,8 +7,8 @@ class Readout:
     @staticmethod
     def validate(cam, seconds, times):
         times = np.asarray(times, float)
-        if cam.fish or not np.isfinite(seconds):
-            raise ValueError("Readout compensation requires a Brown camera and finite duration")
+        if not np.isfinite(seconds):
+            raise ValueError("Readout compensation requires a finite duration")
         if not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
             raise ValueError("Readout compensation requires increasing timestamps in seconds")
         return times
@@ -38,11 +38,24 @@ class Readout:
 
     def correct(self, uv, distance, omega, velocity):
         # R maps world to camera. Subtract row motion to recover the mid-row ray.
+        if not self.seconds or not len(uv):
+            return np.asarray(uv, float).copy()
         rays = self.cam.rays(uv)
         dt = (uv[:, 1]/self.cam.size[0]-.5)*self.seconds
         motion = np.cross(omega, rays) - velocity/distance[:, None]
         mid = rays - motion*dt[:, None]
-        return cv2.projectPoints(mid, np.zeros(3), np.zeros(3), self.cam.k, self.cam.d)[0][:, 0]
+        corrected, _ = self.cam.project_local(mid)
+        if self.cam.fish:
+            # OpenCV can clamp or return a sentinel outside the inverse domain.
+            # Never let a back-facing direction fold onto the other image side.
+            original, _ = self.cam.project_local(rays)
+            invalid = ((mid[:, 2] <= 0) | (np.linalg.norm(original-uv, axis=1) > 1e-3))
+            # BA unprojects corrected pixels again. Check that inverse too,
+            # including rays very close to the edge of the forward hemisphere.
+            unit = mid/np.maximum(np.linalg.norm(mid, axis=1, keepdims=True), 1e-12)
+            inverse_error = np.linalg.norm(self.cam.rays(corrected)-unit, axis=1)
+            corrected[invalid | ~np.isfinite(inverse_error) | (inverse_error > 1e-5)] = np.nan
+        return corrected
 
     def landmarks(self, uv, xyz, image, point):
         distance = np.linalg.norm(xyz[point]-self.centers[image], axis=1)
@@ -89,13 +102,20 @@ def estimate_readout(motion, views, r, c, xyz, image, point, raw):
     """Fit a shared readout from image evidence, keeping the supplied sign."""
     cam = motion.cam
     local = np.einsum("nij,nj->ni", r[image], xyz[point]-c[image])
-    projected, jac = cv2.projectPoints(local, np.zeros(3), np.zeros(3), cam.k, cam.d)
+    projected, jac = cam.project_local(local)
     # Approximate the derivative w.r.t. a multiplier on the initial readout.
     shift = motion.landmarks(raw, xyz, views, point)-raw
-    residual = projected[:, 0]-raw-shift
-    weight = np.maximum(1., np.linalg.norm(residual, axis=1))**-.5
+    valid = np.isfinite(shift).all(axis=1)
+    if not valid.any():
+        return motion.seconds, dict(seed_ms=motion.seconds*1000, status="unobservable")
+    residual = (projected-raw-shift)[valid]
+    image, point, shift = image[valid], point[valid], shift[valid]
+    # Fisheye inputs here are already gated by BA. Weighting by the seed
+    # residual would suppress high-motion rows when the time seed is wrong.
+    weight = (np.ones(len(residual)) if cam.fish else
+              np.maximum(1., np.linalg.norm(residual, axis=1))**-.5)
     columns = np.stack((residual, shift), axis=-1)*weight[:, None, None]
-    jac = jac[:, :6].reshape(-1, 2, 6)
+    jac = jac.reshape(-1, 2, 6)[valid]
     camera = _projector(jac, image, weight)
     landmark = _projector(jac[:, :, 3:] @ r[image], point, weight)
     # Alternating projections approximate elimination of both nuisance blocks
@@ -107,11 +127,10 @@ def estimate_readout(motion, views, r, c, xyz, image, point, raw):
     info = dict(seed_ms=motion.seconds*1000)
     if not np.isfinite(energy) or energy <= 1e-12:
         return motion.seconds, dict(info, status="unobservable")
-    info["signal_px"] = float(np.sqrt(energy/len(raw)))
+    info["signal_px"] = float(np.sqrt(energy/len(shift)))
     change = float(np.sum(error*direction)/energy)
     seconds = motion.seconds*(1+change)
-    if not np.isfinite(seconds) or seconds*motion.seconds <= 0 or abs(seconds) > np.median(
-            np.diff(motion.times)):
+    if not np.isfinite(seconds) or abs(seconds) > np.median(np.diff(motion.times)):
         return motion.seconds, dict(info, status="outside_frame")
     # Cluster residual scores by view. Retain a one-pixel noise floor so
     # near-static noiseless samples cannot imply arbitrarily high precision.
@@ -119,6 +138,10 @@ def estimate_readout(motion, views, r, c, xyz, image, point, raw):
     uncertainty = max(float(np.linalg.norm(np.bincount(image, weights=scores))/energy),
                       float(1/np.sqrt(energy)))
     info.update(candidate_ms=seconds*1000, uncertainty_ms=abs(motion.seconds)*uncertainty*1000)
+    if cam.fish and abs(change) > 3*uncertainty and abs(1+change) <= 3*uncertainty:
+        return 0., dict(info, status="zero_compatible")
+    if seconds*motion.seconds <= 0:
+        return motion.seconds, dict(info, status="outside_frame")
     if abs(change) <= 3*uncertainty:
         return motion.seconds, dict(info, status="weak_update")
     return seconds, dict(info, status="accepted")

@@ -51,6 +51,11 @@ def solve(cam, xyz, pixels, prior, min_inliers=30):
         return dict(status="too_few_tracks", tracks=len(xyz))
     xyz = np.asarray(xyz, float)
     pixels = np.asarray(pixels, float)
+    valid = np.isfinite(pixels).all(axis=1)
+    if not valid.all():
+        xyz, pixels = xyz[valid], pixels[valid]
+        if len(xyz) < min_inliers:
+            return dict(status="too_few_tracks", tracks=len(xyz))
     rays = cam.rays(pixels)
     uv = np.ascontiguousarray(rays[:, :2] / rays[:, 2:])
     candidates = []

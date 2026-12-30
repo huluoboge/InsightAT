@@ -156,11 +156,7 @@ def triangulate(cam, r, c, image, point, uv):
 
 def residual(cam, r, c, xyz, image, point, uv):
     local = np.einsum('nij,nj->ni', r[image], xyz[point]-c[image])
-    if cam.fish:
-        pixels = cv2.fisheye.projectPoints(
-            local[:, None], np.zeros(3), np.zeros(3), cam.k, cam.d)[0][:, 0]
-    else:
-        pixels = cv2.projectPoints(local, np.zeros(3), np.zeros(3), cam.k, cam.d)[0][:, 0]
+    pixels, _ = cam.project_local(local)
     return np.where(local[:, 2] > 0, np.linalg.norm(pixels-uv, axis=1), np.inf)
 
 
@@ -281,6 +277,11 @@ def prune_collapsed(c, image, point, uv, xyz):
 
 
 def refine(binary, cam, r, c, image, point, uv, serial=False, calibrated=False):
+    if cam.fish and uv.shape[1] == 4:
+        valid = np.isfinite(uv[:, :2]).all(axis=1)
+        if not valid.all():
+            image, point, uv, _ = compact(valid, image, point, uv, np.arange(point[-1]+1))
+            validate_support(len(c), image, point)
     xyz, strength = triangulate(cam, r, c, image, point, uv[:, :2])
     err = residual(cam, r, c, xyz, image, point, uv[:, :2])
     image, point, uv, xyz = compact((err < 25) & (strength[point] > .00012),
@@ -410,7 +411,7 @@ def run(args):
                         motion, ba_views, r, c, xyz, image_ba, point_ba, uv_ba[:, 2:])
                     estimates.append(calibration)
                     calibrated = calibration["status"] == "accepted"
-                    if not calibrated and iteration > 1:
+                    if iteration > 1 and calibration["status"] not in ("accepted", "zero_compatible"):
                         break
             seed, _ = triangulate(cam, r, c, image, point, uv)
             corrected = motion.landmarks(uv, seed, views, point)
@@ -466,6 +467,6 @@ if __name__ == "__main__":
     parser.add_argument("--serial-ba", action="store_true",
                         help="Use one Ceres thread for repeatable numerical comparisons")
     parser.add_argument("--readout-ms", type=float, default=0.,
-                        help="Signed full-frame readout in ms (positive top to bottom, Brown only)")
+                        help="Signed full-frame readout in ms (positive top to bottom, Brown or fisheye)")
     parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1]/"build/isat_video_ba")
     run(parser.parse_args())

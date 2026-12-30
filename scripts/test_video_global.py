@@ -9,9 +9,10 @@ try:
 except ImportError:
     raise SystemExit(77)
 
-from video_global import (ba, compact, residual, similarity_align, triangulate,
+from video_global import (ba, compact, refine, residual, similarity_align, triangulate,
                           validate_support)
 from video_flow import Camera
+from video_poses import solve
 from video_readout import Readout, estimate_readout, _projector
 
 
@@ -122,6 +123,68 @@ class GlobalTest(unittest.TestCase):
         uv = np.stack([cv2.projectPoints(xyz, rot, -rot@cen, cam.k, cam.d)[0][:, 0]
                        for rot, cen in zip(r, c)], axis=1).reshape(-1, 2)
         self._check_scene(cam, r, c, xyz, image, point, uv)
+
+    def test_fisheye_readout(self):
+        cam = Camera(dict(cameras=[dict(width=512, height=512, fx=191, fy=190, cx=256,
+                                       cy=256, camera_model="opencv_fisheye",
+                                       distortion=dict(k1=.003, k2=.001, k3=-.002, k4=.0002))]))
+        t = np.arange(11)*.04
+        keys = np.arange(len(t))
+        c = np.column_stack((.18*np.sin(12*t), .12*np.cos(14*t), t*.1))
+        r = np.repeat(np.eye(3)[None], len(t), axis=0)
+        xyz = np.random.default_rng(17).uniform([-3., -3., 1.], [3., 3., 3.], (240, 3))
+        image = np.tile(keys, len(xyz))
+        point = np.repeat(np.arange(len(xyz)), len(keys))
+        local = xyz[point]-c[image]
+        ideal = cam.project_local(local)[0]
+        self.assertGreater(np.max(np.linalg.norm(ideal-256, axis=1)), 240)
+        for truth in (0., .02, -.02):
+            motion = Readout(cam, -.01 if truth < 0 else .01, t, keys, r, c)
+            raw = ideal.copy()
+            for _ in range(8):
+                dt = truth*(raw[:, 1]/512-.5)
+                x = local-dt[:, None]*motion.velocity[image]
+                raw = cv2.fisheye.projectPoints(
+                    x[:, None], np.zeros(3), np.zeros(3), cam.k, cam.d)[0][:, 0]
+            seconds, report = estimate_readout(motion, image, r, c, xyz, image, point, raw)
+            self.assertEqual(report["status"], "accepted" if truth else "zero_compatible")
+            self.assertAlmostEqual(seconds, truth, delta=.0003)
+            motion.seconds = seconds
+            corrected = motion.landmarks(raw, xyz, image, point)
+            np.testing.assert_allclose(corrected, ideal, atol=.04)
+            if not truth:
+                np.testing.assert_array_equal(raw, corrected)
+                continue
+            # BA uses mid-row pixels while image tracking keeps original rows.
+            rot, cen, pts, im, pt, xy, _ = refine(
+                binary, cam, r, c, image, point, np.c_[corrected, raw], True, calibrated=True)
+            np.testing.assert_array_equal(xy[:, 2:], raw)
+            self.assertLess(residual(cam, rot, cen, pts, im, pt, xy[:, :2]).max(), .04)
+            mask = image == 5
+            pixels = motion.frame(5, xyz, raw[mask])
+            pixels[0] = np.nan
+            pose = solve(cam, xyz, pixels, None)
+            self.assertEqual(pose["status"], "solved")
+            np.testing.assert_allclose(pose["C"], c[5], atol=.001)
+
+    def test_fisheye_pose_jacobian(self):
+        cam = Camera(dict(cameras=[dict(width=512, height=512, fx=191, fy=190, cx=256,
+                                       cy=256, camera_model="opencv_fisheye",
+                                       distortion=dict(k1=.003, k2=.001, k3=-.002, k4=.0002))]))
+        xyz = np.array([[.1, -.2, 2.], [-2., .9, .2], [1., 2., .4]])
+        _, jac = cam.project_local(xyz)
+
+        def project(step):
+            return cv2.fisheye.projectPoints(
+                xyz[:, None], step[:3], step[3:], cam.k, cam.d)[0].ravel()
+
+        numeric = np.stack([(project(d)-project(-d))/2e-6 for d in np.eye(6)*1e-6], axis=1)
+        np.testing.assert_allclose(jac, numeric, atol=1e-5)
+        motion = Readout(cam, .02, [0., .05], [0, 1], np.repeat(np.eye(3)[None], 2, axis=0),
+                         np.zeros((2, 3)))
+        invalid = motion.correct(np.array([[0., 0.], [256., 495.]]), np.ones(2),
+                                 np.array([50., 0., 0.]), np.zeros(3))
+        self.assertTrue(np.isnan(invalid).all())
 
     def test_fisheye_geometry(self):
         cam = Camera(dict(cameras=[dict(width=512, height=512, fx=190, fy=191, cx=255,

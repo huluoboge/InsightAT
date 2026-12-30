@@ -13,7 +13,9 @@ def edges(work):
     camera, = json.loads((work/"camera.json").read_text())["cameras"]
     w, h = camera["width"], camera["height"]
     distortion = camera.get("distortion", {})
-    d = np.array([distortion.get(k, 0.) for k in ("k1", "k2", "p1", "p2", "k3")])
+    fish = camera["camera_model"] == "opencv_fisheye"
+    names = ("k1", "k2", "k3", "k4") if fish else ("k1", "k2", "p1", "p2", "k3")
+    d = np.array([distortion.get(k, 0.) for k in names])
     k = np.array([[camera["fx"], 0., camera["cx"]], [0., camera["fy"], camera["cy"]],
                   [0., 0., 1.]])
     with np.load(work/"model.npz") as model:
@@ -21,7 +23,8 @@ def edges(work):
                                              ("keys", "R", "C", "xyz", "image", "point", "uv"))
     rays = xyz[point] - c[image]
     local = np.einsum("nij,nj->ni", r[image], rays)
-    xy = cv2.projectPoints(local, np.zeros(3), np.zeros(3), k, d)[0][:, 0]
+    project = cv2.fisheye.projectPoints if fish else cv2.projectPoints
+    xy = project(local[:, None], np.zeros(3), np.zeros(3), k, d)[0][:, 0]
     error = np.linalg.norm(xy-uv, axis=1)
     rays /= np.linalg.norm(rays, axis=1)[:, None]
     shared = np.flatnonzero((np.diff(point) == 0) & (np.diff(image) == 1))
