@@ -12,6 +12,7 @@ except ImportError:
     sys.exit(77)
 
 from imu_fusion import solve
+from imu_clock import estimate_offset
 from imu_input import read_samples
 
 BINARY = Path(sys.argv.pop(1))
@@ -36,6 +37,19 @@ class Fusion(unittest.TestCase):
             self.csv.write_text("".join(f"{origin+i},0,0,0,0,0,0\n" for i in stamps))
             with self.assertRaises(ValueError):
                 read_samples(self.csv, t, 0)
+
+    def test_clock(self):
+        times = np.arange(100, dtype=np.int64)*50000000
+        t = times*1e-9
+        q = np.array([cv2.Rodrigues(np.array([0., 0., np.sin(5*x)]))[0] for x in t])
+        ts = np.arange(-10, 1010, dtype=np.int64)*5000000
+        samples = np.zeros((len(ts), 6))
+        samples[:, 2] = 5*np.cos(5*ts*1e-9)+.05
+        for shift in (-7800000, 4200000):
+            fit = estimate_offset(times, q, ts-shift, samples)
+            self.assertLess(abs(fit-shift), 50000)
+        with self.assertRaises(ValueError):
+            estimate_offset(times, q, ts, samples*0)
 
     def test_motion(self):
         doc = json.loads(self.cal.read_text())

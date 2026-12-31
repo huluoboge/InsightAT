@@ -8,7 +8,7 @@ from rig_import import calibration, digest
 from rig_stereo import rotation
 
 
-def read_samples(path, times, offset_ns):
+def load_samples(path, offset_ns):
     stamps, samples = [], []
     with path.open(encoding="utf-8-sig", newline="") as stream:
         for row in csv.reader(stream):
@@ -21,6 +21,14 @@ def read_samples(path, times, offset_ns):
     ts, data = np.array(stamps, np.int64), np.array(samples)
     if len(ts) < 2 or np.any(ts[1:] <= ts[:-1]) or not np.isfinite(data).all():
         raise ValueError("IMU requires finite samples in strictly increasing time order")
+    return ts, data
+
+
+def read_samples(path, times, offset_ns):
+    return intervals_for(*load_samples(path, offset_ns), times)
+
+
+def intervals_for(ts, data, times):
     if ts[0] > times[0] or ts[-1] < times[-1]:
         raise ValueError("IMU does not cover visual trajectory")
     nominal = np.median(np.diff(ts))
