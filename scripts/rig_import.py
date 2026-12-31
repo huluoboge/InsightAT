@@ -159,7 +159,7 @@ def prepare(rows, slots, rigs, directory):
     images = directory / "images"
     mapping = {}
     sessions = defaultdict(set)
-    for row in rows:
+    for index, row in enumerate(rows):
         rid, sid = row["rig_id"], row["slot_id"]
         camera = slots[rid, sid]
         if row["timestamp_ns"] != "" and not -(2**63) <= row["timestamp_ns"] < 2**63:
@@ -177,7 +177,8 @@ def prepare(rows, slots, rigs, directory):
             folder = images / f"slot{len(mapping):06d}"
             folder.mkdir(parents=True)
             mapping[key] = folder
-        target = mapping[key] / (str(row["line"]).zfill(12) + source.suffix.lower())
+        # Video frames from the same stream share one manifest line.
+        target = mapping[key] / (str(index).zfill(12) + source.suffix.lower())
         if target.suffix not in (".jpg", ".jpeg", ".tif", ".tiff", ".png"):
             raise ValueError(f"line {row['line']}: unsupported extension {source}")
         try:
@@ -201,6 +202,8 @@ def prepare(rows, slots, rigs, directory):
 
 def associate(rows, project):
     paths = {r["project_path"]: r for r in rows if r["status"] == "imported"}
+    if len(paths) != sum(r["status"] == "imported" for r in rows):
+        raise ValueError("duplicate project image path")
     groups = {}
     ids = set()
     for index, image in enumerate(project["images"]):
