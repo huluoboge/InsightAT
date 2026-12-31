@@ -18,7 +18,7 @@ def evaluate(scene, work):
     else:
         body = json.loads((work / "rig/body_poses.json").read_text())
         visual = {p["group_id"]: p for p in body["poses"]}
-    shift = doc["summary"]["offset_ns"]
+    shift = doc["summary"]["offset_ns"] - doc["summary"].get("clock_correction_ns", 0)
     fused = {p["timestamp_ns"]-shift: p for p in doc["poses"]}
     baseline = {t: visual[p["frame" if mono else "group_id"]] for t, p in fused.items()}
     if len(fused) != len(visual) or len(fused) != len(doc["poses"]):

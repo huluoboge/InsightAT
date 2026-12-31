@@ -8,7 +8,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from imu_input import read_samples, trajectory
+from imu_clock import estimate_offset
+from imu_input import intervals_for, load_samples, trajectory
 
 
 def log(r):
@@ -76,10 +77,17 @@ def initialize(q, centers, lever, intervals, mono):
     return scale, gravity, bias, edges
 
 
-def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0):
+def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
+          estimate_offset_ns=False):
     started = time.monotonic()
     rows, times, c, q, transform, lever = trajectory(work, video_calibration, slot)
-    intervals = read_samples(imu, times, offset_ns)
+    ts, samples = load_samples(imu, offset_ns)
+    correction = 0
+    if estimate_offset_ns:
+        correction = estimate_offset(times, q, ts, samples)
+        ts = ts + correction
+        offset_ns += correction
+    intervals = intervals_for(ts, samples, times)
     mono = video_calibration is not None
     scale, gravity, bias, edges = initialize(q, c, lever, intervals, mono)
     # Center before scaling to avoid a large translation/scale correlation.
@@ -106,7 +114,7 @@ def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0):
     summary = dict(solved=len(poses), scale=result["scale"], initial_scale=scale,
                    gravity_m_s2=result["gravity"], gyro_bias_rad_s=bg.tolist(),
                    accel_bias_m_s2=result["accel_bias"], offset_ns=offset_ns,
-                   total_s=time.monotonic()-started)
+                   clock_correction_ns=correction, total_s=time.monotonic()-started)
     return dict(schema_version=1, scale_status="metric", frame="camera" if mono else "body",
                 poses=poses, summary=summary)
 
@@ -118,6 +126,8 @@ if __name__ == "__main__":
     parser.add_argument("--video-calibration", type=Path, help="Rig JSON for monocular video")
     parser.add_argument("--slot", help="video slot, defaults to reference")
     parser.add_argument("--offset-ns", type=int, default=0, help="added to IMU timestamps")
+    parser.add_argument("--estimate-offset", dest="estimate_offset_ns", action="store_true",
+                        help="estimate a correction within 20 ms of --offset-ns")
     parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1]/"build/isat_imu")
     args = parser.parse_args()
     if args.slot and not args.video_calibration:
