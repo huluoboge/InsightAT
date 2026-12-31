@@ -41,3 +41,19 @@ def estimate_offset(times, q, ts, samples):
     if contrast < .003:
         raise ValueError("insufficient rotation variation to estimate clock offset")
     return best
+
+
+def clock_terms(times, ts, samples, bias, edges):
+    """Right rotation tangent and linear increments per second added to IMU stamps."""
+    origin = times[0]
+    endpoints = np.column_stack([np.interp(times-origin, ts-origin, col) for col in samples.T])
+    endpoints[:, :3] -= bias
+    terms = []
+    # A positive clock correction moves both integration limits earlier.
+    # The shifted initial attitude also rotates the integration frame.
+    for (r, v, p, *_), a, b, h in zip(edges, endpoints, endpoints[1:], np.diff(times)*1e-9):
+        dr = r.T @ a[:3]-b[:3]
+        dv = np.cross(a[:3], v)+a[3:]-r @ b[3:]
+        dp = np.cross(a[:3], p)+h*a[3:]-v
+        terms.append([dr.tolist(), dv.tolist(), dp.tolist()])
+    return terms

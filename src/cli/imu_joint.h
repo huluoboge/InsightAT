@@ -71,8 +71,10 @@ struct BiasWalk {
 struct Inertial {
   Motion motion;
   template <typename T>
-  bool operator()(const T* a, const T* b, const T* gravity, const T* bias, T* out) const {
-    T local[9];
+  bool operator()(const T* a, const T* b, const T* gravity, const T* bias, const T* clock,
+                  T* out) const {
+    T local[10];
+    local[9] = clock[0];
     std::copy_n(gravity, 3, local);
     std::copy_n(bias, 6, local + 3);
     return motion(a, b, local, out);
@@ -127,6 +129,16 @@ void joint(const Json& input, std::vector<std::array<double, 9>>& states, double
   for (auto& point : points)
     order->AddElementToGroup(point.data(), 0);
   order->AddElementToGroup(g, 2);
+  double clock = 0.;
+  const bool fit_clock = input.contains("clock");
+  problem.AddParameterBlock(&clock, 1);
+  order->AddElementToGroup(&clock, 2);
+  if (fit_clock) {
+    const auto bounds = input.at("clock").at("bounds").get<std::array<double, 2>>();
+    problem.SetParameterLowerBound(&clock, 0, bounds[0] * 1e-9);
+    problem.SetParameterUpperBound(&clock, 0, bounds[1] * 1e-9);
+  } else
+    problem.SetParameterBlockConstant(&clock);
   for (size_t i = 0; i < n; ++i) {
     double* x = states[i].data();
     double* bias = biases[i].data();
@@ -143,14 +155,20 @@ void joint(const Json& input, std::vector<std::array<double, 9>>& states, double
     const double dt = e.at(0).get<double>();
     Motion motion{rotations[i - 1], rotations[i], Quat(mat(e.at(1))), vec(e.at(2)),
                   vec(e.at(3)),     mat(e.at(4)), mat(e.at(5)),       dt};
+    if (fit_clock) {
+      const auto& terms = input.at("clock").at("edges").at(i - 1);
+      motion.dr_dt = vec(terms.at(0));
+      motion.dv_dt = vec(terms.at(1));
+      motion.dp_dt = vec(terms.at(2));
+    }
     motion.gv = mat(e.at(6));
     motion.gp = mat(e.at(7));
     motion.joint_bias = true;
     motion.gyro_noise = noise[0];
     motion.accel_noise = noise[1];
     problem.AddResidualBlock(
-        new ceres::AutoDiffCostFunction<Inertial, 9, 9, 9, 3, 6>(new Inertial{motion}),
-        new ceres::HuberLoss(5.), states[i - 1].data(), x, g, biases[i - 1].data());
+        new ceres::AutoDiffCostFunction<Inertial, 9, 9, 9, 3, 6, 1>(new Inertial{motion}),
+        new ceres::HuberLoss(5.), states[i - 1].data(), x, g, biases[i - 1].data(), &clock);
     problem.AddResidualBlock(new ceres::AutoDiffCostFunction<BiasWalk, 6, 6, 6>(
                                  new BiasWalk{std::sqrt(dt), noise[2], noise[3]}),
                              nullptr, biases[i - 1].data(), bias);
@@ -225,6 +243,12 @@ void joint(const Json& input, std::vector<std::array<double, 9>>& states, double
       {"final_cost", summary.final_cost},
       {"iterations", summary.iterations.size()},
       {"localized_priors", std::count(observed.begin(), observed.end(), false)}};
+  if (fit_clock) {
+    auto& stats = result["adjustment"];
+    stats["ba_clock_ns"] = std::llround(clock * 1e9);
+    const auto bounds = input.at("clock").at("bounds").get<std::array<double, 2>>();
+    stats["clock_at_boundary"] = std::min(clock * 1e9 - bounds[0], bounds[1] - clock * 1e9) < 1.;
+  }
   if (refine)
     result["adjustment"]["secondary_rotation_rad"] = corrections[1];
 }

@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 try:
@@ -12,8 +13,8 @@ except ImportError:
     sys.exit(77)
 
 from imu_fusion import integrate, solve
-from imu_clock import estimate_offset
-from imu_input import read_samples
+from imu_clock import clock_terms, estimate_offset
+from imu_input import intervals_for, read_samples
 
 BINARY = Path(sys.argv.pop(1))
 
@@ -60,7 +61,31 @@ class Fusion(unittest.TestCase):
         with self.assertRaises(ValueError):
             estimate_offset(times, q, ts, samples*0)
 
+    def test_clock_terms(self):
+        ts = np.arange(-5, 105)*1000000
+        t = ts*1e-9
+        samples = np.column_stack((t, np.sin(t), 2*t, t*t, 3*t, 9.81+t))
+        times = np.array([0, 100000000])
+        bias = np.array([.03, .01, -.01])
+
+        def edge(delta):
+            return integrate(intervals_for(ts+delta, samples, times)[0], bias)
+
+        base = edge(0)
+        derivative = clock_terms(times, ts, samples, bias, [base])[0]
+        plus, minus = edge(100000), edge(-100000)
+        skew = base[0].T @ (plus[0]-minus[0])
+        dr = skew[[2, 0, 1], [1, 2, 0]]
+        numerical = np.array([dr, plus[1]-minus[1], plus[2]-minus[2]])/.0002
+        np.testing.assert_allclose(derivative, numerical, atol=3e-6)
+
+    def test_joint_clock(self):
+        self.motion(True)
+
     def test_motion(self):
+        self.motion(False)
+
+    def motion(self, varying):
         doc = json.loads(self.cal.read_text())
         rig = doc["rigs"][0]
         for sensor in rig["slots"]:
@@ -69,12 +94,14 @@ class Fusion(unittest.TestCase):
         cam.update(q_body_to_sensor_xyzw=[0, 1, 0, 0], center_in_body_m=[.15, 0, 0])
         self.cal.write_text(json.dumps(doc))
         frames, poses, lines = [], [], []
-        for i in range(801):
+        for i in range(-2, 803):
             t = i*.005
-            q = cv2.Rodrigues(np.array([0., 0., .6*t]))[0]
+            q = cv2.Rodrigues(np.array([.3*np.sin(5*t), 0., 0.] if varying
+                                       else [0., 0., .6*t]))[0]
             a = q.T @ np.array([-4*np.sin(2*t), -np.cos(t), 9.81])
-            lines.append(f"{i*5000000},0,0,.61,{a[0]},{a[1]},{a[2]}\n")
-            if i % 10:
+            gyro = f"{1.5*np.cos(5*t)},0,.01" if varying else "0,0,.61"
+            lines.append(f"{i*5000000},{gyro},{a[0]},{a[1]},{a[2]}\n")
+            if i % 10 or not 0 <= i <= 800:
                 continue
             p = np.array([np.sin(2*t), np.cos(t), 0.])
             poses.append(dict(session_id="s", rig_id=rig["id"], group_id=f"k{i}",
@@ -118,6 +145,15 @@ class Fusion(unittest.TestCase):
                  image=left[:, 0].astype(int), point=left[:, 2].astype(int), uv=left[:, 3:])
         np.savez(folder/"model.npz", keys=[p["group_id"] for p in poses], xyz=xyz+.01,
                  observations=obs)
+        if varying:
+            # Deliberately leave a known residual after coarse synchronization.
+            with patch("imu_fusion.estimate_offset", return_value=0):
+                for cal, shift in [(self.cal, 1200000), (None, -1200000)]:
+                    joint = solve(self.work, self.csv, BINARY, cal, tight=True,
+                                  offset_ns=shift, joint_clock=True)
+                    self.assertLess(abs(joint["summary"]["offset_ns"]), 100000)
+                    self.assertFalse(joint["summary"]["clock_at_boundary"])
+            return
         for calibration in (self.cal, None):
             joint = solve(self.work, self.csv, BINARY, calibration, tight=True)
             self.assertLess(joint["summary"]["final_cost"], joint["summary"]["initial_cost"])
