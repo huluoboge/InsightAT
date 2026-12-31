@@ -16,31 +16,40 @@ def log(r):
     return cv2.Rodrigues(r)[0].ravel()
 
 
-def integrate(samples, bias):
+def integrate(samples, bias, jacobians=False):
     """Midpoint increments in the first IMU frame, including accelerometer bias derivatives."""
     r, v, p = np.eye(3), np.zeros(3), np.zeros(3)
     jv, jp = np.zeros((3, 3)), np.zeros((3, 3))
+    gv, gp = np.zeros((3, 3)), np.zeros((3, 3))
     for row in samples:
         dt = row[0]
         half = cv2.Rodrigues((row[1:4]-bias)*(.5*dt))[0]
         mid = r @ half
         dv = mid @ row[4:] * dt
+        if jacobians:
+            # Left perturbation of the partial rotation due to gyro bias is
+            # -integral(R) db. Propagate it through the specific force.
+            x, y, z = dv
+            quarter = r @ cv2.Rodrigues((row[1:4]-bias)*(.25*dt))[0]
+            dg = np.array([[0., -z, y], [z, 0., -x], [-y, x, 0.]]) @ (jv+.5*quarter*dt)
+            gp += (gv+.5*dg)*dt
+            gv += dg
         p += (v + .5*dv)*dt
         jp += (jv + .5*mid*dt)*dt
         v += dv
         jv += mid*dt
         r = mid @ half
-    return r, v, p, jv, jp
+    return (r, v, p, jv, jp, gv, gp) if jacobians else (r, v, p, jv, jp)
 
 
-def initialize(q, centers, lever, intervals, mono):
+def initialize(q, centers, lever, intervals, mono, tight=False):
     dt = np.array([s[:, 0].sum() for s in intervals])
     error = np.array([log(q[i+1].T @ q[i] @ integrate(s, np.zeros(3))[0])
                       for i, s in enumerate(intervals)])
     bias = np.median(error/dt[:, None], axis=0)
     if np.linalg.norm(bias) > .3 or np.median(np.linalg.norm(error-dt[:, None]*bias, axis=1)) > .02:
         raise ValueError("gyro inconsistent with visual rotations, check clock and mount")
-    edges = [integrate(s, bias) for s in intervals]
+    edges = [integrate(s, bias, tight) for s in intervals]
     # Integrate specific force in world coordinates. Differencing secant velocities
     # over ~0.3 s windows removes initial velocity and reduces pixel noise.
     dv = np.array([a @ e[1] for a, e in zip(q, edges)])
@@ -78,7 +87,7 @@ def initialize(q, centers, lever, intervals, mono):
 
 
 def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
-          estimate_offset_ns=False):
+          estimate_offset_ns=False, tight=False, noise=None):
     started = time.monotonic()
     rows, times, c, q, transform, lever = trajectory(work, video_calibration, slot)
     ts, samples = load_samples(imu, offset_ns)
@@ -89,18 +98,42 @@ def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
         offset_ns += correction
     intervals = intervals_for(ts, samples, times)
     mono = video_calibration is not None
-    scale, gravity, bias, edges = initialize(q, c, lever, intervals, mono)
+    scale, gravity, bias, edges = initialize(q, c, lever, intervals, mono, tight)
     # Center before scaling to avoid a large translation/scale correlation.
     request = dict(mono=mono, scale=scale, gravity=gravity.tolist(), lever=lever.tolist(),
                    centers=(c-c[0]).tolist(), rotations=q.tolist(),
                    edges=[[float(s[:, 0].sum()), *[a.tolist() for a in edge]]
                           for s, edge in zip(intervals, edges)])
-    proc = subprocess.run([binary], input=json.dumps(request, allow_nan=False), text=True,
+    payload = b""
+    if noise and not tight:
+        raise ValueError("--noise requires --tight")
+    if tight:
+        request["noise"] = [.001, .015, .00004, .002]
+        if noise:
+            import yaml
+            values = yaml.safe_load(noise.read_text())
+            request["noise"] = [float(values[k]) for k in ("gyroscope_noise_density",
+                                "accelerometer_noise_density", "gyroscope_random_walk",
+                                "accelerometer_random_walk")]
+            if not all(np.isfinite(x) and x > 0 for x in request["noise"]):
+                raise ValueError("noise densities and random walks must be positive")
+        from imu_model import model_data
+        request["model"], payload, point_ids = model_data(work, rows, video_calibration, slot, c[0])
+    data = json.dumps(request, allow_nan=False).encode() + b"\n" + payload
+    proc = subprocess.run([binary], input=data,
                           stdout=subprocess.PIPE, check=True)
     result = json.loads(proc.stdout)
     bg = bias + np.array(result["gyro_delta"])
     if np.linalg.norm(bg) > .3 or np.linalg.norm(result["accel_bias"]) > 1.:
         raise ValueError("implausible IMU bias")
+    if tight:
+        biases = np.array(result["biases"])
+        biases[:, :3] += bias
+        if (np.linalg.norm(biases[:, :3], axis=1).max() > .3 or
+                np.linalg.norm(biases[:, 3:], axis=1).max() > 1.):
+            raise ValueError("implausible time-varying bias")
+        bg = biases[:, :3].mean(axis=0)
+        result["accel_bias"] = biases[:, 3:].mean(axis=0).tolist()
     poses = []
     if len(result["states"]) != len(rows):
         raise ValueError("incomplete trajectory")
@@ -111,12 +144,25 @@ def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
         center = a[3:6] - rot @ lever + result["scale"]*c[0]
         poses.append(dict(original, timestamp_ns=int(t), R=(transform @ rot.T).ravel().tolist(),
                           C=center.tolist(), imu_velocity_m_s=a[6:].tolist()))
+        if tight:
+            poses[-1].update(gyro_bias_rad_s=biases[i, :3].tolist(),
+                             accel_bias_m_s2=biases[i, 3:].tolist())
     summary = dict(solved=len(poses), scale=result["scale"], initial_scale=scale,
                    gravity_m_s2=result["gravity"], gyro_bias_rad_s=bg.tolist(),
                    accel_bias_m_s2=result["accel_bias"], offset_ns=offset_ns,
                    clock_correction_ns=correction, total_s=time.monotonic()-started)
-    return dict(schema_version=1, scale_status="metric", frame="camera" if mono else "body",
-                poses=poses, summary=summary)
+    doc = dict(schema_version=1, scale_status="metric", frame="camera" if mono else "body",
+               poses=poses, summary=summary)
+    if tight:
+        xyz = np.array(result["xyz"])+result["scale"]*c[0]
+        doc.update(xyz=xyz.tolist(), point_ids=point_ids.tolist())
+        summary.update(result["adjustment"], noise=request["noise"])
+        # Joint BA estimates metric geometry directly. Report the RMS radius
+        # ratio instead of the loose initialization scale.
+        centers = np.array([p["C"] for p in poses])
+        summary["seed_scale"] = result["scale"]
+        summary["scale"] = np.linalg.norm(centers-centers.mean(0))/np.linalg.norm(c-c.mean(0))
+    return doc
 
 
 if __name__ == "__main__":
@@ -128,6 +174,8 @@ if __name__ == "__main__":
     parser.add_argument("--offset-ns", type=int, default=0, help="added to IMU timestamps")
     parser.add_argument("--estimate-offset", dest="estimate_offset_ns", action="store_true",
                         help="estimate a correction within 20 ms of --offset-ns")
+    parser.add_argument("--noise", type=Path, help="IMU noise YAML (Kalibr or EuRoC)")
+    parser.add_argument("--tight", action="store_true", help="joint pixel and IMU bundle adjustment")
     parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1]/"build/isat_imu")
     args = parser.parse_args()
     if args.slot and not args.video_calibration:
@@ -136,9 +184,10 @@ if __name__ == "__main__":
         doc = solve(**vars(args))
         target = args.work / "imu"
         target.mkdir(exist_ok=True)
-        temp = target / "poses.json.tmp"
+        output = target / ("joint.json" if args.tight else "poses.json")
+        temp = output.with_suffix(".json.tmp")
         temp.write_text(json.dumps(doc, allow_nan=False))
-        temp.replace(target / "poses.json")
+        temp.replace(output)
         print(json.dumps(doc["summary"]))
     except (ValueError, KeyError, TypeError, OSError, OverflowError, subprocess.CalledProcessError) as e:
         parser.error(str(e))

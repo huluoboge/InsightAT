@@ -1,0 +1,169 @@
+// Additional factors for the offline visual-inertial solver. Included in isat_imu's
+// private namespace so the loose initializer and joint BA share one motion model.
+struct Mount {
+  Mat rotation;
+  Vec center;
+  std::array<double, 9> k;
+  bool fish;
+};
+
+struct Reprojection {
+  const Mount* camera;
+  const Quat* orientation;
+  double u, v;
+  template <typename T> bool operator()(const T* point, const T* pose, T* out) const {
+    const V<T> body = corrected(*orientation, pose).conjugate() * (V<T>(point) - V<T>(pose + 3));
+    const V<T> p = camera->rotation.cast<T>() * (body - camera->center.cast<T>());
+    const auto& k = camera->k;
+    T x, y;
+    if (camera->fish) {
+      const T radius = sqrt(p.x() * p.x() + p.y() * p.y() + T(1e-24));
+      const T theta = atan2(radius, p.z()), r = theta * theta;
+      const T gain = theta / radius * (1. + r * (k[4] + r * (k[5] + r * (k[6] + r * k[7]))));
+      x = p.x() * gain;
+      y = p.y() * gain;
+    } else {
+      if (p.z() <= T(1e-6))
+        return false;
+      const T a = p.x() / p.z(), b = p.y() / p.z(), r = a * a + b * b;
+      const T gain = 1. + r * (k[4] + r * (k[5] + r * k[8]));
+      x = a * gain + 2. * k[6] * a * b + k[7] * (r + 2. * a * a);
+      y = b * gain + 2. * k[7] * a * b + k[6] * (r + 2. * b * b);
+    }
+    out[0] = (k[0] * x + k[2] - u) / T(.6);
+    out[1] = (k[1] * y + k[3] - v) / T(.6);
+    return true;
+  }
+};
+
+struct BiasWalk {
+  double root, gyro, accel;
+  template <typename T> bool operator()(const T* a, const T* b, T* out) const {
+    for (int j = 0; j < 6; ++j)
+      out[j] = (b[j] - a[j]) / T(root * (j < 3 ? gyro : accel));
+    return true;
+  }
+};
+
+struct Inertial {
+  Motion motion;
+  template <typename T>
+  bool operator()(const T* a, const T* b, const T* gravity, const T* bias, T* out) const {
+    T local[9];
+    std::copy_n(gravity, 3, local);
+    std::copy_n(bias, 6, local + 3);
+    return motion(a, b, local, out);
+  }
+};
+
+struct InitialPrior {
+  template <typename T> bool operator()(const T* gravity, const T* bias, T* out) const {
+    T local[9];
+    std::copy_n(gravity, 3, local);
+    std::copy_n(bias, 6, local + 3);
+    return Prior{}(local, out);
+  }
+};
+
+template <size_t N> std::array<double, N> read_record() {
+  std::array<double, N> a;
+  if (!std::cin.read(reinterpret_cast<char*>(a.data()), sizeof(double) * N) ||
+      !std::all_of(a.begin(), a.end(), [](double x) { return std::isfinite(x); }))
+    throw std::runtime_error("invalid binary observation stream");
+  return a;
+}
+
+void joint(const Json& input, std::vector<std::array<double, 9>>& states, double* g, Json& result) {
+  const size_t n = states.size();
+  const auto noise = input.at("noise").get<std::array<double, 4>>();
+  const auto& model = input.at("model");
+  std::vector<Mount> cameras;
+  for (const auto& c : model.at("cameras")) {
+    cameras.push_back({mat(c.at("rotation")), vec(c.at("center")),
+                       c.at("k").get<std::array<double, 9>>(), c.at("fish").get<bool>()});
+  }
+  std::vector<Quat> rotations;
+  std::vector<std::array<double, 6>> biases(n);
+  std::vector<std::array<double, 3>> points;
+  const size_t count = model.at("points").get<size_t>(),
+               pixels = model.at("observations").get<size_t>();
+  if (count < 6 || pixels < 2 * count)
+    throw std::runtime_error("too few observations");
+  for (size_t i = 0; i < count; ++i) {
+    auto p = read_record<3>();
+    for (double& x : p)
+      x *= g[9];
+    points.push_back(p);
+  }
+  for (size_t i = 0; i < n; ++i) {
+    rotations.emplace_back(mat(input.at("rotations").at(i)));
+    std::copy_n(g + 3, 6, biases[i].data());
+  }
+  ceres::Problem problem;
+  auto order = std::make_shared<ceres::ParameterBlockOrdering>();
+  for (auto& point : points)
+    order->AddElementToGroup(point.data(), 0);
+  order->AddElementToGroup(g, 2);
+  for (size_t i = 0; i < n; ++i) {
+    double* x = states[i].data();
+    double* bias = biases[i].data();
+    order->AddElementToGroup(x, 1);
+    order->AddElementToGroup(bias, 1);
+    if (!i) {
+      problem.AddParameterBlock(x, 9, new ceres::SubsetManifold(9, {0, 1, 2, 3, 4, 5}));
+      problem.AddResidualBlock(
+          new ceres::AutoDiffCostFunction<InitialPrior, 7, 3, 6>(new InitialPrior), nullptr, g,
+          bias);
+      continue;
+    }
+    const auto& e = input.at("edges").at(i - 1);
+    const double dt = e.at(0).get<double>();
+    Motion motion{rotations[i - 1], rotations[i], Quat(mat(e.at(1))), vec(e.at(2)),
+                  vec(e.at(3)),     mat(e.at(4)), mat(e.at(5)),       dt};
+    motion.gv = mat(e.at(6));
+    motion.gp = mat(e.at(7));
+    motion.joint_bias = true;
+    motion.gyro_noise = noise[0];
+    motion.accel_noise = noise[1];
+    problem.AddResidualBlock(
+        new ceres::AutoDiffCostFunction<Inertial, 9, 9, 9, 3, 6>(new Inertial{motion}),
+        new ceres::HuberLoss(5.), states[i - 1].data(), x, g, biases[i - 1].data());
+    problem.AddResidualBlock(new ceres::AutoDiffCostFunction<BiasWalk, 6, 6, 6>(
+                                 new BiasWalk{std::sqrt(dt), noise[2], noise[3]}),
+                             nullptr, biases[i - 1].data(), bias);
+  }
+  auto* loss = new ceres::CauchyLoss(1.5);
+  for (size_t i = 0; i < pixels; ++i) {
+    const auto row = read_record<5>();
+    auto index = [&](size_t j, size_t limit) {
+      if (row[j] < 0 || row[j] >= limit || std::floor(row[j]) != row[j])
+        throw std::runtime_error("invalid observation index");
+      return static_cast<size_t>(row[j]);
+    };
+    const size_t frame = index(0, n), slot = index(1, cameras.size()), point = index(2, count);
+    auto* pixel = new Reprojection{&cameras[slot], &rotations[frame], row[3], row[4]};
+    problem.AddResidualBlock(new ceres::AutoDiffCostFunction<Reprojection, 2, 3, 9>(pixel), loss,
+                             points[point].data(), states[frame].data());
+  }
+  ceres::Solver::Options options;
+  options.linear_solver_type = ceres::SPARSE_SCHUR;
+  options.linear_solver_ordering = order;
+  options.num_threads = 6;
+  options.max_num_iterations = 60;
+  options.function_tolerance = cameras.size() == 1 ? 1e-4 : 1e-5;
+  ceres::Solver::Summary summary;
+  ceres::Solve(options, &problem, &summary);
+  std::cerr << summary.BriefReport() << '\n';
+  if (!summary.IsSolutionUsable() || summary.termination_type != ceres::CONVERGENCE ||
+      std::abs(Vec(g).norm() - 9.81) > .15)
+    throw std::runtime_error("unstable visual-inertial adjustment");
+  result["states"] = states;
+  result["biases"] = biases;
+  result["xyz"] = points;
+  result["gravity"] = {g[0], g[1], g[2]};
+  result["adjustment"] = {{"pixels", pixels},
+                          {"points", count},
+                          {"initial_cost", summary.initial_cost},
+                          {"final_cost", summary.final_cost},
+                          {"iterations", summary.iterations.size()}};
+}

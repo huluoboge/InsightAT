@@ -11,7 +11,7 @@ try:
 except ImportError:
     sys.exit(77)
 
-from imu_fusion import solve
+from imu_fusion import integrate, solve
 from imu_clock import estimate_offset
 from imu_input import read_samples
 
@@ -38,6 +38,15 @@ class Fusion(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_samples(self.csv, t, 0)
 
+    def test_gyro_derivative(self):
+        samples = np.tile([.005, .4, -.1, .9, .3, -.6, 9.8], (20, 1))
+        edge = integrate(samples, np.zeros(3), True)
+        for axis in np.eye(3):
+            delta = axis*1e-5
+            shifted = integrate(samples, delta)
+            for k in (1, 2):
+                np.testing.assert_allclose((shifted[k]-edge[k])/1e-5, edge[k+4] @ axis, atol=2e-6)
+
     def test_clock(self):
         times = np.arange(100, dtype=np.int64)*50000000
         t = times*1e-9
@@ -54,6 +63,8 @@ class Fusion(unittest.TestCase):
     def test_motion(self):
         doc = json.loads(self.cal.read_text())
         rig = doc["rigs"][0]
+        for sensor in rig["slots"]:
+            sensor.update(readout_ms=0, offset_ms=0)
         cam = rig["slots"][0]
         cam.update(q_body_to_sensor_xyzw=[0, 1, 0, 0], center_in_body_m=[.15, 0, 0])
         self.cal.write_text(json.dumps(doc))
@@ -89,6 +100,40 @@ class Fusion(unittest.TestCase):
         result = solve(self.work, self.csv, BINARY)
         self.assertEqual(result["summary"]["scale"], 1.)
         np.testing.assert_allclose(result["poses"][-1]["C"], poses[-1]["C"], atol=.001)
+        # The front camera looks down the negative world Z axis. Observe
+        # the same landmarks with both mounts, perturb XYZ and one pixel.
+        xyz = np.random.default_rng(42).uniform([-1., -1., -5.], [1., 1., -3.], (24, 3))
+        pixels = []
+        for i, pose in enumerate(poses):
+            for j, mount in enumerate(rig["slots"]):
+                r = np.diag([-1, 1, -1]) @ np.reshape(pose["R"], (3, 3))
+                t = -r @ pose["C"]-np.diag([-1, 1, -1]) @ mount["center_in_body_m"]
+                uv, _ = cv2.fisheye.projectPoints(xyz[:, None], cv2.Rodrigues(r)[0], t,
+                    np.array([[320., 0, 512], [0, 320., 512], [0, 0, 1]]), np.zeros(4))
+                pixels.extend((i, j, k, u, v) for k, (u, v) in enumerate(uv[:, 0]))
+        obs = np.array(pixels)
+        obs[0, 3] += 60
+        left = obs[obs[:, 1] == 0]
+        np.savez(self.work/"model.npz", keys=np.arange(len(frames)), xyz=(xyz+.01)/3,
+                 image=left[:, 0].astype(int), point=left[:, 2].astype(int), uv=left[:, 3:])
+        np.savez(folder/"model.npz", keys=[p["group_id"] for p in poses], xyz=xyz+.01,
+                 observations=obs)
+        for calibration in (self.cal, None):
+            joint = solve(self.work, self.csv, BINARY, calibration, tight=True)
+            self.assertLess(joint["summary"]["final_cost"], joint["summary"]["initial_cost"])
+            self.assertEqual(len(joint["poses"]), len(frames))
+            np.testing.assert_allclose(joint["xyz"], xyz, atol=.002)
+            self.assertAlmostEqual(joint["poses"][-1]["gyro_bias_rad_s"][2], .01, places=4)
+        # Inject a slow gyro drift and check the direction of the recovered walk.
+        self.csv.write_text("".join(line.replace(",.61,", f",{.61+.004*i/800},")
+                                    for i, line in enumerate(lines)))
+        noise = self.work/"noise.yaml"
+        noise.write_text("gyroscope_noise_density: 0.0001\naccelerometer_noise_density: 0.005\n"
+                         "gyroscope_random_walk: 0.001\naccelerometer_random_walk: 0.002\n")
+        joint = solve(self.work, self.csv, BINARY, tight=True, noise=noise)
+        walk = [p["gyro_bias_rad_s"][2] for p in joint["poses"]]
+        self.assertGreater(walk[-1]-walk[0], .002)
+        self.csv.write_text("".join(lines))
         for frame in frames:
             frame["C"] = [0., 0., 0.]
         path.write_text(json.dumps(dict(frames=frames)))
