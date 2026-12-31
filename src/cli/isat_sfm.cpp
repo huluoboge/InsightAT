@@ -72,6 +72,7 @@
 #include "project_loader.h"
 #include "seed_eval_common.h"
 #include "video_sequence.h"
+#include "sha256.h"
 
 #include "algorithm/modules/sfm/fisheye_final_refinement_options.h"
 #include "algorithm/modules/sfm/calibrated_fisheye_geometry.h"
@@ -1007,6 +1008,7 @@ int main(int argc, char* argv[]) {
     g_bin_dir = ".";
 
   // ── CLI options ──────────────────────────────────────────────────────────
+  std::string rig, captures, videos;
   std::string video_dir, video_pairing, video_manifest;
   int video_stride = 1;
   json video_frames;
@@ -1105,6 +1107,9 @@ int main(int argc, char* argv[]) {
               .doc("External timeline, optionally with explicit keyframe flags"));
   cmd.add(make_option(0, video_stride, "video-stride").doc("Sample every N frames (default 1)"));
   cmd.add(make_option(0, video_pairing, "video-pairing").doc("temporal (default) or retrieval"));
+  cmd.add(make_option(0, rig, "rig").doc("Rig calibration JSON for project creation"));
+  cmd.add(make_option(0, captures, "captures").doc("Rig capture CSV"));
+  cmd.add(make_option(0, videos, "videos").doc("Rig video CSV with start times"));
   cmd.add(make_option('i', input_dir, "input")
               .doc("Image directory (alternative to --video or --existing-task)"));
   cmd.add(make_option('w', work_dir, "work-dir")
@@ -1327,10 +1332,12 @@ int main(int argc, char* argv[]) {
               << "  " << argv[0] << " -i IMAGES -w WORK --refine on\n"
               << "  " << argv[0] << " -w WORK --steps final_refinement --refine on\n\n"
               << "Common options:\n"
+              << "  -w WORK --steps rig_sfm     Solve an imported rig project\n"
+              << "  --rig FILE (--captures CSV | --videos CSV) -w WORK   Import calibrated groups\n"
               << "  -i, --input DIR             Image directory\n"
               << "  -w, --work-dir DIR          Working directory\n"
               << "  --video DIR                 Frame directory instead of -i, requires --camera\n"
-              << "  --video-manifest FILE       External timeline with optional keyframe flags\n"
+              << "  --video-manifest FILE       JSON or CSV timeline with optional keyframe flags\n"
               << "  --video-stride N            Keep every Nth frame (default 1)\n"
               << "  --video-pairing MODE        temporal (default) | retrieval (adds retrieval)\n"
               << "  --camera FILE               Known camera intrinsics and distortion (JSON)\n"
@@ -1348,6 +1355,54 @@ int main(int argc, char* argv[]) {
               << "  --help-all                  Show all advanced options\n\n"
               << "Camera file format: isat camera-schema\n";
     return 0;
+  }
+
+  const bool stereo = steps_str == "rig_sfm";
+  if (stereo || cmd.used("rig") || cmd.used("captures") || cmd.used("videos")) {
+    for (const auto& option : cmd.options()) {
+      static const std::set<std::string> allowed{"rig", "captures", "videos", "steps", "work-dir"};
+      if (option.used && !allowed.count(option.name)) {
+        std::cerr << "Unsupported Rig import option --" << option.name << "\n";
+        return 2;
+      }
+    }
+    if (stereo && (work_dir.empty() || !rig.empty() || !captures.empty() || !videos.empty())) {
+      std::cerr << "Use -w WORK --steps rig_sfm on an imported rig project\n";
+      return 2;
+    }
+    if (!stereo && (rig.empty() || work_dir.empty() || captures.empty() == videos.empty() ||
+                    (cmd.used("steps") && steps_str != "create"))) {
+      std::cerr << "Rig import requires --rig FILE (--captures CSV | --videos CSV) -w WORK "
+                   "and supports --steps create only\n";
+      return 2;
+    }
+    fs::path executable(argv[0]);
+#ifdef __linux__
+    executable = fs::read_symlink("/proc/self/exe");
+#endif
+    const auto helper = executable.parent_path() / (stereo ? "rig_stereo.py" : "rig_import.py");
+    if (!fs::is_regular_file(helper)) {
+      std::cerr << "Missing Rig import script " << helper << "\n";
+      return 1;
+    }
+    std::vector<std::string> args{"python3", helper.string()};
+    if (stereo)
+      args.insert(args.end(), {work_dir, "--binary", (executable.parent_path() / "isat_rig_ba").string()});
+    else
+      args.insert(args.end(), {"--sfm", executable.string(), "--rig", rig,
+                               captures.empty() ? "--videos" : "--captures",
+                               captures.empty() ? videos : captures, "-w", work_dir});
+    std::vector<char*> arguments;
+    for (auto& arg : args)
+      arguments.push_back(arg.data());
+    arguments.push_back(nullptr);
+#ifdef _WIN32
+    return static_cast<int>(_spawnvp(_P_WAIT, arguments[0], arguments.data()));
+#else
+    execvp(arguments[0], arguments.data());
+    std::cerr << "Cannot start Python 3 for Rig import\n";
+    return 1;
+#endif
   }
 
   json job = json::object();
@@ -1910,6 +1965,20 @@ int main(int argc, char* argv[]) {
       saved = read_json_strict(config_path);
       if (!saved.is_object() || saved.value("schema_version", 0) != 1)
         throw std::invalid_argument("unsupported pipeline configuration: " + config_path.string());
+    }
+    if (saved.contains("rig")) {
+      const auto& checksums = saved.at("rig");
+      for (const auto& file : {fs::path("rig/captures.csv"), fs::path("rig/calibration.json"),
+                               fs::path("images_all.json")}) {
+        std::string digest;
+        if (!insight::tools::sha256_file((work_path / file).string(), &digest) ||
+            checksums.at(file.filename().string()) != digest)
+          throw std::invalid_argument("Rig project mapping changed: " + file.string());
+      }
+      if (existing_task_mode || video || active_steps.count("create") || cmd.used("camera") ||
+          active_steps.count("incremental_sfm") || active_steps.count("final_refinement"))
+        throw std::invalid_argument("Rig projects support import and feature preparation only");
+      pipeline_config["rig"] = checksums;
     }
     if (saved.contains("video") && !video && (existing_task_mode || !active_steps.count("create")))
       throw std::invalid_argument("resume video with -w alone or --video");

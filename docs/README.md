@@ -4,9 +4,17 @@
 
 | 内容 | 位置 |
 |------|------|
+| Rig 长序列与弱重叠 | [双目漂移和独立槽位对齐](journal/2026-12-31-rig-long.md) |
+| Rig 精度与鲁棒性 | [P4 缺图与双参考轨迹验证](journal/2026-12-31-rig-p4-accuracy.md) |
+| Rig 多设备与无序照片 | [P4 混合场景验证](journal/2026-12-31-rig-p4.md) |
+| Rig 同步双目 | [使用说明](design/rig.md) · [P1 验证](journal/2026-12-31-rig-p1.md) |
+| Rig 多相机重建计划 | [标定、清单、短基线与评测](todo/2026-12-30-rig.md) |
 | 全景静图公开实验 | [注册与姿态](report/panorama-public-experiments/README.md) · [记录](journal/2026-12-31-panorama-public-experiments.md) |
 | 鱼眼逐行曝光补偿 | [读出时间与零对照](report/video-fisheye-readout/README.md) · [复现](journal/2026-12-30-video-fisheye-readout.md) |
+| Rig 项目导入 | [标定与清单](design/rig.md) · [P0 回归与性能](journal/2026-12-30-rig-p0.md) |
+| Rig 时序估计 | [固定地图注入与零对照](journal/2026-12-31-rig-timing.md) |
 | 视频逐行曝光补偿 | [TUM fr1 精度验证](report/video-readout/README.md) · [复现](journal/2026-12-30-video-readout.md) |
+| Rig 分段与尺度 | [双槽位轨迹对齐与退化检查](journal/2026-12-31-rig-alignment.md) |
 | 视频统一 SfM | [两种初值实测](report/video-global/README.md) · [复现](journal/2026-12-30-video-global.md) · [同机复测](journal/2026-12-30-video-accuracy.md) · [精度实验交接](journal/2026-12-30-video-accuracy-handoff.md) |
 | 视频质量检查 | [故障验证](report/video-quality/README.md) · [复现](journal/2026-12-30-video-quality.md) |
 | 重叠子图合并 | [全局轨迹分析](report/video-submaps/README.md) · [复现](journal/2026-12-30-video-submaps.md) |
