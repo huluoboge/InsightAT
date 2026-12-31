@@ -1,0 +1,12 @@
+[
+  "python",
+  "/tmp/insightat-third-batch-evaluate.py",
+  "--kind",
+  "surveyed",
+  "--audit",
+  "/tmp/insightat-third-batch/5090/inputs/yverdon-evaluation-input.json",
+  "--model",
+  "/tmp/insightat-third-batch/5090/runs/yverdon_default/incremental_sfm/colmap/sparse/0",
+  "--output",
+  "/tmp/insightat-third-batch/5090/runs/yverdon_default/checkpoint-evaluation.json"
+]

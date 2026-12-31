@@ -1,0 +1,139 @@
+{
+  "$schema": "InsightAT Image List Format v2.0",
+  "cameras": [
+    {
+      "allow_refinement": false,
+      "camera_model": "brown",
+      "camera_name": " ",
+      "cx": 3100.5,
+      "cy": 2067.5,
+      "fx": 3377.0657083994047,
+      "fy": 3377.0657083994047,
+      "height": 4135,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0,
+      "parameter_source": "exif",
+      "width": 6201
+    }
+  ],
+  "images": [
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 1,
+      "image_index": 0,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6535.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 2,
+      "image_index": 1,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6536.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 3,
+      "image_index": 2,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6537.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 4,
+      "image_index": 3,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6538.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 5,
+      "image_index": 4,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6539.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 6,
+      "image_index": 5,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6540.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 7,
+      "image_index": 6,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6541.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 8,
+      "image_index": 7,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6547.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 9,
+      "image_index": 8,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6548.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 10,
+      "image_index": 9,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6553.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 11,
+      "image_index": 10,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6556.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 12,
+      "image_index": 11,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6557.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 13,
+      "image_index": 12,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6558.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 14,
+      "image_index": 13,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6559.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 15,
+      "image_index": 14,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/images/DSC_6560.png"
+    }
+  ],
+  "metadata": {
+    "coordinate_system": "Local",
+    "exported_at": 1798557025556737347,
+    "exported_from": "AT_0",
+    "format_version": "2.0",
+    "num_groups_exported": 1,
+    "task_id": 0,
+    "task_uuid": "abf37ffe-9f3b-4cc3-8975-8776851708f5"
+  }
+}

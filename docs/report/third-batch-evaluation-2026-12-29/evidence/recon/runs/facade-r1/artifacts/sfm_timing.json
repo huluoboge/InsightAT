@@ -1,0 +1,71 @@
+{
+  "steps": [
+    {
+      "elapsed_s": 0.028632392,
+      "step": "create-project"
+    },
+    {
+      "elapsed_s": 0.050602449,
+      "step": "add-group"
+    },
+    {
+      "elapsed_s": 0.069498169,
+      "step": "add-images"
+    },
+    {
+      "elapsed_s": 12.260296357,
+      "step": "camera-estimate"
+    },
+    {
+      "elapsed_s": 0.030219364,
+      "step": "create-at-task"
+    },
+    {
+      "elapsed_s": 0.021806526,
+      "step": "export-images"
+    },
+    {
+      "elapsed_s": 8.130391455,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 3.543354774,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 1.626446071,
+      "step": "retrieval-match"
+    },
+    {
+      "elapsed_s": 4.966530262,
+      "step": "match"
+    },
+    {
+      "elapsed_s": 0.838886999,
+      "step": "geo"
+    },
+    {
+      "elapsed_s": 0.327518531,
+      "step": "focal-from-geo"
+    },
+    {
+      "elapsed_s": 3.374317323,
+      "step": "tracks"
+    },
+    {
+      "elapsed_s": 13.961137651,
+      "step": "seed-eval"
+    },
+    {
+      "elapsed_s": 126.671685344,
+      "step": "incremental-sfm"
+    },
+    {
+      "elapsed_s": 14.800352755,
+      "step": "undistort"
+    }
+  ],
+  "timestamp": "2026-12-29T23:04:49",
+  "total_s": 190.824700423,
+  "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/work"
+}

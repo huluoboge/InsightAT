@@ -1,0 +1,26 @@
+[GPU cascade] 1/1 (100%) pairs=496 load=165ms gpu=321ms ETA=0s  
+========================
+input]: /tmp/insightat-third-batch/5090/drone-diagnostics/full_resolution/match/pairs_matched.json
+match-dir]: /tmp/insightat-third-batch/5090/drone-diagnostics/full_resolution/match
+output]: /tmp/insightat-third-batch/5090/drone-diagnostics/full_resolution/geo
+image-list]: /tmp/insightat-third-batch/5090/drone-diagnostics/full_resolution/images_all.json
+thresh]: 16
+thresh-h]: 2.25
+min-inliers]: 10
+min-points]: 50
+iterations]: 2000
+threads]: 24
+batch]: 10000
+cuda-device]: 0
+output-format]: geopack
+geopack-block-size]: 100000
+calibrated-pinhole]: false
+bearing-cuda]: false
+vis]: true
+vis-output]: 
+log-level]: 
+verbose]: false
+quiet]: false
+help]: false
+========================
+[cuda_geo] Initialised OK – 2000 iterations / async stream / pinned H2D

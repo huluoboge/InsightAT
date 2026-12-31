@@ -1,0 +1,17 @@
+{
+  "elapsed_s": 357.38302167,
+  "exit_code": 0,
+  "finished_at": "2026-12-29T20:46:24",
+  "pid": 2787395,
+  "run_id": "20261229_204027",
+  "steps": [
+    "create",
+    "extract",
+    "match",
+    "tracks",
+    "seed_eval",
+    "incremental_sfm",
+    "undistort"
+  ],
+  "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work"
+}

@@ -1,0 +1,63 @@
+{
+  "steps": [
+    {
+      "elapsed_s": 0.028333691,
+      "step": "create-project"
+    },
+    {
+      "elapsed_s": 0.024735863,
+      "step": "add-group"
+    },
+    {
+      "elapsed_s": 0.025029679,
+      "step": "add-images"
+    },
+    {
+      "elapsed_s": 0.028446551,
+      "step": "camera-estimate"
+    },
+    {
+      "elapsed_s": 0.025248134,
+      "step": "create-at-task"
+    },
+    {
+      "elapsed_s": 0.024057189,
+      "step": "export-images"
+    },
+    {
+      "elapsed_s": 4.079060734,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.498611967,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.553792682,
+      "step": "match"
+    },
+    {
+      "elapsed_s": 0.311799398,
+      "step": "geo"
+    },
+    {
+      "elapsed_s": 0.079646719,
+      "step": "focal-from-geo"
+    },
+    {
+      "elapsed_s": 0.122643074,
+      "step": "tracks"
+    },
+    {
+      "elapsed_s": 107.985349351,
+      "step": "seed-eval"
+    },
+    {
+      "elapsed_s": 18.375746043,
+      "step": "incremental-sfm"
+    }
+  ],
+  "timestamp": "2026-12-29T23:02:54",
+  "total_s": 132.169653461,
+  "work_dir": "/tmp/insightat-third-batch/5090/runs/dtu_scan6_default"
+}

@@ -1,0 +1,1 @@
+/home/recon/miniconda3/envs/py39/bin/python3 /home/recon/Git/04jones/InsightAT/benchmarks/eth3d/evaluate_wai_eth3d_poses.py --poses /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r1/prj/electro/poses.json --output-dir /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r1/evaluation

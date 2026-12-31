@@ -1,0 +1,132 @@
+{
+  "$schema": "InsightAT Image List Format v2.0",
+  "cameras": [
+    {
+      "allow_refinement": false,
+      "camera_model": "brown",
+      "camera_name": " ",
+      "cx": 3110.0,
+      "cy": 2070.5,
+      "fx": 3356.961934310946,
+      "fy": 3356.961934310946,
+      "height": 4141,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0,
+      "parameter_source": "exif",
+      "width": 6220
+    }
+  ],
+  "images": [
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 1,
+      "image_index": 0,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0634.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 2,
+      "image_index": 1,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0635.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 3,
+      "image_index": 2,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0636.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 4,
+      "image_index": 3,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0637.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 5,
+      "image_index": 4,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0638.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 6,
+      "image_index": 5,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0639.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 7,
+      "image_index": 6,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0640.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 8,
+      "image_index": 7,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0641.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 9,
+      "image_index": 8,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0642.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 10,
+      "image_index": 9,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0643.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 11,
+      "image_index": 10,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0644.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 12,
+      "image_index": 11,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0645.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 13,
+      "image_index": 12,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0646.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 14,
+      "image_index": 13,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1/prj/pipes/images/DSC_0647.png"
+    }
+  ],
+  "metadata": {
+    "coordinate_system": "Local",
+    "exported_at": 1798557135673873212,
+    "exported_from": "AT_0",
+    "format_version": "2.0",
+    "num_groups_exported": 1,
+    "task_id": 0,
+    "task_uuid": "ef1afa26-636f-444e-8e22-e8ef3f8bb69b"
+  }
+}
