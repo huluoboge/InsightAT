@@ -87,7 +87,8 @@ def initialize(q, centers, lever, intervals, mono, tight=False):
 
 
 def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
-          estimate_offset_ns=False, tight=False, noise=None):
+          estimate_offset_ns=False, tight=False, noise=None, refine_stereo=False,
+          max_stereo_range_m=None):
     started = time.monotonic()
     rows, times, c, q, transform, lever = trajectory(work, video_calibration, slot)
     ts, samples = load_samples(imu, offset_ns)
@@ -105,23 +106,35 @@ def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
                    edges=[[float(s[:, 0].sum()), *[a.tolist() for a in edge]]
                           for s, edge in zip(intervals, edges)])
     payload = b""
+    if max_stereo_range_m is not None and (mono or not tight or not np.isfinite(max_stereo_range_m)
+                                           or max_stereo_range_m <= 0):
+        raise ValueError("--max-stereo-range-m requires tight stereo and a positive range")
+    if refine_stereo and (mono or not tight):
+        raise ValueError("--refine-stereo requires a tight stereo reconstruction")
+    request["refine_stereo"] = refine_stereo
     if noise and not tight:
         raise ValueError("--noise requires --tight")
     if tight:
         request["noise"] = [.001, .015, .00004, .002]
         if noise:
-            import yaml
-            values = yaml.safe_load(noise.read_text())
-            request["noise"] = [float(values[k]) for k in ("gyroscope_noise_density",
-                                "accelerometer_noise_density", "gyroscope_random_walk",
-                                "accelerometer_random_walk")]
+            try:
+                import yaml
+            except ImportError as exc:
+                raise ValueError("--noise requires PyYAML") from exc
+            try:
+                values = yaml.safe_load(noise.read_text())
+            except yaml.YAMLError as exc:
+                raise ValueError("invalid IMU noise YAML") from exc
+            names = ("gyroscope_noise_density", "accelerometer_noise_density",
+                     "gyroscope_random_walk", "accelerometer_random_walk")
+            request["noise"] = [float(values[k]) for k in names]
             if not all(np.isfinite(x) and x > 0 for x in request["noise"]):
                 raise ValueError("noise densities and random walks must be positive")
         from imu_model import model_data
-        request["model"], payload, point_ids = model_data(work, rows, video_calibration, slot, c[0])
+        request["model"], payload, point_ids, rejected = model_data(
+            work, rows, video_calibration, slot, c[0], max_stereo_range_m)
     data = json.dumps(request, allow_nan=False).encode() + b"\n" + payload
-    proc = subprocess.run([binary], input=data,
-                          stdout=subprocess.PIPE, check=True)
+    proc = subprocess.run([binary], input=data, stdout=subprocess.PIPE, check=True)
     result = json.loads(proc.stdout)
     bg = bias + np.array(result["gyro_delta"])
     if np.linalg.norm(bg) > .3 or np.linalg.norm(result["accel_bias"]) > 1.:
@@ -157,11 +170,18 @@ def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
         xyz = np.array(result["xyz"])+result["scale"]*c[0]
         doc.update(xyz=xyz.tolist(), point_ids=point_ids.tolist())
         summary.update(result["adjustment"], noise=request["noise"])
+        if max_stereo_range_m is not None:
+            summary.update(max_stereo_range_m=max_stereo_range_m, rejected_secondary=rejected)
         # Joint BA estimates metric geometry directly. Report the RMS radius
         # ratio instead of the loose initialization scale.
         centers = np.array([p["C"] for p in poses])
         summary["seed_scale"] = result["scale"]
-        summary["scale"] = np.linalg.norm(centers-centers.mean(0))/np.linalg.norm(c-c.mean(0))
+        radius = np.linalg.norm(c-c.mean(0))
+        if radius < 1e-8 or not np.isfinite(xyz).all():
+            raise ValueError("degenerate visual-inertial geometry")
+        summary["scale"] = np.linalg.norm(centers-centers.mean(0))/radius
+        if not .7 < summary["scale"]/result["scale"] < 1.3:
+            raise ValueError("unstable scale after visual-inertial adjustment")
     return doc
 
 
@@ -174,6 +194,10 @@ if __name__ == "__main__":
     parser.add_argument("--offset-ns", type=int, default=0, help="added to IMU timestamps")
     parser.add_argument("--estimate-offset", dest="estimate_offset_ns", action="store_true",
                         help="estimate a correction within 20 ms of --offset-ns")
+    parser.add_argument("--max-stereo-range-m", type=float,
+                        help="limit secondary observations by initial range from reference camera")
+    parser.add_argument("--refine-stereo", action="store_true",
+                        help="estimate a small secondary camera rotation with fixed baseline")
     parser.add_argument("--noise", type=Path, help="IMU noise YAML (Kalibr or EuRoC)")
     parser.add_argument("--tight", action="store_true", help="joint pixel and IMU bundle adjustment")
     parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1]/"build/isat_imu")

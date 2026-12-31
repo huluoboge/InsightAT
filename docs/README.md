@@ -4,6 +4,7 @@
 
 | 内容 | 位置 |
 |------|------|
+| 视觉惯性紧耦合 BA | [设计](design/imu.md) · [计划](todo/imu-tight.md) · [全长评测与 room1 分析](journal/2027-01-01-imu-tight.md) |
 | 视频与 Rig 的 IMU 融合 | [设计](design/imu.md) · [计划](todo/imu.md) · [TUM-VI 全序列与视频验证](journal/2026-12-31-imu.md) |
 | Rig 长序列与弱重叠 | [双目漂移和独立槽位对齐](journal/2026-12-31-rig-long.md) |
 | Rig 精度与鲁棒性 | [P4 缺图与双参考轨迹验证](journal/2026-12-31-rig-p4-accuracy.md) |

@@ -1,6 +1,6 @@
 # 单目视频与同步 Rig 的离线 IMU 融合
 
-已有视觉项目上运行独立的轨迹优化。使用 Python 3.9+、NumPy、OpenCV 和原生 Ceres 辅助程序。惯性阶段只用 CPU。视觉阶段沿用项目已有构建和 GPU 要求。
+已有视觉项目上可选轨迹优化或像素级紧耦合 BA。使用 Python 3.9+、NumPy、OpenCV 和原生 Ceres 辅助程序。惯性阶段只用 CPU。视觉阶段沿用项目已有构建和 GPU 要求。
 
 ```bash
 cmake --build build -j4
@@ -17,8 +17,12 @@ python3 scripts/imu_fusion.py -w stereo --imu imu.csv
 
 - 输入一套 [Rig 标定](rig.md)，一台 IMU。单目也使用同一格式提供外参，默认参考槽。以实际视频对应的槽位为准。标定须与视觉项目一致。脚本不会根据相机型号猜测安装方向。旧标定缺少 imus 时仅接受 body_frame 为 imu0，按 IMU 与主体重合处理。转换器 benchmarks/rig/tumvi.py 输出显式单位安装。
 - CSV 每行依次为整数纳秒、三轴角速度 rad/s、三轴比力 m/s²，逗号分隔，注释或表头以 # 开始。静止加速度模长应约为 9.81。按 IMU 本地坐标输入，需预先校正单位、轴向和传感器内参。例子可直接用 TUM-VI 的 mav0/imu0/data.csv。
-- 时间按 t_visual_ns = t_imu_ns + offset_ns 关联，默认零，CLI 参数为 --offset-ns。若单目视频首帧 PTS 为 0，IMU 时钟对应首帧为 1000000000 ns，传 --offset-ns -1000000000。单目沿用帧记录的双精度秒，绝对纪元可能有亚微秒舍入。Rig 使用 captures.csv 中实际时间，不把组编号当时间。输入须已同步，不估读出或时钟漂移。
+- 时间按 t_visual_ns = t_imu_ns + offset_ns 关联，默认零，CLI 参数为 --offset-ns。若单目视频首帧 PTS 为 0，IMU 时钟对应首帧为 1000000000 ns，传 --offset-ns -1000000000。单目沿用帧记录的双精度秒，绝对纪元可能有亚微秒舍入。Rig 使用 captures.csv 中实际时间，不把组编号当时间。各相机须已同步，不估读出或时钟漂移。
 - 只处理单次连续采集、单张地图和已解视觉帧。Rig 读取 rig/body_poses.json，要求米制，组内时间相同。多地图、异步设备、只有无序照片、关键帧地图缺少逐帧轨迹时不适用。若旧 --videos 项目图片索引为空，用新版本重新导入空工作区。
+
+## 相机与 IMU 时间差
+
+可在两种模式附加 --estimate-offset。每个项目仅估一个常量，--offset-ns 作为粗对时。对所有候选取共同覆盖的视觉帧，利用间隔两个已解帧的相对旋转，与 IMU 累积旋转的差计算等效角速度误差。分量中位数消去近似常量陀螺偏置，使用对数损失搜索 ±20 ms，三轮步长为 2、0.2、0.02 ms。少于 30 个有效时刻、解距边界不足约 2 ms、相邻 ±2 ms 代价对比不足时拒绝。搜索分辨率不代表估计精度。估计值在预积分前应用，BA 中固定。输出 offset_ns 为总时差，clock_correction_ns 为自动修正量。时钟漂移、分段跳时、相机间不同步和逐行曝光需要另外处理。
 
 ## 求解与拒绝条件
 
@@ -28,8 +32,25 @@ python3 scripts/imu_fusion.py -w stereo --imu imu.csv
 
 时间须严格递增，IMU 须覆盖已解帧，样本间隔不能超过中位周期三倍或 50 ms。视觉至少十帧且能形成五个初始化窗口，间隔最多 0.5 s。单目加速度变化不足、明显陀螺不符、重力异常、偏置过大、求解未收敛或单目尺度触及初值 ±30% 边界都会失败。门限只能检测部分异常，低动态、低纹理、振动、时钟漂移仍需独立检查。
 
-## 输出
+## 紧耦合 BA
 
-成功后原子替换 work/imu/poses.json，失败保留上次成功文件，调用方须检查退出码。frame 为 camera 或 body，poses 保留对应视觉帧或组的身份，C 为米，R 行主序，timestamp_ns 在视觉时钟上，imu_velocity_m_s 为世界系 IMU 速度。summary 提供尺度、重力、偏置、已解数量及耗时。原始视觉模型、点云、位姿和 result.json 不变。输出为轨迹级松耦合结果，未更新地图点或像素观测，也不补未解帧。不能直接把新位姿与原单目点云混用。
+```bash
+# 接续上面的建图，已有视觉项目不需要先写出松耦合轨迹
+python3 scripts/imu_fusion.py -w mono --imu imu.csv --video-calibration rigs.json --tight --estimate-offset
+python3 scripts/imu_fusion.py -w stereo --imu imu.csv --tight --estimate-offset
+```
+
+- 默认不加 --tight，保留原轨迹求解。紧耦合以松耦合内存解为初值。普通视频使用 incremental_sfm/colmap/sparse/0，复用逐帧定位的有效区域与每帧最多 700 个点的确定性采样。统一地图读工作目录 model.npz，双目读 rig/model.npz。索引按帧或组身份关联，去掉过滤后不足两个观测的点。仅支持全局快门，标定中的 readout_ms、offset_ms 必须为零或省略。
+- 一个 Ceres 问题中联合优化每帧 IMU 姿态、位置、速度、陀螺与加速度偏置、世界重力和共享地标。固定首个 IMU 位姿消除全局自由度。采用 SPARSE_SCHUR 先消去点，CPU 6 线程。原像素 Brown 或等距鱼眼投影，标准差 0.6 px，Cauchy 核尺度 1.5 个标准差。无像素因子的帧保留视觉位姿约束，单目该约束共用一个待估尺度。有像素的帧不再叠加视觉位姿先验。
+- 每条惯性边用起点偏置修正旋转、速度和位移，采用中点积分的一阶偏置雅可比。相邻偏置差按随机游走密度乘时长平方根归一化。默认陀螺和比力噪声密度 0.001、0.015，随机游走密度 0.00004、0.002。可用 --noise 指定 Kalibr 或 EuRoC 格式的 YAML，需要 PyYAML，依次读取 gyroscope_noise_density、accelerometer_noise_density、gyroscope_random_walk 和 accelerometer_random_walk。静态标定噪声未必适合运动数据。暂不估计惯性内参或传感器饱和。
+- 可选 --max-stereo-range-m 以初始三维点到同组参考光心的欧氏距离筛选副相机观测。参考相机的所有距离都保留。过滤后至少三组仍需有副相机观测。输出 rejected_secondary 记录被过滤的数量。室内近距有时能减少远点小视差的系统影响，室外或弱基线场景可能损失尺度信息。默认不筛选。
+- 默认固定标定。--refine-stereo 只对紧耦合双目允许副相机旋转微调，角轴增量左乘原主体到副相机旋转，零均值先验标准差 0.001 rad，模长超过 0.005 rad 拒绝。保持基线和相机中心不变。结果写入 secondary_rotation_rad，不修改标定。验证中该选项可能降低米制精度。
+- 紧耦合成功写入 imu/joint.json，沿用原帧身份和坐标约定。每帧增加 gyro_bias_rad_s、accel_bias_m_s2，summary 中给出均值。xyz 为米制世界坐标，point_ids 与其一一对应，分别引用原 NPZ 的行号或 COLMAP 的点 ID。summary.scale 是新旧轨迹去中心后的均方根半径比，seed_scale 为初始松耦合尺度，不能据此直接缩放原地图替代优化结果。pixels、points、localized_priors、iterations 和代价用于诊断。保留视觉工作区与已有松耦合结果。
+
+## 默认轨迹模式输出
+
+成功后原子替换 work/imu/poses.json，两种模式失败均保留上次成功文件，调用方须检查退出码。frame 为 camera 或 body，poses 保留对应视觉帧或组的身份，C 为米，R 行主序，timestamp_ns 在视觉时钟上，imu_velocity_m_s 为世界系 IMU 速度。summary 提供尺度、重力、偏置、已解数量及耗时。原始视觉模型、点云、位姿和 result.json 不变。默认输出为轨迹级松耦合结果，未更新地图点或像素观测，也不补未解帧。不能直接把新位姿与原单目点云混用。
 
 [计划](../todo/imu.md) · [公开数据实验与精度限制](../journal/2026-12-31-imu.md)
+
+[紧耦合计划](../todo/imu-tight.md) · [TUM-VI 与 EuRoC 紧耦合评测](../journal/2027-01-01-imu-tight.md)

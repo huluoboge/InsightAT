@@ -124,6 +124,30 @@ class Fusion(unittest.TestCase):
             self.assertEqual(len(joint["poses"]), len(frames))
             np.testing.assert_allclose(joint["xyz"], xyz, atol=.002)
             self.assertAlmostEqual(joint["poses"][-1]["gyro_bias_rad_s"][2], .01, places=4)
+        # An ordinary file video only has tracks on keyframes.
+        sparse = left[left[:, 0] % 4 == 0]
+        np.savez(self.work/"model.npz", keys=np.arange(len(frames)), xyz=(xyz+.01)/3,
+                 image=sparse[:, 0].astype(int), point=sparse[:, 2].astype(int), uv=sparse[:, 3:])
+        partial = solve(self.work, self.csv, BINARY, self.cal, tight=True)
+        self.assertEqual(partial["summary"]["localized_priors"], 60)
+        self.assertAlmostEqual(partial["summary"]["scale"], 3., places=2)
+        with self.assertRaises(ValueError):
+            solve(self.work, self.csv, BINARY, self.cal, tight=True, refine_stereo=True)
+        limited = solve(self.work, self.csv, BINARY, tight=True, max_stereo_range_m=4.)
+        self.assertGreater(limited["summary"]["rejected_secondary"], 0)
+        self.assertGreater(limited["summary"]["pixels"], len(left))
+        with self.assertRaisesRegex(ValueError, "secondary camera support"):
+            solve(self.work, self.csv, BINARY, tight=True, max_stereo_range_m=.01)
+        with self.assertRaisesRegex(ValueError, "tight stereo"):
+            solve(self.work, self.csv, BINARY, self.cal, tight=True, max_stereo_range_m=2.)
+        # A 1 mrad roll in the nominal secondary mount should be corrected.
+        bad = json.loads(self.cal.read_text())
+        bad["rigs"][0]["slots"][1]["q_body_to_sensor_xyzw"] = [
+            0, np.cos(.0005), np.sin(.0005), 0]
+        (folder/"calibration.json").write_text(json.dumps(bad))
+        adjusted = solve(self.work, self.csv, BINARY, tight=True, refine_stereo=True)
+        self.assertAlmostEqual(adjusted["summary"]["secondary_rotation_rad"][0], -.001, delta=.0001)
+        (folder/"calibration.json").write_text(self.cal.read_text())
         # Inject a slow gyro drift and check the direction of the recovered walk.
         self.csv.write_text("".join(line.replace(",.61,", f",{.61+.004*i/800},")
                                     for i, line in enumerate(lines)))
