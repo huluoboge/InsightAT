@@ -17,4 +17,5 @@
 
 ## 演进
 
-- 2026-12-29：定为默认做法。代码在 [PR #27](https://github.com/huluoboge/InsightAT/pull/27)，尚未合并。
+- 2026-12-29：定为默认做法。代码在 [PR #27](https://github.com/huluoboge/InsightAT/pull/27)。
+- 2026-12-31：随 `feature/pinhole` 合入 `main`（[PR #51](https://github.com/huluoboge/InsightAT/pull/51)）。
