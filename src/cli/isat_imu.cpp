@@ -1,5 +1,10 @@
 // Internal trajectory solver for scripts/imu_fusion.py.
+#include <algorithm>
 #include <array>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 #include <iostream>
 #include <vector>
 
@@ -50,6 +55,9 @@ struct Motion {
   Vec dv, dp;
   Mat jv, jp;
   double dt;
+  Mat gv = Mat::Zero(), gp = Mat::Zero();
+  bool joint_bias = false;
+  double gyro_noise = .003, accel_noise = .04;
   template <typename T> bool operator()(const T* a, const T* b, const T* g, T* out) const {
     const Q<T> inv = corrected(first, a).conjugate();
     const Q<T> error = delta.cast<T>().conjugate() * inv * corrected(second, b);
@@ -57,15 +65,19 @@ struct Motion {
     Eigen::Map<V<T>> angle(out), vel(out + 3), pos(out + 6);
     const V<T> gravity(g), bg(g + 3), ba(g + 6);
     // First-order gyro correction around the robust sequence bias.
-    angle = (T(error.w() < T(0) ? -2 : 2) * error.vec() + h * bg) / (T(.003) * root);
-    const V<T> measured = dv.cast<T>() - jv.cast<T>() * ba;
+    V<T> correction = h * bg;
+    if (joint_bias)
+      correction = delta.conjugate().cast<T>() * (jv.cast<T>() * bg);
+    angle = (T(error.w() < T(0) ? -2 : 2) * error.vec() + correction) / (T(gyro_noise) * root);
+    const V<T> measured = dv.cast<T>() - jv.cast<T>() * ba + gv.cast<T>() * bg;
     const V<T> predicted = inv * (V<T>(b + 6) - V<T>(a + 6) - h * gravity);
-    vel = (predicted - measured) / (T(.04) * root);
+    vel = (predicted - measured) / (T(accel_noise) * root);
     // Remove position/velocity correlation of integrated white acceleration.
     const V<T> travel =
         inv * (V<T>(b + 3) - V<T>(a + 3) - h * V<T>(a + 6) - T(.5) * h * h * gravity);
-    pos = (travel - dp.cast<T>() + jp.cast<T>() * ba - T(.5) * h * (predicted - measured)) /
-          (T(.04 / std::sqrt(12.)) * h * root);
+    pos = (travel - dp.cast<T>() + jp.cast<T>() * ba - gp.cast<T>() * bg -
+           T(.5) * h * (predicted - measured)) /
+          (T(accel_noise / std::sqrt(12.)) * h * root);
     return true;
   }
 };
@@ -80,6 +92,8 @@ struct Prior {
     return true;
   }
 };
+
+#include "imu_joint.h"
 
 Json solve(const Json& input) {
   const auto& centers = input.at("centers");
@@ -137,17 +151,27 @@ Json solve(const Json& input) {
   if (!summary.IsSolutionUsable() || summary.termination_type != ceres::CONVERGENCE ||
       std::abs(g[9] / scale - 1) > .299 || std::abs(gravity.norm() - 9.81) > .1)
     throw std::runtime_error("unstable inertial solution: " + summary.BriefReport());
-  return {{"states", states},
-          {"scale", g[9]},
-          {"gravity", {g[0], g[1], g[2]}},
-          {"gyro_delta", {g[3], g[4], g[5]}},
-          {"accel_bias", {g[6], g[7], g[8]}}};
+  Json result = {{"states", states},
+                 {"scale", g[9]},
+                 {"gravity", {g[0], g[1], g[2]}},
+                 {"gyro_delta", {g[3], g[4], g[5]}},
+                 {"accel_bias", {g[6], g[7], g[8]}}};
+  if (input.contains("model"))
+    joint(input, states, g, result);
+  return result;
 }
 } // namespace
 
 int main() {
   try {
-    std::cout << solve(Json::parse(std::cin)) << '\n';
+#ifdef _WIN32
+    _setmode(_fileno(stdin), _O_BINARY);
+#endif
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
+    std::string line;
+    std::getline(std::cin, line);
+    std::cout << solve(Json::parse(line)) << '\n';
     return 0;
   } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
