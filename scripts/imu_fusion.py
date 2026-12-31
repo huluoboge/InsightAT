@@ -88,7 +88,8 @@ def initialize(q, centers, lever, intervals, mono, tight=False):
 
 def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
           estimate_offset_ns=False, tight=False, noise=None, refine_stereo=False,
-          max_stereo_range_m=None, joint_clock=False):
+          max_stereo_range_m=None, joint_clock=False, adaptive_stereo=False,
+          estimate_accel_gain=False):
     started = time.monotonic()
     rows, times, c, q, transform, lever = trajectory(work, video_calibration, slot)
     ts, samples = load_samples(imu, offset_ns)
@@ -120,6 +121,15 @@ def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
             raise ValueError("insufficient clock refinement interval")
         request["clock"] = dict(edges=clock_terms(times, ts, samples, bias, edges),
                                 bounds=np.array(bounds).astype(float).tolist())
+    if adaptive_stereo and (mono or not tight or max_stereo_range_m is not None):
+        raise ValueError("--adaptive-stereo requires tight stereo without a range cutoff")
+    if estimate_accel_gain:
+        if not tight:
+            raise ValueError("--estimate-accel-gain requires --tight")
+        # Near-constant body gravity makes gain and accelerometer bias ambiguous.
+        directions = q.transpose(0, 2, 1) @ (gravity/np.linalg.norm(gravity))
+        excitation = float(np.linalg.norm(directions.std(axis=0)))
+        request["estimate_accel_gain"] = excitation > .1
     payload = b""
     if max_stereo_range_m is not None and (mono or not tight or not np.isfinite(max_stereo_range_m)
                                            or max_stereo_range_m <= 0):
@@ -147,7 +157,7 @@ def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
                 raise ValueError("noise densities and random walks must be positive")
         from imu_model import model_data
         request["model"], payload, point_ids, rejected = model_data(
-            work, rows, video_calibration, slot, c[0], max_stereo_range_m)
+            work, rows, video_calibration, slot, c[0], max_stereo_range_m, adaptive_stereo)
     data = json.dumps(request, allow_nan=False).encode() + b"\n" + payload
     proc = subprocess.run([binary], input=data, stdout=subprocess.PIPE, check=True)
     result = json.loads(proc.stdout)
@@ -189,6 +199,10 @@ def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
         xyz = np.array(result["xyz"])+result["scale"]*c[0]
         doc.update(xyz=xyz.tolist(), point_ids=point_ids.tolist())
         summary.update(result["adjustment"], noise=request["noise"])
+        if estimate_accel_gain:
+            summary.update(tilt_excitation=excitation, gain_enabled=request["estimate_accel_gain"])
+        if adaptive_stereo:
+            summary["stereo"] = request["model"]["stereo"]
         if max_stereo_range_m is not None:
             summary.update(max_stereo_range_m=max_stereo_range_m, rejected_secondary=rejected)
         # Joint BA estimates metric geometry directly. Report the RMS radius
@@ -213,6 +227,10 @@ if __name__ == "__main__":
     parser.add_argument("--offset-ns", type=int, default=0, help="added to IMU timestamps")
     parser.add_argument("--estimate-offset", dest="estimate_offset_ns", action="store_true",
                         help="estimate a correction within 20 ms of --offset-ns")
+    parser.add_argument("--estimate-accel-gain", action="store_true",
+                        help="fit a shared specific force gain with sufficient tilt excitation")
+    parser.add_argument("--adaptive-stereo", action="store_true",
+                        help="weight secondary measurements by parallax and epipolar consistency")
     parser.add_argument("--joint-clock", action="store_true",
                         help="coarse alignment followed by joint clock refinement in tight BA")
     parser.add_argument("--max-stereo-range-m", type=float,

@@ -75,8 +75,8 @@ struct Motion {
     V<T> measured = dv.cast<T>() - jv.cast<T>() * ba + gv.cast<T>() * bg;
     V<T> displacement = dp.cast<T>() - jp.cast<T>() * ba + gp.cast<T>() * bg;
     if (joint_bias) {
-      measured += g[9] * dv_dt.cast<T>();
-      displacement += g[9] * dp_dt.cast<T>();
+      measured += g[9] * dv_dt.cast<T>() + g[10] * dv.cast<T>();
+      displacement += g[9] * dp_dt.cast<T>() + g[10] * dp.cast<T>();
     }
     const V<T> predicted = inv * (V<T>(b + 6) - V<T>(a + 6) - h * gravity);
     vel = (predicted - measured) / (T(accel_noise) * root);

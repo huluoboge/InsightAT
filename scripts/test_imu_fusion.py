@@ -79,6 +79,20 @@ class Fusion(unittest.TestCase):
         numerical = np.array([dr, plus[1]-minus[1], plus[2]-minus[2]])/.0002
         np.testing.assert_allclose(derivative, numerical, atol=3e-6)
 
+    def test_information(self):
+        from imu_model import stereo_information
+        for fish in (True, False):
+            cam = dict(k=[300., 300., 300., 300., 0., 0., 0., 0., 0.],
+                       rotation=np.eye(3), center=[0., 0., 0.], fish=fish)
+            cams = [cam, dict(cam, center=[.1, 0., 0.])]
+            obs = np.array([[0., 0., i, 300., 300.] for i in range(4)] +
+                           [[0., 1., i, u, v] for i, (u, v) in enumerate(
+                              [(280, 300), (299.9, 300), (280, 305), (301, 300)])])
+            right, weights, _ = stereo_information(cams, obs, 4)
+            np.testing.assert_array_equal(right, np.arange(4, 8))
+            self.assertGreater(weights[0], .99)
+            self.assertLess(weights[1:].max(), .05)
+
     def test_joint_clock(self):
         self.motion(True)
 
@@ -153,6 +167,16 @@ class Fusion(unittest.TestCase):
                                   offset_ns=shift, joint_clock=True)
                     self.assertLess(abs(joint["summary"]["offset_ns"]), 100000)
                     self.assertFalse(joint["summary"]["clock_at_boundary"])
+            # Raw accelerometer over-reports by one percent. No change in gyro.
+            scaled = []
+            for line in lines:
+                parts = line.split(",")
+                scaled.append(",".join(parts[:4]+[str(float(x)*1.01) for x in parts[4:]]))
+            self.csv.write_text("\n".join(scaled))
+            for cal in (None, self.cal):
+                joint = solve(self.work, self.csv, BINARY, cal, tight=True, joint_clock=True,
+                              adaptive_stereo=cal is None, estimate_accel_gain=True)
+                self.assertAlmostEqual(joint["summary"]["accel_gain"], 1/1.01, delta=.003)
             return
         for calibration in (self.cal, None):
             joint = solve(self.work, self.csv, BINARY, calibration, tight=True)
@@ -160,6 +184,8 @@ class Fusion(unittest.TestCase):
             self.assertEqual(len(joint["poses"]), len(frames))
             np.testing.assert_allclose(joint["xyz"], xyz, atol=.002)
             self.assertAlmostEqual(joint["poses"][-1]["gyro_bias_rad_s"][2], .01, places=4)
+        weak = solve(self.work, self.csv, BINARY, tight=True, estimate_accel_gain=True)
+        self.assertFalse(weak["summary"]["gain_enabled"])
         # An ordinary file video only has tracks on keyframes.
         sparse = left[left[:, 0] % 4 == 0]
         np.savez(self.work/"model.npz", keys=np.arange(len(frames)), xyz=(xyz+.01)/3,
