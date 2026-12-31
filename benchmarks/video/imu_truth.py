@@ -24,6 +24,7 @@ def evaluate(scene, work, tight=False, reference=None):
     if len(fused) != len(visual) or len(fused) != len(doc["poses"]):
         raise ValueError("inconsistent trajectory coverage")
     _, truth = body_reference(scene, fused, reference)
+    body_truth, body_poses = truth, fused
     if mono:
         import yaml
         chain = scene / "dso/camchain.yaml"
@@ -32,17 +33,22 @@ def evaluate(scene, work, tight=False, reference=None):
         else:
             sensor = yaml.safe_load((scene / "mav0/cam0/sensor.yaml").read_text())
             extrinsic = np.array(sensor["T_BS"]["data"]).reshape(4, 4)
+        body_poses = {}
+        for t, pose in fused.items():
+            r = extrinsic[:3, :3] @ np.reshape(pose["R"], (3, 3))
+            body_poses[t] = dict(R=r.ravel(), C=pose["C"]-r.T @ extrinsic[:3, 3])
         truth = {t: (p+r @ extrinsic[:3, 3], r @ extrinsic[:3, :3])
                  for t, (p, r) in truth.items()}
     times = sorted(fused)
     seconds = [(t-times[0])*1e-9 for t in times]
-    gt = {i: truth[t] for i, t in enumerate(times) if t in truth}
 
-    def metric(poses):
+    def metric(poses, ref=truth):
+        gt = {i: ref[t] for i, t in enumerate(times) if t in ref}
         return score(gt, {i: poses[t] for i, t in enumerate(times)}, metric=True, timestamps=seconds)
 
     return dict(summary=doc["summary"], visual_sim3=score(truth, baseline),
                 visual_metric=None if mono else metric(baseline),
+                fused_body_metric=metric(body_poses, body_truth),
                 fused_sim3=score(truth, fused), fused_metric=metric(fused))
 
 

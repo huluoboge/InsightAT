@@ -2,6 +2,7 @@
 
 | 报告 | 内容 |
 |---|---|
+| [视觉惯性跨场景验证](../journal/2027-01-01-imu-generalization.md) | 单目与同步双目七条序列，含失败、消融和[逐项指标](imu-generalization/) |
 | [视觉惯性紧耦合与 room1 误差分析](../journal/2027-01-01-imu-tight.md) | 三条全长序列的单目与双目、时差与偏置，[逐项指标](imu-tight/) |
 | [视频与 Rig 的 IMU 融合](../journal/2026-12-31-imu.md) | TUM-VI 全序列和视频端到端对照，[原始统计](imu/) |
 | [全景静图公开实验](panorama-public-experiments/README.md) | TartanAir 与 Bath 上的默认 SIFT、方案 B、EDM、SCCM、SIFT+LightGlue 和 PanoVGGT。回退现在不能用 |
