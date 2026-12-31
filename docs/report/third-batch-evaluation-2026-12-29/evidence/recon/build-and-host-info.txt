@@ -1,0 +1,68 @@
+captured_local=2026-12-29T22:40:58+08:00
+
+branch=feature/pinhole
+commit=89fb31ef03fc309cff9bab7780ae42b0fcde09d8
+status=clean
+
+product_source_diff_vs_second_batch=none
+
+compiler:
+c++ (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0
+Copyright (C) 2021 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+
+CUDA compiler:
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2025 NVIDIA Corporation
+Built on Wed_Jan_15_19:20:09_PST_2025
+Cuda compilation tools, release 12.8, V12.8.61
+Build cuda_12.8.r12.8/compiler.35404655_0
+
+CMake configuration:
+CMAKE_BUILD_TYPE:STRING=Release
+CMAKE_CUDA_ARCHITECTURES:STRING=60-virtual;61-virtual;70-virtual;75-virtual;80-virtual;86-virtual;89-virtual;90-virtual;120-virtual
+CMAKE_CXX_COMPILER:FILEPATH=/usr/bin/c++
+INSIGHTAT_ENABLE_SIFTGPU:BOOL=ON
+SIFTGPU_ENABLE_CUDA:BOOL=ON
+
+SfM binary hashes:
+3cf3c5e9abd726ea5e1ae04c4caeadd44f7ce67b2c9accedd0a0025d35ddd911  build/isat_sfm
+d5d623ef27a0559ecf1c5bdba72574386d14a67cf57252f30e1fe06fe85a113d  build/isat_extract
+15feb4f541602ff7d6089dd758bc39df38843b56ee8eb771cd4451bae6df6ad8  build/isat_match
+1741e94a13542b1f66fbc114875d587f39d6e25faa839cb2c349e229105c9393  build/isat_tracks
+
+OS/kernel:
+Linux recon 6.8.0-124-generic #124~22.04.1-Ubuntu SMP PREEMPT_DYNAMIC Tue May 26 21:05:19 UTC  x86_64 x86_64 x86_64 GNU/Linux
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="22.04"
+VERSION="22.04.5 LTS (Jammy Jellyfish)"
+VERSION_CODENAME=jammy
+ID=ubuntu
+ID_LIKE=debian
+HOME_URL="https://www.ubuntu.com/"
+SUPPORT_URL="https://help.ubuntu.com/"
+BUG_REPORT_URL="https://bugs.launchpad.net/ubuntu/"
+PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy"
+UBUNTU_CODENAME=jammy
+
+CPU:
+CPU(s):                                  20
+Model name:                              Intel(R) Core(TM) i9-10900X CPU @ 3.70GHz
+Thread(s) per core:                      2
+Core(s) per socket:                      10
+Socket(s):                               1
+NUMA node0 CPU(s):                       0-19
+
+GPU:
+NVIDIA GeForce RTX 3090, 595.84, 24576 MiB
+
+Memory/swap and filesystem:
+               total        used        free      shared  buff/cache   available
+Mem:            62Gi        27Gi       1.4Gi       4.8Gi        33Gi        29Gi
+Swap:          3.7Gi       3.7Gi       0.0Ki
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sdb4       729G  617G   75G  90% /home
+/dev/sdb3       183G  162G   12G  94% /

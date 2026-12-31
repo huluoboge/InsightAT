@@ -1,0 +1,1210 @@
+cmake -S /home/jones/Git/01jones/insight-at/main/InsightAT -B /tmp/insightat-sec
+ond-batch/aerial-pilot/build-c7bca9 && cmake --build /tmp/insightat-second-batch
+/aerial-pilot/build-c7bca9 -j6
+(base) jones@jones-5090:InsightAT$ cmake -S /home/jones/Git/01jones/insight-at/m
+ain/InsightAT -B /tmp/insightat-second-batch/aerial-pilot/build-c7bca9 && cmake
+--build /tmp/insightat-second-batch/aerial-pilot/build-c7bca9 -j6
+-- Build type specified as Release
+CMake Warning (dev) at CMakeLists.txt:41 (find_package):
+  Policy CMP0074 is not set: find_package uses <PackageName>_ROOT variables.
+  Run "cmake --help-policy CMP0074" for policy details.  Use the cmake_policy
+  command to set the policy and suppress this warning.
+
+  CMake variable CUDAToolkit_ROOT is set to:
+
+    /usr/local/cuda-12.8
+
+  For compatibility, CMake is ignoring the variable.
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+-- Top-level: INSIGHTAT_ENABLE_SIFTGPU=ON
+-- Top-level: SIFTGPU_ENABLE_CUDA=ON
+-- library save to : /tmp/insightat-second-batch/aerial-pilot/build-c7bca9
+-- Copied data/config to /tmp/insightat-second-batch/aerial-pilot/build-c7bca9/d
+ata/config for default sensor DB
+-- GDAL libraries: /usr/lib/x86_64-linux-gnu/libgdal.so
+-- Eigen3 version is ,dir is /usr/include/eigen3
+-- Found AMD headers in: /usr/include/suitesparse
+-- Found AMD library: /usr/lib/x86_64-linux-gnu/libamd.so
+-- Found CAMD headers in: /usr/include/suitesparse
+-- Found CAMD library: /usr/lib/x86_64-linux-gnu/libcamd.so
+-- Found CCOLAMD headers in: /usr/include/suitesparse
+-- Found CCOLAMD library: /usr/lib/x86_64-linux-gnu/libccolamd.so
+-- Found CHOLMOD headers in: /usr/include/suitesparse
+-- Found CHOLMOD library: /usr/lib/x86_64-linux-gnu/libcholmod.so
+-- Found COLAMD headers in: /usr/include/suitesparse
+-- Found COLAMD library: /usr/lib/x86_64-linux-gnu/libcolamd.so
+-- Found SPQR headers in: /usr/include/suitesparse
+-- Found SPQR library: /usr/lib/x86_64-linux-gnu/libspqr.so
+-- Found Config headers in: /usr/include/suitesparse
+-- Found Config library: /usr/lib/x86_64-linux-gnu/libsuitesparseconfig.so
+-- Found Intel Thread Building Blocks (TBB) library (2021.11.0). Assuming SuiteS
+parseQR was compiled with TBB.
+-- Adding librt to SuiteSparse_config libraries (required on Linux & Unix [not O
+SX] if SuiteSparse is compiled with timing).
+-- Found CUDAToolkit: /usr/local/cuda-12.8/targets/x86_64-linux/include (found s
+uitable version "12.8.93", minimum required is "12.8.93")
+-- Detected and included cudss-static-targets.cmake
+-- Found cudss: (Version:0.7.1
+               CMakePackageDir:/usr/lib/x86_64-linux-gnu/libcudss/12/cmake/cudss
+               IncludeDir:/usr/include
+               LibraryDir:/usr/lib/x86_64-linux-gnu/libcudss/12/.
+               ComponentsFound:[cudss;cudss_static])
+-- Found required Ceres dependency: absl version 20250127 in /home/jones/.local/
+ceres-cuda128/lib/cmake/absl
+-- Found required Ceres dependency: Eigen version 3.4.0 in /usr/share/eigen3/cma
+ke
+-- Found Ceres version: 2.3.0 installed in: /home/jones/.local/ceres-cuda128 wit
+h components: [EigenSparse, SparseLinearAlgebraLibrary, LAPACK, SuiteSparse, cuD
+SS, SchurSpecializations]
+-- Ceres: 2.3.0, BA module enabled
+-- No preference for use of exported glog CMake configuration set, and no hints
+for include/library directories provided. Defaulting to preferring an installed/
+exported glog CMake configuration if available.
+-- Found installed version of glog: /usr/lib/x86_64-linux-gnu/cmake/glog
+-- Detected glog version: 0.6.0
+-- Find GLOG
+-- GLOG lib is glog::glog
+-- Found OpenGL: /usr/lib/x86_64-linux-gnu/libOpenGL.so  found components: OpenG
+L
+-- Found Glew
+--   Includes : /usr/include
+--   Libraries : /usr/lib/x86_64-linux-gnu/libGLEW.so
+GDAL include dir i s/usr/include/gdal
+-- Third-party: enabling optional SiftGPU build
+-- SiftGPU: SIFTGPU_ENABLE_CUDA already set to ON (inherited from top-level or c
+ache)
+-- SiftGPU: Using EGL headless rendering
+-- Found OpenGL: /usr/lib/x86_64-linux-gnu/libOpenGL.so
+-- EGL found: /usr/lib/x86_64-linux-gnu/libEGL.so
+-- GLEW LIB IS /usr/lib/x86_64-linux-gnu/libGLEW.so
+-- OPENGL LIB IS /usr/lib/x86_64-linux-gnu/libOpenGL.so;/usr/lib/x86_64-linux-gn
+u/libGLX.so;/usr/lib/x86_64-linux-gnu/libGLU.so
+CMake Warning (dev) at third_party/SiftGPU/CMakeLists.txt:117 (find_package):
+  Policy CMP0074 is not set: find_package uses <PackageName>_ROOT variables.
+  Run "cmake --help-policy CMP0074" for policy details.  Use the cmake_policy
+  command to set the policy and suppress this warning.
+
+  CMake variable CUDAToolkit_ROOT is set to:
+
+    /usr/local/cuda-12.8
+
+  For compatibility, CMake is ignoring the variable.
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+-- SiftGPU: CUDA enabled (CUDAToolkit found)
+-- Third-party: enabling PopSift build (CUDA backend available)
+-- Building in Release configuration
+-- BUILD_SHARED_LIBS ON
+-- Found CUDAToolkit: /usr/local/cuda-12.8/targets/x86_64-linux/include (found v
+ersion "12.8.93")
+-- CUDA Version is 12.8.93
+
+
+******************************************
+Building configuration:
+
+-- PopSift version: 0.10.0
+-- Build type: Release
+-- Build Shared libs: ON
+-- Build examples: OFF
+-- Build documentation: OFF
+-- Generate position independent code: ON
+-- Synchronize and check CUDA error after every kernel: OFF
+-- Grid filtering: ON
+-- Additional warning for CUDA nvcc: OFF
+-- Install path: /usr/local
+-- Testing step: OFF
+-- CMAKE_CUDA_COMPILER = /usr/local/cuda-12.8/bin/nvcc
+-- CMAKE_CUDA_COMPILER_ID = NVIDIA
+-- CMAKE_CUDA_COMPILER_VERSION = 12.8.93
+-- CMAKE_CUDA_ARCHITECTURES = 60-virtual;61-virtual;70-virtual;75-virtual;80-vir
+tual;86-virtual;89-virtual;90-virtual;120-virtual
+
+******************************************
+
+
+-- Third-party: cuda-ba enabled (FP32 + CUDA Graph; Ceres remains fallback)
+-- BUILD_SHARED_LIBS: OFF
+-- CMAKE_BUILD_TYPE: Release
+-- CMAKE_GENERATOR: Single-config
+-- CMAKE_GENERATOR: Unix Makefiles
+-- CMAKE_REGISTRY_FOLDER: OFF
+-- Serialization unit tests enabled
+-- Found installed version of glog: /usr/lib/x86_64-linux-gnu/cmake/glog
+-- Detected glog version: 0.6.0
+-- InsightATAlgorithm: CUDA PCA training enabled (cuBLAS + cuSOLVER)
+-- InsightATAlgorithm: CUDA kernels enabled (cascade_hash / triangulation / repr
+oj / resection)
+-- InsightATAlgorithm: optional SiftGPU backend enabled
+-- InsightATAlgorithm: PopSift backend enabled (CUDA SIFT extraction)
+-- geo_ransac: CUDA F/E/H RANSAC enabled (cuda_geo_ransac)
+-- geo_ransac: OpenGL=/usr/lib/x86_64-linux-gnu/libOpenGL.so;/usr/lib/x86_64-lin
+ux-gnu/libGLX.so;/usr/lib/x86_64-linux-gnu/libGLU.so  GLEW=/usr/lib/x86_64-linux
+-gnu/libGLEW.so  EGL=/usr/lib/x86_64-linux-gnu/libEGL.so
+-- InsightATAlgorithm: INSIGHTAT_HAS_CUDA_GEO=1 (global)
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:34 (find_package
+):
+  Policy CMP0146 is not set: The FindCUDA module is removed.  Run "cmake
+  --help-policy CMP0146" for policy details.  Use the cmake_policy command to
+  set the policy and suppress this warning.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- sfm_module: Eigen3 3.4.0
+-- CLI: isat_gpu_cascade_hashing_match (CUDA cascade hashing) enabled
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- CLI: isat_geo_cuda enabled (CUDA E decompose + triangulate)
+-- Configuring done (0.3s)
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:178 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:178 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:87 (target_link_
+libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:101 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:131 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:178 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:178 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:87 (target_link_
+libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:101 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:131 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:178 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:87 (target_link_
+libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:101 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:131 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:178 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:87 (target_link_
+libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:101 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:131 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:178 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:87 (target_link_
+libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:101 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning (dev) at src/algorithm/modules/sfm/CMakeLists.txt:131 (target_link
+_libraries):
+  The library that is being linked to, ceres, is marked as being deprecated
+  by the owner.  The message provided by the developer is:
+
+  The unscoped import target `ceres' is deprecated and will be removed in a
+  future Ceres Solver release.  Please use the Ceres::ceres import target
+  instead.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+CMake Warning at src/algorithm/CMakeLists.txt:414 (add_executable):
+  Cannot generate a safe runtime search path for target
+  test_intrinsics_bootstrap because files in some directories may conflict
+  with libraries in implicit directories:
+
+    runtime library [libgomp.so.1] in /usr/lib/gcc/x86_64-linux-gnu/13 may be hi
+dden by files in:
+      /home/jones/miniconda3/lib
+
+  Some of these libraries may not be found correctly.
+
+
+CMake Warning at src/algorithm/CMakeLists.txt:423 (add_executable):
+  Cannot generate a safe runtime search path for target
+  test_intrinsics_schedule because files in some directories may conflict
+  with libraries in implicit directories:
+
+    runtime library [libgomp.so.1] in /usr/lib/gcc/x86_64-linux-gnu/13 may be hi
+dden by files in:
+      /home/jones/miniconda3/lib
+
+  Some of these libraries may not be found correctly.
+
+
+CMake Warning at src/algorithm/CMakeLists.txt:432 (add_executable):
+  Cannot generate a safe runtime search path for target
+  test_radial_f_synthetic because files in some directories may conflict with
+  libraries in implicit directories:
+
+    runtime library [libgomp.so.1] in /usr/lib/gcc/x86_64-linux-gnu/13 may be hi
+dden by files in:
+      /home/jones/miniconda3/lib
+
+  Some of these libraries may not be found correctly.
+
+
+CMake Warning at src/algorithm/CMakeLists.txt:441 (add_executable):
+  Cannot generate a safe runtime search path for target
+  test_ba_resection_regression because files in some directories may conflict
+  with libraries in implicit directories:
+
+    runtime library [libgomp.so.1] in /usr/lib/gcc/x86_64-linux-gnu/13 may be hi
+dden by files in:
+      /home/jones/miniconda3/lib
+
+  Some of these libraries may not be found correctly.
+
+
+CMake Warning at src/algorithm/CMakeLists.txt:450 (add_executable):
+  Cannot generate a safe runtime search path for target
+  test_resection_fisheye because files in some directories may conflict with
+  libraries in implicit directories:
+
+    runtime library [libgomp.so.1] in /usr/lib/gcc/x86_64-linux-gnu/13 may be hi
+dden by files in:
+      /home/jones/miniconda3/lib
+
+  Some of these libraries may not be found correctly.
+
+
+CMake Warning at src/algorithm/CMakeLists.txt:459 (add_executable):
+  Cannot generate a safe runtime search path for target
+  test_view_graph_loader because files in some directories may conflict with
+  libraries in implicit directories:
+
+    runtime library [libgomp.so.1] in /usr/lib/gcc/x86_64-linux-gnu/13 may be hi
+dden by files in:
+      /home/jones/miniconda3/lib
+
+  Some of these libraries may not be found correctly.
+
+
+CMake Warning at src/algorithm/CMakeLists.txt:468 (add_executable):
+  Cannot generate a safe runtime search path for target
+  test_calibrated_fisheye_geometry because files in some directories may
+  conflict with libraries in implicit directories:
+
+    runtime library [libgomp.so.1] in /usr/lib/gcc/x86_64-linux-gnu/13 may be hi
+dden by files in:
+      /home/jones/miniconda3/lib
+
+  Some of these libraries may not be found correctly.
+
+
+CMake Warning at src/algorithm/CMakeLists.txt:477 (add_executable):
+  Cannot generate a safe runtime search path for target
+  test_calibrated_pinhole_geometry because files in some directories may
+  conflict with libraries in implicit directories:
+
+    runtime library [libgomp.so.1] in /usr/lib/gcc/x86_64-linux-gnu/13 may be hi
+dden by files in:
+      /home/jones/miniconda3/lib
+
+  Some of these libraries may not be found correctly.
+
+
+CMake Warning at src/algorithm/CMakeLists.txt:486 (add_executable):
+  Cannot generate a safe runtime search path for target test_track_store_idc
+  because files in some directories may conflict with libraries in implicit
+  directories:
+
+    runtime library [libgomp.so.1] in /usr/lib/gcc/x86_64-linux-gnu/13 may be hi
+dden by files in:
+      /home/jones/miniconda3/lib
+
+  Some of these libraries may not be found correctly.
+
+
+CMake Warning at src/algorithm/CMakeLists.txt:501 (add_executable):
+  Cannot generate a safe runtime search path for target test_colmap_exporter
+  because files in some directories may conflict with libraries in implicit
+  directories:
+
+    runtime library [libgomp.so.1] in /usr/lib/gcc/x86_64-linux-gnu/13 may be hi
+dden by files in:
+      /home/jones/miniconda3/lib
+
+  Some of these libraries may not be found correctly.
+
+
+CMake Warning at src/algorithm/CMakeLists.txt:516 (add_executable):
+  Cannot generate a safe runtime search path for target
+  test_incremental_triangulation_fisheye because files in some directories
+  may conflict with libraries in implicit directories:
+
+    runtime library [libgomp.so.1] in /usr/lib/gcc/x86_64-linux-gnu/13 may be hi
+dden by files in:
+      /home/jones/miniconda3/lib
+
+  Some of these libraries may not be found correctly.
+
+
+CMake Warning at src/algorithm/CMakeLists.txt:662 (add_executable):
+  Cannot generate a safe runtime search path for target
+  test_cuda_bearing_ransac because files in some directories may conflict
+  with libraries in implicit directories:
+
+    runtime library [libgomp.so.1] in /usr/lib/gcc/x86_64-linux-gnu/13 may be hi
+dden by files in:
+      /home/jones/miniconda3/lib
+
+  Some of these libraries may not be found correctly.
+
+
+-- Generating done (0.2s)
+-- Build files have been written to: /tmp/insightat-second-batch/aerial-pilot/bu
+ild-c7bca9
+[  0%] Built target poselib_cuda_msac
+[  1%] Building CXX object third_party/stlplus3/CMakeFiles/stlplus3.dir/filesyst
+emSimplified/file_system.cpp.o
+[  2%] Built target cba
+[  3%] Built target ImageIO
+[  3%] Building CXX object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/FrameBuff
+erObject.cpp.o
+[  4%] Built target InsightATDatabase
+[  5%] Built target util
+[  6%] Built target algorithm_camera
+[ 16%] Built target popsift
+[ 17%] Built target test_sift_input_image
+[ 18%] Built target insightat_io
+[ 18%] Built target geo_ransac
+[ 18%] Building CXX object third_party/stlplus3/CMakeFiles/stlplus3.dir/filesyst
+emSimplified/portability_fixes.cpp.o
+[ 19%] Built target cuda_geo_ransac
+[ 20%] Built target insightat_tools_logging
+[ 20%] Built target test_seed_eval_common
+[ 20%] Building CXX object third_party/stlplus3/CMakeFiles/stlplus3.dir/filesyst
+emSimplified/wildcard.cpp.o
+[ 20%] Building CXX object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/GlobalUti
+l.cpp.o
+[ 21%] Built target insightat_cli_events
+[ 22%] Building CXX object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/GLTexImag
+e.cpp.o
+[ 23%] Built target insightat_pipeline_strategy
+[ 23%] Building CXX object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/ProgramGL
+SL.cpp.o
+[ 23%] Built target incremental_build_version
+[ 24%] Built target isat_retrieval_match
+[ 24%] Building CXX object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/PyramidGL
+.cpp.o
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GlobalUtil
+.cpp: In static member function ‘static void GlobalUtil::SetDeviceParam(int, cha
+r**)’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GlobalUtil
+.cpp:201:21: warning: ignoring return value of ‘int scanf(const char*, ...)’ dec
+lared with attribute ‘warn_unused_result’ [-Wunused-result]
+  201 |                scanf(argv[++i], "%d", &device) ;
+      |                ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~
+[ 43%] Built target PoseLib
+In file included from /home/jones/Git/01jones/insight-at/main/InsightAT/third_pa
+rty/SiftGPU/ShaderMan.h:31,
+                 from /home/jones/Git/01jones/insight-at/main/InsightAT/third_pa
+rty/SiftGPU/GLTexImage.cpp:41:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.h: In member function ‘virtual void* ProgramGLSL::GetProgramID()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.h:68:44: warning: cast to pointer from integer of different size [-Wint-to-poi
+nter-cast]
+   68 |     virtual void * GetProgramID() { return (void*) _programID; }
+      |                                            ^~~~~~~~~~~~~~~~~~
+[ 44%] Built target test_serialization_comprehensive
+In file included from /home/jones/Git/01jones/insight-at/main/InsightAT/third_pa
+rty/SiftGPU/ProgramGLSL.cpp:38:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.h: In member function ‘virtual void* ProgramGLSL::GetProgramID()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.h:68:44: warning: cast to pointer from integer of different size [-Wint-to-poi
+nter-cast]
+   68 |     virtual void * GetProgramID() { return (void*) _programID; }
+      |                                            ^~~~~~~~~~~~~~~~~~
+[ 44%] Built target test_project_serialization
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GLTexImage
+.cpp: In member function ‘int GLTexInput::LoadImageFile(char*, int&, int&)’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GLTexImage
+.cpp:1142:23: warning: ignoring return value of ‘int fscanf(FILE*, const char*,
+...)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+ 1142 |                 fscanf(file, "%c",buf);//skip one byte
+      |                 ~~~~~~^~~~~~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GLTexImage
+.cpp:1143:22: warning: ignoring return value of ‘size_t fread(void*, size_t, siz
+e_t, FILE*)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+ 1143 |                 fread(pixels, 1, width*height, file);
+      |                 ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GLTexImage
+.cpp:1150:39: warning: ignoring return value of ‘int fscanf(FILE*, const char*,
+...)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+ 1150 |                                 fscanf(file, "%d", &g);
+      |                                 ~~~~~~^~~~~~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GLTexImage
+.cpp:1156:23: warning: ignoring return value of ‘int fscanf(FILE*, const char*,
+...)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+ 1156 |                 fscanf(file, "%c", buf);//skip one byte
+      |                 ~~~~~~^~~~~~~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GLTexImage
+.cpp:1161:30: warning: ignoring return value of ‘size_t fread(void*, size_t, siz
+e_t, FILE*)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+ 1161 |                         fread(buf,1,3, file);
+      |                         ~~~~~^~~~~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GLTexImage
+.cpp:1170:31: warning: ignoring return value of ‘int fscanf(FILE*, const char*,
+...)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+ 1170 |                         fscanf(file, "%d %d %d", &r, &g, &b);
+      |                         ~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[ 45%] Built target test_pinhole_tiles
+[ 45%] Built target test_camera_utils
+[ 46%] Building CXX object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/ShaderMan
+.cpp.o
+In file included from /home/jones/Git/01jones/insight-at/main/InsightAT/third_pa
+rty/SiftGPU/ShaderMan.h:31,
+                 from /home/jones/Git/01jones/insight-at/main/InsightAT/third_pa
+rty/SiftGPU/PyramidGL.cpp:36:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.h: In member function ‘virtual void* ProgramGLSL::GetProgramID()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.h:68:44: warning: cast to pointer from integer of different size [-Wint-to-poi
+nter-cast]
+   68 |     virtual void * GetProgramID() { return (void*) _programID; }
+      |                                            ^~~~~~~~~~~~~~~~~~
+[ 47%] Built target test_fisheye_feature_mask
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.cpp: In static member function ‘static int ProgramGLSL::ShaderObject::ReadShad
+erFile(const char*, char*&)’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.cpp:101:22: warning: ignoring return value of ‘size_t fread(void*, size_t, siz
+e_t, FILE*)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  101 |                 fread(code, sizeof( char), len, file);
+      |                 ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[ 51%] Built target sfm_module
+[ 51%] Built target test_cuda_geo_ransac
+[ 51%] Built target test_geo_ransac
+[ 51%] Building CXX object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/SiftGPU.c
+pp.o
+In file included from /home/jones/Git/01jones/insight-at/main/InsightAT/third_pa
+rty/SiftGPU/ShaderMan.cpp:35:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.h: In member function ‘virtual void* ProgramGLSL::GetProgramID()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.h:68:44: warning: cast to pointer from integer of different size [-Wint-to-poi
+nter-cast]
+   68 |     virtual void * GetProgramID() { return (void*) _programID; }
+      |                                            ^~~~~~~~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GLTexImage
+.cpp:1181:12: warning: ‘void operator delete(void*, std::size_t)’ called on poin
+ter returned from a mismatched allocation function [-Wmismatched-new-delete]
+ 1181 |     delete data;
+      |            ^~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GLTexImage
+.cpp:1138:60: note: returned from ‘void* operator new [](std::size_t)’
+ 1138 |     unsigned char * data = new unsigned char[width * height];
+      |                                                            ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GLTexImage
+.cpp:1181:12: warning: ‘void operator delete(void*, std::size_t)’ called on poin
+ter returned from a mismatched allocation function [-Wmismatched-new-delete]
+ 1181 |     delete data;
+      |            ^~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/GLTexImage
+.cpp:1138:60: note: returned from ‘void* operator new [](std::size_t)’
+ 1138 |     unsigned char * data = new unsigned char[width * height];
+      |                                                            ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp: In member function ‘virtual void PyramidNaive::BuildPyramid(GLTexInput*)’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:53:105: warning: ‘t’ may be used uninitialized [-Wmaybe-uninitialized]
+   53 | #define LEVEL_FINISH()          if(GlobalUtil::_timingL){       glFinish
+();     tt = CLOCK();cout<<(tt-t)<<"\t";        t = CLOCK();}
+      |
+                                ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:618:17: note: in expansion of macro ‘LEVEL_FINISH’
+  618 |                 LEVEL_FINISH();
+      |                 ^~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:51:40: note: ‘t’ was declared here
+   51 | #define USE_TIMING()            double t, t0, tt;
+      |                                        ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:592:9: note: in expansion of macro ‘USE_TIMING’
+  592 |         USE_TIMING();
+      |         ^~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:54:81: warning: ‘t0’ may be used uninitialized [-Wmaybe-uninitialized]
+   54 | #define OCTAVE_FINISH()         if(GlobalUtil::_timingO)cout<<"|\t"<<(CL
+OCK()-t0)<<endl;
+      |
+        ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:626:17: note: in expansion of macro ‘OCTAVE_FINISH’
+  626 |                 OCTAVE_FINISH();
+      |                 ^~~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:51:43: note: ‘t0’ was declared here
+   51 | #define USE_TIMING()            double t, t0, tt;
+      |                                           ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:592:9: note: in expansion of macro ‘USE_TIMING’
+  592 |         USE_TIMING();
+      |         ^~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp: In member function ‘virtual void PyramidNaive::ComputeGradient()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:718:58: warning: ‘ts’ may be used uninitialized [-Wmaybe-uninitialized]
+  718 |                 std::cout<<"<Compute Gradient>\t"<<(t1-ts)<<"\n";
+      |                                                          ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:692:17: note: ‘ts’ was declared here
+  692 |         double  ts, t1;
+      |                 ^~
+[ 51%] Building CXX object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/SiftMatch
+.cpp.o
+[ 52%] Built target test_focal_from_view_graph
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp: In member function ‘virtual void PyramidNaive::DetectKeypointsEX()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:807:83: warning: ‘ts’ may be used uninitialized [-Wmaybe-uninitialized]
+  807 |                                                 <<"<Extra Gradient..  >\
+t"<<(t1-ts)<<"\n";
+      |
+          ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:731:23: note: ‘ts’ was declared here
+  731 |         double t0, t, ts, t1, t2;
+      |                       ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:806:75: warning: ‘t1’ may be used uninitialized [-Wmaybe-uninitialized]
+  806 |                         std::cout       <<"<Get Keypoints ..  >\t"<<(t2-
+t1)<<"\n"
+      |
+  ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:731:27: note: ‘t1’ was declared here
+  731 |         double t0, t, ts, t1, t2;
+      |                           ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:797:54: warning: ‘t0’ may be used uninitialized [-Wmaybe-uninitialized]
+  797 |                         std::cout<<"|\t"<<(CLOCK()-t0)<<"\n";
+      |                                                      ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:731:16: note: ‘t0’ was declared here
+  731 |         double t0, t, ts, t1, t2;
+      |                ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:790:54: warning: ‘t’ may be used uninitialized [-Wmaybe-uninitialized]
+  790 |                                 std::cout<<(CLOCK()-t)<<"\t";
+      |                                                      ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:731:20: note: ‘t’ was declared here
+  731 |         double t0, t, ts, t1, t2;
+      |                    ^
+[ 53%] Built target test_ba_analytic
+In file included from /home/jones/Git/01jones/insight-at/main/InsightAT/third_pa
+rty/SiftGPU/ShaderMan.h:31,
+                 from /home/jones/Git/01jones/insight-at/main/InsightAT/third_pa
+rty/SiftGPU/SiftGPU.cpp:42:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.h: In member function ‘virtual void* ProgramGLSL::GetProgramID()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.h:68:44: warning: cast to pointer from integer of different size [-Wint-to-poi
+nter-cast]
+   68 |     virtual void * GetProgramID() { return (void*) _programID; }
+      |                                            ^~~~~~~~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp: In member function ‘virtual void PyramidPacked::ComputeGradient()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:2042:72: warning: ‘ts’ may be used uninitialized [-Wmaybe-uninitialized]
+ 2042 |                         std::cout       <<"<Gradient, DOG  >\t"<<(t1-ts)
+<<"\n";
+      |                                                                        ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:2006:16: note: ‘ts’ was declared here
+ 2006 |         double ts, t1;
+      |                ^~
+[ 53%] Built target test_ba_snapshot
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp: In member function ‘virtual void PyramidPacked::BuildPyramid(GLTexInput*)’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:53:105: warning: ‘t’ may be used uninitialized [-Wmaybe-uninitialized]
+   53 | #define LEVEL_FINISH()          if(GlobalUtil::_timingL){       glFinish
+();     tt = CLOCK();cout<<(tt-t)<<"\t";        t = CLOCK();}
+      |
+                                ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:1980:17: note: in expansion of macro ‘LEVEL_FINISH’
+ 1980 |                 LEVEL_FINISH();
+      |                 ^~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:51:40: note: ‘t’ was declared here
+   51 | #define USE_TIMING()            double t, t0, tt;
+      |                                        ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:1952:9: note: in expansion of macro ‘USE_TIMING’
+ 1952 |         USE_TIMING();
+      |         ^~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:54:81: warning: ‘t0’ may be used uninitialized [-Wmaybe-uninitialized]
+   54 | #define OCTAVE_FINISH()         if(GlobalUtil::_timingO)cout<<"|\t"<<(CL
+OCK()-t0)<<endl;
+      |
+        ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:1989:17: note: in expansion of macro ‘OCTAVE_FINISH’
+ 1989 |                 OCTAVE_FINISH();
+      |                 ^~~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:51:43: note: ‘t0’ was declared here
+   51 | #define USE_TIMING()            double t, t0, tt;
+      |                                           ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:1952:9: note: in expansion of macro ‘USE_TIMING’
+ 1952 |         USE_TIMING();
+      |         ^~~~~~~~~~
+[ 54%] Built target test_track_ray_lambda_ceres
+[ 55%] Built target test_track_store_state_cache
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp: In member function ‘virtual void PyramidPacked::DetectKeypointsEX()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:2153:72: warning: ‘t1’ may be used uninitialized [-Wmaybe-uninitialized]
+ 2153 |                         std::cout       <<"<Gradient, DOG  >\t"<<(t1-ts)
+<<"\n"
+      |                                                                        ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:2062:27: note: ‘t1’ was declared here
+ 2062 |         double t0, t, ts, t1, t2;
+      |                           ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:2153:72: warning: ‘ts’ may be used uninitialized [-Wmaybe-uninitialized]
+ 2153 |                         std::cout       <<"<Gradient, DOG  >\t"<<(t1-ts)
+<<"\n"
+      |                                                                        ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:2062:23: note: ‘ts’ was declared here
+ 2062 |         double t0, t, ts, t1, t2;
+      |                       ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:2143:54: warning: ‘t0’ may be used uninitialized [-Wmaybe-uninitialized]
+ 2143 |                         std::cout<<"|\t"<<(CLOCK()-t0)<<"\n";
+      |                                                      ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:2062:16: note: ‘t0’ was declared here
+ 2062 |         double t0, t, ts, t1, t2;
+      |                ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:2137:54: warning: ‘t’ may be used uninitialized [-Wmaybe-uninitialized]
+ 2137 |                                 std::cout<<(CLOCK()-t)<<"\t";
+      |                                                      ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:2062:20: note: ‘t’ was declared here
+ 2062 |         double t0, t, ts, t1, t2;
+      |                    ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/SiftGPU.cp
+p: In member function ‘void SiftGPU::LoadImageList(const char*)’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/SiftGPU.cp
+p:1193:30: warning: ignoring return value of ‘int chdir(const char*)’ declared w
+ith attribute ‘warn_unused_result’ [-Wunused-result]
+ 1193 |                         chdir(filename);
+      |                         ~~~~~^~~~~~~~~~
+[ 56%] Built target test_cuda_ba_backend
+[ 57%] Built target isat
+[ 57%] Built target test_cli_agent
+[ 58%] Built target isat_project
+[ 59%] Built target isat_seed_eval
+[ 60%] Building CXX object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/SiftPyram
+id.cpp.o
+[ 60%] Building CXX object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/CuTexImag
+e.cpp.o
+[ 60%] Linking CXX shared library ../../libstlplus3.so
+In file included from /home/jones/Git/01jones/insight-at/main/InsightAT/third_pa
+rty/SiftGPU/SiftMatch.cpp:33:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.h: In member function ‘virtual void* ProgramGLSL::GetProgramID()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/ProgramGLS
+L.h:68:44: warning: cast to pointer from integer of different size [-Wint-to-poi
+nter-cast]
+   68 |     virtual void * GetProgramID() { return (void*) _programID; }
+      |                                            ^~~~~~~~~~~~~~~~~~
+[ 60%] Built target stlplus3
+[ 60%] Building CUDA object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/ProgramC
+U.cu.o
+nvcc warning : Support for offline compilation for architectures prior to '<comp
+ute/sm/lto>_75' will be removed in a future release (Use -Wno-deprecated-gpu-tar
+gets to suppress warning).
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/SiftGPU.cp
+p: In function ‘SiftGPU* CreateNewSiftGPU(int)’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/SiftGPU.cp
+p:1438:30: warning: ‘void operator delete(void*, std::size_t)’ called on pointer
+ returned from a mismatched allocation function [-Wmismatched-new-delete]
+ 1438 |         return new SiftGPU(np);
+      |                              ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/SiftGPU.cp
+p:1438:30: note: returned from ‘static void* SiftGPU::operator new(size_t)’
+ 1438 |         return new SiftGPU(np);
+      |                              ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/SiftGPU.cp
+p: In function ‘ComboSiftGPU* CreateComboSiftGPU()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/SiftGPU.cp
+p:1454:33: warning: ‘void operator delete(void*, std::size_t)’ called on pointer
+ returned from a mismatched allocation function [-Wmismatched-new-delete]
+ 1454 |         return new ComboSiftGPU();
+      |                                 ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/SiftGPU.cp
+p:1454:33: note: returned from ‘static void* ComboSiftGPU::operator new(size_t)’
+ 1454 |         return new ComboSiftGPU();
+      |                                 ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/SiftMatch.
+cpp: In function ‘SiftMatchGPU* CreateNewSiftMatchGPU(int)’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/SiftMatch.
+cpp:709:41: warning: ‘void operator delete(void*, std::size_t)’ called on pointe
+r returned from a mismatched allocation function [-Wmismatched-new-delete]
+  709 |         return new SiftMatchGPU(max_sift);
+      |                                         ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/SiftMatch.
+cpp:709:41: note: returned from ‘static void* SiftMatchGPU::operator new(size_t)
+’
+  709 |         return new SiftMatchGPU(max_sift);
+      |                                         ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/CuTexImage
+.cpp: In member function ‘void CuTexImage::CopyToHost(void*, int)’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/CuTexImage
+.cpp:227:117: warning: cast to pointer from integer of different size [-Wint-to-
+pointer-cast]
+  227 |         cudaMemcpyAsync(buf, _cuData, _imgWidth * _imgHeight * _numChann
+el * sizeof(float), cudaMemcpyDeviceToHost, (cudaStream_t)stream);
+      |
+                                            ^~~~~~~~~~~~~~~~~~~~
+[ 61%] Building CXX object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/PyramidCU
+.cpp.o
+[ 61%] Building CXX object third_party/SiftGPU/CMakeFiles/sift_gpu.dir/SiftMatch
+CU.cpp.o
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp: In member function ‘virtual void PyramidPacked::GenerateFeatureList()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:2360:82: warning: ‘t1’ may be used uninitialized [-Wmaybe-uninitialized]
+ 2360 |                         std::cout << "| \t" << int(ocount) << " :\t(" <<
+ (t2 - t1) << ")\n";
+      |
+         ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:2324:16: note: ‘t1’ was declared here
+ 2324 |         double t1, t2;
+      |                ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp: In member function ‘virtual void PyramidNaive::GenerateFeatureList()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:1012:82: warning: ‘t1’ may be used uninitialized [-Wmaybe-uninitialized]
+ 1012 |                         std::cout << "| \t" << int(ocount) << " :\t(" <<
+ (t2 - t1) << ")\n";
+      |
+         ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:973:16: note: ‘t1’ was declared here
+  973 |         double t1, t2;
+      |                ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:1012:63: warning: ‘ocount’ may be used uninitialized [-Wmaybe-uninitialized]
+ 1012 |                         std::cout << "| \t" << int(ocount) << " :\t(" <<
+ (t2 - t1) << ")\n";
+      |                                                               ^~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidGL.
+cpp:974:13: note: ‘ocount’ was declared here
+  974 |         int ocount, reverse = (GlobalUtil::_TruncateMethod == 1);
+      |             ^~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp: In member function ‘void PyramidCU::GenerateFeatureList(int, int, int, std:
+:vector<int>&)’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:744:30: warning: variable ‘ftex’ set but not used [-Wunused-but-set-variable
+]
+  744 |         CuTexImage * htex, * ftex, * tex, *got;
+      |                              ^~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:744:44: warning: variable ‘got’ set but not used [-Wunused-but-set-variable]
+  744 |         CuTexImage * htex, * ftex, * tex, *got;
+      |                                            ^~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp: In member function ‘virtual void PyramidCU::DetectKeypointsEX()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1069:72: warning: ‘ts’ may be used uninitialized [-Wmaybe-uninitialized]
+ 1069 |                         std::cout       <<"<Gradient, DOG  >\t"<<(t1-ts)
+<<"\n"
+      |                                                                        ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1012:23: note: ‘ts’ was declared here
+ 1012 |         double t0, t, ts, t1, t2;
+      |                       ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1059:54: warning: ‘t0’ may be used uninitialized [-Wmaybe-uninitialized]
+ 1059 |                         std::cout<<"|\t"<<(CLOCK()-t0)<<"\n";
+      |                                                      ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1012:16: note: ‘t0’ was declared here
+ 1012 |         double t0, t, ts, t1, t2;
+      |                ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1054:54: warning: ‘t’ may be used uninitialized [-Wmaybe-uninitialized]
+ 1054 |                                 std::cout<<(CLOCK()-t)<<"\t";
+      |                                                      ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1012:20: note: ‘t’ was declared here
+ 1012 |         double t0, t, ts, t1, t2;
+      |                    ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1070:80: warning: ‘t1’ may be used uninitialized [-Wmaybe-uninitialized]
+ 1070 |                                                 <<"<Get Keypoints  >\t"<
+<(t2-t1)<<"\n";
+      |
+       ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1012:27: note: ‘t1’ was declared here
+ 1012 |         double t0, t, ts, t1, t2;
+      |                           ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp: In member function ‘void PyramidCU::CopyGradientTex()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1096:78: warning: ‘ts’ may be used uninitialized [-Wmaybe-uninitialized]
+ 1096 |                         std::cout       <<"<Copy Grad/Orientation>\t"<<(
+t1-ts)<<"\n";
+      |
+     ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1077:16: note: ‘ts’ was declared here
+ 1077 |         double ts, t1;
+      |                ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp: In member function ‘virtual void PyramidCU::ComputeGradient()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1127:72: warning: ‘ts’ may be used uninitialized [-Wmaybe-uninitialized]
+ 1127 |                         std::cout       <<"<Gradient, DOG  >\t"<<(t1-ts)
+<<"\n";
+      |                                                                        ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1105:16: note: ‘ts’ was declared here
+ 1105 |         double ts, t1;
+      |                ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp: In member function ‘virtual void PyramidCU::GenerateFeatureList()’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:843:82: warning: ‘t1’ may be used uninitialized [-Wmaybe-uninitialized]
+  843 |                         std::cout << "| \t" << int(ocount) << " :\t(" <<
+ (t2 - t1) << ")\n";
+      |
+         ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:799:16: note: ‘t1’ was declared here
+  799 |         double t1, t2;
+      |                ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp: In member function ‘virtual void PyramidCU::BuildPyramid(GLTexInput*)’:
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:51:121: warning: ‘t’ may be used uninitialized [-Wmaybe-uninitialized]
+   51 | #define LEVEL_FINISH()          if(GlobalUtil::_timingL){       ProgramC
+U::FinishCUDA();        tt = CLOCK();cout<<(tt-t)<<"\t";        t = CLOCK();}
+      |
+                                                ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:993:17: note: in expansion of macro ‘LEVEL_FINISH’
+  993 |                 LEVEL_FINISH();
+      |                 ^~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:49:40: note: ‘t’ was declared here
+   49 | #define USE_TIMING()            double t, t0, tt;
+      |                                        ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:956:9: note: in expansion of macro ‘USE_TIMING’
+  956 |         USE_TIMING();
+      |         ^~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:52:81: warning: ‘t0’ may be used uninitialized [-Wmaybe-uninitialized]
+   52 | #define OCTAVE_FINISH()         if(GlobalUtil::_timingO)cout<<"|\t"<<(CL
+OCK()-t0)<<endl;
+      |
+        ^
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:1000:17: note: in expansion of macro ‘OCTAVE_FINISH’
+ 1000 |                 OCTAVE_FINISH();
+      |                 ^~~~~~~~~~~~~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:49:43: note: ‘t0’ was declared here
+   49 | #define USE_TIMING()            double t, t0, tt;
+      |                                           ^~
+/home/jones/Git/01jones/insight-at/main/InsightAT/third_party/SiftGPU/PyramidCU.
+cpp:956:9: note: in expansion of macro ‘USE_TIMING’
+  956 |         USE_TIMING();
+      |         ^~~~~~~~~~
+[ 61%] Linking CXX shared library ../../libsift_gpu.so
+[ 61%] Built target sift_gpu
+[ 74%] Built target InsightATAlgorithm
+[ 74%] Linking CXX executable ../../test_radial_f_synthetic
+[ 74%] Linking CXX executable ../../test_intrinsics_bootstrap
+[ 74%] Linking CXX executable ../../test_sfm_diagnosis
+[ 74%] Linking CXX executable ../../test_sfm_diag2
+[ 75%] Linking CXX executable ../../test_incremental_triangulation
+[ 76%] Linking CXX executable ../../test_intrinsics_schedule
+[ 77%] Built target test_sfm_diag2
+[ 77%] Built target test_incremental_triangulation
+[ 78%] Linking CXX executable ../../test_ba_resection_regression
+[ 78%] Linking CXX executable ../../test_resection_fisheye
+[ 79%] Built target test_intrinsics_bootstrap
+[ 80%] Built target test_radial_f_synthetic
+[ 81%] Linking CXX executable ../../test_view_graph_loader
+[ 81%] Linking CXX executable ../../test_calibrated_fisheye_geometry
+[ 81%] Built target test_sfm_diagnosis
+[ 82%] Linking CXX executable ../../test_calibrated_pinhole_geometry
+[ 82%] Built target test_view_graph_loader
+[ 82%] Linking CXX executable ../../test_track_store_idc
+[ 82%] Built target test_resection_fisheye
+[ 84%] Built target test_calibrated_fisheye_geometry
+[ 84%] Linking CXX executable ../../test_colmap_exporter
+[ 84%] Linking CXX executable ../../test_incremental_triangulation_fisheye
+[ 84%] Built target test_calibrated_pinhole_geometry
+[ 85%] Linking CXX executable ../../test_resection_candidate_cache
+[ 85%] Built target test_track_store_idc
+[ 85%] Built target test_colmap_exporter
+[ 85%] Linking CXX executable ../../test_fisheye_final_refinement
+[ 85%] Linking CXX executable ../../test_direct_match_support
+[ 85%] Built target test_resection_candidate_cache
+[ 86%] Linking CXX executable ../../test_poselib_parallel_resection
+[ 87%] Built target test_direct_match_support
+[ 87%] Linking CXX executable ../../test_sfm_parallel_postprocess
+[ 87%] Built target test_poselib_parallel_resection
+[ 87%] Linking CXX executable ../../test_sfm_ba_input
+[ 87%] Built target test_intrinsics_schedule
+[ 87%] Linking CXX executable ../../test_cpu_cascade_hash
+[ 87%] Built target test_cpu_cascade_hash
+[ 88%] Linking CXX executable ../../test_cuda_bearing_ransac
+[ 88%] Built target test_ba_resection_regression
+[ 89%] Linking CXX executable ../../test_feature_catalog
+[ 89%] Built target test_feature_catalog
+[ 89%] Built target test_cuda_bearing_ransac
+[ 89%] Linking CXX executable ../../test_incremental_track_strategy
+[ 89%] Linking CUDA device code CMakeFiles/isat_extract.dir/cmake_device_link.o
+[ 89%] Built target test_incremental_triangulation_fisheye
+[ 89%] Linking CXX executable ../../isat_match
+[ 89%] Linking CUDA executable ../../isat_extract
+[ 89%] Built target test_fisheye_final_refinement
+[ 89%] Linking CXX executable ../../isat_cpu_cascade_hashing_match
+[ 90%] Built target test_incremental_track_strategy
+[ 90%] Linking CXX executable ../../isat_gpu_cascade_hashing_match
+[ 90%] Built target isat_match
+[ 90%] Linking CXX executable ../../isat_retrieve
+[ 91%] Built target isat_cpu_cascade_hashing_match
+[ 92%] Linking CXX executable ../../isat_train_vlad
+[ 93%] Built target isat_gpu_cascade_hashing_match
+[ 95%] Linking CXX executable ../../isat_geo
+[ 95%] Built target test_sfm_parallel_postprocess
+[ 95%] Linking CXX executable ../../isat_tracks
+[ 95%] Built target test_sfm_ba_input
+[ 95%] Built target isat_retrieve
+[ 95%] Building CXX object src/cli/CMakeFiles/isat_incremental_sfm.dir/isat_incr
+emental_sfm.cpp.o
+[ 96%] Linking CXX executable ../../isat_ba_replay
+[ 97%] Built target isat_tracks
+[ 97%] Linking CXX executable ../../isat_camera_estimator
+[ 97%] Built target isat_extract
+[ 97%] Linking CXX executable ../../isat_focal_from_geo
+[ 97%] Built target isat_train_vlad
+[ 97%] Linking CXX executable ../../isat_sfm
+[ 97%] Built target isat_geo
+[ 98%] Linking CXX executable ../../isat_export_pinhole_tiles
+[ 98%] Built target isat_camera_estimator
+[ 98%] Linking CXX executable ../../isat_undistort
+[ 98%] Built target isat_ba_replay
+[ 98%] Built target isat_export_pinhole_tiles
+[ 98%] Linking CXX executable ../../isat_geo_cuda
+[ 99%] Built target isat_focal_from_geo
+[ 99%] Built target isat_undistort
+[ 99%] Built target isat_geo_cuda
+[ 99%] Built target isat_sfm
+[100%] Linking CXX executable ../../isat_incremental_sfm
+[100%] Built target isat_incremental_sfm
+(base) jones@jones-5090:InsightAT$

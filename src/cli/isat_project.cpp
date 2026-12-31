@@ -32,6 +32,7 @@
 #include <regex>
 #include <sstream>
 #include <unordered_set>
+#include <vector>
 
 #include "algorithm/modules/camera/camera_types.h"
 #include "algorithm/modules/camera/camera_utils.h"
@@ -346,6 +347,8 @@ static int runAddImages(int argc, char* argv[]) {
   cmd.add(make_option('g', group_id, "group-id").doc("Target group ID"));
   cmd.add(make_option('i', input_dir, "input").doc("Input directory containing images"));
   cmd.add(make_option(0, ext, "ext").doc("File extension filter (default: .jpg)"));
+  std::string frames;
+  cmd.add(make_option(0, frames, "frames").doc("Ordered video keyframe manifest"));
   cmd.add(make_switch('r', "recursive").doc("Recursively scan input directory"));
   cmd.add(make_switch(0, "no-dedup").doc("Do not deduplicate by filename"));
   std::string log_level;
@@ -479,6 +482,9 @@ static int runAddImages(int argc, char* argv[]) {
     added++;
   };
 
+  // Directory iteration order is filesystem-dependent. Number images by a stable
+  // path order so the same folder always produces the same image_index sequence.
+  std::vector<fs::path> found;
   if (recursive) {
     for (auto it = fs::recursive_directory_iterator(input_dir);
          it != fs::recursive_directory_iterator(); ++it) {
@@ -486,7 +492,7 @@ static int runAddImages(int argc, char* argv[]) {
         continue;
       if (!accept(it->path()))
         continue;
-      addOne(it->path());
+      found.push_back(it->path());
     }
   } else {
     for (auto it = fs::directory_iterator(input_dir); it != fs::directory_iterator(); ++it) {
@@ -494,8 +500,41 @@ static int runAddImages(int argc, char* argv[]) {
         continue;
       if (!accept(it->path()))
         continue;
-      addOne(it->path());
+      found.push_back(it->path());
     }
+  }
+  std::sort(found.begin(), found.end(), [&](const fs::path& a, const fs::path& b) {
+    const std::string ka = recursive ? a.lexically_normal().generic_string()
+                                     : a.filename().generic_string();
+    const std::string kb = recursive ? b.lexically_normal().generic_string()
+                                     : b.filename().generic_string();
+    if (ka != kb)
+      return ka < kb;
+    return a.generic_string() < b.generic_string();
+  });
+  if (!frames.empty()) {
+    try {
+      const auto sequence = insight::tools::read_json_strict(frames);
+      std::unordered_set<std::string> available;
+      for (const auto& path : found)
+        available.insert(path.lexically_relative(input_dir).generic_string());
+      for (const auto& frame : sequence.at("frames")) {
+        if (!frame.at("keyframe").get<bool>())
+          continue;
+        const auto name = frame.at("path").get<std::string>();
+        if (!available.erase(name) || frame.at("image_index") != added)
+          throw std::invalid_argument("invalid video keyframe: " + name);
+        addOne(fs::path(input_dir) / name);
+      }
+      if (added != sequence.at("keyframes") || skipped)
+        throw std::invalid_argument("video keyframe import mismatch");
+    } catch (const std::exception& e) {
+      printEvent({{"type", "project.add_images"}, {"ok", false}, {"error", e.what()}});
+      return 1;
+    }
+  } else {
+    for (const auto& path : found)
+      addOne(path);
   }
 
   project.last_modified_time = static_cast<int64_t>(std::time(nullptr));

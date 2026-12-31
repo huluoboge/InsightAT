@@ -1,0 +1,26 @@
+{
+  "scene": "courtyard",
+  "started_at": "2026-12-29T14:41:45.846253+00:00",
+  "finished_at": "2026-12-29T14:45:50.835092+00:00",
+  "elapsed_wall_s": 244.989,
+  "exit_code": 0,
+  "command": [
+    "/home/recon/Git/04jones/InsightAT/build/isat_sfm",
+    "-i",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/courtyard-r1/prj/courtyard/images",
+    "-w",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/courtyard-r1/prj/courtyard/work",
+    "--undistort",
+    "--binary"
+  ],
+  "input_images": 38,
+  "outputs": {
+    "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/courtyard-r1/prj/courtyard/work",
+    "poses_json": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/courtyard-r1/prj/courtyard/work/incremental_sfm/poses.json",
+    "colmap_sparse_binary": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/courtyard-r1/prj/courtyard/work/incremental_sfm/colmap/sparse/0",
+    "colmap_binary_complete": true,
+    "undistorted_images": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/courtyard-r1/prj/courtyard/work/incremental_sfm/colmap/images",
+    "undistorted_image_count": 38,
+    "log": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/courtyard-r1/prj/courtyard/isat_sfm.log"
+  }
+}

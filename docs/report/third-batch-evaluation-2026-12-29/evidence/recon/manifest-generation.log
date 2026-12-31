@@ -1,0 +1,93 @@
+[
+  {
+    "scene": "courtyard",
+    "images": 38,
+    "bytes": 500762181,
+    "gt": 38,
+    "errors": []
+  },
+  {
+    "scene": "delivery_area",
+    "images": 44,
+    "bytes": 529550276,
+    "gt": 44,
+    "errors": []
+  },
+  {
+    "scene": "electro",
+    "images": 45,
+    "bytes": 517875825,
+    "gt": 45,
+    "errors": []
+  },
+  {
+    "scene": "facade",
+    "images": 76,
+    "bytes": 1246421887,
+    "gt": 76,
+    "errors": []
+  },
+  {
+    "scene": "kicker",
+    "images": 31,
+    "bytes": 430858535,
+    "gt": 31,
+    "errors": []
+  },
+  {
+    "scene": "meadow",
+    "images": 15,
+    "bytes": 241031197,
+    "gt": 15,
+    "errors": []
+  },
+  {
+    "scene": "office",
+    "images": 26,
+    "bytes": 292732249,
+    "gt": 26,
+    "errors": []
+  },
+  {
+    "scene": "pipes",
+    "images": 14,
+    "bytes": 147812190,
+    "gt": 14,
+    "errors": []
+  },
+  {
+    "scene": "playground",
+    "images": 38,
+    "bytes": 661667073,
+    "gt": 38,
+    "errors": []
+  },
+  {
+    "scene": "relief",
+    "images": 31,
+    "bytes": 530240779,
+    "gt": 31,
+    "errors": []
+  },
+  {
+    "scene": "relief_2",
+    "images": 31,
+    "bytes": 503542430,
+    "gt": 31,
+    "errors": []
+  },
+  {
+    "scene": "terrace",
+    "images": 23,
+    "bytes": 278571779,
+    "gt": 23,
+    "errors": []
+  },
+  {
+    "scene": "terrains",
+    "images": 42,
+    "bytes": 467387571,
+    "gt": 42,
+    "errors": []
+  }
+]

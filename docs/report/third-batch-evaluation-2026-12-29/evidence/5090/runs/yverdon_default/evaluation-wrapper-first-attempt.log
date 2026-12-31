@@ -1,0 +1,9 @@
+Traceback (most recent call last):
+  File "/tmp/insightat-third-batch-run.py", line 260, in <module>
+    main()
+    ~~~~^^
+  File "/tmp/insightat-third-batch-run.py", line 254, in main
+    code = run_capture(name, image_dir, options, evaluation, camera)
+  File "/tmp/insightat-third-batch-run.py", line 183, in run_capture
+    raise RuntimeError(f"Evaluation failed for {name}: {evaluation_proc.returncode}")
+RuntimeError: Evaluation failed for yverdon_default: 1

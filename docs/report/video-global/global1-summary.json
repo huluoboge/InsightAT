@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "method": "global_sfm",
+  "neighbors": 4,
+  "frames": 1362,
+  "solved": 1362,
+  "keyframes": 458,
+  "matching": {
+    "verified_pairs": 229814,
+    "compatible_pairs": 213411,
+    "conflicts": 18964,
+    "tracks": 42372
+  },
+  "rounds": [
+    {
+      "huber_px": 4,
+      "cutoff_px": 6,
+      "points": 28428,
+      "observations": 152017,
+      "median_px": 1.1114127669271825
+    },
+    {
+      "huber_px": 1.5,
+      "cutoff_px": 3,
+      "points": 27898,
+      "observations": 145187,
+      "median_px": 0.9153028836493112
+    },
+    {
+      "huber_px": 1.0,
+      "cutoff_px": 3,
+      "points": 27179,
+      "observations": 131735,
+      "median_px": 0.7292375976197664
+    }
+  ],
+  "points": 27012,
+  "observations": 129746,
+  "support": {
+    "min_support": 43,
+    "min_adjacent": 16,
+    "median_adjacent": 160.0
+  },
+  "rmse_px": 1.0997035966096533,
+  "matching_s": 4.534674390000873,
+  "mapping_s": 10.80440097299288,
+  "elapsed_s": 28.541165396993165
+}

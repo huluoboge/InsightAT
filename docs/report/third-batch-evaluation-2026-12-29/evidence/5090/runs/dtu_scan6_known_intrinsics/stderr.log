@@ -1,0 +1,28 @@
+[GPU cascade] 1/1 (100%) pairs=1176 load=127ms gpu=187ms ETA=0s  
+========================
+input]: /tmp/insightat-third-batch/5090/runs/dtu_scan6_known_intrinsics/match/pairs_matched.json
+match-dir]: /tmp/insightat-third-batch/5090/runs/dtu_scan6_known_intrinsics/match
+output]: /tmp/insightat-third-batch/5090/runs/dtu_scan6_known_intrinsics/geo
+image-list]: /tmp/insightat-third-batch/5090/runs/dtu_scan6_known_intrinsics/images_all.json
+thresh]: 16
+thresh-h]: 2.25
+min-inliers]: 10
+min-points]: 50
+iterations]: 2000
+threads]: 24
+batch]: 10000
+cuda-device]: 0
+output-format]: geopack
+geopack-block-size]: 100000
+calibrated-pinhole]: false
+bearing-cuda]: true
+vis]: true
+vis-output]: 
+log-level]: 
+verbose]: false
+quiet]: false
+help]: false
+========================
+[cuda_geo] Initialised OK – 2000 iterations / async stream / pinned H2D
+W20261229 23:03:11.667500 529398 isat_geo_cuda.cpp:518] No valid F pairs to visualise, skipping /tmp/insightat-third-batch/5090/runs/dtu_scan6_known_intrinsics/geo/match_graph_F.png
+W20261229 23:03:11.672709 529398 isat_geo_cuda.cpp:518] No valid H pairs to visualise, skipping /tmp/insightat-third-batch/5090/runs/dtu_scan6_known_intrinsics/geo/match_graph_H.png

@@ -6,6 +6,7 @@
 
 | 文档 | 内容 |
 |------|------|
+| [video.md](video.md) | 单目视频、光流选帧、固定地图定位和逐帧状态 |
 | [overview.md](overview.md) | 目标、分层、当前边界 |
 | [pipeline.md](pipeline.md) | 端到端流水线、CLI、工作目录 |
 | [pipeline-strategies.md](pipeline-strategies.md) | 默认与已知内参重建策略、相机输入、后处理和结果清单 |

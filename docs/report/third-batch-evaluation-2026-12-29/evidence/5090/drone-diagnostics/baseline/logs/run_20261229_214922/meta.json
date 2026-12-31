@@ -1,0 +1,16 @@
+{
+  "elapsed_s": 32.48598097,
+  "exit_code": 0,
+  "finished_at": "2026-12-29T21:49:55",
+  "pid": 494002,
+  "run_id": "20261229_214922",
+  "steps": [
+    "create",
+    "extract",
+    "match",
+    "tracks",
+    "seed_eval",
+    "incremental_sfm"
+  ],
+  "work_dir": "/tmp/insightat-second-batch/aerial-pilot/work-default-refine-on"
+}

@@ -1,0 +1,381 @@
+{
+  "$schema": "InsightAT Image List Format v2.0",
+  "cameras": [
+    {
+      "allow_refinement": false,
+      "camera_model": "brown",
+      "cx": 823.2053064335234,
+      "cy": 619.0700403055206,
+      "fov_deg": 0.0,
+      "fx": 2892.3305141905803,
+      "fy": 2883.175455006734,
+      "height": 1200,
+      "image_circle_cx": 0.0,
+      "image_circle_cy": 0.0,
+      "image_circle_radius": 0.0,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0,
+      "parameter_source": "user",
+      "theta_max": 0.0,
+      "width": 1600
+    }
+  ],
+  "images": [
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 1,
+      "image_index": 0,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_001_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 2,
+      "image_index": 1,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_002_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 3,
+      "image_index": 2,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_003_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 4,
+      "image_index": 3,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_004_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 5,
+      "image_index": 4,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_005_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 6,
+      "image_index": 5,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_006_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 7,
+      "image_index": 6,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_007_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 8,
+      "image_index": 7,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_008_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 9,
+      "image_index": 8,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_009_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 10,
+      "image_index": 9,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_010_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 11,
+      "image_index": 10,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_011_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 12,
+      "image_index": 11,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_012_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 13,
+      "image_index": 12,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_013_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 14,
+      "image_index": 13,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_014_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 15,
+      "image_index": 14,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_015_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 16,
+      "image_index": 15,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_016_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 17,
+      "image_index": 16,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_017_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 18,
+      "image_index": 17,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_018_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 19,
+      "image_index": 18,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_019_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 20,
+      "image_index": 19,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_020_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 21,
+      "image_index": 20,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_021_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 22,
+      "image_index": 21,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_022_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 23,
+      "image_index": 22,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_023_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 24,
+      "image_index": 23,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_024_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 25,
+      "image_index": 24,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_025_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 26,
+      "image_index": 25,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_026_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 27,
+      "image_index": 26,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_027_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 28,
+      "image_index": 27,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_028_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 29,
+      "image_index": 28,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_029_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 30,
+      "image_index": 29,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_030_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 31,
+      "image_index": 30,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_031_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 32,
+      "image_index": 31,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_032_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 33,
+      "image_index": 32,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_033_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 34,
+      "image_index": 33,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_034_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 35,
+      "image_index": 34,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_035_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 36,
+      "image_index": 35,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_036_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 37,
+      "image_index": 36,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_037_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 38,
+      "image_index": 37,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_038_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 39,
+      "image_index": 38,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_039_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 40,
+      "image_index": 39,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_040_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 41,
+      "image_index": 40,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_041_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 42,
+      "image_index": 41,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_042_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 43,
+      "image_index": 42,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_043_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 44,
+      "image_index": 43,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_044_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 45,
+      "image_index": 44,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_045_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 46,
+      "image_index": 45,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_046_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 47,
+      "image_index": 46,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_047_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 48,
+      "image_index": 47,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_048_3_r5000.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 49,
+      "image_index": 48,
+      "path": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_049_3_r5000.png"
+    }
+  ],
+  "metadata": {
+    "coordinate_system": "Local",
+    "exported_at": 1798556374442550684,
+    "exported_from": "AT_0",
+    "format_version": "2.0",
+    "num_groups_exported": 1,
+    "task_id": 0,
+    "task_uuid": "b69520a7-9334-4f9c-82cb-348f850eb71c"
+  }
+}

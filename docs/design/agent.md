@@ -101,3 +101,34 @@ isat inspect-result --work /data/work --images unregistered --limit 100 --offset
 - 不把 Viewer 做成远程桌面
 - 不先做 MCP 服务
 - 不要求 Agent 打开 GUI 或 Viewer
+
+## 已标定视频帧序列
+
+需要自适应选帧、直接读取视频文件或逐帧位姿时，使用[离线视频流入口](video.md)。原生驱动接受 `--video-manifest FILE`，对包含逐帧布尔值 `keyframe` 的外部清单按显式选择导入。`isat inspect-result` 的 `video` 字段提供本次运行的逐帧覆盖计数，`artifacts.video_poses` 指向对应的位姿文件。
+
+先运行 `isat catalog` 和 `isat describe isat_sfm`。已解码的平铺帧目录可直接用于第二条命令。若输入为视频文件，先在仓库根目录用 Python 3、ffmpeg 和 ffprobe 生成一个新目录。解码工具使用第一路视频流，保留原始像素方向和显示时间，不按平均帧率补帧。
+
+```bash
+python3 scripts/decode_video.py clip.mp4 frames --camera cameras.json
+isat_sfm --video frames --camera cameras.json --video-stride 5 -w work --dry-run
+isat_sfm --video frames --camera cameras.json --video-stride 5 -w work
+isat inspect-work --work work
+isat inspect-result --work work
+```
+
+- 输入为单相机，提供一个已标定的 `brown` 或 `opencv_fisheye` 相机。分辨率必须匹配。假设固定焦距、无电子防抖和全局快门。工作目录放在帧目录外。视频模式与 `-i`、`--existing-task`、`--exhaustive-match` 互斥。
+- 标定对应实际存储的像素排列。视频文件抽帧忽略显示旋转元数据，外部帧目录也应保留相同方向。播放器中的竖屏显示不要求交换标定宽高或反转读出时间。详见[像素方向与标定](video.md#像素方向与标定)。
+- 有 `frames/frames.json` 时按数组顺序导入，文件名仅用于定位。没有清单时按文件名字典序生成从零开始的帧号，建议数字补零。此时没有时间戳。清单示例如下。
+
+```json
+{"schema_version":1,"frames":[
+  {"segment":0,"frame":0,"timestamp":0.0,"path":"z.png"},
+  {"segment":0,"frame":1,"timestamp":0.04,"path":"a.png"},
+  {"segment":0,"frame":2,"timestamp":0.12,"path":"b.png"}
+]}
+```
+
+- `segment` 默认 0 且不递减，`frame` 默认数组下标。段内帧号严格增加，`timestamp` 单位为秒，段内全缺或严格增加。`path` 只能是当前目录内文件名。每段从第一条记录起按原帧号差取模，`--video-stride` 默认为 1。缺失文件标记为 `missing`，不改变抽取相位。至少需选中两帧。
+- 默认 `--video-pairing temporal`，在同段已选帧中向后连接 1、2、3、4、5、8、16、32。可用 `--video-pairing retrieval` 合并低分辨率检索的候选对。检索成本可能随帧数平方增长。两种模式都关闭少图穷举、弱特征全连接和注册不足时整段 seed 重试。段号用于隔离候选对，目前仅支持单段重建。
+- `work/video/frames.json` 记录每帧的 `status`、`keyframe` 和 `image_index`，未选帧编号为空。用编号关联 `incremental_sfm/poses.json`，入选不代表注册成功。`match/pairs_retrieve.json` 的 `temporal` 和 `retrieval` 可同时为真。最终产物在 `result.json` 的 `artifacts` 查询。独立工具 `isat_retrieve -i work/video/frames.json -f work/feat -s sequential -w 5 -o pairs.json` 提供连续窗口，和驱动中的多跨度规则不同。
+- 续跑传 `-w work --steps ...`，读取保存的输入、标定、抽帧间隔和配对方式。改变清单或间隔后从 create 重跑，开启检索需重新提取小图特征。原图内容发生变化时主动加 `--rebuild`，现有文件检查依赖路径和字节数。

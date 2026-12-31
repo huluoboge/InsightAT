@@ -142,9 +142,9 @@ void DirectMatchSupport::visible_observations(const TrackStore& store, int image
   }
 }
 
-int DirectMatchSupport::collect_correspondences(
-    const TrackStore& store, int image, const std::vector<bool>& registered,
-    std::vector<DirectMatchCorrespondence>* out) const {
+int DirectMatchSupport::collect_correspondences(const TrackStore& store, int image,
+                                                const std::vector<bool>& registered,
+                                                std::vector<DirectMatchCorrespondence>* out) const {
   if (!out)
     return 0;
   out->clear();
@@ -199,6 +199,85 @@ int DirectMatchSupport::collect_correspondences(
       (*out)[static_cast<size_t>(found->second.index)] = c;
       found->second.count = best_n;
     }
+  }
+  return static_cast<int>(out->size());
+}
+
+static bool track_seen_by_registered(const TrackStore& store, int tid,
+                                     const std::vector<bool>& registered) {
+  if (!store.is_track_valid(tid) || !store.track_has_triangulated_xyz(tid))
+    return false;
+  for (int other : store.track_all_obs_ids_view(tid)) {
+    if (!store.is_obs_valid(other))
+      continue;
+    const uint32_t im = store.obs_image_index(other);
+    if (im < registered.size() && registered[im])
+      return true;
+  }
+  return false;
+}
+
+int DirectMatchSupport::visible_count_with_tracks(const TrackStore& store, int image,
+                                                  const std::vector<bool>& registered) const {
+  std::vector<int> obs;
+  visible_observations_with_tracks(store, image, registered, &obs);
+  return static_cast<int>(obs.size());
+}
+
+void DirectMatchSupport::visible_observations_with_tracks(const TrackStore& store, int image,
+                                                          const std::vector<bool>& registered,
+                                                          std::vector<int>* obs_ids) const {
+  visible_observations(store, image, obs_ids);
+  if (!obs_ids || image < 0 || image >= store.num_images())
+    return;
+  std::vector<char> seen(store.num_observations(), 0);
+  for (int oid : *obs_ids)
+    if (oid >= 0 && static_cast<size_t>(oid) < seen.size())
+      seen[static_cast<size_t>(oid)] = 1;
+  for (int oid : store.image_all_obs_ids_view(image)) {
+    if (oid < 0 || static_cast<size_t>(oid) >= seen.size() || seen[static_cast<size_t>(oid)])
+      continue;
+    if (!store.is_obs_valid(oid))
+      continue;
+    if (!track_seen_by_registered(store, store.obs_track_id(oid), registered))
+      continue;
+    seen[static_cast<size_t>(oid)] = 1;
+    obs_ids->push_back(oid);
+  }
+}
+
+int DirectMatchSupport::collect_correspondences_with_tracks(
+    const TrackStore& store, int image, const std::vector<bool>& registered,
+    std::vector<DirectMatchCorrespondence>* out) const {
+  collect_correspondences(store, image, registered, out);
+  if (!out)
+    return 0;
+  std::vector<char> used_track(store.num_tracks(), 0);
+  std::vector<char> used_obs(store.num_observations(), 0);
+  for (const auto& c : *out) {
+    if (c.track_id >= 0 && static_cast<size_t>(c.track_id) < used_track.size())
+      used_track[static_cast<size_t>(c.track_id)] = 1;
+    if (c.obs_id >= 0 && static_cast<size_t>(c.obs_id) < used_obs.size())
+      used_obs[static_cast<size_t>(c.obs_id)] = 1;
+  }
+  for (int oid : store.image_all_obs_ids_view(image)) {
+    if (oid < 0 || static_cast<size_t>(oid) >= used_obs.size() ||
+        used_obs[static_cast<size_t>(oid)])
+      continue;
+    if (!store.is_obs_valid(oid))
+      continue;
+    const int tid = store.obs_track_id(oid);
+    if (tid < 0 || static_cast<size_t>(tid) >= used_track.size() ||
+        used_track[static_cast<size_t>(tid)])
+      continue;
+    if (!track_seen_by_registered(store, tid, registered))
+      continue;
+    DirectMatchCorrespondence c;
+    c.obs_id = oid;
+    c.track_id = tid;
+    out->push_back(c);
+    used_track[static_cast<size_t>(tid)] = 1;
+    used_obs[static_cast<size_t>(oid)] = 1;
   }
   return static_cast<int>(out->size());
 }

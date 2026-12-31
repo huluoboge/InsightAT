@@ -1,0 +1,215 @@
+[  1%] Building CXX object third_party/stlplus3/CMakeFiles/stlplus3.dir/filesystemSimplified/file_system.cpp.o
+[  1%] Building CXX object third_party/ImageIO/CMakeFiles/ImageIO.dir/ImageInfo.cpp.o
+[  5%] Built target sift_gpu
+[  5%] Building CXX object third_party/ImageIO/CMakeFiles/ImageIO.dir/ImageStream.cpp.o
+[ 15%] Built target popsift
+[ 15%] Building CXX object third_party/ImageIO/CMakeFiles/ImageIO.dir/gdal_utils.cpp.o
+[ 15%] Building CXX object third_party/stlplus3/CMakeFiles/stlplus3.dir/filesystemSimplified/portability_fixes.cpp.o
+[ 15%] Building CXX object third_party/stlplus3/CMakeFiles/stlplus3.dir/filesystemSimplified/wildcard.cpp.o
+[ 16%] Building CXX object third_party/ImageIO/CMakeFiles/ImageIO.dir/image_utils.cpp.o
+[ 17%] Built target cba
+[ 17%] Built target poselib_cuda_msac
+[ 18%] Built target InsightATDatabase
+[ 19%] Built target util
+[ 20%] Built target algorithm_camera
+[ 20%] Building CXX object src/algorithm/CMakeFiles/test_sift_input_image.dir/modules/extraction/sift_input_image_test.cpp.o
+[ 21%] Built target insightat_io
+[ 21%] Built target geo_ransac
+[ 21%] Building CUDA object src/algorithm/modules/geometry/CMakeFiles/cuda_geo_ransac.dir/cuda_geo_ransac.cu.o
+nvcc warning : Support for offline compilation for architectures prior to '<compute/sm/lto>_75' will be removed in a future release (Use -Wno-deprecated-gpu-targets to suppress warning).
+[ 21%] Linking CXX static library ../../libImageIO.a
+[ 21%] Built target ImageIO
+[ 21%] Building CXX object src/algorithm/modules/geometry/CMakeFiles/test_geo_ransac.dir/test.cpp.o
+[ 21%] Linking CXX shared library ../../libstlplus3.so
+[ 21%] Built target stlplus3
+[ 21%] Building CUDA object src/algorithm/modules/geometry/CMakeFiles/cuda_geo_ransac.dir/cuda_bearing_ransac.cu.o
+nvcc warning : Support for offline compilation for architectures prior to '<compute/sm/lto>_75' will be removed in a future release (Use -Wno-deprecated-gpu-targets to suppress warning).
+[ 21%] Linking CXX executable ../../../../test_geo_ransac
+[ 21%] Built target test_geo_ransac
+[ 22%] Building CXX object src/algorithm/CMakeFiles/test_sift_input_image.dir/modules/extraction/sift_input_image.cpp.o
+[ 23%] Building CXX object src/cli/CMakeFiles/test_seed_eval_common.dir/test_seed_eval_common.cpp.o
+[ 23%] Linking CXX executable ../../test_sift_input_image
+[ 23%] Built target test_sift_input_image
+[ 23%] Built target insightat_tools_logging
+[ 23%] Linking CXX executable ../../test_seed_eval_common
+[ 24%] Built target insightat_cli_events
+[ 25%] Built target insightat_pipeline_strategy
+[ 25%] Building CXX object src/cli/CMakeFiles/test_cli_agent.dir/test_cli_agent.cpp.o
+[ 25%] Built target test_seed_eval_common
+[ 26%] Building CXX object src/cli/CMakeFiles/isat_project.dir/isat_project.cpp.o
+[ 26%] Linking CXX executable ../../test_cli_agent
+[ 26%] Built target test_cli_agent
+[ 26%] Built target incremental_build_version
+[ 26%] Building CXX object src/cli/CMakeFiles/isat_seed_eval.dir/isat_seed_eval.cpp.o
+[ 27%] Linking CXX executable ../../isat_seed_eval
+[ 27%] Built target isat_seed_eval
+[ 27%] Building CXX object src/cli/CMakeFiles/isat_retrieval_match.dir/isat_retrieval_match.cpp.o
+[ 28%] Linking CUDA static library ../../../../libcuda_geo_ransac.a
+[ 28%] Built target cuda_geo_ransac
+[ 28%] Building CXX object src/database/CMakeFiles/test_serialization_comprehensive.dir/test_serialization_comprehensive.cpp.o
+[ 47%] Built target PoseLib
+[ 47%] Building CXX object src/database/CMakeFiles/test_project_serialization.dir/test_project_serialization.cpp.o
+[ 48%] Linking CXX executable ../../test_serialization_comprehensive
+[ 48%] Built target test_serialization_comprehensive
+[ 48%] Building CXX object src/algorithm/CMakeFiles/test_camera_utils.dir/modules/camera/camera_utils_test.cpp.o
+[ 49%] Linking CXX executable ../../isat_retrieval_match
+[ 49%] Built target isat_retrieval_match
+[ 49%] Building CXX object src/algorithm/CMakeFiles/test_pinhole_tiles.dir/modules/camera/pinhole_tiles_test.cpp.o
+[ 49%] Linking CXX executable ../../test_pinhole_tiles
+[ 49%] Built target test_pinhole_tiles
+[ 49%] Building CXX object src/algorithm/CMakeFiles/test_camera_utils.dir/modules/camera/equirectangular_camera_test.cpp.o
+[ 49%] Linking CXX executable ../../isat_project
+[ 49%] Building CXX object src/algorithm/CMakeFiles/test_fisheye_feature_mask.dir/modules/extraction/fisheye_feature_mask_test.cpp.o
+[ 49%] Built target isat_project
+[ 53%] Built target sfm_module
+[ 53%] Building CXX object src/algorithm/CMakeFiles/test_fisheye_feature_mask.dir/modules/extraction/fisheye_feature_mask.cpp.o
+[ 54%] Linking CXX executable ../../test_camera_utils
+[ 54%] Built target test_camera_utils
+[ 54%] Building CXX object src/algorithm/modules/geometry/CMakeFiles/test_cuda_geo_ransac.dir/test_cuda_geo_ransac.cpp.o
+[ 54%] Linking CXX executable ../../../../test_cuda_geo_ransac
+[ 54%] Built target test_cuda_geo_ransac
+[ 54%] Building CXX object src/algorithm/modules/sfm/CMakeFiles/test_focal_from_view_graph.dir/test_focal_from_view_graph.cpp.o
+[ 55%] Building CXX object src/algorithm/modules/sfm/CMakeFiles/test_ba_analytic.dir/bundle_adjustment_analytic_test.cpp.o
+[ 56%] Linking CXX executable ../../test_fisheye_feature_mask
+[ 56%] Built target test_fisheye_feature_mask
+[ 56%] Building CXX object src/algorithm/modules/sfm/CMakeFiles/test_ba_snapshot.dir/ba_snapshot_test.cpp.o
+[ 57%] Linking CXX executable ../../../../test_focal_from_view_graph
+[ 57%] Built target test_focal_from_view_graph
+[ 57%] Building CXX object src/algorithm/modules/sfm/CMakeFiles/test_track_ray_lambda_ceres.dir/test_track_ray_lambda_ceres.cpp.o
+[ 57%] Linking CXX executable ../../../../test_ba_analytic
+[ 57%] Built target test_ba_analytic
+[ 58%] Building CXX object src/algorithm/modules/sfm/CMakeFiles/test_track_store_state_cache.dir/test_track_store_state_cache.cpp.o
+[ 58%] Linking CXX executable ../../../../test_track_store_state_cache
+[ 58%] Built target test_track_store_state_cache
+[ 59%] Building CXX object src/algorithm/modules/sfm/CMakeFiles/test_cuda_ba_backend.dir/cuda_ba_backend_test.cpp.o
+[ 59%] Linking CXX executable ../../../../test_ba_snapshot
+[ 60%] Linking CXX executable ../../../../test_track_ray_lambda_ceres
+[ 60%] Built target test_ba_snapshot
+[ 61%] Building CXX object src/cli/CMakeFiles/isat.dir/isat.cpp.o
+[ 61%] Built target test_track_ray_lambda_ceres
+[ 74%] Built target InsightATAlgorithm
+[ 74%] Building CXX object src/algorithm/CMakeFiles/test_incremental_triangulation.dir/modules/sfm/incremental_triangulation_test.cpp.o
+[ 74%] Linking CXX executable ../../test_project_serialization
+[ 74%] Linking CXX executable ../../../../test_cuda_ba_backend
+[ 74%] Built target test_project_serialization
+[ 74%] Building CXX object src/algorithm/CMakeFiles/test_sfm_diagnosis.dir/modules/sfm/test_sfm_diagnosis.cpp.o
+[ 74%] Built target test_cuda_ba_backend
+[ 75%] Building CXX object src/algorithm/CMakeFiles/test_sfm_diag2.dir/modules/sfm/test_sfm_diag2.cpp.o
+[ 76%] Linking CXX executable ../../test_incremental_triangulation
+[ 76%] Built target test_incremental_triangulation
+[ 77%] Building CXX object src/algorithm/CMakeFiles/test_intrinsics_bootstrap.dir/modules/sfm/intrinsics_bootstrap_test.cpp.o
+[ 77%] Linking CXX executable ../../test_intrinsics_bootstrap
+[ 77%] Built target test_intrinsics_bootstrap
+[ 77%] Building CXX object src/algorithm/CMakeFiles/test_intrinsics_schedule.dir/modules/sfm/intrinsics_schedule_test.cpp.o
+[ 77%] Linking CXX executable ../../test_sfm_diagnosis
+[ 78%] Linking CXX executable ../../test_intrinsics_schedule
+[ 78%] Built target test_sfm_diagnosis
+[ 79%] Building CXX object src/algorithm/CMakeFiles/test_radial_f_synthetic.dir/modules/sfm/radial_f_synthetic_test.cpp.o
+[ 79%] Built target test_intrinsics_schedule
+[ 79%] Building CXX object src/algorithm/CMakeFiles/test_ba_resection_regression.dir/modules/sfm/ba_resection_regression_test.cpp.o
+[ 79%] Linking CXX executable ../../isat
+[ 79%] Built target isat
+[ 79%] Building CXX object src/algorithm/CMakeFiles/test_resection_fisheye.dir/modules/sfm/resection_fisheye_test.cpp.o
+[ 79%] Linking CXX executable ../../test_radial_f_synthetic
+[ 79%] Built target test_radial_f_synthetic
+[ 79%] Building CXX object src/algorithm/CMakeFiles/test_view_graph_loader.dir/modules/sfm/view_graph_loader_test.cpp.o
+[ 79%] Linking CXX executable ../../test_resection_fisheye
+[ 79%] Built target test_resection_fisheye
+[ 80%] Building CXX object src/algorithm/CMakeFiles/test_calibrated_fisheye_geometry.dir/modules/sfm/calibrated_fisheye_geometry_test.cpp.o
+[ 81%] Linking CXX executable ../../test_view_graph_loader
+[ 81%] Built target test_view_graph_loader
+[ 81%] Building CXX object src/algorithm/CMakeFiles/test_calibrated_pinhole_geometry.dir/modules/sfm/calibrated_pinhole_geometry_test.cpp.o
+[ 81%] Linking CXX executable ../../test_calibrated_fisheye_geometry
+[ 81%] Built target test_calibrated_fisheye_geometry
+[ 81%] Building CXX object src/algorithm/CMakeFiles/test_track_store_idc.dir/io/track_store_idc_test.cpp.o
+[ 82%] Linking CXX executable ../../test_ba_resection_regression
+[ 82%] Built target test_ba_resection_regression
+[ 82%] Building CXX object src/algorithm/CMakeFiles/test_colmap_exporter.dir/export/colmap_exporter_test.cpp.o
+[ 82%] Linking CXX executable ../../test_sfm_diag2
+[ 82%] Built target test_sfm_diag2
+[ 82%] Building CXX object src/algorithm/CMakeFiles/test_incremental_triangulation_fisheye.dir/modules/sfm/incremental_triangulation_fisheye_test.cpp.o
+[ 82%] Linking CXX executable ../../test_track_store_idc
+[ 82%] Built target test_track_store_idc
+[ 82%] Building CXX object src/algorithm/CMakeFiles/test_resection_candidate_cache.dir/modules/sfm/test_resection_candidate_cache.cpp.o
+[ 83%] Linking CXX executable ../../test_calibrated_pinhole_geometry
+[ 83%] Built target test_calibrated_pinhole_geometry
+[ 83%] Building CXX object src/algorithm/CMakeFiles/test_fisheye_final_refinement.dir/modules/sfm/test_fisheye_final_refinement.cpp.o
+[ 84%] Linking CXX executable ../../test_resection_candidate_cache
+[ 84%] Built target test_resection_candidate_cache
+[ 85%] Building CXX object src/algorithm/CMakeFiles/test_direct_match_support.dir/modules/sfm/test_direct_match_support.cpp.o
+[ 86%] Linking CXX executable ../../test_colmap_exporter
+[ 86%] Built target test_colmap_exporter
+[ 86%] Building CXX object src/algorithm/CMakeFiles/test_poselib_parallel_resection.dir/modules/sfm/test_poselib_parallel_resection.cpp.o
+[ 86%] Linking CXX executable ../../test_incremental_triangulation_fisheye
+[ 86%] Linking CXX executable ../../test_direct_match_support
+[ 86%] Built target test_direct_match_support
+[ 87%] Building CXX object src/algorithm/CMakeFiles/test_sfm_parallel_postprocess.dir/modules/sfm/test_sfm_parallel_postprocess.cpp.o
+[ 87%] Built target test_incremental_triangulation_fisheye
+[ 87%] Building CXX object src/algorithm/CMakeFiles/test_sfm_ba_input.dir/modules/sfm/test_sfm_ba_input.cpp.o
+[ 88%] Linking CXX executable ../../test_poselib_parallel_resection
+[ 88%] Built target test_poselib_parallel_resection
+[ 88%] Linking CXX executable ../../test_sfm_parallel_postprocess
+[ 88%] Building CXX object src/algorithm/CMakeFiles/test_cpu_cascade_hash.dir/modules/cpu_cascade_hash/cpu_cascade_hash_test.cpp.o
+[ 88%] Linking CXX executable ../../test_sfm_ba_input
+[ 88%] Built target test_sfm_parallel_postprocess
+[ 88%] Building CXX object src/algorithm/CMakeFiles/test_cuda_bearing_ransac.dir/modules/sfm/cuda_bearing_ransac_test.cpp.o
+[ 88%] Linking CXX executable ../../test_cpu_cascade_hash
+[ 88%] Built target test_cpu_cascade_hash
+[ 88%] Building CXX object src/algorithm/CMakeFiles/test_feature_catalog.dir/modules/sfm/test_feature_catalog.cpp.o
+[ 88%] Built target test_sfm_ba_input
+[ 89%] Building CXX object src/algorithm/CMakeFiles/test_incremental_track_strategy.dir/modules/sfm/test_incremental_track_strategy.cpp.o
+[ 89%] Linking CXX executable ../../test_fisheye_final_refinement
+[ 90%] Linking CXX executable ../../test_feature_catalog
+[ 90%] Built target test_feature_catalog
+[ 90%] Building CXX object src/cli/CMakeFiles/isat_extract.dir/isat_extract.cpp.o
+[ 90%] Built target test_fisheye_final_refinement
+[ 90%] Building CXX object src/cli/CMakeFiles/isat_match.dir/isat_match.cpp.o
+[ 90%] Linking CXX executable ../../test_incremental_track_strategy
+[ 90%] Built target test_incremental_track_strategy
+[ 91%] Building CXX object src/cli/CMakeFiles/isat_cpu_cascade_hashing_match.dir/isat_cpu_cascade_hashing_match.cpp.o
+[ 92%] Linking CXX executable ../../test_cuda_bearing_ransac
+[ 92%] Built target test_cuda_bearing_ransac
+[ 93%] Building CXX object src/cli/CMakeFiles/isat_gpu_cascade_hashing_match.dir/isat_gpu_cascade_hashing_match.cpp.o
+[ 93%] Linking CUDA device code CMakeFiles/isat_extract.dir/cmake_device_link.o
+[ 93%] Linking CXX executable ../../isat_match
+[ 93%] Linking CUDA executable ../../isat_extract
+[ 93%] Built target isat_match
+[ 93%] Building CXX object src/cli/CMakeFiles/isat_retrieve.dir/isat_retrieve.cpp.o
+[ 93%] Built target isat_extract
+[ 93%] Building CXX object src/cli/CMakeFiles/isat_train_vlad.dir/isat_train_vlad.cpp.o
+[ 93%] Linking CXX executable ../../isat_cpu_cascade_hashing_match
+[ 93%] Built target isat_cpu_cascade_hashing_match
+[ 93%] Building CXX object src/cli/CMakeFiles/isat_geo.dir/isat_geo.cpp.o
+[ 93%] Linking CXX executable ../../isat_gpu_cascade_hashing_match
+[ 93%] Built target isat_gpu_cascade_hashing_match
+[ 94%] Building CXX object src/cli/CMakeFiles/isat_tracks.dir/isat_tracks.cpp.o
+[ 95%] Linking CXX executable ../../isat_train_vlad
+[ 95%] Built target isat_train_vlad
+[ 95%] Building CXX object src/cli/CMakeFiles/isat_incremental_sfm.dir/isat_incremental_sfm.cpp.o
+[ 95%] Linking CXX executable ../../isat_retrieve
+[ 95%] Built target isat_retrieve
+[ 95%] Building CXX object src/cli/CMakeFiles/isat_ba_replay.dir/isat_ba_replay.cpp.o
+[ 95%] Linking CXX executable ../../isat_tracks
+[ 95%] Built target isat_tracks
+[ 96%] Linking CXX executable ../../isat_ba_replay
+[ 96%] Building CXX object src/cli/CMakeFiles/isat_camera_estimator.dir/isat_camera_estimator.cpp.o
+[ 96%] Built target isat_ba_replay
+[ 97%] Building CXX object src/cli/CMakeFiles/isat_focal_from_geo.dir/isat_focal_from_geo.cpp.o
+[ 98%] Linking CXX executable ../../isat_geo
+[ 98%] Built target isat_geo
+[ 98%] Built target isat_sfm
+[ 98%] Building CXX object src/cli/CMakeFiles/isat_export_pinhole_tiles.dir/isat_export_pinhole_tiles.cpp.o
+[ 99%] Linking CXX executable ../../isat_incremental_sfm
+[ 99%] Built target isat_incremental_sfm
+[ 99%] Building CXX object src/cli/CMakeFiles/isat_undistort.dir/isat_undistort.cpp.o
+[ 99%] Linking CXX executable ../../isat_focal_from_geo
+[ 99%] Built target isat_focal_from_geo
+[ 99%] Building CXX object src/cli/CMakeFiles/isat_geo_cuda.dir/isat_geo_cuda.cpp.o
+[ 99%] Linking CXX executable ../../isat_camera_estimator
+[ 99%] Built target isat_camera_estimator
+[100%] Linking CXX executable ../../isat_export_pinhole_tiles
+[100%] Built target isat_export_pinhole_tiles
+[100%] Linking CXX executable ../../isat_undistort
+[100%] Built target isat_undistort
+[100%] Linking CXX executable ../../isat_geo_cuda
+[100%] Built target isat_geo_cuda

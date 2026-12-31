@@ -1,0 +1,1 @@
+/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_sfm -i /tmp/insightat-second-batch/aerial-pilot/input/images -w /tmp/insightat-third-batch/5090/drone-diagnostics/focal_initial_90pct --refine on --random-seed 42 --image-max-dim 3200 --camera /tmp/insightat-third-batch/5090/drone-diagnostics/focal_initial_90pct/camera.json

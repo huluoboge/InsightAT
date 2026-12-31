@@ -1,0 +1,17 @@
+{
+  "elapsed_s": 90.479655743,
+  "exit_code": 0,
+  "finished_at": "2026-12-29T23:23:04",
+  "pid": 3098807,
+  "run_id": "20261229_232134",
+  "steps": [
+    "create",
+    "extract",
+    "match",
+    "tracks",
+    "seed_eval",
+    "incremental_sfm",
+    "undistort"
+  ],
+  "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/work"
+}

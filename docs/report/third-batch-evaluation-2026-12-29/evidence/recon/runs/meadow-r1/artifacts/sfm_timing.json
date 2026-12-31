@@ -1,0 +1,67 @@
+{
+  "steps": [
+    {
+      "elapsed_s": 0.034331175,
+      "step": "create-project"
+    },
+    {
+      "elapsed_s": 0.023466225,
+      "step": "add-group"
+    },
+    {
+      "elapsed_s": 0.01962814,
+      "step": "add-images"
+    },
+    {
+      "elapsed_s": 2.266547209,
+      "step": "camera-estimate"
+    },
+    {
+      "elapsed_s": 0.031207719,
+      "step": "create-at-task"
+    },
+    {
+      "elapsed_s": 0.019108315,
+      "step": "export-images"
+    },
+    {
+      "elapsed_s": 1.21035034,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 1.013309635,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.780722634,
+      "step": "match"
+    },
+    {
+      "elapsed_s": 0.320839832,
+      "step": "geo"
+    },
+    {
+      "elapsed_s": 0.125984295,
+      "step": "focal-from-geo"
+    },
+    {
+      "elapsed_s": 0.044545875,
+      "step": "tracks"
+    },
+    {
+      "elapsed_s": 19.829855646,
+      "step": "seed-eval"
+    },
+    {
+      "elapsed_s": 8.509633311,
+      "step": "incremental-sfm"
+    },
+    {
+      "elapsed_s": 1.379669053,
+      "step": "undistort"
+    }
+  ],
+  "timestamp": "2026-12-29T23:10:58",
+  "total_s": 35.614511936,
+  "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/work"
+}

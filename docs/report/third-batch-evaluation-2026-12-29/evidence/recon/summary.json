@@ -1,0 +1,4088 @@
+{
+  "schema": "insightat_eth3d_third_batch_results_v1",
+  "target_branch": "feature/pinhole",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "source_data_root": "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+  "input_manifest_sha256": "30ed1eb0404c8a9fffb50d617f16ea3aa485b0d16b1f0b804b83ea0eea8bd554",
+  "scene_count_available": 13,
+  "image_count_available": 454,
+  "result_run_count": 17,
+  "successful_run_count": 11,
+  "all_runs_complete": false,
+  "reused_second_batch_baseline": {
+    "scene": "delivery_area",
+    "run_id": "r2",
+    "target_commit": "c7bca9551874232a951e2cb53ea6622351e4e3fe",
+    "registered": "44/44",
+    "wall_seconds": 357.5,
+    "stage_total_seconds": 357.383,
+    "max_process_tree_rss_bytes": 1884798976,
+    "position_rmse_m_external_reference": 0.039712,
+    "rotation_rmse_deg_external_reference": 0.136961,
+    "reused_not_rerun": true,
+    "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r2",
+    "source_evidence": "/tmp/insightat-second-batch/eth3d-expansion/runs/delivery_area-r2/"
+  },
+  "gt_note": "ETH3D/WAI scene_meta.json poses are external SfM references, not independently surveyed camera-pose GT. Reported alignment metrics are not independent measurement errors.",
+  "distortion_control": {
+    "performed": false,
+    "reason": "No local original distorted ETH3D images and matching calibration were found under the checked dataset/project roots."
+  },
+  "scenes": {
+    "courtyard": {
+      "runs": [
+        {
+          "scene": "courtyard",
+          "run_id": "r1",
+          "complete": true,
+          "issues": [],
+          "run_exit_code": 0,
+          "registered": 38,
+          "expected": 38,
+          "external_reference_metrics": {
+            "scene": "courtyard",
+            "ground_truth_count": 38,
+            "estimated_count": 38,
+            "common_count": 38,
+            "valid_common_count": 38,
+            "estimated_coverage": 1.0,
+            "common_coverage": 1.0,
+            "scale_est_to_gt": 8.862009611238163,
+            "position_rmse_m": 0.07156044305718559,
+            "position_median_m": 0.046421613463426804,
+            "position_mean_m": 0.05630839847640154,
+            "position_max_m": 0.20447094595629697,
+            "rotation_rmse_deg": 0.31050435376724234,
+            "rotation_median_deg": 0.21737334824021648,
+            "rotation_mean_deg": 0.2656525995493036,
+            "rotation_max_deg": 0.9967506836633013,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T22:41:19.467844+08:00",
+          "finished_at_local": "2026-12-29T22:45:51.860908+08:00",
+          "wall_seconds": 244.989,
+          "stage_total_seconds": 244.660519948,
+          "stage_times": [
+            {
+              "elapsed_s": 0.031924924,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.033729907,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.032939794,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 0.490781552,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.043214384,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.020780974,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 3.041968499,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.911502996,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.285647426,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.505348616,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 1.60960457,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.30546022,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 147.331712022,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 84.125833453,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 2.879614711,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [],
+          "position_rmse_m_external_reference": 0.07156044305718559,
+          "rotation_rmse_deg_external_reference": 0.31050435376724234,
+          "max_process_tree_rss_bytes": 2189570048,
+          "min_mem_available_bytes": 28597899264,
+          "min_home_free_bytes": 79990407168,
+          "min_tmp_free_bytes": 12522307584,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/courtyard-r1",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/courtyard-r1"
+        }
+      ],
+      "run_count": 1,
+      "successful_run_count": 1,
+      "registration_counts": [
+        "38/38"
+      ],
+      "position_rmse_m_external_reference": [
+        0.07156044305718559
+      ],
+      "rotation_rmse_deg_external_reference": [
+        0.31050435376724234
+      ]
+    },
+    "electro": {
+      "runs": [
+        {
+          "scene": "electro",
+          "run_id": "r1",
+          "complete": false,
+          "issues": [
+            "undistorted image count=42",
+            "registered/common poses=42/45"
+          ],
+          "run_exit_code": 0,
+          "registered": 42,
+          "expected": 45,
+          "external_reference_metrics": {
+            "scene": "electro",
+            "ground_truth_count": 45,
+            "estimated_count": 42,
+            "common_count": 42,
+            "valid_common_count": 42,
+            "estimated_coverage": 0.9333333333333333,
+            "common_coverage": 0.9333333333333333,
+            "scale_est_to_gt": 7.7899358412095125,
+            "position_rmse_m": 0.3951941659419865,
+            "position_median_m": 0.10971751924529585,
+            "position_mean_m": 0.18301026723989905,
+            "position_max_m": 2.3460150238600397,
+            "rotation_rmse_deg": 2.646956830102277,
+            "rotation_median_deg": 2.3050752885637054,
+            "rotation_mean_deg": 2.496999642550297,
+            "rotation_max_deg": 7.061364966048815,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T22:45:52.390460+08:00",
+          "finished_at_local": "2026-12-29T22:51:08.262466+08:00",
+          "wall_seconds": 315.58,
+          "stage_total_seconds": 315.418817129,
+          "stage_times": [
+            {
+              "elapsed_s": 0.038396575,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.035253067,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.032741018,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 4.785758767,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.028298431,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.018975548,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 6.182638126,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.200435879,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.627799932,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.437808711,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.172304012,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.321471046,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 113.070510495,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 59.232171399,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 59.108735188,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 62.546012948,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 1.086137777,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 3.47540578,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [
+            "DSC_9290.png",
+            "DSC_9291.png",
+            "DSC_9298.png"
+          ],
+          "position_rmse_m_external_reference": 0.3951941659419865,
+          "rotation_rmse_deg_external_reference": 2.646956830102277,
+          "max_process_tree_rss_bytes": 2059341824,
+          "min_mem_available_bytes": 28678160384,
+          "min_home_free_bytes": 79586590720,
+          "min_tmp_free_bytes": 12522295296,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r1",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r1"
+        },
+        {
+          "scene": "electro",
+          "run_id": "r2",
+          "complete": false,
+          "issues": [
+            "undistorted image count=42",
+            "registered/common poses=42/45"
+          ],
+          "run_exit_code": 0,
+          "registered": 42,
+          "expected": 45,
+          "external_reference_metrics": {
+            "scene": "electro",
+            "ground_truth_count": 45,
+            "estimated_count": 42,
+            "common_count": 42,
+            "valid_common_count": 42,
+            "estimated_coverage": 0.9333333333333333,
+            "common_coverage": 0.9333333333333333,
+            "scale_est_to_gt": 7.789792286551924,
+            "position_rmse_m": 0.3952060878504801,
+            "position_median_m": 0.10971269841345532,
+            "position_mean_m": 0.18301612490120958,
+            "position_max_m": 2.346100460602899,
+            "rotation_rmse_deg": 2.6469443342130528,
+            "rotation_median_deg": 2.3051336097663873,
+            "rotation_mean_deg": 2.4969996468416173,
+            "rotation_max_deg": 7.061137977408288,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T22:51:08.601587+08:00",
+          "finished_at_local": "2026-12-29T22:56:16.799581+08:00",
+          "wall_seconds": 307.253,
+          "stage_total_seconds": 307.133171828,
+          "stage_times": [
+            {
+              "elapsed_s": 0.019964153,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.036475533,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.033383045,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 0.192529021,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.021838344,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.039039596,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 6.146532439,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.205247525,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.683415593,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.499998707,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.216831878,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.30180754,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 115.549121889,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 58.970993736,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 58.094992437,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 58.095676986,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 1.024388218,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 2.979453015,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [
+            "DSC_9290.png",
+            "DSC_9291.png",
+            "DSC_9298.png"
+          ],
+          "position_rmse_m_external_reference": 0.3952060878504801,
+          "rotation_rmse_deg_external_reference": 2.6469443342130528,
+          "max_process_tree_rss_bytes": 2169692160,
+          "min_mem_available_bytes": 28133281792,
+          "min_home_free_bytes": 79125770240,
+          "min_tmp_free_bytes": 12522283008,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r2",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r2"
+        },
+        {
+          "scene": "electro",
+          "run_id": "r3",
+          "complete": false,
+          "issues": [
+            "undistorted image count=42",
+            "registered/common poses=42/45"
+          ],
+          "run_exit_code": 0,
+          "registered": 42,
+          "expected": 45,
+          "external_reference_metrics": {
+            "scene": "electro",
+            "ground_truth_count": 45,
+            "estimated_count": 42,
+            "common_count": 42,
+            "valid_common_count": 42,
+            "estimated_coverage": 0.9333333333333333,
+            "common_coverage": 0.9333333333333333,
+            "scale_est_to_gt": 7.789849646555254,
+            "position_rmse_m": 0.395193398957344,
+            "position_median_m": 0.10971945211827433,
+            "position_mean_m": 0.18300993388070128,
+            "position_max_m": 2.3460088851729117,
+            "rotation_rmse_deg": 2.646952939631883,
+            "rotation_median_deg": 2.3050693399588917,
+            "rotation_mean_deg": 2.4969925186141615,
+            "rotation_max_deg": 7.0614197055711765,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T22:56:17.089603+08:00",
+          "finished_at_local": "2026-12-29T23:01:33.845637+08:00",
+          "wall_seconds": 316.251,
+          "stage_total_seconds": 315.944994776,
+          "stage_times": [
+            {
+              "elapsed_s": 0.025422492,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.02114485,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.020855365,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 0.118513897,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.029301688,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.028460344,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 6.051402831,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.049271584,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.594523743,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.538947271,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.198483571,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.320278504,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 118.187072402,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 61.150227921,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 59.431378783,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 58.992987264,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 0.970315551,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 5.189736323,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [
+            "DSC_9290.png",
+            "DSC_9291.png",
+            "DSC_9298.png"
+          ],
+          "position_rmse_m_external_reference": 0.395193398957344,
+          "rotation_rmse_deg_external_reference": 2.646952939631883,
+          "max_process_tree_rss_bytes": 2243547136,
+          "min_mem_available_bytes": 28047118336,
+          "min_home_free_bytes": 78693392384,
+          "min_tmp_free_bytes": 8378359808,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r3",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r3"
+        }
+      ],
+      "run_count": 3,
+      "successful_run_count": 0,
+      "registration_counts": [
+        "42/45",
+        "42/45",
+        "42/45"
+      ],
+      "position_rmse_m_external_reference": [
+        0.3951941659419865,
+        0.3952060878504801,
+        0.395193398957344
+      ],
+      "rotation_rmse_deg_external_reference": [
+        2.646956830102277,
+        2.6469443342130528,
+        2.646952939631883
+      ]
+    },
+    "facade": {
+      "runs": [
+        {
+          "scene": "facade",
+          "run_id": "r1",
+          "complete": true,
+          "issues": [],
+          "run_exit_code": 0,
+          "registered": 76,
+          "expected": 76,
+          "external_reference_metrics": {
+            "scene": "facade",
+            "ground_truth_count": 76,
+            "estimated_count": 76,
+            "common_count": 76,
+            "valid_common_count": 76,
+            "estimated_coverage": 1.0,
+            "common_coverage": 1.0,
+            "scale_est_to_gt": 12.192325446551136,
+            "position_rmse_m": 0.46023772809831437,
+            "position_median_m": 0.09710034401715506,
+            "position_mean_m": 0.18023953204798085,
+            "position_max_m": 2.679857867728677,
+            "rotation_rmse_deg": 0.9709437746436079,
+            "rotation_median_deg": 0.5560586315232063,
+            "rotation_mean_deg": 0.6797609845428468,
+            "rotation_max_deg": 6.263108998034285,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:01:38.310526+08:00",
+          "finished_at_local": "2026-12-29T23:04:50.006722+08:00",
+          "wall_seconds": 190.994,
+          "stage_total_seconds": 190.824700423,
+          "stage_times": [
+            {
+              "elapsed_s": 0.028632392,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.050602449,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.069498169,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 12.260296357,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.030219364,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.021806526,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 8.130391455,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 3.543354774,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.626446071,
+              "step": "retrieval-match"
+            },
+            {
+              "elapsed_s": 4.966530262,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.838886999,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.327518531,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 3.374317323,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 13.961137651,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 126.671685344,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 14.800352755,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [],
+          "position_rmse_m_external_reference": 0.46023772809831437,
+          "rotation_rmse_deg_external_reference": 0.9709437746436079,
+          "max_process_tree_rss_bytes": 2018824192,
+          "min_mem_available_bytes": 28226957312,
+          "min_home_free_bytes": 77674385408,
+          "min_tmp_free_bytes": 7261220864,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/facade-r1",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1"
+        }
+      ],
+      "run_count": 1,
+      "successful_run_count": 1,
+      "registration_counts": [
+        "76/76"
+      ],
+      "position_rmse_m_external_reference": [
+        0.46023772809831437
+      ],
+      "rotation_rmse_deg_external_reference": [
+        0.9709437746436079
+      ]
+    },
+    "kicker": {
+      "runs": [
+        {
+          "scene": "kicker",
+          "run_id": "r1",
+          "complete": false,
+          "issues": [
+            "undistorted image count=30",
+            "registered/common poses=30/31"
+          ],
+          "run_exit_code": 0,
+          "registered": 30,
+          "expected": 31,
+          "external_reference_metrics": {
+            "scene": "kicker",
+            "ground_truth_count": 31,
+            "estimated_count": 30,
+            "common_count": 30,
+            "valid_common_count": 30,
+            "estimated_coverage": 0.967741935483871,
+            "common_coverage": 0.967741935483871,
+            "scale_est_to_gt": 2.5191274455456814,
+            "position_rmse_m": 0.018532985098298354,
+            "position_median_m": 0.016703968169025377,
+            "position_mean_m": 0.01702812712727797,
+            "position_max_m": 0.03180748283164448,
+            "rotation_rmse_deg": 0.3392463395125896,
+            "rotation_median_deg": 0.32320677126145064,
+            "rotation_mean_deg": 0.32451547299140765,
+            "rotation_max_deg": 0.6007155367041144,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:04:50.267839+08:00",
+          "finished_at_local": "2026-12-29T23:06:50.983591+08:00",
+          "wall_seconds": 120.316,
+          "stage_total_seconds": 119.126680475,
+          "stage_times": [
+            {
+              "elapsed_s": 0.043007062,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 1.438451015,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 1.477410341,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 4.759798899,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 1.047134852,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.045228419,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 5.237586518,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.650245052,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.588789,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.347561181,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.989875046,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.142487542,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 52.633972656,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 10.190072151,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 10.271223851,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 10.171995985,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 11.295591193,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 4.141086742,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [
+            "DSC_6487.png"
+          ],
+          "position_rmse_m_external_reference": 0.018532985098298354,
+          "rotation_rmse_deg_external_reference": 0.3392463395125896,
+          "max_process_tree_rss_bytes": 1636806656,
+          "min_mem_available_bytes": 28341469184,
+          "min_home_free_bytes": 77377507328,
+          "min_tmp_free_bytes": 7291842560,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r1",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r1"
+        },
+        {
+          "scene": "kicker",
+          "run_id": "r2",
+          "complete": false,
+          "issues": [
+            "undistorted image count=30",
+            "registered/common poses=30/31"
+          ],
+          "run_exit_code": 0,
+          "registered": 30,
+          "expected": 31,
+          "external_reference_metrics": {
+            "scene": "kicker",
+            "ground_truth_count": 31,
+            "estimated_count": 30,
+            "common_count": 30,
+            "valid_common_count": 30,
+            "estimated_coverage": 0.967741935483871,
+            "common_coverage": 0.967741935483871,
+            "scale_est_to_gt": 2.5191274455456814,
+            "position_rmse_m": 0.018532985098298354,
+            "position_median_m": 0.016703968169025377,
+            "position_mean_m": 0.01702812712727797,
+            "position_max_m": 0.03180748283164448,
+            "rotation_rmse_deg": 0.3392463395125896,
+            "rotation_median_deg": 0.32320677126145064,
+            "rotation_mean_deg": 0.32451547299140765,
+            "rotation_max_deg": 0.6007155367041144,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:06:51.192972+08:00",
+          "finished_at_local": "2026-12-29T23:08:37.293239+08:00",
+          "wall_seconds": 105.734,
+          "stage_total_seconds": 105.599594284,
+          "stage_times": [
+            {
+              "elapsed_s": 0.419212839,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.348001214,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.467040161,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 0.171309347,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.107999067,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.044915867,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 5.042090503,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.649738715,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.642175971,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.343029422,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.164297322,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.094606489,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 50.93782928,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 10.184838698,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 10.148576923,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 10.139281119,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 11.426912065,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 2.258461482,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [
+            "DSC_6487.png"
+          ],
+          "position_rmse_m_external_reference": 0.018532985098298354,
+          "rotation_rmse_deg_external_reference": 0.3392463395125896,
+          "max_process_tree_rss_bytes": 1841582080,
+          "min_mem_available_bytes": 27386712064,
+          "min_home_free_bytes": 77128613888,
+          "min_tmp_free_bytes": 7291850752,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r2",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r2"
+        },
+        {
+          "scene": "kicker",
+          "run_id": "r3",
+          "complete": false,
+          "issues": [
+            "undistorted image count=30",
+            "registered/common poses=30/31"
+          ],
+          "run_exit_code": 0,
+          "registered": 30,
+          "expected": 31,
+          "external_reference_metrics": {
+            "scene": "kicker",
+            "ground_truth_count": 31,
+            "estimated_count": 30,
+            "common_count": 30,
+            "valid_common_count": 30,
+            "estimated_coverage": 0.967741935483871,
+            "common_coverage": 0.967741935483871,
+            "scale_est_to_gt": 2.5191274455456814,
+            "position_rmse_m": 0.018532985098298354,
+            "position_median_m": 0.016703968169025377,
+            "position_mean_m": 0.01702812712727797,
+            "position_max_m": 0.03180748283164448,
+            "rotation_rmse_deg": 0.3392463395125896,
+            "rotation_median_deg": 0.32320677126145064,
+            "rotation_mean_deg": 0.32451547299140765,
+            "rotation_max_deg": 0.6007155367041144,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:08:37.542387+08:00",
+          "finished_at_local": "2026-12-29T23:10:22.784996+08:00",
+          "wall_seconds": 104.99,
+          "stage_total_seconds": 104.871484461,
+          "stage_times": [
+            {
+              "elapsed_s": 0.033883723,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.025054559,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.03762414,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 0.115008941,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.031308501,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.035972071,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 5.230591164,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.667642836,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.606317812,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.367814763,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.180577667,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.136787035,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 51.343268207,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 10.151069295,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 10.13470091,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 10.276586725,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 11.233754846,
+              "step": "incremental-sfm-retry"
+            },
+            {
+              "elapsed_s": 2.253645144,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [
+            "DSC_6487.png"
+          ],
+          "position_rmse_m_external_reference": 0.018532985098298354,
+          "rotation_rmse_deg_external_reference": 0.3392463395125896,
+          "max_process_tree_rss_bytes": 2120294400,
+          "min_mem_available_bytes": 27776499712,
+          "min_home_free_bytes": 76849967104,
+          "min_tmp_free_bytes": 12522053632,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r3",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3"
+        }
+      ],
+      "run_count": 3,
+      "successful_run_count": 0,
+      "registration_counts": [
+        "30/31",
+        "30/31",
+        "30/31"
+      ],
+      "position_rmse_m_external_reference": [
+        0.018532985098298354,
+        0.018532985098298354,
+        0.018532985098298354
+      ],
+      "rotation_rmse_deg_external_reference": [
+        0.3392463395125896,
+        0.3392463395125896,
+        0.3392463395125896
+      ]
+    },
+    "meadow": {
+      "runs": [
+        {
+          "scene": "meadow",
+          "run_id": "r1",
+          "complete": true,
+          "issues": [],
+          "run_exit_code": 0,
+          "registered": 15,
+          "expected": 15,
+          "external_reference_metrics": {
+            "scene": "meadow",
+            "ground_truth_count": 15,
+            "estimated_count": 15,
+            "common_count": 15,
+            "valid_common_count": 15,
+            "estimated_coverage": 1.0,
+            "common_coverage": 1.0,
+            "scale_est_to_gt": 9.884021254399538,
+            "position_rmse_m": 0.1313373848096074,
+            "position_median_m": 0.08826113658458444,
+            "position_mean_m": 0.11182903533612311,
+            "position_max_m": 0.25325040381909236,
+            "rotation_rmse_deg": 2.2431657275961605,
+            "rotation_median_deg": 1.8711751430184982,
+            "rotation_mean_deg": 2.137231708042505,
+            "rotation_max_deg": 3.680402861375307,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:10:23.019507+08:00",
+          "finished_at_local": "2026-12-29T23:10:59.088283+08:00",
+          "wall_seconds": 35.761,
+          "stage_total_seconds": 35.614511936,
+          "stage_times": [
+            {
+              "elapsed_s": 0.034331175,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.023466225,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.01962814,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 2.266547209,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.031207719,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.019108315,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 1.21035034,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.013309635,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 0.780722634,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.320839832,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.125984295,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.044545875,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 19.829855646,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 8.509633311,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 1.379669053,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [],
+          "position_rmse_m_external_reference": 0.1313373848096074,
+          "rotation_rmse_deg_external_reference": 2.2431657275961605,
+          "max_process_tree_rss_bytes": 1487187968,
+          "min_mem_available_bytes": 29143011328,
+          "min_home_free_bytes": 76702162944,
+          "min_tmp_free_bytes": 12522057728,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/meadow-r1",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1"
+        }
+      ],
+      "run_count": 1,
+      "successful_run_count": 1,
+      "registration_counts": [
+        "15/15"
+      ],
+      "position_rmse_m_external_reference": [
+        0.1313373848096074
+      ],
+      "rotation_rmse_deg_external_reference": [
+        2.2431657275961605
+      ]
+    },
+    "office": {
+      "runs": [
+        {
+          "scene": "office",
+          "run_id": "r1",
+          "complete": true,
+          "issues": [],
+          "run_exit_code": 0,
+          "registered": 26,
+          "expected": 26,
+          "external_reference_metrics": {
+            "scene": "office",
+            "ground_truth_count": 26,
+            "estimated_count": 26,
+            "common_count": 26,
+            "valid_common_count": 26,
+            "estimated_coverage": 1.0,
+            "common_coverage": 1.0,
+            "scale_est_to_gt": 2.1444060967644183,
+            "position_rmse_m": 0.00974245348783988,
+            "position_median_m": 0.009315510655977353,
+            "position_mean_m": 0.008757890812363724,
+            "position_max_m": 0.01728185220784711,
+            "rotation_rmse_deg": 0.3407104853214925,
+            "rotation_median_deg": 0.34293939409823987,
+            "rotation_mean_deg": 0.3360593544005248,
+            "rotation_max_deg": 0.4579097964780961,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:10:59.319597+08:00",
+          "finished_at_local": "2026-12-29T23:12:13.625443+08:00",
+          "wall_seconds": 73.633,
+          "stage_total_seconds": 73.514739431,
+          "stage_times": [
+            {
+              "elapsed_s": 0.034694118,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.032669472,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.03880478,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 2.784850128,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.023510665,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.032907403,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 6.773466355,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.398930144,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.034975548,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.314039456,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.142116217,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.0632295,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 39.474701405,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 19.508576755,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 1.835442817,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [],
+          "position_rmse_m_external_reference": 0.00974245348783988,
+          "rotation_rmse_deg_external_reference": 0.3407104853214925,
+          "max_process_tree_rss_bytes": 1875320832,
+          "min_mem_available_bytes": 28736901120,
+          "min_home_free_bytes": 76488310784,
+          "min_tmp_free_bytes": 12522074112,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/office-r1",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/office-r1"
+        }
+      ],
+      "run_count": 1,
+      "successful_run_count": 1,
+      "registration_counts": [
+        "26/26"
+      ],
+      "position_rmse_m_external_reference": [
+        0.00974245348783988
+      ],
+      "rotation_rmse_deg_external_reference": [
+        0.3407104853214925
+      ]
+    },
+    "pipes": {
+      "runs": [
+        {
+          "scene": "pipes",
+          "run_id": "r1",
+          "complete": true,
+          "issues": [],
+          "run_exit_code": 0,
+          "registered": 14,
+          "expected": 14,
+          "external_reference_metrics": {
+            "scene": "pipes",
+            "ground_truth_count": 14,
+            "estimated_count": 14,
+            "common_count": 14,
+            "valid_common_count": 14,
+            "estimated_coverage": 1.0,
+            "common_coverage": 1.0,
+            "scale_est_to_gt": 1.5051758851406718,
+            "position_rmse_m": 0.0049747550372427505,
+            "position_median_m": 0.0038988034531605613,
+            "position_mean_m": 0.004615139321028821,
+            "position_max_m": 0.010228978706280577,
+            "rotation_rmse_deg": 0.2733988653890626,
+            "rotation_median_deg": 0.2686744579249039,
+            "rotation_mean_deg": 0.26633305011217817,
+            "rotation_max_deg": 0.3941695404455286,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:12:13.846955+08:00",
+          "finished_at_local": "2026-12-29T23:12:32.417541+08:00",
+          "wall_seconds": 18.137,
+          "stage_total_seconds": 17.975431897,
+          "stage_times": [
+            {
+              "elapsed_s": 0.038459778,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.038911839,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.036020642,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 1.462239,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.041793387,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.044388093,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 4.059795547,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 0.953315089,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 0.77885869,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.3229964,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.16850191,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.036321091,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 6.759450232,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 2.119918301,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 1.108549287,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [],
+          "position_rmse_m_external_reference": 0.0049747550372427505,
+          "rotation_rmse_deg_external_reference": 0.2733988653890626,
+          "max_process_tree_rss_bytes": 1382715392,
+          "min_mem_available_bytes": 29364867072,
+          "min_home_free_bytes": 76424761344,
+          "min_tmp_free_bytes": 12522065920,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/pipes-r1",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1"
+        }
+      ],
+      "run_count": 1,
+      "successful_run_count": 1,
+      "registration_counts": [
+        "14/14"
+      ],
+      "position_rmse_m_external_reference": [
+        0.0049747550372427505
+      ],
+      "rotation_rmse_deg_external_reference": [
+        0.2733988653890626
+      ]
+    },
+    "playground": {
+      "runs": [
+        {
+          "scene": "playground",
+          "run_id": "r1",
+          "complete": true,
+          "issues": [],
+          "run_exit_code": 0,
+          "registered": 38,
+          "expected": 38,
+          "external_reference_metrics": {
+            "scene": "playground",
+            "ground_truth_count": 38,
+            "estimated_count": 38,
+            "common_count": 38,
+            "valid_common_count": 38,
+            "estimated_coverage": 1.0,
+            "common_coverage": 1.0,
+            "scale_est_to_gt": 4.323778558516782,
+            "position_rmse_m": 0.004569967577588604,
+            "position_median_m": 0.004375765454224745,
+            "position_mean_m": 0.004398581437710976,
+            "position_max_m": 0.007692157346438305,
+            "rotation_rmse_deg": 0.10958311613255772,
+            "rotation_median_deg": 0.10871229814063199,
+            "rotation_mean_deg": 0.10224435007115944,
+            "rotation_max_deg": 0.19456934532397618,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:12:32.651166+08:00",
+          "finished_at_local": "2026-12-29T23:15:23.166396+08:00",
+          "wall_seconds": 170.326,
+          "stage_total_seconds": 170.178460227,
+          "stage_times": [
+            {
+              "elapsed_s": 0.033935429,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.032210578,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.04481813,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 6.025183553,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.03954031,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.040053059,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 2.385854375,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.059162911,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.171966447,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.423059914,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.179360544,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.221351788,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 115.654241557,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 37.397063663,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 3.455552565,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [],
+          "position_rmse_m_external_reference": 0.004569967577588604,
+          "rotation_rmse_deg_external_reference": 0.10958311613255772,
+          "max_process_tree_rss_bytes": 2401923072,
+          "min_mem_available_bytes": 28031606784,
+          "min_home_free_bytes": 76020637696,
+          "min_tmp_free_bytes": 12522070016,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/playground-r1",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/playground-r1"
+        }
+      ],
+      "run_count": 1,
+      "successful_run_count": 1,
+      "registration_counts": [
+        "38/38"
+      ],
+      "position_rmse_m_external_reference": [
+        0.004569967577588604
+      ],
+      "rotation_rmse_deg_external_reference": [
+        0.10958311613255772
+      ]
+    },
+    "relief": {
+      "runs": [
+        {
+          "scene": "relief",
+          "run_id": "r1",
+          "complete": true,
+          "issues": [],
+          "run_exit_code": 0,
+          "registered": 31,
+          "expected": 31,
+          "external_reference_metrics": {
+            "scene": "relief",
+            "ground_truth_count": 31,
+            "estimated_count": 31,
+            "common_count": 31,
+            "valid_common_count": 31,
+            "estimated_coverage": 1.0,
+            "common_coverage": 1.0,
+            "scale_est_to_gt": 1.971126874585926,
+            "position_rmse_m": 0.009438964196388636,
+            "position_median_m": 0.00800218280892767,
+            "position_mean_m": 0.008425026278652655,
+            "position_max_m": 0.01581934561083203,
+            "rotation_rmse_deg": 0.3080235952319145,
+            "rotation_median_deg": 0.32407151469558637,
+            "rotation_mean_deg": 0.30243998972783026,
+            "rotation_max_deg": 0.44462246681042944,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:15:23.377241+08:00",
+          "finished_at_local": "2026-12-29T23:18:09.976039+08:00",
+          "wall_seconds": 166.372,
+          "stage_total_seconds": 166.225025143,
+          "stage_times": [
+            {
+              "elapsed_s": 0.03470131,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.034724174,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.033284124,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 4.847470134,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.040739048,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.037453558,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 2.121207959,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.120053961,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.651529759,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.445221626,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.162462216,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.360985768,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 110.519681805,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 33.754700487,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 10.04949475,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [],
+          "position_rmse_m_external_reference": 0.009438964196388636,
+          "rotation_rmse_deg_external_reference": 0.3080235952319145,
+          "max_process_tree_rss_bytes": 1277726720,
+          "min_mem_available_bytes": 28559011840,
+          "min_home_free_bytes": 75617443840,
+          "min_tmp_free_bytes": 12522070016,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief-r1",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/relief-r1"
+        }
+      ],
+      "run_count": 1,
+      "successful_run_count": 1,
+      "registration_counts": [
+        "31/31"
+      ],
+      "position_rmse_m_external_reference": [
+        0.009438964196388636
+      ],
+      "rotation_rmse_deg_external_reference": [
+        0.3080235952319145
+      ]
+    },
+    "relief_2": {
+      "runs": [
+        {
+          "scene": "relief_2",
+          "run_id": "r1",
+          "complete": true,
+          "issues": [],
+          "run_exit_code": 0,
+          "registered": 31,
+          "expected": 31,
+          "external_reference_metrics": {
+            "scene": "relief_2",
+            "ground_truth_count": 31,
+            "estimated_count": 31,
+            "common_count": 31,
+            "valid_common_count": 31,
+            "estimated_coverage": 1.0,
+            "common_coverage": 1.0,
+            "scale_est_to_gt": 2.2014731838892287,
+            "position_rmse_m": 0.007543340400004965,
+            "position_median_m": 0.006367908689536773,
+            "position_mean_m": 0.006888606458180932,
+            "position_max_m": 0.019166746935224743,
+            "rotation_rmse_deg": 0.2943782571852304,
+            "rotation_median_deg": 0.24450679542193443,
+            "rotation_mean_deg": 0.28253053220964114,
+            "rotation_max_deg": 0.421106854621366,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:18:10.185717+08:00",
+          "finished_at_local": "2026-12-29T23:21:33.681307+08:00",
+          "wall_seconds": 202.806,
+          "stage_total_seconds": 202.684284995,
+          "stage_times": [
+            {
+              "elapsed_s": 0.043870807,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.041906577,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.027048992,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 4.618755526,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.049999966,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.033317964,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 2.257388829,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.079730891,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.620502649,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.417620285,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.169233102,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.312624574,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 145.353437362,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 42.268572109,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 3.379395566,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [],
+          "position_rmse_m_external_reference": 0.007543340400004965,
+          "rotation_rmse_deg_external_reference": 0.2943782571852304,
+          "max_process_tree_rss_bytes": 1515462656,
+          "min_mem_available_bytes": 28328820736,
+          "min_home_free_bytes": 75282198528,
+          "min_tmp_free_bytes": 12522070016,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief_2-r1",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/relief_2-r1"
+        }
+      ],
+      "run_count": 1,
+      "successful_run_count": 1,
+      "registration_counts": [
+        "31/31"
+      ],
+      "position_rmse_m_external_reference": [
+        0.007543340400004965
+      ],
+      "rotation_rmse_deg_external_reference": [
+        0.2943782571852304
+      ]
+    },
+    "terrace": {
+      "runs": [
+        {
+          "scene": "terrace",
+          "run_id": "r1",
+          "complete": true,
+          "issues": [],
+          "run_exit_code": 0,
+          "registered": 23,
+          "expected": 23,
+          "external_reference_metrics": {
+            "scene": "terrace",
+            "ground_truth_count": 23,
+            "estimated_count": 23,
+            "common_count": 23,
+            "valid_common_count": 23,
+            "estimated_coverage": 1.0,
+            "common_coverage": 1.0,
+            "scale_est_to_gt": 4.767200513002143,
+            "position_rmse_m": 0.019419723173914123,
+            "position_median_m": 0.0145799999254294,
+            "position_mean_m": 0.016816515299986304,
+            "position_max_m": 0.040539935084522596,
+            "rotation_rmse_deg": 0.3251727776053773,
+            "rotation_median_deg": 0.33352087414176523,
+            "rotation_mean_deg": 0.3138275719032368,
+            "rotation_max_deg": 0.47127383428471314,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:21:33.916382+08:00",
+          "finished_at_local": "2026-12-29T23:23:04.770995+08:00",
+          "wall_seconds": 90.624,
+          "stage_total_seconds": 90.479655743,
+          "stage_times": [
+            {
+              "elapsed_s": 0.02417607,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.033892904,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.028406173,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 2.615543683,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.042690415,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.036165834,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 1.642990207,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.391165423,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 1.22890446,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.329508682,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.165688072,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.115782312,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 55.868305899,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 25.323932672,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 1.624905886,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [],
+          "position_rmse_m_external_reference": 0.019419723173914123,
+          "rotation_rmse_deg_external_reference": 0.3251727776053773,
+          "max_process_tree_rss_bytes": 2214780928,
+          "min_mem_available_bytes": 28502364160,
+          "min_home_free_bytes": 75137642496,
+          "min_tmp_free_bytes": 12522065920,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/terrace-r1",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1"
+        }
+      ],
+      "run_count": 1,
+      "successful_run_count": 1,
+      "registration_counts": [
+        "23/23"
+      ],
+      "position_rmse_m_external_reference": [
+        0.019419723173914123
+      ],
+      "rotation_rmse_deg_external_reference": [
+        0.3251727776053773
+      ]
+    },
+    "delivery_area": {
+      "runs": [
+        {
+          "scene": "delivery_area",
+          "run_id": "r3",
+          "complete": true,
+          "issues": [],
+          "run_exit_code": 0,
+          "registered": 44,
+          "expected": 44,
+          "external_reference_metrics": {
+            "scene": "delivery_area",
+            "ground_truth_count": 44,
+            "estimated_count": 44,
+            "common_count": 44,
+            "valid_common_count": 44,
+            "estimated_coverage": 1.0,
+            "common_coverage": 1.0,
+            "scale_est_to_gt": 9.675391428279333,
+            "position_rmse_m": 0.03950847140298554,
+            "position_median_m": 0.030194111853074877,
+            "position_mean_m": 0.034722179253802124,
+            "position_max_m": 0.08565749143962453,
+            "rotation_rmse_deg": 0.13863004974423837,
+            "rotation_median_deg": 0.11692969272280812,
+            "rotation_mean_deg": 0.1245129417369057,
+            "rotation_max_deg": 0.2772844281583189,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:23:04.988070+08:00",
+          "finished_at_local": "2026-12-29T23:28:58.927204+08:00",
+          "wall_seconds": 352.932,
+          "stage_total_seconds": 352.808136272,
+          "stage_times": [
+            {
+              "elapsed_s": 0.042087316,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.040045212,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.045429764,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 4.82024264,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.044149921,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.0320067,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 3.961815807,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.273924668,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.73190677,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.413515333,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.152688449,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.323904016,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 243.195005278,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 91.482887303,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 3.231918403,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [],
+          "position_rmse_m_external_reference": 0.03950847140298554,
+          "rotation_rmse_deg_external_reference": 0.13863004974423837,
+          "max_process_tree_rss_bytes": 1753047040,
+          "min_mem_available_bytes": 28350771200,
+          "min_home_free_bytes": 74665295872,
+          "min_tmp_free_bytes": 12522065920,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r3",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r3"
+        },
+        {
+          "scene": "delivery_area",
+          "run_id": "r4",
+          "complete": true,
+          "issues": [],
+          "run_exit_code": 0,
+          "registered": 44,
+          "expected": 44,
+          "external_reference_metrics": {
+            "scene": "delivery_area",
+            "ground_truth_count": 44,
+            "estimated_count": 44,
+            "common_count": 44,
+            "valid_common_count": 44,
+            "estimated_coverage": 1.0,
+            "common_coverage": 1.0,
+            "scale_est_to_gt": 9.674824909827894,
+            "position_rmse_m": 0.03965712940717853,
+            "position_median_m": 0.03089140239768005,
+            "position_mean_m": 0.034907712557906506,
+            "position_max_m": 0.0855632459027609,
+            "rotation_rmse_deg": 0.13779340228706968,
+            "rotation_median_deg": 0.11709417205165143,
+            "rotation_mean_deg": 0.12413328304265159,
+            "rotation_max_deg": 0.27332905557339965,
+            "run_exit_code": 0,
+            "ok": true,
+            "error": ""
+          },
+          "started_at_local": "2026-12-29T23:28:59.198721+08:00",
+          "finished_at_local": "2026-12-29T23:35:08.727666+08:00",
+          "wall_seconds": 368.446,
+          "stage_total_seconds": 368.334143888,
+          "stage_times": [
+            {
+              "elapsed_s": 0.037619887,
+              "step": "create-project"
+            },
+            {
+              "elapsed_s": 0.036996342,
+              "step": "add-group"
+            },
+            {
+              "elapsed_s": 0.047643169,
+              "step": "add-images"
+            },
+            {
+              "elapsed_s": 0.145266107,
+              "step": "camera-estimate"
+            },
+            {
+              "elapsed_s": 0.042001937,
+              "step": "create-at-task"
+            },
+            {
+              "elapsed_s": 0.036146346,
+              "step": "export-images"
+            },
+            {
+              "elapsed_s": 3.826687335,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.239847662,
+              "step": "extract"
+            },
+            {
+              "elapsed_s": 2.737291978,
+              "step": "match"
+            },
+            {
+              "elapsed_s": 0.446405084,
+              "step": "geo"
+            },
+            {
+              "elapsed_s": 0.176046068,
+              "step": "focal-from-geo"
+            },
+            {
+              "elapsed_s": 0.338007768,
+              "step": "tracks"
+            },
+            {
+              "elapsed_s": 263.301412669,
+              "step": "seed-eval"
+            },
+            {
+              "elapsed_s": 91.694665571,
+              "step": "incremental-sfm"
+            },
+            {
+              "elapsed_s": 3.219067474,
+              "step": "undistort"
+            }
+          ],
+          "unregistered_image_names": [],
+          "position_rmse_m_external_reference": 0.03965712940717853,
+          "rotation_rmse_deg_external_reference": 0.13779340228706968,
+          "max_process_tree_rss_bytes": 1978834944,
+          "min_mem_available_bytes": 27971747840,
+          "min_home_free_bytes": 74267185152,
+          "min_tmp_free_bytes": 12522061824,
+          "resource_stop_reason": "",
+          "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r4",
+          "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r4"
+        }
+      ],
+      "run_count": 2,
+      "successful_run_count": 2,
+      "registration_counts": [
+        "44/44",
+        "44/44"
+      ],
+      "position_rmse_m_external_reference": [
+        0.03950847140298554,
+        0.03965712940717853
+      ],
+      "rotation_rmse_deg_external_reference": [
+        0.13863004974423837,
+        0.13779340228706968
+      ]
+    }
+  },
+  "runs": [
+    {
+      "scene": "courtyard",
+      "run_id": "r1",
+      "complete": true,
+      "issues": [],
+      "run_exit_code": 0,
+      "registered": 38,
+      "expected": 38,
+      "external_reference_metrics": {
+        "scene": "courtyard",
+        "ground_truth_count": 38,
+        "estimated_count": 38,
+        "common_count": 38,
+        "valid_common_count": 38,
+        "estimated_coverage": 1.0,
+        "common_coverage": 1.0,
+        "scale_est_to_gt": 8.862009611238163,
+        "position_rmse_m": 0.07156044305718559,
+        "position_median_m": 0.046421613463426804,
+        "position_mean_m": 0.05630839847640154,
+        "position_max_m": 0.20447094595629697,
+        "rotation_rmse_deg": 0.31050435376724234,
+        "rotation_median_deg": 0.21737334824021648,
+        "rotation_mean_deg": 0.2656525995493036,
+        "rotation_max_deg": 0.9967506836633013,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T22:41:19.467844+08:00",
+      "finished_at_local": "2026-12-29T22:45:51.860908+08:00",
+      "wall_seconds": 244.989,
+      "stage_total_seconds": 244.660519948,
+      "stage_times": [
+        {
+          "elapsed_s": 0.031924924,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.033729907,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.032939794,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 0.490781552,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.043214384,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.020780974,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 3.041968499,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.911502996,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.285647426,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.505348616,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 1.60960457,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.30546022,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 147.331712022,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 84.125833453,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 2.879614711,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [],
+      "position_rmse_m_external_reference": 0.07156044305718559,
+      "rotation_rmse_deg_external_reference": 0.31050435376724234,
+      "max_process_tree_rss_bytes": 2189570048,
+      "min_mem_available_bytes": 28597899264,
+      "min_home_free_bytes": 79990407168,
+      "min_tmp_free_bytes": 12522307584,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/courtyard-r1",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/courtyard-r1"
+    },
+    {
+      "scene": "electro",
+      "run_id": "r1",
+      "complete": false,
+      "issues": [
+        "undistorted image count=42",
+        "registered/common poses=42/45"
+      ],
+      "run_exit_code": 0,
+      "registered": 42,
+      "expected": 45,
+      "external_reference_metrics": {
+        "scene": "electro",
+        "ground_truth_count": 45,
+        "estimated_count": 42,
+        "common_count": 42,
+        "valid_common_count": 42,
+        "estimated_coverage": 0.9333333333333333,
+        "common_coverage": 0.9333333333333333,
+        "scale_est_to_gt": 7.7899358412095125,
+        "position_rmse_m": 0.3951941659419865,
+        "position_median_m": 0.10971751924529585,
+        "position_mean_m": 0.18301026723989905,
+        "position_max_m": 2.3460150238600397,
+        "rotation_rmse_deg": 2.646956830102277,
+        "rotation_median_deg": 2.3050752885637054,
+        "rotation_mean_deg": 2.496999642550297,
+        "rotation_max_deg": 7.061364966048815,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T22:45:52.390460+08:00",
+      "finished_at_local": "2026-12-29T22:51:08.262466+08:00",
+      "wall_seconds": 315.58,
+      "stage_total_seconds": 315.418817129,
+      "stage_times": [
+        {
+          "elapsed_s": 0.038396575,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.035253067,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.032741018,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 4.785758767,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.028298431,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.018975548,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 6.182638126,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.200435879,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.627799932,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.437808711,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.172304012,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.321471046,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 113.070510495,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 59.232171399,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 59.108735188,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 62.546012948,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 1.086137777,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 3.47540578,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [
+        "DSC_9290.png",
+        "DSC_9291.png",
+        "DSC_9298.png"
+      ],
+      "position_rmse_m_external_reference": 0.3951941659419865,
+      "rotation_rmse_deg_external_reference": 2.646956830102277,
+      "max_process_tree_rss_bytes": 2059341824,
+      "min_mem_available_bytes": 28678160384,
+      "min_home_free_bytes": 79586590720,
+      "min_tmp_free_bytes": 12522295296,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r1",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r1"
+    },
+    {
+      "scene": "electro",
+      "run_id": "r2",
+      "complete": false,
+      "issues": [
+        "undistorted image count=42",
+        "registered/common poses=42/45"
+      ],
+      "run_exit_code": 0,
+      "registered": 42,
+      "expected": 45,
+      "external_reference_metrics": {
+        "scene": "electro",
+        "ground_truth_count": 45,
+        "estimated_count": 42,
+        "common_count": 42,
+        "valid_common_count": 42,
+        "estimated_coverage": 0.9333333333333333,
+        "common_coverage": 0.9333333333333333,
+        "scale_est_to_gt": 7.789792286551924,
+        "position_rmse_m": 0.3952060878504801,
+        "position_median_m": 0.10971269841345532,
+        "position_mean_m": 0.18301612490120958,
+        "position_max_m": 2.346100460602899,
+        "rotation_rmse_deg": 2.6469443342130528,
+        "rotation_median_deg": 2.3051336097663873,
+        "rotation_mean_deg": 2.4969996468416173,
+        "rotation_max_deg": 7.061137977408288,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T22:51:08.601587+08:00",
+      "finished_at_local": "2026-12-29T22:56:16.799581+08:00",
+      "wall_seconds": 307.253,
+      "stage_total_seconds": 307.133171828,
+      "stage_times": [
+        {
+          "elapsed_s": 0.019964153,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.036475533,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.033383045,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 0.192529021,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.021838344,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.039039596,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 6.146532439,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.205247525,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.683415593,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.499998707,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.216831878,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.30180754,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 115.549121889,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 58.970993736,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 58.094992437,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 58.095676986,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 1.024388218,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 2.979453015,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [
+        "DSC_9290.png",
+        "DSC_9291.png",
+        "DSC_9298.png"
+      ],
+      "position_rmse_m_external_reference": 0.3952060878504801,
+      "rotation_rmse_deg_external_reference": 2.6469443342130528,
+      "max_process_tree_rss_bytes": 2169692160,
+      "min_mem_available_bytes": 28133281792,
+      "min_home_free_bytes": 79125770240,
+      "min_tmp_free_bytes": 12522283008,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r2",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r2"
+    },
+    {
+      "scene": "electro",
+      "run_id": "r3",
+      "complete": false,
+      "issues": [
+        "undistorted image count=42",
+        "registered/common poses=42/45"
+      ],
+      "run_exit_code": 0,
+      "registered": 42,
+      "expected": 45,
+      "external_reference_metrics": {
+        "scene": "electro",
+        "ground_truth_count": 45,
+        "estimated_count": 42,
+        "common_count": 42,
+        "valid_common_count": 42,
+        "estimated_coverage": 0.9333333333333333,
+        "common_coverage": 0.9333333333333333,
+        "scale_est_to_gt": 7.789849646555254,
+        "position_rmse_m": 0.395193398957344,
+        "position_median_m": 0.10971945211827433,
+        "position_mean_m": 0.18300993388070128,
+        "position_max_m": 2.3460088851729117,
+        "rotation_rmse_deg": 2.646952939631883,
+        "rotation_median_deg": 2.3050693399588917,
+        "rotation_mean_deg": 2.4969925186141615,
+        "rotation_max_deg": 7.0614197055711765,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T22:56:17.089603+08:00",
+      "finished_at_local": "2026-12-29T23:01:33.845637+08:00",
+      "wall_seconds": 316.251,
+      "stage_total_seconds": 315.944994776,
+      "stage_times": [
+        {
+          "elapsed_s": 0.025422492,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.02114485,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.020855365,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 0.118513897,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.029301688,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.028460344,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 6.051402831,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.049271584,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.594523743,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.538947271,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.198483571,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.320278504,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 118.187072402,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 61.150227921,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 59.431378783,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 58.992987264,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 0.970315551,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 5.189736323,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [
+        "DSC_9290.png",
+        "DSC_9291.png",
+        "DSC_9298.png"
+      ],
+      "position_rmse_m_external_reference": 0.395193398957344,
+      "rotation_rmse_deg_external_reference": 2.646952939631883,
+      "max_process_tree_rss_bytes": 2243547136,
+      "min_mem_available_bytes": 28047118336,
+      "min_home_free_bytes": 78693392384,
+      "min_tmp_free_bytes": 8378359808,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r3",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r3"
+    },
+    {
+      "scene": "facade",
+      "run_id": "r1",
+      "complete": true,
+      "issues": [],
+      "run_exit_code": 0,
+      "registered": 76,
+      "expected": 76,
+      "external_reference_metrics": {
+        "scene": "facade",
+        "ground_truth_count": 76,
+        "estimated_count": 76,
+        "common_count": 76,
+        "valid_common_count": 76,
+        "estimated_coverage": 1.0,
+        "common_coverage": 1.0,
+        "scale_est_to_gt": 12.192325446551136,
+        "position_rmse_m": 0.46023772809831437,
+        "position_median_m": 0.09710034401715506,
+        "position_mean_m": 0.18023953204798085,
+        "position_max_m": 2.679857867728677,
+        "rotation_rmse_deg": 0.9709437746436079,
+        "rotation_median_deg": 0.5560586315232063,
+        "rotation_mean_deg": 0.6797609845428468,
+        "rotation_max_deg": 6.263108998034285,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:01:38.310526+08:00",
+      "finished_at_local": "2026-12-29T23:04:50.006722+08:00",
+      "wall_seconds": 190.994,
+      "stage_total_seconds": 190.824700423,
+      "stage_times": [
+        {
+          "elapsed_s": 0.028632392,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.050602449,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.069498169,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 12.260296357,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.030219364,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.021806526,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 8.130391455,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 3.543354774,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.626446071,
+          "step": "retrieval-match"
+        },
+        {
+          "elapsed_s": 4.966530262,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.838886999,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.327518531,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 3.374317323,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 13.961137651,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 126.671685344,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 14.800352755,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [],
+      "position_rmse_m_external_reference": 0.46023772809831437,
+      "rotation_rmse_deg_external_reference": 0.9709437746436079,
+      "max_process_tree_rss_bytes": 2018824192,
+      "min_mem_available_bytes": 28226957312,
+      "min_home_free_bytes": 77674385408,
+      "min_tmp_free_bytes": 7261220864,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/facade-r1",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1"
+    },
+    {
+      "scene": "kicker",
+      "run_id": "r1",
+      "complete": false,
+      "issues": [
+        "undistorted image count=30",
+        "registered/common poses=30/31"
+      ],
+      "run_exit_code": 0,
+      "registered": 30,
+      "expected": 31,
+      "external_reference_metrics": {
+        "scene": "kicker",
+        "ground_truth_count": 31,
+        "estimated_count": 30,
+        "common_count": 30,
+        "valid_common_count": 30,
+        "estimated_coverage": 0.967741935483871,
+        "common_coverage": 0.967741935483871,
+        "scale_est_to_gt": 2.5191274455456814,
+        "position_rmse_m": 0.018532985098298354,
+        "position_median_m": 0.016703968169025377,
+        "position_mean_m": 0.01702812712727797,
+        "position_max_m": 0.03180748283164448,
+        "rotation_rmse_deg": 0.3392463395125896,
+        "rotation_median_deg": 0.32320677126145064,
+        "rotation_mean_deg": 0.32451547299140765,
+        "rotation_max_deg": 0.6007155367041144,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:04:50.267839+08:00",
+      "finished_at_local": "2026-12-29T23:06:50.983591+08:00",
+      "wall_seconds": 120.316,
+      "stage_total_seconds": 119.126680475,
+      "stage_times": [
+        {
+          "elapsed_s": 0.043007062,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 1.438451015,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 1.477410341,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 4.759798899,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 1.047134852,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.045228419,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 5.237586518,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.650245052,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.588789,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.347561181,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.989875046,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.142487542,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 52.633972656,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 10.190072151,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 10.271223851,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 10.171995985,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 11.295591193,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 4.141086742,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [
+        "DSC_6487.png"
+      ],
+      "position_rmse_m_external_reference": 0.018532985098298354,
+      "rotation_rmse_deg_external_reference": 0.3392463395125896,
+      "max_process_tree_rss_bytes": 1636806656,
+      "min_mem_available_bytes": 28341469184,
+      "min_home_free_bytes": 77377507328,
+      "min_tmp_free_bytes": 7291842560,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r1",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r1"
+    },
+    {
+      "scene": "kicker",
+      "run_id": "r2",
+      "complete": false,
+      "issues": [
+        "undistorted image count=30",
+        "registered/common poses=30/31"
+      ],
+      "run_exit_code": 0,
+      "registered": 30,
+      "expected": 31,
+      "external_reference_metrics": {
+        "scene": "kicker",
+        "ground_truth_count": 31,
+        "estimated_count": 30,
+        "common_count": 30,
+        "valid_common_count": 30,
+        "estimated_coverage": 0.967741935483871,
+        "common_coverage": 0.967741935483871,
+        "scale_est_to_gt": 2.5191274455456814,
+        "position_rmse_m": 0.018532985098298354,
+        "position_median_m": 0.016703968169025377,
+        "position_mean_m": 0.01702812712727797,
+        "position_max_m": 0.03180748283164448,
+        "rotation_rmse_deg": 0.3392463395125896,
+        "rotation_median_deg": 0.32320677126145064,
+        "rotation_mean_deg": 0.32451547299140765,
+        "rotation_max_deg": 0.6007155367041144,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:06:51.192972+08:00",
+      "finished_at_local": "2026-12-29T23:08:37.293239+08:00",
+      "wall_seconds": 105.734,
+      "stage_total_seconds": 105.599594284,
+      "stage_times": [
+        {
+          "elapsed_s": 0.419212839,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.348001214,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.467040161,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 0.171309347,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.107999067,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.044915867,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 5.042090503,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.649738715,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.642175971,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.343029422,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.164297322,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.094606489,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 50.93782928,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 10.184838698,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 10.148576923,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 10.139281119,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 11.426912065,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 2.258461482,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [
+        "DSC_6487.png"
+      ],
+      "position_rmse_m_external_reference": 0.018532985098298354,
+      "rotation_rmse_deg_external_reference": 0.3392463395125896,
+      "max_process_tree_rss_bytes": 1841582080,
+      "min_mem_available_bytes": 27386712064,
+      "min_home_free_bytes": 77128613888,
+      "min_tmp_free_bytes": 7291850752,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r2",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r2"
+    },
+    {
+      "scene": "kicker",
+      "run_id": "r3",
+      "complete": false,
+      "issues": [
+        "undistorted image count=30",
+        "registered/common poses=30/31"
+      ],
+      "run_exit_code": 0,
+      "registered": 30,
+      "expected": 31,
+      "external_reference_metrics": {
+        "scene": "kicker",
+        "ground_truth_count": 31,
+        "estimated_count": 30,
+        "common_count": 30,
+        "valid_common_count": 30,
+        "estimated_coverage": 0.967741935483871,
+        "common_coverage": 0.967741935483871,
+        "scale_est_to_gt": 2.5191274455456814,
+        "position_rmse_m": 0.018532985098298354,
+        "position_median_m": 0.016703968169025377,
+        "position_mean_m": 0.01702812712727797,
+        "position_max_m": 0.03180748283164448,
+        "rotation_rmse_deg": 0.3392463395125896,
+        "rotation_median_deg": 0.32320677126145064,
+        "rotation_mean_deg": 0.32451547299140765,
+        "rotation_max_deg": 0.6007155367041144,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:08:37.542387+08:00",
+      "finished_at_local": "2026-12-29T23:10:22.784996+08:00",
+      "wall_seconds": 104.99,
+      "stage_total_seconds": 104.871484461,
+      "stage_times": [
+        {
+          "elapsed_s": 0.033883723,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.025054559,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.03762414,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 0.115008941,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.031308501,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.035972071,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 5.230591164,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.667642836,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.606317812,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.367814763,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.180577667,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.136787035,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 51.343268207,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 10.151069295,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 10.13470091,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 10.276586725,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 11.233754846,
+          "step": "incremental-sfm-retry"
+        },
+        {
+          "elapsed_s": 2.253645144,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [
+        "DSC_6487.png"
+      ],
+      "position_rmse_m_external_reference": 0.018532985098298354,
+      "rotation_rmse_deg_external_reference": 0.3392463395125896,
+      "max_process_tree_rss_bytes": 2120294400,
+      "min_mem_available_bytes": 27776499712,
+      "min_home_free_bytes": 76849967104,
+      "min_tmp_free_bytes": 12522053632,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r3",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3"
+    },
+    {
+      "scene": "meadow",
+      "run_id": "r1",
+      "complete": true,
+      "issues": [],
+      "run_exit_code": 0,
+      "registered": 15,
+      "expected": 15,
+      "external_reference_metrics": {
+        "scene": "meadow",
+        "ground_truth_count": 15,
+        "estimated_count": 15,
+        "common_count": 15,
+        "valid_common_count": 15,
+        "estimated_coverage": 1.0,
+        "common_coverage": 1.0,
+        "scale_est_to_gt": 9.884021254399538,
+        "position_rmse_m": 0.1313373848096074,
+        "position_median_m": 0.08826113658458444,
+        "position_mean_m": 0.11182903533612311,
+        "position_max_m": 0.25325040381909236,
+        "rotation_rmse_deg": 2.2431657275961605,
+        "rotation_median_deg": 1.8711751430184982,
+        "rotation_mean_deg": 2.137231708042505,
+        "rotation_max_deg": 3.680402861375307,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:10:23.019507+08:00",
+      "finished_at_local": "2026-12-29T23:10:59.088283+08:00",
+      "wall_seconds": 35.761,
+      "stage_total_seconds": 35.614511936,
+      "stage_times": [
+        {
+          "elapsed_s": 0.034331175,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.023466225,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.01962814,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 2.266547209,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.031207719,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.019108315,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 1.21035034,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.013309635,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 0.780722634,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.320839832,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.125984295,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.044545875,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 19.829855646,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 8.509633311,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 1.379669053,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [],
+      "position_rmse_m_external_reference": 0.1313373848096074,
+      "rotation_rmse_deg_external_reference": 2.2431657275961605,
+      "max_process_tree_rss_bytes": 1487187968,
+      "min_mem_available_bytes": 29143011328,
+      "min_home_free_bytes": 76702162944,
+      "min_tmp_free_bytes": 12522057728,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/meadow-r1",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1"
+    },
+    {
+      "scene": "office",
+      "run_id": "r1",
+      "complete": true,
+      "issues": [],
+      "run_exit_code": 0,
+      "registered": 26,
+      "expected": 26,
+      "external_reference_metrics": {
+        "scene": "office",
+        "ground_truth_count": 26,
+        "estimated_count": 26,
+        "common_count": 26,
+        "valid_common_count": 26,
+        "estimated_coverage": 1.0,
+        "common_coverage": 1.0,
+        "scale_est_to_gt": 2.1444060967644183,
+        "position_rmse_m": 0.00974245348783988,
+        "position_median_m": 0.009315510655977353,
+        "position_mean_m": 0.008757890812363724,
+        "position_max_m": 0.01728185220784711,
+        "rotation_rmse_deg": 0.3407104853214925,
+        "rotation_median_deg": 0.34293939409823987,
+        "rotation_mean_deg": 0.3360593544005248,
+        "rotation_max_deg": 0.4579097964780961,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:10:59.319597+08:00",
+      "finished_at_local": "2026-12-29T23:12:13.625443+08:00",
+      "wall_seconds": 73.633,
+      "stage_total_seconds": 73.514739431,
+      "stage_times": [
+        {
+          "elapsed_s": 0.034694118,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.032669472,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.03880478,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 2.784850128,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.023510665,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.032907403,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 6.773466355,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.398930144,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.034975548,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.314039456,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.142116217,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.0632295,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 39.474701405,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 19.508576755,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 1.835442817,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [],
+      "position_rmse_m_external_reference": 0.00974245348783988,
+      "rotation_rmse_deg_external_reference": 0.3407104853214925,
+      "max_process_tree_rss_bytes": 1875320832,
+      "min_mem_available_bytes": 28736901120,
+      "min_home_free_bytes": 76488310784,
+      "min_tmp_free_bytes": 12522074112,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/office-r1",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/office-r1"
+    },
+    {
+      "scene": "pipes",
+      "run_id": "r1",
+      "complete": true,
+      "issues": [],
+      "run_exit_code": 0,
+      "registered": 14,
+      "expected": 14,
+      "external_reference_metrics": {
+        "scene": "pipes",
+        "ground_truth_count": 14,
+        "estimated_count": 14,
+        "common_count": 14,
+        "valid_common_count": 14,
+        "estimated_coverage": 1.0,
+        "common_coverage": 1.0,
+        "scale_est_to_gt": 1.5051758851406718,
+        "position_rmse_m": 0.0049747550372427505,
+        "position_median_m": 0.0038988034531605613,
+        "position_mean_m": 0.004615139321028821,
+        "position_max_m": 0.010228978706280577,
+        "rotation_rmse_deg": 0.2733988653890626,
+        "rotation_median_deg": 0.2686744579249039,
+        "rotation_mean_deg": 0.26633305011217817,
+        "rotation_max_deg": 0.3941695404455286,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:12:13.846955+08:00",
+      "finished_at_local": "2026-12-29T23:12:32.417541+08:00",
+      "wall_seconds": 18.137,
+      "stage_total_seconds": 17.975431897,
+      "stage_times": [
+        {
+          "elapsed_s": 0.038459778,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.038911839,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.036020642,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 1.462239,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.041793387,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.044388093,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 4.059795547,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 0.953315089,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 0.77885869,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.3229964,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.16850191,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.036321091,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 6.759450232,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 2.119918301,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 1.108549287,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [],
+      "position_rmse_m_external_reference": 0.0049747550372427505,
+      "rotation_rmse_deg_external_reference": 0.2733988653890626,
+      "max_process_tree_rss_bytes": 1382715392,
+      "min_mem_available_bytes": 29364867072,
+      "min_home_free_bytes": 76424761344,
+      "min_tmp_free_bytes": 12522065920,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/pipes-r1",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1"
+    },
+    {
+      "scene": "playground",
+      "run_id": "r1",
+      "complete": true,
+      "issues": [],
+      "run_exit_code": 0,
+      "registered": 38,
+      "expected": 38,
+      "external_reference_metrics": {
+        "scene": "playground",
+        "ground_truth_count": 38,
+        "estimated_count": 38,
+        "common_count": 38,
+        "valid_common_count": 38,
+        "estimated_coverage": 1.0,
+        "common_coverage": 1.0,
+        "scale_est_to_gt": 4.323778558516782,
+        "position_rmse_m": 0.004569967577588604,
+        "position_median_m": 0.004375765454224745,
+        "position_mean_m": 0.004398581437710976,
+        "position_max_m": 0.007692157346438305,
+        "rotation_rmse_deg": 0.10958311613255772,
+        "rotation_median_deg": 0.10871229814063199,
+        "rotation_mean_deg": 0.10224435007115944,
+        "rotation_max_deg": 0.19456934532397618,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:12:32.651166+08:00",
+      "finished_at_local": "2026-12-29T23:15:23.166396+08:00",
+      "wall_seconds": 170.326,
+      "stage_total_seconds": 170.178460227,
+      "stage_times": [
+        {
+          "elapsed_s": 0.033935429,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.032210578,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.04481813,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 6.025183553,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.03954031,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.040053059,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 2.385854375,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.059162911,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.171966447,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.423059914,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.179360544,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.221351788,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 115.654241557,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 37.397063663,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 3.455552565,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [],
+      "position_rmse_m_external_reference": 0.004569967577588604,
+      "rotation_rmse_deg_external_reference": 0.10958311613255772,
+      "max_process_tree_rss_bytes": 2401923072,
+      "min_mem_available_bytes": 28031606784,
+      "min_home_free_bytes": 76020637696,
+      "min_tmp_free_bytes": 12522070016,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/playground-r1",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/playground-r1"
+    },
+    {
+      "scene": "relief",
+      "run_id": "r1",
+      "complete": true,
+      "issues": [],
+      "run_exit_code": 0,
+      "registered": 31,
+      "expected": 31,
+      "external_reference_metrics": {
+        "scene": "relief",
+        "ground_truth_count": 31,
+        "estimated_count": 31,
+        "common_count": 31,
+        "valid_common_count": 31,
+        "estimated_coverage": 1.0,
+        "common_coverage": 1.0,
+        "scale_est_to_gt": 1.971126874585926,
+        "position_rmse_m": 0.009438964196388636,
+        "position_median_m": 0.00800218280892767,
+        "position_mean_m": 0.008425026278652655,
+        "position_max_m": 0.01581934561083203,
+        "rotation_rmse_deg": 0.3080235952319145,
+        "rotation_median_deg": 0.32407151469558637,
+        "rotation_mean_deg": 0.30243998972783026,
+        "rotation_max_deg": 0.44462246681042944,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:15:23.377241+08:00",
+      "finished_at_local": "2026-12-29T23:18:09.976039+08:00",
+      "wall_seconds": 166.372,
+      "stage_total_seconds": 166.225025143,
+      "stage_times": [
+        {
+          "elapsed_s": 0.03470131,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.034724174,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.033284124,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 4.847470134,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.040739048,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.037453558,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 2.121207959,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.120053961,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.651529759,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.445221626,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.162462216,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.360985768,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 110.519681805,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 33.754700487,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 10.04949475,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [],
+      "position_rmse_m_external_reference": 0.009438964196388636,
+      "rotation_rmse_deg_external_reference": 0.3080235952319145,
+      "max_process_tree_rss_bytes": 1277726720,
+      "min_mem_available_bytes": 28559011840,
+      "min_home_free_bytes": 75617443840,
+      "min_tmp_free_bytes": 12522070016,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief-r1",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/relief-r1"
+    },
+    {
+      "scene": "relief_2",
+      "run_id": "r1",
+      "complete": true,
+      "issues": [],
+      "run_exit_code": 0,
+      "registered": 31,
+      "expected": 31,
+      "external_reference_metrics": {
+        "scene": "relief_2",
+        "ground_truth_count": 31,
+        "estimated_count": 31,
+        "common_count": 31,
+        "valid_common_count": 31,
+        "estimated_coverage": 1.0,
+        "common_coverage": 1.0,
+        "scale_est_to_gt": 2.2014731838892287,
+        "position_rmse_m": 0.007543340400004965,
+        "position_median_m": 0.006367908689536773,
+        "position_mean_m": 0.006888606458180932,
+        "position_max_m": 0.019166746935224743,
+        "rotation_rmse_deg": 0.2943782571852304,
+        "rotation_median_deg": 0.24450679542193443,
+        "rotation_mean_deg": 0.28253053220964114,
+        "rotation_max_deg": 0.421106854621366,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:18:10.185717+08:00",
+      "finished_at_local": "2026-12-29T23:21:33.681307+08:00",
+      "wall_seconds": 202.806,
+      "stage_total_seconds": 202.684284995,
+      "stage_times": [
+        {
+          "elapsed_s": 0.043870807,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.041906577,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.027048992,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 4.618755526,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.049999966,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.033317964,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 2.257388829,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.079730891,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.620502649,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.417620285,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.169233102,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.312624574,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 145.353437362,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 42.268572109,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 3.379395566,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [],
+      "position_rmse_m_external_reference": 0.007543340400004965,
+      "rotation_rmse_deg_external_reference": 0.2943782571852304,
+      "max_process_tree_rss_bytes": 1515462656,
+      "min_mem_available_bytes": 28328820736,
+      "min_home_free_bytes": 75282198528,
+      "min_tmp_free_bytes": 12522070016,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief_2-r1",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/relief_2-r1"
+    },
+    {
+      "scene": "terrace",
+      "run_id": "r1",
+      "complete": true,
+      "issues": [],
+      "run_exit_code": 0,
+      "registered": 23,
+      "expected": 23,
+      "external_reference_metrics": {
+        "scene": "terrace",
+        "ground_truth_count": 23,
+        "estimated_count": 23,
+        "common_count": 23,
+        "valid_common_count": 23,
+        "estimated_coverage": 1.0,
+        "common_coverage": 1.0,
+        "scale_est_to_gt": 4.767200513002143,
+        "position_rmse_m": 0.019419723173914123,
+        "position_median_m": 0.0145799999254294,
+        "position_mean_m": 0.016816515299986304,
+        "position_max_m": 0.040539935084522596,
+        "rotation_rmse_deg": 0.3251727776053773,
+        "rotation_median_deg": 0.33352087414176523,
+        "rotation_mean_deg": 0.3138275719032368,
+        "rotation_max_deg": 0.47127383428471314,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:21:33.916382+08:00",
+      "finished_at_local": "2026-12-29T23:23:04.770995+08:00",
+      "wall_seconds": 90.624,
+      "stage_total_seconds": 90.479655743,
+      "stage_times": [
+        {
+          "elapsed_s": 0.02417607,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.033892904,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.028406173,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 2.615543683,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.042690415,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.036165834,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 1.642990207,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.391165423,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 1.22890446,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.329508682,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.165688072,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.115782312,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 55.868305899,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 25.323932672,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 1.624905886,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [],
+      "position_rmse_m_external_reference": 0.019419723173914123,
+      "rotation_rmse_deg_external_reference": 0.3251727776053773,
+      "max_process_tree_rss_bytes": 2214780928,
+      "min_mem_available_bytes": 28502364160,
+      "min_home_free_bytes": 75137642496,
+      "min_tmp_free_bytes": 12522065920,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/terrace-r1",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1"
+    },
+    {
+      "scene": "delivery_area",
+      "run_id": "r3",
+      "complete": true,
+      "issues": [],
+      "run_exit_code": 0,
+      "registered": 44,
+      "expected": 44,
+      "external_reference_metrics": {
+        "scene": "delivery_area",
+        "ground_truth_count": 44,
+        "estimated_count": 44,
+        "common_count": 44,
+        "valid_common_count": 44,
+        "estimated_coverage": 1.0,
+        "common_coverage": 1.0,
+        "scale_est_to_gt": 9.675391428279333,
+        "position_rmse_m": 0.03950847140298554,
+        "position_median_m": 0.030194111853074877,
+        "position_mean_m": 0.034722179253802124,
+        "position_max_m": 0.08565749143962453,
+        "rotation_rmse_deg": 0.13863004974423837,
+        "rotation_median_deg": 0.11692969272280812,
+        "rotation_mean_deg": 0.1245129417369057,
+        "rotation_max_deg": 0.2772844281583189,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:23:04.988070+08:00",
+      "finished_at_local": "2026-12-29T23:28:58.927204+08:00",
+      "wall_seconds": 352.932,
+      "stage_total_seconds": 352.808136272,
+      "stage_times": [
+        {
+          "elapsed_s": 0.042087316,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.040045212,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.045429764,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 4.82024264,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.044149921,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.0320067,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 3.961815807,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.273924668,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.73190677,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.413515333,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.152688449,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.323904016,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 243.195005278,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 91.482887303,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 3.231918403,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [],
+      "position_rmse_m_external_reference": 0.03950847140298554,
+      "rotation_rmse_deg_external_reference": 0.13863004974423837,
+      "max_process_tree_rss_bytes": 1753047040,
+      "min_mem_available_bytes": 28350771200,
+      "min_home_free_bytes": 74665295872,
+      "min_tmp_free_bytes": 12522065920,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r3",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r3"
+    },
+    {
+      "scene": "delivery_area",
+      "run_id": "r4",
+      "complete": true,
+      "issues": [],
+      "run_exit_code": 0,
+      "registered": 44,
+      "expected": 44,
+      "external_reference_metrics": {
+        "scene": "delivery_area",
+        "ground_truth_count": 44,
+        "estimated_count": 44,
+        "common_count": 44,
+        "valid_common_count": 44,
+        "estimated_coverage": 1.0,
+        "common_coverage": 1.0,
+        "scale_est_to_gt": 9.674824909827894,
+        "position_rmse_m": 0.03965712940717853,
+        "position_median_m": 0.03089140239768005,
+        "position_mean_m": 0.034907712557906506,
+        "position_max_m": 0.0855632459027609,
+        "rotation_rmse_deg": 0.13779340228706968,
+        "rotation_median_deg": 0.11709417205165143,
+        "rotation_mean_deg": 0.12413328304265159,
+        "rotation_max_deg": 0.27332905557339965,
+        "run_exit_code": 0,
+        "ok": true,
+        "error": ""
+      },
+      "started_at_local": "2026-12-29T23:28:59.198721+08:00",
+      "finished_at_local": "2026-12-29T23:35:08.727666+08:00",
+      "wall_seconds": 368.446,
+      "stage_total_seconds": 368.334143888,
+      "stage_times": [
+        {
+          "elapsed_s": 0.037619887,
+          "step": "create-project"
+        },
+        {
+          "elapsed_s": 0.036996342,
+          "step": "add-group"
+        },
+        {
+          "elapsed_s": 0.047643169,
+          "step": "add-images"
+        },
+        {
+          "elapsed_s": 0.145266107,
+          "step": "camera-estimate"
+        },
+        {
+          "elapsed_s": 0.042001937,
+          "step": "create-at-task"
+        },
+        {
+          "elapsed_s": 0.036146346,
+          "step": "export-images"
+        },
+        {
+          "elapsed_s": 3.826687335,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.239847662,
+          "step": "extract"
+        },
+        {
+          "elapsed_s": 2.737291978,
+          "step": "match"
+        },
+        {
+          "elapsed_s": 0.446405084,
+          "step": "geo"
+        },
+        {
+          "elapsed_s": 0.176046068,
+          "step": "focal-from-geo"
+        },
+        {
+          "elapsed_s": 0.338007768,
+          "step": "tracks"
+        },
+        {
+          "elapsed_s": 263.301412669,
+          "step": "seed-eval"
+        },
+        {
+          "elapsed_s": 91.694665571,
+          "step": "incremental-sfm"
+        },
+        {
+          "elapsed_s": 3.219067474,
+          "step": "undistort"
+        }
+      ],
+      "unregistered_image_names": [],
+      "position_rmse_m_external_reference": 0.03965712940717853,
+      "rotation_rmse_deg_external_reference": 0.13779340228706968,
+      "max_process_tree_rss_bytes": 1978834944,
+      "min_mem_available_bytes": 27971747840,
+      "min_home_free_bytes": 74267185152,
+      "min_tmp_free_bytes": 12522061824,
+      "resource_stop_reason": "",
+      "evidence_directory": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r4",
+      "sfm_output_directory": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r4"
+    }
+  ],
+  "aggregate_resource_extrema": {
+    "max_process_tree_rss_bytes": {
+      "value_bytes": 2401923072,
+      "value_gib": 2.2369651794433594,
+      "run": "playground-r1"
+    },
+    "min_mem_available_bytes": {
+      "value_bytes": 27386712064,
+      "value_gib": 25.505863189697266,
+      "run": "kicker-r2"
+    },
+    "min_home_free_bytes": {
+      "value_bytes": 74267185152,
+      "value_gib": 69.16670608520508,
+      "run": "delivery_area-r4"
+    },
+    "min_tmp_free_bytes": {
+      "value_bytes": 7261220864,
+      "value_gib": 6.762538909912109,
+      "run": "facade-r1"
+    },
+    "resource_guard_stops": []
+  },
+  "resource_limits": {
+    "process_tree_rss_max_bytes": 10737418240,
+    "mem_available_min_bytes": 12884901888,
+    "home_free_min_bytes": 21474836480,
+    "tmp_free_min_bytes": 5368709120,
+    "sampling_interval_seconds": 1
+  }
+}

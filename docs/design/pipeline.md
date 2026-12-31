@@ -19,7 +19,7 @@ create, extract, match, tracks, seed_eval, incremental_sfm
 把项目准备成一次可复现任务：
 
 1. `isat_project create -p <work>/project.iat`
-2. `add-group` / `add-images` 导入影像目录
+2. `add-group` / `add-images` 导入影像目录。非递归导入按文件名排序后再编号；递归导入按规范化相对路径排序。同一目录每次得到同一套 `image_index`
 3. 按 `--camera-model` 写入逐组内参：Brown 走 `isat_camera_estimator -p project.iat -a`；`equirectangular` 走 `isat_project set-camera`；`opencv_fisheye` 必须用 `--from-k` 或组级 `fx, fy, cx, cy, k1..k4` 调用 `set-camera`，缺初值直接失败
 4. `isat_project create-at-task` 冻结为任务快照
 5. `isat_project extract -t <id>` 只从该快照导出 `images_all.json`
@@ -61,7 +61,7 @@ SIFT 仍在原图提取，特征坐标保持原图像素。`isat_sfm` 的 extrac
 
 ### seed_eval
 
-`isat_seed_eval` 用短窗口评估四种初始对策略，写出 `seed_eval_all/best_seed.json`。增量 SfM 读取胜出策略的初始化门限；评估失败时回退默认值并告警。
+`isat_seed_eval` 评估四种初始对策略，写出 `seed_eval_all/best_seed.json`。图像数大于 60 时使用短窗口，默认 `--max-eval-images 6`；图像数不超过 60 时评估到全部影像。分数先看注册数，再看尚未注册但仍有足够 3D-2D 的影像数，最后看三角化点数。增量 SfM 读取胜出策略的初始化门限；评估失败时回退默认值并告警。完整增量若注册数小于输入影像数，`isat_sfm` 按 seed-eval 排名重试其余策略，并保留注册数更多、点数更多的结果。
 
 ### incremental_sfm
 
