@@ -4,6 +4,7 @@
 
 | 内容 | 位置 |
 |------|------|
+| 全景静图公开实验 | [注册与姿态](report/panorama-public-experiments/README.md) · [记录](journal/2026-12-31-panorama-public-experiments.md) |
 | 视频统一 SfM | [两种初值实测](report/video-global/README.md) · [复现](journal/2026-12-30-video-global.md) · [同机复测](journal/2026-12-30-video-accuracy.md) · [精度实验交接](journal/2026-12-30-video-accuracy-handoff.md) |
 | 视频质量检查 | [故障验证](report/video-quality/README.md) · [复现](journal/2026-12-30-video-quality.md) |
 | 重叠子图合并 | [全局轨迹分析](report/video-submaps/README.md) · [复现](journal/2026-12-30-video-submaps.md) |
