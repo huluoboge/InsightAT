@@ -7,7 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from trajectory import rotation, score
+from trajectory import relative_error, rotation, score
 
 
 def evaluate(scene, work, map_id=None, reference=None):
@@ -50,7 +50,15 @@ def evaluate(scene, work, map_id=None, reference=None):
             a, b = (rotation(values[j, [4, 5, 6, 3]]) for j in (i-1, i))
             rot = a @ cv2.Rodrigues(w*cv2.Rodrigues(a.T @ b)[0])[0]
         truth[t] = pos, rot
-    return dict(**doc["summary"], reference_csv=str(source), metric=score(truth, poses, metric=True),
+    metric = score(truth, poses, metric=True)
+    # relative_error uses dense indices, while Rig keys are absolute nanoseconds.
+    ordered = sorted(poses)
+    gt = {i: truth[t] for i, t in enumerate(ordered) if t in truth}
+    trajectory = {i: poses[t] for i, t in enumerate(ordered)}
+    times = [(t-ordered[0])*1e-9 for t in ordered]
+    metric["relative"] = {f"{dt}s": relative_error(gt, trajectory, times, 1., dt)
+                          for dt in (1, 5, 10)}
+    return dict(**doc["summary"], reference_csv=str(source), metric=metric,
                 sim3=score(truth, poses))
 
 

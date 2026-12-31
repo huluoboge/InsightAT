@@ -4,6 +4,7 @@
 
 | 内容 | 位置 |
 |------|------|
+| Rig 长序列与弱重叠 | [双目漂移和独立槽位对齐](journal/2026-12-31-rig-long.md) |
 | Rig 精度与鲁棒性 | [P4 缺图与双参考轨迹验证](journal/2026-12-31-rig-p4-accuracy.md) |
 | Rig 多设备与无序照片 | [P4 混合场景验证](journal/2026-12-31-rig-p4.md) |
 | Rig 同步双目 | [使用说明](design/rig.md) · [P1 验证](journal/2026-12-31-rig-p1.md) |

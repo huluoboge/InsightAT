@@ -8,7 +8,7 @@ try:
 except ImportError:
     sys.exit(77)
 
-from rig_stereo import Camera, refine
+from rig_stereo import Camera, flow, refine
 
 rng = np.random.default_rng(42)
 points = rng.uniform([-1, -.8, 2], [1, .8, 4], (80, 3))
@@ -33,3 +33,13 @@ for model in ("brown", "opencv_fisheye"):
                             points + rng.normal(0, .005, points.shape), np.array(observations))
     np.testing.assert_allclose(result, poses, atol=1e-5)
     np.testing.assert_allclose(xyz, points, atol=1e-4)
+
+# A projected initial guess permits patch registration beyond unseeded LK range.
+cv2.setNumThreads(2)
+source = rng.integers(0, 256, size=(320, 640), dtype=np.uint8)
+target = np.roll(source, 128, axis=1)
+pixels = rng.uniform([80, 80], [400, 240], (100, 2)).round().astype(np.float32)
+expected = pixels + np.array([128, 0], np.float32)
+dest, valid = flow(source, target, pixels, expected + .2)
+assert valid.sum() > 90
+np.testing.assert_allclose(dest[valid], expected[valid], atol=.1)

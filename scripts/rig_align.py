@@ -25,7 +25,30 @@ def nearest_rotation(matrix):
 def fit(a, b, motion):
     # Eliminate the constant map translation before solving for both positive scales.
     design = np.stack([a, -b], axis=2)
-    weights = np.ones(len(a))
+    # A bad camera center is a leverage point in the design matrix. Starting
+    # IRLS at the all-data solution can collapse both scales toward zero.
+    if len(a) < 4:
+        return None
+    rng = np.random.default_rng(42)
+    check = rng.choice(len(a), min(len(a), 512), replace=False)
+    best = np.inf
+    weights = None
+    for _ in range(48):
+        rows = rng.choice(len(a), 4, replace=False)
+        x = design[rows] - design[rows].mean(0)
+        y = motion[rows] - motion[rows].mean(0)
+        candidate, _, rank, _ = np.linalg.lstsq(x.reshape(-1, 2), y.ravel(), rcond=1e-7)
+        if rank < 2 or min(candidate) <= 0:
+            continue
+        shift = np.median(design[check] @ candidate-motion[check], axis=0)
+        error = np.linalg.norm(design[check] @ candidate-motion[check]-shift, axis=1)
+        score = np.median(error)
+        if score < best:
+            best = score
+            residual = np.linalg.norm(design @ candidate-motion-shift, axis=1)
+            weights = (residual <= max(4*best, 1e-8)).astype(float)
+    if weights is None or weights.sum() < 4:
+        return None
     for _ in range(6):
         x = design - np.average(design, axis=0, weights=weights)
         y = motion - np.average(motion, axis=0, weights=weights)
@@ -35,7 +58,10 @@ def fit(a, b, motion):
         if rank < 2 or min(scale) <= 0:
             return None
         residual = np.linalg.norm(x @ scale-y, axis=1)
-        weights = np.minimum(1., max(np.median(residual)*2, 1e-8)/np.maximum(residual, 1e-10))
+        cutoff = max(4*np.median(residual), 1e-8)
+        weights = np.maximum(0., 1-(residual/cutoff)**2)**2
+        if np.count_nonzero(weights) < 4:
+            return None
     return scale, np.median(design @ scale-motion, axis=0), singular[-1]
 
 
@@ -112,17 +138,36 @@ def stitch(parts):
         q = nearest_rotation(np.median(rotations[train], axis=0))
         a = np.array([joined[k][1] for k in shared])
         b = np.array([local[k][1] for k in shared]) @ q.T
-        left = a[train] - a[train].mean(0)
-        right = b[train] - b[train].mean(0)
-        if np.linalg.norm(right) < 1e-8 or np.linalg.norm(left) < 1e-8:
+        # Avoid giving one mismatched overlap pose enough leverage to set scale.
+        angular_ok = np.linalg.norm(rotations-q, axis=(1, 2)) < .05
+        use = train & angular_ok
+        if use.sum() < .75*train.sum():
+            raise ValueError("inconsistent segment rotations")
+        radius = np.median(np.linalg.norm(a[use]-np.median(a[use], axis=0), axis=1))
+        ids = np.flatnonzero(use)
+        sample = np.random.default_rng(42).choice(ids, min(len(ids), 64), replace=False)
+        i, j = np.triu_indices(len(sample), 1)
+        da = np.linalg.norm(a[sample[i]]-a[sample[j]], axis=1)
+        db = np.linalg.norm(b[sample[i]]-b[sample[j]], axis=1)
+        valid = db > 1e-8
+        if radius < 1e-8 or valid.sum() < 4:
             raise ValueError("stationary segment overlap")
-        scale = np.sum(left*right)/np.sum(right**2)
-        shift = np.median(a[train]-scale*b[train], axis=0)
-        radius = np.sqrt(np.mean(np.sum(left**2, axis=1)))
+        scale = np.median(da[valid]/db[valid])
+        shift = np.median(a[use]-scale*b[use], axis=0)
+        for _ in range(3):
+            error = np.linalg.norm(a-scale*b-shift, axis=1)
+            keep = use & (error < .05*radius)
+            if keep.sum() < .75*train.sum():
+                raise ValueError("inconsistent segment overlap")
+            left = a[keep] - a[keep].mean(0)
+            right = b[keep] - b[keep].mean(0)
+            if np.linalg.norm(right) < 1e-8:
+                raise ValueError("stationary segment overlap")
+            scale = np.sum(left*right)/np.sum(right**2)
+            shift = np.median(a[keep]-scale*b[keep], axis=0)
         errors = np.linalg.norm(a-scale*b-shift, axis=1)
-        if (scale <= 0 or np.max(errors[~train]) > .05*radius or
-                np.median(errors) > .02*radius or np.max(np.linalg.norm(
-                    rotations-q, axis=(1, 2))) > .05):
+        verified = angular_ok & (errors < .05*radius)
+        if (scale <= 0 or verified[~train].mean() < .75 or np.median(errors) > .02*radius):
             raise ValueError("inconsistent segment overlap")
         for key, (r, c) in local.items():
             joined.setdefault(key, (r @ q.T, scale*q @ c+shift))

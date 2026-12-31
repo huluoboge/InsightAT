@@ -73,3 +73,7 @@ python3 benchmarks/video/rig_truth.py /data/dataset-room1_512_16 work
 P4 在 OpenCV 支持时开启 SIFT 精确上采样。若同一批次出现多个分量，每视图再检索最多 4 个该批其他分量的候选，沿用相同的几何门槛。components.json 的 recovery_edges 为新增的已验证视图对数。BA 后每个点以首个观测组为锚，连接到其他观测组，同一组的多个相机只计一次。只用有至少 6 个共享点的连接检查连通性，孤立的误匹配无法单独支撑合图。未通过时该分量不发布。
 
 评测可用 `rig_truth.py --reference path.csv` 显式提供纳秒、米制 xyz 和 qw qx qy qz 主体参考轨迹，默认仍用数据集原始文件。输出包含 reference_csv；比较不同版本时固定同一参考。详见[缺图及参考轨迹实验](../journal/2026-12-31-rig-p4-accuracy.md)。
+
+有序重叠双目对 Brown 相机使用 11 像素双目跟踪窗口，含鱼眼时采用 19 像素。时间跟踪仍用 19 像素。重访通过地图投影初始化双向光流，随后验证 PnP。评测输出 metric.relative，按纳秒组号排序，统计 1、5、10 秒间隔的相对位姿误差，使用米制原尺度。
+
+弱重叠独立轨迹仍通过 [rig_align.py](../journal/2026-12-31-rig-alignment.md) 输入。拼接按共有位置对的距离比中位数初始化，剔除不一致重叠位姿后重估。跨槽尺度使用固定随机种子的四组采样和稳健重加权，保留独立留出与分窗一致性判定。见[长序列与弱重叠验证](../journal/2026-12-31-rig-long.md)。

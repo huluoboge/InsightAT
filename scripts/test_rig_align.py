@@ -41,16 +41,62 @@ class Alignment(unittest.TestCase):
             for pose in result["poses"]:
                 np.testing.assert_allclose(pose["C"], truth[pose["group_id"]], atol=1e-10)
 
+    def test_short_lever_with_bad_positions(self):
+        tracks, slots, truth = scene(.03, noise=.00005)
+        shared = sorted(tracks[0].keys() & tracks[1].keys())
+        corrupt = shared[::7]
+        for key in corrupt:
+            r, c = tracks[1][key]
+            tracks[1][key] = r, c + np.array([.3, -.1, .2])
+        result = align(*tracks, slots)
+        self.assertEqual(result["scale_status"], "metric")
+        self.assertEqual(result["rejected"], len(corrupt))
+        for pose in result["poses"]:
+            self.assertNotIn(pose["group_id"], corrupt)
+            np.testing.assert_allclose(pose["C"], truth[pose["group_id"]], atol=.005)
+
+    def test_random_position_outliers(self):
+        for baseline in (.01, .03, .12):
+            for fraction in (.15, .35):
+                for seed in range(10):
+                    tracks, slots, truth = scene(baseline, noise=.00005)
+                    common = sorted(tracks[0].keys() & tracks[1].keys())
+                    rng = np.random.default_rng(seed)
+                    corrupt = rng.choice(common, int(len(common)*fraction), replace=False)
+                    for key in corrupt:
+                        r, c = tracks[1][key]
+                        tracks[1][key] = r, c + rng.normal(size=3)*.3
+                    result = align(*tracks, slots)
+                    self.assertEqual(result["scale_status"], "metric")
+                    self.assertEqual(result["rejected"], len(corrupt))
+                    for transform, expected in zip(result["transforms"], (1.5, 3.5)):
+                        self.assertLess(abs(transform["scale"]/expected-1), .005)
+                    delta = [p["C"]-truth[p["group_id"]] for p in result["poses"]]
+                    self.assertLess(np.sqrt(np.mean(np.sum(np.square(delta), axis=1))), .005)
+
     def test_segment_recovery(self):
         tracks, slots, truth = scene(.03)
         first = {k: value for k, value in tracks[0].items() if k < 120}
         q = cv2.Rodrigues(np.array([.3, -.4, .5]))[0]
         second = {k: (r @ q, q.T @ (c-2)/3) for k, (r, c) in tracks[0].items() if k >= 80}
+        for k in sorted(first.keys() & second.keys())[1::8]:
+            r, center = second[k]
+            second[k] = r, center + 12.
         result = align(stitch([first, second]), tracks[1], slots)
         for pose in result["poses"]:
             np.testing.assert_allclose(pose["C"], truth[pose["group_id"]], atol=1e-10)
         with self.assertRaises(ValueError):
             stitch([first, {k: v for k, v in second.items() if k >= 125}])
+
+    def test_bad_holdout_rejected(self):
+        tracks, slots, _ = scene(.03)
+        shared = sorted(tracks[0].keys() & tracks[1].keys())
+        for k in shared[::5]:
+            r, c = tracks[1][k]
+            tracks[1][k] = r, c + .1
+        result = align(*tracks, slots)
+        self.assertEqual(result["scale_status"], "scale_unknown")
+        self.assertEqual(result["reason"], "excess_trajectory_error")
 
     def test_degenerate(self):
         for baseline, rotate, noise in [(0., True, 0.), (.03, False, 0.), (.01, True, .005)]:

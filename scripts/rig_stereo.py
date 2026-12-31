@@ -21,8 +21,8 @@ def rotation(q):
     return np.eye(3) + 2 * (w * cross + cross @ cross)
 
 
-def flow(a, b, points, seed=None):
-    opts = dict(winSize=(19, 19), maxLevel=3)
+def flow(a, b, points, seed=None, window=19):
+    opts = dict(winSize=(window, window), maxLevel=3)
     if seed is not None:
         opts.update(flags=cv2.OPTFLOW_USE_INITIAL_FLOW, maxLevel=2)
     dest, status, _ = cv2.calcOpticalFlowPyrLK(a, b, points, seed, **opts)
@@ -32,7 +32,10 @@ def flow(a, b, points, seed=None):
 
 
 def stereo(cameras, images, points, r, t):
-    right, good = flow(*images, points)
+    # A smaller patch reduces disparity mixing near depth edges. Wide-angle
+    # imagery needs more context to track across the two distorted views.
+    window = 19 if any(camera.fish for camera in cameras) else 11
+    right, good = flow(*images, points, window=window)
     good &= cameras[1].valid(right)
     a, b = [c.rays(p) for c, p in zip(cameras, (points, right))]
     b = b @ r
@@ -189,7 +192,7 @@ def revisit(groups, keys, cameras, poses, points, obs):
             keep = np.flatnonzero((xyz[:, 2] > .1) & cam.valid(seed) & ~np.isin(ids, present))
             if len(keep) < 20:
                 continue
-            target, good = flow(images[i], images[j], source[keep])
+            target, good = flow(images[i], images[j], source[keep], seed[keep])
             valid = np.flatnonzero(good & cam.valid(target))
             if len(valid) < 14:
                 continue
