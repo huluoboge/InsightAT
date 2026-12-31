@@ -5,8 +5,11 @@
 
 #include <iomanip>
 #include <iostream>
+#include <string_view>
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc > 2 || (argc == 2 && std::string_view(argv[1]) != "--serial"))
+    return 1;
   using namespace insight::sfm;
   BAInput input;
   int images, points, measurements, baseline, model = 0;
@@ -51,7 +54,7 @@ int main() {
         o.image_index >= images || o.point_index < 0 || o.point_index >= points)
       return 1;
   }
-  input.num_threads = 6;
+  input.num_threads = argc == 2 ? 1 : 6;
   input.image_camera_index.assign(images, 0);
   input.fix_intrinsics_flags = {kFixIntrAll};
   input.fix_pose.assign(images, false);

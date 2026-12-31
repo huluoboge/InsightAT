@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "method": "global_sfm",
+  "readout_ms": 16.67,
+  "neighbors": 4,
+  "serial_ba": true,
+  "frames": 1362,
+  "solved": 1362,
+  "keyframes": 458,
+  "matching": {
+    "verified_pairs": 229814,
+    "compatible_pairs": 213411,
+    "conflicts": 18964,
+    "tracks": 42372
+  },
+  "rounds": [
+    {
+      "huber_px": 4,
+      "cutoff_px": 6,
+      "points": 27738,
+      "observations": 138528,
+      "median_px": 1.0753732339478734
+    },
+    {
+      "huber_px": 1.5,
+      "cutoff_px": 3,
+      "points": 27237,
+      "observations": 132758,
+      "median_px": 0.8871120941511212
+    },
+    {
+      "huber_px": 1.0,
+      "cutoff_px": 3,
+      "points": 26534,
+      "observations": 121304,
+      "median_px": 0.7124895612941605
+    },
+    {
+      "huber_px": 4,
+      "cutoff_px": 6,
+      "points": 28697,
+      "observations": 154940,
+      "median_px": 1.1086514106884655
+    },
+    {
+      "huber_px": 1.5,
+      "cutoff_px": 3,
+      "points": 28189,
+      "observations": 147982,
+      "median_px": 0.9148870963889766
+    },
+    {
+      "huber_px": 1.0,
+      "cutoff_px": 3,
+      "points": 27453,
+      "observations": 134196,
+      "median_px": 0.7301205742853775
+    },
+    {
+      "huber_px": 4,
+      "cutoff_px": 6,
+      "points": 28838,
+      "observations": 158760,
+      "median_px": 1.0041491778555418
+    },
+    {
+      "huber_px": 1.5,
+      "cutoff_px": 3,
+      "points": 28312,
+      "observations": 151757,
+      "median_px": 0.840477184598612
+    },
+    {
+      "huber_px": 1.0,
+      "cutoff_px": 3,
+      "points": 27673,
+      "observations": 139675,
+      "median_px": 0.6963352301300791
+    }
+  ],
+  "restored": [
+    [
+      851,
+      1151,
+      0.04776271856147607,
+      0.013649923446764288
+    ]
+  ],
+  "points": 27512,
+  "observations": 137969,
+  "support": {
+    "min_support": 50,
+    "min_adjacent": 21,
+    "median_adjacent": 169.0
+  },
+  "rmse_px": 1.0656497181344238,
+  "matching_s": 5.517861119005829,
+  "mapping_s": 39.43994724500226,
+  "elapsed_s": 58.60270982902148
+}
