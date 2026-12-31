@@ -176,6 +176,10 @@ class RigTest(unittest.TestCase):
         rows = self.import_rows([["s", "A", "left", video, 1],
                                  ["s", "A", "right", video, 1000001]], VIDEOS)
         self.assertEqual([r["group_id"] for r in rows], list("001122"))
+        self.assertEqual(sorted(int(r["image_index"]) for r in rows), list(range(6)))
+        for row in rows:
+            image = self.load("images_all.json")["images"][int(row["image_index"])]
+            self.assertEqual(Path(image["path"]).read_bytes(), Path(row["path"]).read_bytes())
         self.assertEqual(int(rows[-1]["timestamp_ns"]), 101000001)
 
 
