@@ -1,0 +1,21 @@
+{
+  "best_strategy": {
+    "id": "00_balanced",
+    "init_max_forward_motion": 0.95,
+    "init_min_angle_deg": 2.0,
+    "init_min_inliers": 100,
+    "init_min_median_angle_deg": 20.0,
+    "name": "balanced",
+    "resection_min_inliers": 30
+  },
+  "log": "/tmp/insightat-third-batch/5090/runs/vault_default/seed_eval_all/strategy_00_balanced/run.log",
+  "metrics": {
+    "points_per_image": 0.0,
+    "registered_images": 0,
+    "remaining_expandable_images": 0,
+    "runtime_sec": 23.354458328,
+    "score": -1000000000.0,
+    "triangulated_points": 0
+  },
+  "output_dir": "/tmp/insightat-third-batch/5090/runs/vault_default/seed_eval_all/strategy_00_balanced"
+}

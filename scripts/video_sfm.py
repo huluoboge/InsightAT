@@ -139,7 +139,9 @@ def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, nargs="?", help="Video or flat frame directory")
+    parser.add_argument("source", type=Path, nargs="?",
+                        help="Video or flat frame directory. Calibrate in stored pixel orientation. "
+                             "Display rotation is ignored.")
     parser.add_argument("--camera", type=Path)
     parser.add_argument("-w", "--work", required=True, type=Path)
     parser.add_argument("--sfm", type=Path, default=Path(__file__).resolve().parents[1]/"build/isat_sfm")

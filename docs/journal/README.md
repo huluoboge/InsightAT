@@ -17,6 +17,9 @@
 | 日期 | 日记 |
 |------|------|
 | 2026-12-31 | [全景静图公开实验记录](2026-12-31-panorama-public-experiments.md) |
+| 2026-12-31 | [SfM 版本评测文档归档](2026-12-31-sfm-evaluation-docs.md)：总表、逐批注册/耗时数字和后续追加口径 |
+| 2026-12-30 | [鱼眼读出时间估计与补偿](2026-12-30-video-fisheye-readout.md) |
+| 2026-12-30 | [视频逐行曝光补偿](2026-12-30-video-readout.md) |
 | 2026-12-30 | [视频精度实验交接](2026-12-30-video-accuracy-handoff.md) |
 | 2026-12-30 | [统一地图补配复测与精度试验](2026-12-30-video-accuracy.md) |
 | 2026-12-30 | [统一观测与全局 BA](2026-12-30-video-global.md) |
@@ -72,6 +75,7 @@
 | 2026-12-29 | [针孔针对性评测阶段 0/1A 与定向诊断](2026-12-29-pinhole-targeted-evaluation.md)：WAI/ETH3D 主证据、MH_05 压力案例、MH_01 内存证据及航拍数据缺口 |
 | 2026-12-29 | [ETH3D 第二批场景当前 SHA 回归与证据归档](2026-12-29-eth3d-second-batch.md)：delivery_area、terrains 的目标提交回归和原始证据归档 |
 | 2026-12-29 | [第二批 ETH3D 与航拍 SfM 评测归档](2026-12-29-second-batch-evaluation.md)：当前 SHA 的 ETH3D 回归、HEIG-VD 32 图自标定 pilot、Sim(3) 评估修正与剩余覆盖缺口 |
+| 2026-12-29 | [第三批双机 SfM 评测与诊断](2026-12-29-third-batch-evaluation.md)：ETH3D 13 场景、HEIG-VD 航拍高程、DTU 内参对照、Stereo vault 失败分析及一手证据归档 |
 
 ## 历史记录
 

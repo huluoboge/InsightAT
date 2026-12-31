@@ -51,6 +51,11 @@ def solve(cam, xyz, pixels, prior, min_inliers=30):
         return dict(status="too_few_tracks", tracks=len(xyz))
     xyz = np.asarray(xyz, float)
     pixels = np.asarray(pixels, float)
+    valid = np.isfinite(pixels).all(axis=1)
+    if not valid.all():
+        xyz, pixels = xyz[valid], pixels[valid]
+        if len(xyz) < min_inliers:
+            return dict(status="too_few_tracks", tracks=len(xyz))
     rays = cam.rays(pixels)
     uv = np.ascontiguousarray(rays[:, :2] / rays[:, 2:])
     candidates = []
@@ -124,7 +129,7 @@ def merge(first, second):
             np.vstack([xy[l], uv[r], (xy[a[ok]]+uv[b[ok]])*.5]))
 
 
-def sift_rescue(cam, image, neighbors, points):
+def sift_rescue(cam, image, neighbors, points, readout=None, frame=None):
     """Match fresh SIFT only after LK/PnP failure. Preserve the map's landmark IDs."""
     if not hasattr(cv2, "SIFT_create"):
         return None
@@ -159,7 +164,10 @@ def sift_rescue(cam, image, neighbors, points):
             used.add(target)
     if len(unique) < 30:
         return None
-    result = solve(cam, [points[i] for i in unique], list(unique.values()), None)
+    xyz, xy = [points[i] for i in unique], list(unique.values())
+    if readout is not None:
+        xy = readout.frame(frame, xyz, xy)
+    result = solve(cam, xyz, xy, None)
     if result["status"] == "solved":
         result["tracking"] = "sift"
         return result
@@ -245,7 +253,7 @@ def localize(directory, work, frames, cam, model=None):
     return localize_frames(directory, frames, cam, observations_by_name, points, anchors)
 
 
-def localize_frames(directory, frames, cam, observations_by_name, points, anchors):
+def localize_frames(directory, frames, cam, observations_by_name, points, anchors, readout=None):
     results = [dict(frame=f["frame"], timestamp=f.get("timestamp"), path=f["path"],
                     status="no_anchor", source="none") for f in frames]
     for i, p in anchors.items():
@@ -280,6 +288,8 @@ def localize_frames(directory, frames, cam, observations_by_name, points, anchor
                                         (times[1]-times[0])/(times[2]-times[0]))
             ids, xy = tracked
             xyz = [points[i] for i in ids]
+            if readout is not None:
+                xy = readout.frame(k, xyz, xy)
             result = solve(cam, xyz, xy, prior)
             results[k].update(result)
             if len(ids) >= 30 and result.get("inliers", 0) < .75*len(ids):
@@ -304,7 +314,8 @@ def localize_frames(directory, frames, cam, observations_by_name, points, anchor
             neighbors = ((cam.image(directory / frames[i]["path"]),
                           observations_by_name[frames[i]["path"]])
                          for i in (lo, hi) if i in anchors)
-            rescue = sift_rescue(cam, cam.image(directory / frames[k]["path"]), neighbors, points)
+            rescue = sift_rescue(cam, cam.image(directory / frames[k]["path"]), neighbors, points,
+                                 readout, k)
             if rescue:
                 results[k].update(rescue)
     return results

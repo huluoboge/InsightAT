@@ -1,0 +1,11 @@
+[
+  "/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_sfm",
+  "-i",
+  "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images",
+  "-w",
+  "/tmp/insightat-third-batch/5090/runs/vault_default",
+  "--random-seed",
+  "42",
+  "--image-max-dim",
+  "3200"
+]

@@ -1,0 +1,122 @@
+{
+  "yverdon_default": {
+    "match_stage": {
+      "candidate_pairs": 496,
+      "pairs_with_matches": 254,
+      "failed_pair_count": 242,
+      "total_matches": 159415,
+      "pair_ids_emitted_by_cli": false
+    },
+    "sfm_status": "completed",
+    "failed_step": null,
+    "initial_pair_attempts": null,
+    "initial_pair_succeeded": null,
+    "failure": null,
+    "stderr_tail": [
+      "quiet]: false",
+      "help]: false",
+      "========================",
+      "[cuda_geo] Initialised OK \u2013 2000 iterations / async stream / pinned H2D"
+    ]
+  },
+  "vault_default": {
+    "match_stage": {
+      "candidate_pairs": 780,
+      "pairs_with_matches": 780,
+      "failed_pair_count": 0,
+      "total_matches": 3701621,
+      "pair_ids_emitted_by_cli": false
+    },
+    "sfm_status": "failed",
+    "failed_step": "incremental_sfm",
+    "initial_pair_attempts": 375,
+    "initial_pair_succeeded": false,
+    "failure": "subprocess failed: incremental-sfm",
+    "stderr_tail": [
+      "E20261229 22:56:25.399828 519533 incremental_sfm_pipeline.cpp:2911]   No initial pair found after trying 375 pairs",
+      "E20261229 22:56:25.399840 519533 incremental_sfm_pipeline.cpp:6721] run_incremental_sfm_pipeline: no initial pair succeeded",
+      "E20261229 22:56:25.399848 519533 isat_incremental_sfm.cpp:1313] Incremental SfM pipeline failed",
+      "E20261229 22:56:25.544351 518397 isat_sfm.cpp:658] Step [incremental-sfm] failed (exit code 1)"
+    ]
+  },
+  "dtu_scan1_default": {
+    "match_stage": {
+      "candidate_pairs": 1176,
+      "pairs_with_matches": 1052,
+      "failed_pair_count": 124,
+      "total_matches": 216436,
+      "pair_ids_emitted_by_cli": false
+    },
+    "sfm_status": "completed",
+    "failed_step": null,
+    "initial_pair_attempts": null,
+    "initial_pair_succeeded": null,
+    "failure": null,
+    "stderr_tail": [
+      "I20261229 22:57:03.162993 520542 isat_focal_from_geo.cpp:556] Camera 0 1600x1200: f\u2208[560, 2240] soft_prior=1120 (ignore fx=1617.88)",
+      "I20261229 22:57:03.173642 520542 focal_from_view_graph.cpp:604] focal_from_view_graph cam=0 same_pairs=45 cross_pairs=0 constraints=45 rank=1 median=810.732 final=857.723 ok=1",
+      "I20261229 22:57:03.173655 520542 isat_focal_from_geo.cpp:582] Update camera 0 fx: 1617.88 \u2192 857.723 (joint_ceres, same_pairs=45, cross_pairs=0)",
+      "I20261229 22:57:03.173799 520542 isat_focal_from_geo.cpp:615] Wrote /tmp/insightat-third-batch/5090/runs/dtu_scan1_default/images_all.json (updated 1 cameras)"
+    ]
+  },
+  "dtu_scan1_known_intrinsics": {
+    "match_stage": {
+      "candidate_pairs": 1176,
+      "pairs_with_matches": 1052,
+      "failed_pair_count": 124,
+      "total_matches": 216436,
+      "pair_ids_emitted_by_cli": false
+    },
+    "sfm_status": "completed",
+    "failed_step": null,
+    "initial_pair_attempts": null,
+    "initial_pair_succeeded": null,
+    "failure": null,
+    "stderr_tail": [
+      "========================",
+      "[cuda_geo] Initialised OK \u2013 2000 iterations / async stream / pinned H2D",
+      "W20261229 22:59:39.353832 523573 isat_geo_cuda.cpp:518] No valid F pairs to visualise, skipping /tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/geo/match_graph_F.png",
+      "W20261229 22:59:39.359090 523573 isat_geo_cuda.cpp:518] No valid H pairs to visualise, skipping /tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/geo/match_graph_H.png"
+    ]
+  },
+  "dtu_scan6_default": {
+    "match_stage": {
+      "candidate_pairs": 1176,
+      "pairs_with_matches": 1138,
+      "failed_pair_count": 38,
+      "total_matches": 237747,
+      "pair_ids_emitted_by_cli": false
+    },
+    "sfm_status": "completed",
+    "failed_step": null,
+    "initial_pair_attempts": null,
+    "initial_pair_succeeded": null,
+    "failure": null,
+    "stderr_tail": [
+      "I20261229 23:00:48.167797 526442 isat_focal_from_geo.cpp:582] Update camera 0 fx: 1617.88 \u2192 770.336 (joint_ceres, same_pairs=66, cross_pairs=0)",
+      "I20261229 23:00:48.167948 526442 isat_focal_from_geo.cpp:615] Wrote /tmp/insightat-third-batch/5090/runs/dtu_scan6_default/images_all.json (updated 1 cameras)",
+      "WARNING: Logging before InitGoogleLogging() is written to STDERR",
+      "W20261229 23:02:50.232975 528309 bundle_adjustment_analytic.cpp:1728] global_bundle_analytic: cuda-ba failed; falling back to Ceres: initial free calibration parameter is outside its bounds"
+    ]
+  },
+  "dtu_scan6_known_intrinsics": {
+    "match_stage": {
+      "candidate_pairs": 1176,
+      "pairs_with_matches": 1138,
+      "failed_pair_count": 38,
+      "total_matches": 237751,
+      "pair_ids_emitted_by_cli": false
+    },
+    "sfm_status": "completed",
+    "failed_step": null,
+    "initial_pair_attempts": null,
+    "initial_pair_succeeded": null,
+    "failure": null,
+    "stderr_tail": [
+      "========================",
+      "[cuda_geo] Initialised OK \u2013 2000 iterations / async stream / pinned H2D",
+      "W20261229 23:03:11.667500 529398 isat_geo_cuda.cpp:518] No valid F pairs to visualise, skipping /tmp/insightat-third-batch/5090/runs/dtu_scan6_known_intrinsics/geo/match_graph_F.png",
+      "W20261229 23:03:11.672709 529398 isat_geo_cuda.cpp:518] No valid H pairs to visualise, skipping /tmp/insightat-third-batch/5090/runs/dtu_scan6_known_intrinsics/geo/match_graph_H.png"
+    ]
+  }
+}

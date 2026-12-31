@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 
 from video_flow import Camera
+from video_readout import Readout, estimate_readout
 from video_sfm import save
 from video_track_graph import bridge_candidates, connected_track_pairs, shared_window_pairs
 from video_poses import localize_frames
@@ -155,11 +156,7 @@ def triangulate(cam, r, c, image, point, uv):
 
 def residual(cam, r, c, xyz, image, point, uv):
     local = np.einsum('nij,nj->ni', r[image], xyz[point]-c[image])
-    if cam.fish:
-        pixels = cv2.fisheye.projectPoints(
-            local[:, None], np.zeros(3), np.zeros(3), cam.k, cam.d)[0][:, 0]
-    else:
-        pixels = cv2.projectPoints(local, np.zeros(3), np.zeros(3), cam.k, cam.d)[0][:, 0]
+    pixels, _ = cam.project_local(local)
     return np.where(local[:, 2] > 0, np.linalg.norm(pixels-uv, axis=1), np.inf)
 
 
@@ -273,15 +270,31 @@ def restore_stable_windows(work, summary, keys, cam, image, point, uv, r0, c0, r
     return restored
 
 
-def refine(binary, cam, r, c, image, point, uv):
-    xyz, strength = triangulate(cam, r, c, image, point, uv)
-    err = residual(cam, r, c, xyz, image, point, uv)
+def prune_collapsed(c, image, point, uv, xyz):
+    """Discard landmarks that collapsed onto a camera during optimization."""
+    distance = np.linalg.norm(xyz[point]-c[image], axis=1)
+    return compact(distance > .05*np.median(distance), image, point, uv, xyz)
+
+
+def refine(binary, cam, r, c, image, point, uv, serial=False, calibrated=False):
+    if cam.fish and uv.shape[1] == 4:
+        valid = np.isfinite(uv[:, :2]).all(axis=1)
+        if not valid.all():
+            image, point, uv, _ = compact(valid, image, point, uv, np.arange(point[-1]+1))
+            validate_support(len(c), image, point)
+    xyz, strength = triangulate(cam, r, c, image, point, uv[:, :2])
+    err = residual(cam, r, c, xyz, image, point, uv[:, :2])
     image, point, uv, xyz = compact((err < 25) & (strength[point] > .00012),
                                     image, point, uv, xyz)
     rounds = []
-    for delta, threshold in [(4, 6), (1.5, 3), (1., 3)]:
-        r, c, xyz = ba(binary, cam, r, c, xyz, image, point, uv, delta)
-        err = residual(cam, r, c, xyz, image, point, uv)
+    # After motion calibration we already have aligned cameras. Limit
+    # outlier leverage and remove collapsed landmarks between iterations.
+    schedule = [(1.5, 6), (1., 3), (.5, 3)] if calibrated else [(4, 6), (1.5, 3), (1., 3)]
+    for delta, threshold in schedule:
+        if calibrated and rounds:
+            image, point, uv, xyz = prune_collapsed(c, image, point, uv, xyz)
+        r, c, xyz = ba(binary, cam, r, c, xyz, image, point, uv[:, :2], delta, serial)
+        err = residual(cam, r, c, xyz, image, point, uv[:, :2])
         rounds.append(dict(huber_px=delta, cutoff_px=threshold, points=len(xyz),
                            observations=len(image), median_px=float(np.median(err))))
         kept = compact(err < threshold, image, point, uv, xyz)
@@ -292,20 +305,18 @@ def refine(binary, cam, r, c, image, point, uv):
                 raise
             # The BA points can leave a thin bridge below the existing cut.
             # Rebuild points from the same cameras and apply the same gates.
-            rebuilt, strength = triangulate(cam, r, c, image, point, uv)
-            err = residual(cam, r, c, rebuilt, image, point, uv)
+            rebuilt, strength = triangulate(cam, r, c, image, point, uv[:, :2])
+            err = residual(cam, r, c, rebuilt, image, point, uv[:, :2])
             kept = compact((err < threshold) & (strength[point] > .00012),
                            image, point, uv, rebuilt)
             validate_support(len(c), kept[0], kept[1])
         image, point, uv, xyz = kept
-    # Discard landmarks that collapsed onto a camera during optimization.
-    distance = np.linalg.norm(xyz[point]-c[image], axis=1)
-    image, point, uv, xyz = compact(distance > .05*np.median(distance), image, point, uv, xyz)
+    image, point, uv, xyz = prune_collapsed(c, image, point, uv, xyz)
     validate_support(len(c), image, point)
     return r, c, xyz, image, point, uv, rounds
 
 
-def ba(binary, cam, r, c, xyz, image, point, uv, delta):
+def ba(binary, cam, r, c, xyz, image, point, uv, delta, serial=False):
     validate_support(len(c), image, point)
     base = int(np.argmax(np.linalg.norm(c-c[0], axis=1)))
     data = io.StringIO()
@@ -315,7 +326,8 @@ def ba(binary, cam, r, c, xyz, image, point, uv, delta):
     np.savetxt(data, np.c_[r.reshape(-1, 9), c], fmt="%.15g")
     np.savetxt(data, xyz, fmt="%.15g")
     np.savetxt(data, np.c_[image, point, uv], fmt="%d %d %.10g %.10g")
-    raw = subprocess.check_output([binary], input=data.getvalue().encode())
+    command = [binary, "--serial"] if serial else [binary]
+    raw = subprocess.check_output(command, input=data.getvalue().encode())
     out = np.fromstring(raw.decode(), sep=" ")
     if not np.isfinite(out).all() or len(out) != 12*len(c)+3*len(xyz):
         raise ValueError("Invalid BA result")
@@ -323,22 +335,18 @@ def ba(binary, cam, r, c, xyz, image, point, uv, delta):
     return poses[:, :9].reshape(-1, 3, 3), poses[:, 9:], out[12*len(c):].reshape(-1, 3)
 
 
-def localize_scene(parent, work, output, model):
+def localize_scene(parent, work, model, readout=None):
     frames = load(parent/"video/frames.json")["frames"]
     cam = Camera(work/"camera.json")
     source = Path(load(parent/"pipeline_config.json")["input"])
     keys = model["keys"]
-    image, point, uv = model["image"], model["point"], model["uv"]
+    image, point, uv = model["image"], model["point"], model.get("raw_uv", model["uv"])
     anchors, obs = {}, {}
     for i, (k, r, c) in enumerate(zip(keys, model["R"], model["C"])):
         anchors[k] = dict(image_index=i, R=r.ravel().tolist(), C=c.tolist())
         idx = np.flatnonzero(image == i)
         obs[frames[k]["path"]] = point[idx], uv[idx].astype("f")
-    poses = localize_frames(source, frames, cam, obs, model["xyz"], anchors)
-    video = output/"video"
-    video.mkdir(exist_ok=True)
-    save(video/"poses.json", dict(schema_version=1, frames=poses))
-    return poses
+    return localize_frames(source, frames, cam, obs, model["xyz"], anchors, readout)
 
 
 def run(args):
@@ -352,6 +360,12 @@ def run(args):
         raise ValueError("Initialization did not produce a global trajectory")
     if args.neighbors < 0 or summary["status"] != "complete" or summary.get("forward"):
         raise ValueError("Expected complete, unsplit maps and a nonnegative neighbor count")
+    if args.estimate_readout and not args.dense_readout:
+        raise ValueError("--estimate-readout requires --dense-readout")
+    if args.dense_readout and not args.readout_ms:
+        raise ValueError("--dense-readout requires a nonzero --readout-ms")
+    if args.readout_ms:
+        times = Readout.validate(cam, args.readout_ms/1000, [f.get("timestamp") for f in frames])
     args.output.mkdir(parents=True, exist_ok=False)
     keys, tracks, stats = collect(args.parent, args.work, frames, summary, cam, args.neighbors)
     if any(frames[k]["status"] != "solved" for k in keys):
@@ -367,18 +381,54 @@ def run(args):
     matched = time.perf_counter()
     initial_r, initial_c = r.copy(), c.copy()
     r, c, xyz, image_ba, point_ba, uv_ba, rounds = refine(
-        args.binary, cam, r, c, image, point, uv)
+        args.binary, cam, r, c, image, point, uv, args.serial_ba)
     restored = restore_stable_windows(args.work, summary, keys, cam, image, point, uv,
                                       initial_r, initial_c, r, c)
     # Points were triangulated from the window initialization. After the cameras
     # move, rebuild them and repeat the same gated BA rounds.
     r, c, xyz, image_ba, point_ba, uv_ba, refined = refine(
-        args.binary, cam, r, c, image, point, uv)
+        args.binary, cam, r, c, image, point, uv, args.serial_ba)
     rounds.extend(refined)
-    image, point, uv = image_ba, point_ba, uv_ba
+    readout = None
+    estimates = []
+    if args.readout_ms:
+        motion = Readout(cam, args.readout_ms/1000, times, keys, r, c)
+        views = image
+        updates = max(int(args.dense_readout), args.estimate_readout)
+        for iteration in range(1+updates):
+            calibrated = False
+            if iteration:
+                # Provisional poses only inform the motion model.
+                # Reapply the correction to the original pixels, never twice.
+                provisional = dict(keys=keys, R=r, C=c, xyz=xyz, image=image_ba,
+                                   point=point_ba, uv=uv_ba[:, 2:])
+                localized = localize_scene(args.parent, args.work, provisional, readout)
+                motion, views = Readout.from_localized(cam, readout.seconds, times,
+                                                       localized, keys, image)
+                if args.estimate_readout:
+                    ba_views = np.searchsorted(motion.t, times[keys])[image_ba]
+                    motion.seconds, calibration = estimate_readout(
+                        motion, ba_views, r, c, xyz, image_ba, point_ba, uv_ba[:, 2:])
+                    estimates.append(calibration)
+                    calibrated = calibration["status"] == "accepted"
+                    if iteration > 1 and calibration["status"] not in ("accepted", "zero_compatible"):
+                        break
+            seed, _ = triangulate(cam, r, c, image, point, uv)
+            corrected = motion.landmarks(uv, seed, views, point)
+            # Carry raw measurements through the same masks for LK and SIFT.
+            r, c, xyz, image_ba, point_ba, uv_ba, adjusted = refine(
+                args.binary, cam, r, c, image, point, np.column_stack((corrected, uv)),
+                args.serial_ba, calibrated=calibrated)
+            rounds.extend(adjusted)
+            readout = Readout(cam, motion.seconds, times, keys, r, c)
+            if estimates and not calibrated:
+                break
+    image, point, uv = image_ba, point_ba, uv_ba[:, :2]
     support = validate_support(len(keys), image, point)
     err = residual(cam, r, c, xyz, image, point, uv)
     model = dict(keys=keys, R=r, C=c, xyz=xyz, image=image, point=point, uv=uv)
+    if readout is not None:
+        model.update(raw_uv=uv_ba[:, 2:], readout_ms=readout.seconds*1000)
     np.savez(args.output/"model.npz", **model)
     save(args.output/"camera.json", load(args.work/"camera.json"))
     with (args.output/"sparse.ply").open("wb") as stream:
@@ -387,8 +437,12 @@ def run(args):
                       "property float z\nend_header\n").encode())
         xyz.astype("<f4").tofile(stream)
     mapped = time.perf_counter()
-    poses = localize_scene(args.parent, args.work, args.output, model)
-    report = dict(schema_version=1, method="global_sfm", neighbors=args.neighbors,
+    poses = localize_scene(args.parent, args.work, model, readout)
+    (args.output/"video").mkdir(exist_ok=True)
+    save(args.output/"video/poses.json", dict(schema_version=1, frames=poses))
+    report = dict(schema_version=1, method="global_sfm", readout_ms=model.get("readout_ms", 0.),
+                  readout_estimates=estimates,
+                  neighbors=args.neighbors, serial_ba=args.serial_ba, dense_readout=args.dense_readout,
                   frames=len(frames), solved=sum(p["status"] == "solved" for p in poses),
                   keyframes=len(keys), matching=stats, rounds=rounds, restored=restored,
                   points=len(xyz), observations=len(image), support=support,
@@ -406,5 +460,15 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--neighbors", type=int, default=4,
                         help="Temporal keyframe matching radius (0 uses existing tracks only)")
+    parser.add_argument("--estimate-readout", type=int, choices=(1, 2), default=0,
+                        help="Number of readout updates from localized motion (requires --dense-readout)")
+    parser.add_argument("--dense-readout", action="store_true",
+                        help="Re-estimate row motion from localized frames before final BA")
+    parser.add_argument("--serial-ba", action="store_true",
+                        help="Use one Ceres thread for repeatable numerical comparisons")
+    parser.add_argument("--readout-ms", type=float, default=0.,
+                        help="Full-frame readout in ms for Brown or fisheye. "
+                             "Stored rows define direction (+ down, - up). "
+                             "Display rotation does not change the sign.")
     parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1]/"build/isat_video_ba")
     run(parser.parse_args())

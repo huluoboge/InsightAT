@@ -1,0 +1,64 @@
+{
+  "any_fallback": true,
+  "focal_from_geo": {
+    "cameras": [
+      {
+        "camera_id": 0,
+        "focal": 856.8000000000001,
+        "median_focal": 1713.6,
+        "num_constraints": 294,
+        "num_cross_pairs": 294,
+        "num_pairs": 0,
+        "observable": true,
+        "observable_rank": 2,
+        "ok": true
+      },
+      {
+        "camera_id": 1,
+        "focal": 856.8000000000001,
+        "median_focal": 1713.6,
+        "num_constraints": 294,
+        "num_cross_pairs": 294,
+        "num_pairs": 0,
+        "observable": true,
+        "observable_rank": 2,
+        "ok": true
+      }
+    ],
+    "method": "joint_ceres",
+    "num_cameras_updated": 2,
+    "num_cross_pairs_used": 294,
+    "num_pairs_skipped": 0,
+    "num_pairs_used": 0,
+    "ok": true,
+    "shared_focal": 856.8000000000001,
+    "type": "focal_from_geo.estimate"
+  },
+  "focal_from_geo_ran": true,
+  "groups": [
+    {
+      "fx": 2581.894539414405,
+      "fy": 2581.894539414405,
+      "group_id": 1,
+      "group_name": "cam_0",
+      "height": 2048,
+      "make": "",
+      "model": "",
+      "source": "fallback",
+      "width": 2448
+    },
+    {
+      "fx": 2581.894539414405,
+      "fy": 2581.894539414405,
+      "group_id": 2,
+      "group_name": "cam_1",
+      "height": 2048,
+      "make": "",
+      "model": "",
+      "source": "fallback",
+      "width": 2448
+    }
+  ],
+  "needs_focal_from_geo": false,
+  "type": "camera_estimate_meta"
+}

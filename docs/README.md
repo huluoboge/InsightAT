@@ -5,6 +5,8 @@
 | 内容 | 位置 |
 |------|------|
 | 全景静图公开实验 | [注册与姿态](report/panorama-public-experiments/README.md) · [记录](journal/2026-12-31-panorama-public-experiments.md) |
+| 鱼眼逐行曝光补偿 | [读出时间与零对照](report/video-fisheye-readout/README.md) · [复现](journal/2026-12-30-video-fisheye-readout.md) |
+| 视频逐行曝光补偿 | [TUM fr1 精度验证](report/video-readout/README.md) · [复现](journal/2026-12-30-video-readout.md) |
 | 视频统一 SfM | [两种初值实测](report/video-global/README.md) · [复现](journal/2026-12-30-video-global.md) · [同机复测](journal/2026-12-30-video-accuracy.md) · [精度实验交接](journal/2026-12-30-video-accuracy-handoff.md) |
 | 视频质量检查 | [故障验证](report/video-quality/README.md) · [复现](journal/2026-12-30-video-quality.md) |
 | 重叠子图合并 | [全局轨迹分析](report/video-submaps/README.md) · [复现](journal/2026-12-30-video-submaps.md) |
@@ -17,6 +19,8 @@
 | 鱼眼可执行任务 | [`design/fisheye-tasks/`](design/fisheye-tasks/README.md) |
 | 发布流程 | [`design/release.md`](design/release.md) |
 | 技术报告索引 | [`report/`](report/README.md) |
+| SfM 版本评测总表 | [`report/sfm-evaluation/versions.md`](report/sfm-evaluation/versions.md) |
+| 2026-12-31 SfM 评测报告 | [`report/sfm-evaluation/2026-12-31-results.md`](report/sfm-evaluation/2026-12-31-results.md)；[主题索引](report/sfm-evaluation/README.md) |
 | 2026-12-27 鱼眼重建技术报告 | [`report/fisheye-2026-12-27/`](report/fisheye-2026-12-27/README.md) |
 | 技术报告（中文） | [`report/report.md`](report/report.md) |
 | room2 鱼眼重建分析报告 | [`report/fisheye-room2/`](report/fisheye-room2/README.md) |
@@ -34,9 +38,13 @@
 | ETH3D office 默认针孔注册修复 | [`report/eth3d-office-registration/`](report/eth3d-office-registration/README.md) |
 | ETH3D 第二批场景当前 SHA 回归 | [`report/eth3d-second-batch-2026-12-29/`](report/eth3d-second-batch-2026-12-29/README.md) |
 | 第二批多视图 SfM 整体评测报告 | [`report/second-batch-evaluation-2026-12-29/`](report/second-batch-evaluation-2026-12-29/README.md) |
+| 第三批双机 SfM 评测报告 | [`report/third-batch-evaluation-2026-12-29/`](report/third-batch-evaluation-2026-12-29/README.md) |
+| SfM 版本评测文档归档日记 | [`journal/2026-12-31-sfm-evaluation-docs.md`](journal/2026-12-31-sfm-evaluation-docs.md) |
 | ETH3D 第二批场景评测日记 | [`journal/2026-12-29-eth3d-second-batch.md`](journal/2026-12-29-eth3d-second-batch.md) |
 | 第二批整体评测日记 | [`journal/2026-12-29-second-batch-evaluation.md`](journal/2026-12-29-second-batch-evaluation.md) |
+| 第三批双机评测日记 | [`journal/2026-12-29-third-batch-evaluation.md`](journal/2026-12-29-third-batch-evaluation.md) |
 | 重建策略与已知内参输入 | [`design/pipeline-strategies.md`](design/pipeline-strategies.md) |
+| SfM 版本评测追加规则 | [`todo/2026-12-31-sfm-evaluation-records.md`](todo/2026-12-31-sfm-evaluation-records.md) |
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
 | Technical status (English) | [`TECHNICAL_STATUS_EN.md`](TECHNICAL_STATUS_EN.md) |

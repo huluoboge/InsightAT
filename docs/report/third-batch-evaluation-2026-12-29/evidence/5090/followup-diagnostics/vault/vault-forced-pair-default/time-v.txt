@@ -1,0 +1,24 @@
+Command exited with non-zero status 1
+	Command being timed: "/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_incremental_sfm -t /tmp/insightat-third-batch/5090/runs/vault_default/tracks/tracks.isat_tracks -p /tmp/insightat-third-batch/5090/runs/vault_default/images_all.json -m /tmp/insightat-third-batch/5090/runs/vault_default/geo/pairs.json -g /tmp/insightat-third-batch/5090/runs/vault_default/geo -o /tmp/insightat-third-batch/5090/followup/vault-forced-pair-default --initial-pair 0,20 --max-registered-images 2 --init-min-inliers 100 --init-max-forward-motion 0.95 --init-min-angle-deg 2 --init-min-median-angle-deg 20 --resection-min-inliers 30 --random-seed 42 --logical-tracks --log-level info"
+	User time (seconds): 0.28
+	System time (seconds): 0.32
+	Percent of CPU this job got: 94%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:00.65
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 445448
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 55994
+	Voluntary context switches: 55
+	Involuntary context switches: 6
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 16
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

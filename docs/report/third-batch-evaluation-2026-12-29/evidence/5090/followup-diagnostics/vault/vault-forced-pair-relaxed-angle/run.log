@@ -1,0 +1,37 @@
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+I20261229 23:09:42.347059 533412 point_color_utils.cpp:158] Auto-detected feature directory for point colors: /tmp/insightat-third-batch/5090/runs/vault_default/feat
+I20261229 23:09:42.347277 533412 isat_incremental_sfm.cpp:868] Feature directory /tmp/insightat-third-batch/5090/runs/vault_default/feat has no colors blob; COLMAP/Bundler points will use gray RGB (re-run isat_extract without --no-store-colors)
+I20261229 23:09:42.347337 533412 project_loader.h:135] project_loader: 40 images, 2 cameras from /tmp/insightat-third-batch/5090/runs/vault_default/images_all.json
+I20261229 23:09:42.347347 533412 isat_incremental_sfm.cpp:68] [timing] load_project_data: 0 ms
+I20261229 23:09:42.347352 533412 isat_incremental_sfm.cpp:943] --resection-min-inliers=30: candidate minimum 3D-2D count=30
+I20261229 23:09:42.347360 533412 isat_incremental_sfm.cpp:1082] [opts] skip_2deg=1 grid_subset=1 grid_target=1000 max_obs_per_track(global/local)=12/8 fixed_pose_skip=1
+I20261229 23:09:42.536363 533412 isat_incremental_sfm.cpp:68] [timing] input_checksums: 188 ms
+I20261229 23:09:42.555510 533412 incremental_sfm_pipeline.cpp:6422] run_incremental_sfm_pipeline: using embedded view graph from tracks IDC (780 pairs)
+I20261229 23:09:42.567823 533412 incremental_sfm_pipeline.cpp:2282]     pair (0,20): E-RANSAC inliers=2152/3452
+I20261229 23:09:42.683406 533412 bundle_adjustment_analytic.cpp:1715]   [cuda_ba][detail_ms] factor_graph=113.249
+I20261229 23:09:42.773483 533412 cuda_ba_backend.cpp:283]   [cuda_ba][detail_ms] input_convert=0.070995 solve=19.0489 writeback=0.008203
+I20261229 23:09:42.773511 533412 cuda_ba_backend.cpp:289] global_bundle_analytic: cuda-ba FP32 + CUDA Graph; cost 1736.4 -> 1348.31, accepted steps=7, CG iterations=35
+I20261229 23:09:42.774201 533412 incremental_sfm_pipeline.cpp:2637]     pair (0,20) MAD filter: median=0.460117 MAD=0.281435 sigma_hat=0.417255 thr=2 geom_ok=1844
+I20261229 23:09:42.774220 533412 incremental_sfm_pipeline.cpp:2655]     pair (0,20): tri=1852 geom_ok=1844 inlier=1780 RMSE=0.603337 px mad_thr=2
+I20261229 23:09:42.774251 533412 incremental_sfm_pipeline.cpp:2691]     pair (0,20): median tri angle = 8.82558° (min=5°)
+I20261229 23:09:42.774320 533412 incremental_sfm_pipeline.cpp:2734]   >> ACCEPTED pair (0, 20): 1780 inlier tracks, RMSE=0.603337 px, reproj_thr=2 px, min_median_angle_deg=5
+I20261229 23:09:42.775988 533412 incremental_sfm_pipeline.cpp:2765]   After commit: valid_tracks=1780, rejected_obs=20771 (MAD-consistent, image reverse-index)
+I20261229 23:09:42.775995 533412 incremental_sfm_pipeline.cpp:2782] ================================================================
+I20261229 23:09:42.776139 533412 incremental_sfm_pipeline.cpp:6817] Early stop: max_registered_images reached at initial pair (2/2)
+I20261229 23:09:42.776147 533412 isat_incremental_sfm.cpp:68] [timing] run_incremental_sfm_pipeline: 239 ms
+I20261229 23:09:42.776256 533412 isat_incremental_sfm.cpp:1344] Registered 2 / 40 images
+I20261229 23:09:42.776291 533412 isat_incremental_sfm.cpp:68] [timing] write_poses_json: 0 ms
+I20261229 23:09:42.776293 533412 isat_incremental_sfm.cpp:1358] Wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-relaxed-angle/poses.json
+I20261229 23:09:42.777381 533412 isat_incremental_sfm.cpp:258] Wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-relaxed-angle/bundler/list.txt
+I20261229 23:09:42.779269 533412 isat_incremental_sfm.cpp:303] Wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-relaxed-angle/bundler/bundle.out (2 cameras, 1780 points)
+I20261229 23:09:42.779296 533412 isat_incremental_sfm.cpp:68] [timing] write_bundler: 3 ms
+I20261229 23:09:42.779340 533412 isat_incremental_sfm.cpp:437] write_colmap: wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-relaxed-angle/colmap/sparse/0/cameras.bin
+I20261229 23:09:42.780525 533412 isat_incremental_sfm.cpp:604] write_colmap: wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-relaxed-angle/colmap/sparse/0/images.bin
+I20261229 23:09:42.780678 533412 isat_incremental_sfm.cpp:657] write_colmap: wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-relaxed-angle/colmap/sparse/0/points3D.bin (1780 points)
+I20261229 23:09:42.780682 533412 isat_incremental_sfm.cpp:658] [timing] write_colmap reproj_eval observations=60633
+I20261229 23:09:42.780710 533412 isat_incremental_sfm.cpp:68] [timing] write_colmap total: 1 ms
+I20261229 23:09:42.780712 533412 isat_incremental_sfm.cpp:68] [timing] write_colmap: 1 ms
+I20261229 23:09:42.799531 533412 isat_incremental_sfm.cpp:1459] Saved TrackStore → /tmp/insightat-third-batch/5090/followup/vault-forced-pair-relaxed-angle/tracks.isat_tracks (with 2 embedded poses, 2 cameras)
+I20261229 23:09:42.799548 533412 isat_incremental_sfm.cpp:68] [timing] save_track_store_to_idc: 18 ms
+I20261229 23:09:42.800010 533412 isat_incremental_sfm.cpp:1488] Wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-relaxed-angle/growth.json remaining_expandable_images=38
+ISAT_EVENT {"data":{"input_images":40,"output":"/tmp/insightat-third-batch/5090/followup/vault-forced-pair-relaxed-angle","poses":"/tmp/insightat-third-batch/5090/followup/vault-forced-pair-relaxed-angle/poses.json","registered_images":2},"ok":true,"type":"incremental_sfm.complete"}

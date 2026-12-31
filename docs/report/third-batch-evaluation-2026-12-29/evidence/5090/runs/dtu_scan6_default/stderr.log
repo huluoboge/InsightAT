@@ -1,0 +1,41 @@
+W20261229 23:00:42.598992 525758 isat_camera_estimator.cpp:270]   sensor DB miss: make='' model=''  (DB loaded=1)
+W20261229 23:00:42.599004 525758 isat_camera_estimator.cpp:290]   focal fallback (f35=35mm) → fx=1617.88px  [make= model=]
+[GPU cascade] 1/1 (100%) pairs=1176 load=101ms gpu=187ms ETA=0s  
+========================
+input]: /tmp/insightat-third-batch/5090/runs/dtu_scan6_default/match/pairs_matched.json
+match-dir]: /tmp/insightat-third-batch/5090/runs/dtu_scan6_default/match
+output]: /tmp/insightat-third-batch/5090/runs/dtu_scan6_default/geo
+image-list]: /tmp/insightat-third-batch/5090/runs/dtu_scan6_default/images_all.json
+thresh]: 16
+thresh-h]: 2.25
+min-inliers]: 10
+min-points]: 50
+iterations]: 2000
+threads]: 24
+batch]: 10000
+cuda-device]: 0
+output-format]: geopack
+geopack-block-size]: 100000
+calibrated-pinhole]: false
+bearing-cuda]: false
+vis]: true
+vis-output]: 
+log-level]: 
+verbose]: false
+quiet]: false
+help]: false
+========================
+[cuda_geo] Initialised OK – 2000 iterations / async stream / pinned H2D
+I20261229 23:00:48.142077 526442 project_loader.h:135] project_loader: 49 images, 1 cameras from /tmp/insightat-third-batch/5090/runs/dtu_scan6_default/images_all.json
+I20261229 23:00:48.142997 526442 geopack_index.cpp:156] GeoPack binary index loaded: /tmp/insightat-third-batch/5090/runs/dtu_scan6_default/geo/geopack_index.isat_gpkx entries=1125
+I20261229 23:00:48.143018 526442 isat_focal_from_geo.cpp:212] Focal-from-geo: using stable-only pairs (166)
+I20261229 23:00:48.143025 526442 isat_focal_from_geo.cpp:250] Focal-from-geo: capped 166 → 166 (max 5000 same-cam pairs / camera, max 5000 cross-cam)
+I20261229 23:00:48.143028 526442 isat_focal_from_geo.cpp:265] Focal-from-geo selection: kept=166 F_ok=1125 rejected=959 top_score=3842.56 top_F_inl=1537 top_H_inl=500 top_par=3.65927deg top_disp=86.5597px [stable]
+I20261229 23:00:48.143039 526442 isat_focal_from_geo.cpp:287] Focal-from-geo geopack: 166 pairs across 1 blocks (threads=24)
+I20261229 23:00:48.157703 526442 isat_focal_from_geo.cpp:537] Loaded 166 F constraints from /tmp/insightat-third-batch/5090/runs/dtu_scan6_default/geo
+I20261229 23:00:48.157717 526442 isat_focal_from_geo.cpp:556] Camera 0 1600x1200: f∈[560, 2240] soft_prior=1120 (ignore fx=1617.88)
+I20261229 23:00:48.167783 526442 focal_from_view_graph.cpp:604] focal_from_view_graph cam=0 same_pairs=66 cross_pairs=0 constraints=66 rank=1 median=769.368 final=770.336 ok=1
+I20261229 23:00:48.167797 526442 isat_focal_from_geo.cpp:582] Update camera 0 fx: 1617.88 → 770.336 (joint_ceres, same_pairs=66, cross_pairs=0)
+I20261229 23:00:48.167948 526442 isat_focal_from_geo.cpp:615] Wrote /tmp/insightat-third-batch/5090/runs/dtu_scan6_default/images_all.json (updated 1 cameras)
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+W20261229 23:02:50.232975 528309 bundle_adjustment_analytic.cpp:1728] global_bundle_analytic: cuda-ba failed; falling back to Ceres: initial free calibration parameter is outside its bounds

@@ -1,0 +1,21 @@
+{
+  "best_strategy": {
+    "id": "01_wide_baseline",
+    "init_max_forward_motion": 0.8,
+    "init_min_angle_deg": 3.0,
+    "init_min_inliers": 110,
+    "init_min_median_angle_deg": 30.0,
+    "name": "wide_baseline",
+    "resection_min_inliers": 30
+  },
+  "log": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/seed_eval_all/strategy_01_wide_baseline/run.log",
+  "metrics": {
+    "points_per_image": 214.10204081632654,
+    "registered_images": 49,
+    "remaining_expandable_images": 0,
+    "runtime_sec": 17.938213594,
+    "score": 4946.291841704934,
+    "triangulated_points": 10491
+  },
+  "output_dir": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default/seed_eval_all/strategy_01_wide_baseline"
+}

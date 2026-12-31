@@ -1,0 +1,35 @@
+{
+  "variant": "focal_initial_90pct",
+  "exit_code": 0,
+  "registered_images": 32,
+  "camera_parameters": {
+    "1": {
+      "model": "FULL_OPENCV",
+      "params": [
+        4395.5845559368345,
+        4394.975476479919,
+        2738.0161952578246,
+        1820.3589177923948,
+        0.029459456862833255,
+        -0.20120257092481997,
+        -0.00044199345751451874,
+        0.00029911026041761467,
+        0.3,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "holdout_summary_m": {
+    "evaluated": 22,
+    "missing": 0,
+    "rmse_3d": 0.2290323005842822,
+    "mean_3d": 0.20789371035529153,
+    "median_3d": 0.22043538684094943,
+    "max_3d": 0.5142687478246001
+  },
+  "command": [
+    "/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_sfm -i /tmp/insightat-second-batch/aerial-pilot/input/images -w /tmp/insightat-third-batch/5090/drone-diagnostics/focal_initial_90pct --refine on --random-seed 42 --image-max-dim 3200 --camera /tmp/insightat-third-batch/5090/drone-diagnostics/focal_initial_90pct/camera.json"
+  ]
+}

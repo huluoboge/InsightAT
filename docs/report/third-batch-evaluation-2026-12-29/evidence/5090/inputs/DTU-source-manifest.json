@@ -1,0 +1,1214 @@
+{
+  "source_url": "https://roboimagedata2.compute.dtu.dk/data/MVS/SampleSet.zip",
+  "tls_verification": "default CA validation enabled",
+  "archive_bytes": 6905656531,
+  "archive_etag": "\"19b9bf4d3-5652d3a88539d\"",
+  "download_method": "bounded HTTPS byte ranges; extracted only scan1/scan6 rectified light-3 images and calibration members",
+  "sample_policy": "all 49 official acquisition viewpoints for scan1 and scan6, one diffuse-light image per viewpoint",
+  "camera_mapping": {
+    "scan1/rect_###_3_r5000.png": "DTU scan1, calibrated camera view ###",
+    "scan6/rect_###_3_r5000.png": "DTU scan6, calibrated camera view ###"
+  },
+  "members": [
+    {
+      "archive_member": "SampleSet/ReadMe.txt",
+      "bytes": 3648,
+      "sha256": "2d437c34541be6110f2bbfafb399681e823d8ed775f461575e9ba941a3e08ea3",
+      "crc32": "eab38388",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/ReadMe.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/Calib_Results_left.m",
+      "bytes": 26959,
+      "sha256": "f09ad4bbbe88f48dcf69618c85921472d24caa27bc39e8918b0ee6f16f32551a",
+      "crc32": "b63dfeae",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/Calib_Results_left.m"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/Calib_Results_right.m",
+      "bytes": 26994,
+      "sha256": "f7a7fad3b491831f2e57739509b4f1eb7a7aa0840f32c62fa78f83776ae6a640",
+      "crc32": "28bebd4e",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/Calib_Results_right.m"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_001.txt",
+      "bytes": 139,
+      "sha256": "892234b937d511d0e10ab80f7832f2e3316a032aa0221db264c795169273ba20",
+      "crc32": "1d2e855c",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_001.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_002.txt",
+      "bytes": 142,
+      "sha256": "ad57a8e6042f616d7c225d944fe5b01ecbfedfcb8fea3148e776139c0a79045a",
+      "crc32": "496ae13d",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_002.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_003.txt",
+      "bytes": 144,
+      "sha256": "2ae1bd34ae18b7595cf0c3125aa5d669f69775a885b69ee9e8426cabcba491cb",
+      "crc32": "5cfd1414",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_003.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_004.txt",
+      "bytes": 144,
+      "sha256": "b34fbd8b584ee6085ed59ad2656e46dc3abe9fdc0d09b310228a87bd141ff34d",
+      "crc32": "519721e7",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_004.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_005.txt",
+      "bytes": 147,
+      "sha256": "54d049c6e0b234ec949e1902d89eec33587f8ad4a53fd7df648ae3707d493642",
+      "crc32": "76a14f6a",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_005.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_006.txt",
+      "bytes": 146,
+      "sha256": "d51df3a6d0055c8a01cad8f2f50811594e64360b561ece2f25b54d2bfe1c88b0",
+      "crc32": "5e51a3e9",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_006.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_007.txt",
+      "bytes": 146,
+      "sha256": "eba9bcfb252b997348c9cae16a39dad829a29969bc939e681b55cfc0a36dbe46",
+      "crc32": "cf31e638",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_007.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_008.txt",
+      "bytes": 145,
+      "sha256": "a04b1d0ea0d80980585b562dad17c283cc6e9564996b9fca352bbe6cdf9e3893",
+      "crc32": "cc2c4437",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_008.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_009.txt",
+      "bytes": 144,
+      "sha256": "db1e23ced12f7bf5ca24e46b402dcaace98481a4ff2158d53747bcdac91184c2",
+      "crc32": "77daf6ef",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_009.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_010.txt",
+      "bytes": 145,
+      "sha256": "ecc3a331d36a3bc4d8b1c739fb24184a590f017498d2268ab0d52e42a56f6a23",
+      "crc32": "88552adb",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_010.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_011.txt",
+      "bytes": 144,
+      "sha256": "a64e9a8a2f4e3408740366f7047c6c9b8b6acd86444ec18af75a07e96fd760d1",
+      "crc32": "7df3c829",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_011.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_012.txt",
+      "bytes": 144,
+      "sha256": "67858dd75353b8ddaa837d11cfb193d14afb68af7f184274bd55fe3ea5631591",
+      "crc32": "a3e79c81",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_012.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_013.txt",
+      "bytes": 145,
+      "sha256": "8f8975bb6e790a4b81a2d9adc62b9c2c074228558e7baae2b3fb4948ff7eb93b",
+      "crc32": "e7882328",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_013.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_014.txt",
+      "bytes": 145,
+      "sha256": "52df3cbc7fb79d2f4e010158f495a144778e899d7a35618ec43177c162ecdb27",
+      "crc32": "88cd0002",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_014.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_015.txt",
+      "bytes": 145,
+      "sha256": "267e5f2517fefc205492668df0d7585d9d1d3ceafa68f75712988a40a6479148",
+      "crc32": "e8dc79a1",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_015.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_016.txt",
+      "bytes": 144,
+      "sha256": "622056133b5268797c11f7a2f9b26ada9de9afc02e992f50ea32aa0a691ec0e8",
+      "crc32": "2756080f",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_016.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_017.txt",
+      "bytes": 146,
+      "sha256": "10be00b1e1321d0e7308dfb63e3355db51899bfc1b5a5283d881bc1243e86783",
+      "crc32": "cf711456",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_017.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_018.txt",
+      "bytes": 146,
+      "sha256": "f8add6c54af0fc99d08e6c3f234767ae1eaa06f936a9bdb5d40838dd1cc60cfa",
+      "crc32": "e2fcd85d",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_018.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_019.txt",
+      "bytes": 146,
+      "sha256": "570333481a91c7776e8da0e3e2228c542a512eb1ee202d5d931aa93d368fd966",
+      "crc32": "b7019094",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_019.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_020.txt",
+      "bytes": 144,
+      "sha256": "bf2344171ffa41969c9761ddbe1c1c097e12070b749673afe4022d959083bcd1",
+      "crc32": "260d5af5",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_020.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_021.txt",
+      "bytes": 145,
+      "sha256": "a2e29b287e903d097c8e8673cfa9af29610e92cfb7d148163f59f01f6535fbe4",
+      "crc32": "7b625871",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_021.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_022.txt",
+      "bytes": 146,
+      "sha256": "0472bff960feb6e256949e9376de19875b6f1311d4ece06d0eb97f292513e5c6",
+      "crc32": "4bfc7de2",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_022.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_023.txt",
+      "bytes": 145,
+      "sha256": "7b6e4f73b727ef3c83947f09f2a9d74d6eb0d7071ec375eeb380e2eb39882014",
+      "crc32": "515c504e",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_023.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_024.txt",
+      "bytes": 144,
+      "sha256": "cb030dcd9eff73a611c7bd986ca1be5d050905d789ee9f36e2a473b53ddaacd3",
+      "crc32": "6925708f",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_024.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_025.txt",
+      "bytes": 145,
+      "sha256": "a6773cd522ad09d663bb9612477342cda3a930c223ec10493935ef4cf00f549a",
+      "crc32": "4fe374a6",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_025.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_026.txt",
+      "bytes": 146,
+      "sha256": "cffb3b8bdda10f8509d457ae23e2841a81d93ba75d878552e8aeb37feea21d10",
+      "crc32": "0e1cd33b",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_026.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_027.txt",
+      "bytes": 144,
+      "sha256": "52a871abf5aaf2956603339d87b6baeb6576eaf14ee910582a699e09e5069660",
+      "crc32": "bc658343",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_027.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_028.txt",
+      "bytes": 146,
+      "sha256": "e0b30d843e30842e7525adbef54fdecc916b68ba7b07997b1cd480bc1583eae1",
+      "crc32": "954dd0c8",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_028.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_029.txt",
+      "bytes": 146,
+      "sha256": "fd40437296bca421aeb75a9a82f09c772d96d41725077994a639f09f7a98c037",
+      "crc32": "56cbe420",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_029.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_030.txt",
+      "bytes": 147,
+      "sha256": "998e13d9b6daea39e071690834b38c4295152095dde92ef32b79d125bca5a9ae",
+      "crc32": "45af0fba",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_030.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_031.txt",
+      "bytes": 147,
+      "sha256": "9c716db26fdb3efd45dde164ec138c6e3c06b5e5723f9aaf4b2effb9b6432eb3",
+      "crc32": "be7e9523",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_031.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_032.txt",
+      "bytes": 147,
+      "sha256": "65f67822f110120233daa92539efe761b3c3e9ac11020dc03aac527a3a2563f6",
+      "crc32": "a1d720d9",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_032.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_033.txt",
+      "bytes": 145,
+      "sha256": "21b3210c9c20c8630bc8266f31a1b963457da99f9e465bebe54d4ab83cec64d8",
+      "crc32": "c7b5b141",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_033.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_034.txt",
+      "bytes": 144,
+      "sha256": "0691a51e3064fc67fe03bbfce187dca504bb868fd3916086fd02a62fbc31dfd3",
+      "crc32": "0086959c",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_034.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_035.txt",
+      "bytes": 144,
+      "sha256": "ff44bd66caf7d030df84339d918b491968b0793860eee0b13bea4eed72221ed4",
+      "crc32": "8b21d414",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_035.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_036.txt",
+      "bytes": 146,
+      "sha256": "daab32a8b8a9ff58fc9958ebc8fc59be0314e6da7b52799e03f5d1b6c678ece9",
+      "crc32": "7854fed9",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_036.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_037.txt",
+      "bytes": 146,
+      "sha256": "fb110d34849d380b071c8e970e4274895643eeb4693254017a502a1baa43329a",
+      "crc32": "cfe535b6",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_037.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_038.txt",
+      "bytes": 144,
+      "sha256": "e234e914afa7c250f4370d6035165e5af4287fdbfc6db5a739dbf0696f8c0e0b",
+      "crc32": "efea3c9c",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_038.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_039.txt",
+      "bytes": 146,
+      "sha256": "5e5a9ebcf83d96ef6f1deab22d26f2fefd74879980057d2cd8d46217c9a3b8d4",
+      "crc32": "ff5700f2",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_039.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_040.txt",
+      "bytes": 145,
+      "sha256": "2296c1c806b01721f19fde0fa3057f59e4d1e1ece0cd739641e4528281e6d14b",
+      "crc32": "d9cdf754",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_040.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_041.txt",
+      "bytes": 146,
+      "sha256": "2d012ab992a1c84a28d292b9b0077fbad0707ff7b64a206e845dfd14acbbe30f",
+      "crc32": "023e4acf",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_041.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_042.txt",
+      "bytes": 147,
+      "sha256": "f6338e4136557be009565161eba2236c33dec5940be052d7410a10542680a66a",
+      "crc32": "d36ed33a",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_042.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_043.txt",
+      "bytes": 147,
+      "sha256": "259147e0fd812dacc824b693312309617f93ec43f75db2431d7bcd3f74a70c23",
+      "crc32": "c80ebfff",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_043.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_044.txt",
+      "bytes": 146,
+      "sha256": "5440f8c5b5081fb61e04b3dafb5ae9a345a3b61f08aa3156c02500a00e61cfeb",
+      "crc32": "7f4d1344",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_044.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_045.txt",
+      "bytes": 146,
+      "sha256": "4716b2adc88789e93e574a5e001edf933a55d3e774a7276604e906ceee061b27",
+      "crc32": "d8513bf4",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_045.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_046.txt",
+      "bytes": 147,
+      "sha256": "c8bf3ba303628fec3a3b3a36cb7830e7aa7e9897d19fde70eb857de225167fda",
+      "crc32": "22269a35",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_046.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_047.txt",
+      "bytes": 147,
+      "sha256": "a56286759d372597b23c91083de74d84ca349b56c191aa1a5fc64609028c15de",
+      "crc32": "1e7faf40",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_047.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_048.txt",
+      "bytes": 146,
+      "sha256": "d61d7d07f188c28e9dc512830878e94f91bac1b7564440e78485d69e6621d302",
+      "crc32": "e925d449",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_048.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Calibration/cal18/pos_049.txt",
+      "bytes": 146,
+      "sha256": "5c9a1c167a539895b57c2a6894e875e519544a8870635efefa270f7bc06d7c94",
+      "crc32": "99169220",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Calibration/cal18/pos_049.txt"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_001_3_r5000.png",
+      "bytes": 2646101,
+      "sha256": "51a6a44a15b7ec0c0a85f9383fe0cd7634bcebe1751ad6af1542daaf3808d8cc",
+      "crc32": "83414b96",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_001_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_002_3_r5000.png",
+      "bytes": 2962334,
+      "sha256": "d2a04b6d16d3c1638aabbc519e34135684152541cdca8f316a7377a78a956e66",
+      "crc32": "dcc1a2b9",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_002_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_003_3_r5000.png",
+      "bytes": 3031675,
+      "sha256": "2809df3c735bceb23644779c800e2b994739ffda3b2c5e2080da04d5617efbab",
+      "crc32": "0bdb45b5",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_003_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_004_3_r5000.png",
+      "bytes": 3074175,
+      "sha256": "5d66db3f23e918d94c5910183a9aab59aca65c40d7e2c703b3dc6d0abc280544",
+      "crc32": "4fe41c33",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_004_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_005_3_r5000.png",
+      "bytes": 2718948,
+      "sha256": "93100baccffb5acf2c44775339960347127173e1f7d454ba3e65dcb49e9638a0",
+      "crc32": "c6ff03e5",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_005_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_006_3_r5000.png",
+      "bytes": 2633312,
+      "sha256": "c633a621a52acc875da559387333b4c03507ab713de821efdf6e8d001ffb403d",
+      "crc32": "d8486533",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_006_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_007_3_r5000.png",
+      "bytes": 2971701,
+      "sha256": "96dcf1b78cc2199b8277d7e0568975a8e9bccf7792fbe53c4cf677c76098f014",
+      "crc32": "bc085753",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_007_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_008_3_r5000.png",
+      "bytes": 3134037,
+      "sha256": "b409f600de45d3a724812629455d509046d86d13c0a10d14ed1c570c1445f4a9",
+      "crc32": "30e473f3",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_008_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_009_3_r5000.png",
+      "bytes": 3004258,
+      "sha256": "59b5484f0d3c649119b4096d3517df09a6003a5aa5b4f53b6d0e9885aa53b8c0",
+      "crc32": "6fbe1bed",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_009_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_010_3_r5000.png",
+      "bytes": 2891125,
+      "sha256": "da518e0581f3093237571f35a88fb571eae15a0ee4676714bb1389332347a482",
+      "crc32": "961e35d8",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_010_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_011_3_r5000.png",
+      "bytes": 2823715,
+      "sha256": "0b076cc8099fb41d9e833007eadc47008ae29ef7d2e8edef6eaecbdef6ddcea3",
+      "crc32": "7d6c3bd9",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_011_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_012_3_r5000.png",
+      "bytes": 2456499,
+      "sha256": "6a8cfc2fea0024f791c99d273db2d860668a1c18f65d04198db2b6611d66d4e5",
+      "crc32": "c439db3e",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_012_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_013_3_r5000.png",
+      "bytes": 2673580,
+      "sha256": "449706daa857d4c6b23772ca3e000f26c0506b33c10dee95c6ec49bb58dcf94e",
+      "crc32": "595cb500",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_013_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_014_3_r5000.png",
+      "bytes": 2756830,
+      "sha256": "6099a89482e0decc2d2cdced3c0fa990a824b08a1723f1b861d2affe3f5cc4ef",
+      "crc32": "24d7cb15",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_014_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_015_3_r5000.png",
+      "bytes": 2783554,
+      "sha256": "6bd96ae8fdfd5476dd37c155f81f9615be9dcb36cafac3b98613a6d45c74cd1e",
+      "crc32": "ba6dc56c",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_015_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_016_3_r5000.png",
+      "bytes": 2890546,
+      "sha256": "eb19e0c2bd1b31cc2b9876965cc08b1d503aa5439a70160b5f4f6dd63e4282cc",
+      "crc32": "57d745f3",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_016_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_017_3_r5000.png",
+      "bytes": 3038542,
+      "sha256": "4b3a4ebc0d638f8aae6d748822318c5e36f01946de4fa11d69278514842c9d20",
+      "crc32": "e87263a0",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_017_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_018_3_r5000.png",
+      "bytes": 2958242,
+      "sha256": "8633a647cc839a28258b6079433ab7a671a5998bd4f2d5fa52f0fa2be1f4628f",
+      "crc32": "d3fe60b8",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_018_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_019_3_r5000.png",
+      "bytes": 2722966,
+      "sha256": "4ba4336df0c6a1b06f844d1363b3aa97f430507088428077540505365014fc9d",
+      "crc32": "460283c8",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_019_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_020_3_r5000.png",
+      "bytes": 2523246,
+      "sha256": "4ccbc3235ebe19cc577428c723e264bf7405115837c316d59b19d236bbfd6ca3",
+      "crc32": "fa4484f7",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_020_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_021_3_r5000.png",
+      "bytes": 2783761,
+      "sha256": "bde4e517ff908f6971a11753d134dcb45ebf02c1e9bcde9cb67726dfd36f361e",
+      "crc32": "772fcd0b",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_021_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_022_3_r5000.png",
+      "bytes": 2914698,
+      "sha256": "5dd0df829a7bf0e1217b3e294f91121bb78e2d4e7ece0cf474cdd26a7ba2972d",
+      "crc32": "8ad60771",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_022_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_023_3_r5000.png",
+      "bytes": 2899926,
+      "sha256": "5d7b907336c474488a356bb16f8f2ba698fac7a899aa6b0d1c22fef263a8b11e",
+      "crc32": "2aef8414",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_023_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_024_3_r5000.png",
+      "bytes": 2806555,
+      "sha256": "448e4fedf2994d15d40d24deb879fe74814ac7d01b1b3af9751e5523e32fb623",
+      "crc32": "2e67def0",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_024_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_025_3_r5000.png",
+      "bytes": 2728820,
+      "sha256": "b12dd34309df958e05400e6f27a7365fe76a69f71feff83636afc950d522c73c",
+      "crc32": "46ad9157",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_025_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_026_3_r5000.png",
+      "bytes": 2734501,
+      "sha256": "2f80f1a1d94338461ecf6064e022001a4b8a4e578e5dcb776b3703bb57213587",
+      "crc32": "c8a724f9",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_026_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_027_3_r5000.png",
+      "bytes": 2720731,
+      "sha256": "685a6bfd9dd49909b7e7c1e85529f77d0a8cec453349c9cd33095e3c83f5cc72",
+      "crc32": "5ec720f1",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_027_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_028_3_r5000.png",
+      "bytes": 2587925,
+      "sha256": "46bb9855fb2efd7f65755a265bef0c7292531fe11d1df52250dcf519e6b6c006",
+      "crc32": "70c9d128",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_028_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_029_3_r5000.png",
+      "bytes": 2447914,
+      "sha256": "23efe167ca368ef82671a3e788f4f72bda2f78d668d6493569be8e170f5c8787",
+      "crc32": "740a41d3",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_029_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_030_3_r5000.png",
+      "bytes": 2603527,
+      "sha256": "2bf667c414ab724279aace4d1a4b1a76ff9b0759529e869b4fb4c1bf0ff5da6e",
+      "crc32": "77b0bcf3",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_030_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_031_3_r5000.png",
+      "bytes": 2680747,
+      "sha256": "2dcfd6669f3190118a54b250c00fd4ff2a77a77e8e07fffc5e94501a7dc830f4",
+      "crc32": "0101a9ff",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_031_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_032_3_r5000.png",
+      "bytes": 2674167,
+      "sha256": "7d32315b3d993e06d3239c29deb5de052c7f31f52927fcb897d7846c8e748401",
+      "crc32": "467156f3",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_032_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_033_3_r5000.png",
+      "bytes": 2658670,
+      "sha256": "0ef14ea7ad43d178f2fc011adb8ffae7b05c4f94f685c91ff69500c76bdaa3da",
+      "crc32": "3798b671",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_033_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_034_3_r5000.png",
+      "bytes": 2706958,
+      "sha256": "1b81bd968f96b463ce2012de7d562446d97a133e260017e9e3772ab16cf11dcf",
+      "crc32": "c91c1ef8",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_034_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_035_3_r5000.png",
+      "bytes": 2773969,
+      "sha256": "7a74a456d232b1bb61a19d11378b70fd92f86c0e8e892cee2f1273c8104c4178",
+      "crc32": "023ec80c",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_035_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_036_3_r5000.png",
+      "bytes": 2833640,
+      "sha256": "cd8259ec76ca70f6cdca81e1909b3375b22034dc729f1a03c0bd29cd1bda7bf7",
+      "crc32": "651a0613",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_036_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_037_3_r5000.png",
+      "bytes": 2792486,
+      "sha256": "2b6ac7e2f1e77e95cc5f68fb25cf5ce085fb9f6b832c5f2d2786f4e33a6461c2",
+      "crc32": "d683f133",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_037_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_038_3_r5000.png",
+      "bytes": 2685385,
+      "sha256": "60eb9f5e09a0d22f28cb7f0e0ba71d8d9a5ec690f548c0f9337e134dc2246153",
+      "crc32": "0823a983",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_038_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_039_3_r5000.png",
+      "bytes": 2501645,
+      "sha256": "2416e04a3a7e1dbc588f622b69c6505dc289d8da9b257cc60024c6aa373f9130",
+      "crc32": "49507b19",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_039_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_040_3_r5000.png",
+      "bytes": 2629491,
+      "sha256": "d13bb9984595275bf73b1f1c5ef974e6ea7b0d311426078042b61cc80b122686",
+      "crc32": "54793e2b",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_040_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_041_3_r5000.png",
+      "bytes": 2673604,
+      "sha256": "fb064ab31a8f0e96038c62f3e3743da4b284de47d12cd044f4e6b24a2e79809b",
+      "crc32": "1a934f40",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_041_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_042_3_r5000.png",
+      "bytes": 2694482,
+      "sha256": "16056daab4cc7b7df6d7b022df9225890d7b051dc1e2d3727a0857c172b649e4",
+      "crc32": "4c6ce535",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_042_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_043_3_r5000.png",
+      "bytes": 2655232,
+      "sha256": "80e270ad3d431d6d06aa34bd7617139d27b7f845e85895508b8fc6bd5f267d76",
+      "crc32": "d1c7fe99",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_043_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_044_3_r5000.png",
+      "bytes": 2627377,
+      "sha256": "aea869c6f2aefe0638bea265cb40305628962d131efad21923a34c3d50743198",
+      "crc32": "9dc27611",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_044_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_045_3_r5000.png",
+      "bytes": 2599819,
+      "sha256": "7934822f64a9611ff6edfb9e61710e47057db9c378e39015ac67237e6b432077",
+      "crc32": "bd71008b",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_045_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_046_3_r5000.png",
+      "bytes": 2619848,
+      "sha256": "bcae40fdc13553f32e2bb7924c079c6e9bc6df57f4c57bda82d3d960d81ce26a",
+      "crc32": "7774bddb",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_046_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_047_3_r5000.png",
+      "bytes": 2628854,
+      "sha256": "d2b40ea667a57be3f4e7e615393c31cd233f9173145e409e1701fc68772c468c",
+      "crc32": "fdfa4561",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_047_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_048_3_r5000.png",
+      "bytes": 2603221,
+      "sha256": "f7ed0d92ec9c8129c979d3d0dbe8b2d8c6c96817fa57f907f4b1b3d8feebd427",
+      "crc32": "5d1be0b2",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_048_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan1/rect_049_3_r5000.png",
+      "bytes": 2511949,
+      "sha256": "867336b877648f320e6ef9b73c98466cce62c572ef79ca984d3c530f67c5774d",
+      "crc32": "49e0499d",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1/rect_049_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_001_3_r5000.png",
+      "bytes": 2733419,
+      "sha256": "f82db58056ea450848dfb871658943b4d2dca416ff7a6acb047eabd9a44919ef",
+      "crc32": "ab2a5b12",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_001_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_002_3_r5000.png",
+      "bytes": 2964463,
+      "sha256": "17047847c82f2ec6bfa986f8987531591469dc764e9ee251e418be04ed122cac",
+      "crc32": "e4c5db95",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_002_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_003_3_r5000.png",
+      "bytes": 3050232,
+      "sha256": "95801ec4c1c8e29913550dcbb9710a7beee33db90f30dca923aedb8110b3c906",
+      "crc32": "0d64a3a4",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_003_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_004_3_r5000.png",
+      "bytes": 3071218,
+      "sha256": "806128d37487a2f4d3cafdc049c33e05f9ed43bf048e8ee9ebe124200582c3a2",
+      "crc32": "342312cf",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_004_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_005_3_r5000.png",
+      "bytes": 2772414,
+      "sha256": "23961c677ee20e8a361f8be26ced28ef3408aea8cb9553a327ac4f8146e25065",
+      "crc32": "1fbcc634",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_005_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_006_3_r5000.png",
+      "bytes": 2581861,
+      "sha256": "4c9f79704d1cebb424585d78e3b89af73bba7eed96172e9d816fe8f34bf657f4",
+      "crc32": "e7af2c96",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_006_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_007_3_r5000.png",
+      "bytes": 2991216,
+      "sha256": "980b07ab5abdaa162b8cf04df6b7af26914c95cc729dec4f11705182b82a0963",
+      "crc32": "85365e5f",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_007_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_008_3_r5000.png",
+      "bytes": 3190170,
+      "sha256": "41170735f93fd3e43251ce897155e0a3a149835f998970d8c71ca0665995b04c",
+      "crc32": "433600e5",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_008_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_009_3_r5000.png",
+      "bytes": 3052479,
+      "sha256": "f48b6a6fe91f2843bd1e80a5eaac20b0e849d3713a2979ecf2d47e968e76deaf",
+      "crc32": "5e748377",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_009_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_010_3_r5000.png",
+      "bytes": 2885163,
+      "sha256": "1fe7963754f1c6aa4d574fc4c9a1b1f5545352141750bbf52e0d1ad3a905eb19",
+      "crc32": "74cf7be3",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_010_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_011_3_r5000.png",
+      "bytes": 2792930,
+      "sha256": "523234cbfa646e6076d94ab93bd40ceca551eca0efa414d137e54fa0974e118e",
+      "crc32": "d86d9d23",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_011_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_012_3_r5000.png",
+      "bytes": 2427982,
+      "sha256": "2c2876bc392ffcff4614255cda4f4614a675a04e0eaad26fdd8a3d0ded9ace80",
+      "crc32": "6c27ed1f",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_012_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_013_3_r5000.png",
+      "bytes": 2645472,
+      "sha256": "580ebf6fa7b0dabbb9b57c7d5cdb5635301142a575e585d0822fc2f89bbe14d1",
+      "crc32": "eda607e1",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_013_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_014_3_r5000.png",
+      "bytes": 2773841,
+      "sha256": "cecc6046a1f7f89dc386cf3cb5d9e1a53ff5b632a30b759d33f2a8ecbbcda54a",
+      "crc32": "8ddd6b3e",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_014_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_015_3_r5000.png",
+      "bytes": 2883921,
+      "sha256": "9531bbee7d1371cb52d6d143af4cc656bc1c336a3b3c86584b5f3702d9db25ab",
+      "crc32": "fe2b868d",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_015_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_016_3_r5000.png",
+      "bytes": 3025397,
+      "sha256": "e07305b73ccc8b99dbfbcdae437a5e58def0ec3bf89c76bdd0dfa5ada4032948",
+      "crc32": "f1fb8697",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_016_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_017_3_r5000.png",
+      "bytes": 3170149,
+      "sha256": "00cf1fa727d08c4a7b3cefa26ca33afb03485907d8812bb132ac9c426f447f52",
+      "crc32": "08a53268",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_017_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_018_3_r5000.png",
+      "bytes": 3042539,
+      "sha256": "202d036c6c0c605fc7e9656abbcd3f12c4825127f0eef3229a5f55365c74da27",
+      "crc32": "b6115e57",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_018_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_019_3_r5000.png",
+      "bytes": 2758623,
+      "sha256": "45b85d3cc1b569d1c7ca56f6fa48b7b2dbb86c6aafc86f2bfa7692727ff1b114",
+      "crc32": "1599e7dc",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_019_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_020_3_r5000.png",
+      "bytes": 2585891,
+      "sha256": "3b81cedb82724753171730ce087b352c863ca0a24b3dbd7daa1231681e3608d0",
+      "crc32": "4c6b342b",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_020_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_021_3_r5000.png",
+      "bytes": 2905975,
+      "sha256": "76222ae13a4d77f7785b4cd024636c6341d525f5fd048f08b345ad0bb5212625",
+      "crc32": "87408b43",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_021_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_022_3_r5000.png",
+      "bytes": 3102716,
+      "sha256": "1f82adae2b209680cc524a0f0c23061c1fe2619b7ec3443a412edb6ddc4827b2",
+      "crc32": "92b7f0aa",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_022_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_023_3_r5000.png",
+      "bytes": 3128789,
+      "sha256": "8ab19a059b636cc24b15f815b8cd518353bef10f824e2d60cd3717448a0adbcd",
+      "crc32": "da6cbbec",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_023_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_024_3_r5000.png",
+      "bytes": 3044087,
+      "sha256": "5f8d9bbc5b61914875ccffc51cc12cd81fcab7f7c10073f4570f51b6daf055ed",
+      "crc32": "cd94e72b",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_024_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_025_3_r5000.png",
+      "bytes": 2959275,
+      "sha256": "6a8b78457092c2f24a667e88006b256399cea0c151ae34b264e6b827cead38ff",
+      "crc32": "05a6f741",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_025_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_026_3_r5000.png",
+      "bytes": 2876988,
+      "sha256": "be3acb51d3cf8975574245fc16f69903212de58a1d1445963f4547d9ce1115b9",
+      "crc32": "2d852429",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_026_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_027_3_r5000.png",
+      "bytes": 2794706,
+      "sha256": "9bdbb786f7ea41df6fcea228f8e089616716624613bed36df765703850f14734",
+      "crc32": "f8bf730b",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_027_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_028_3_r5000.png",
+      "bytes": 2622240,
+      "sha256": "2cf75b9c59962795fbc21c6a2e9c71811af4f679985a707d1ffbbeff1a0cd09f",
+      "crc32": "674e324b",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_028_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_029_3_r5000.png",
+      "bytes": 2529176,
+      "sha256": "270410457f0895a698845005dae63e03eee56a55c885cbf0c231ea136687c1e1",
+      "crc32": "8ba3091d",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_029_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_030_3_r5000.png",
+      "bytes": 2704501,
+      "sha256": "3c74ba741959b900675ad5c171e1077b981ac46392552a16c24c497dd93814c6",
+      "crc32": "52b7446d",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_030_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_031_3_r5000.png",
+      "bytes": 2820152,
+      "sha256": "40947f40078d874e1d45e816e7cc4a0338de025f6e014fff1b578a86f9933a53",
+      "crc32": "7f56a9ae",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_031_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_032_3_r5000.png",
+      "bytes": 2877973,
+      "sha256": "3ad928ae4250b0553157c8b89f8b6c45494aacd214966829c8ff6299c18faccb",
+      "crc32": "8a5e9e38",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_032_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_033_3_r5000.png",
+      "bytes": 2896055,
+      "sha256": "6c100360dc25ccef4f30ff4520d402e4aee4e5a9c664947644ce7ba1800e8b58",
+      "crc32": "771a63ef",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_033_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_034_3_r5000.png",
+      "bytes": 2947621,
+      "sha256": "a57e70f75f50f36280d5beacb4339639cd34793aeed85a7e778db17982e50f84",
+      "crc32": "ed712b42",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_034_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_035_3_r5000.png",
+      "bytes": 3009554,
+      "sha256": "8d2598b03d8e95594141d5a85ce28624f1224106247c74d972a33ab38c04671a",
+      "crc32": "5731760b",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_035_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_036_3_r5000.png",
+      "bytes": 3060083,
+      "sha256": "f4357f5650d433ba23665642bfbd5ce18cd08f1be0e0c2cb0f0e0bacdc2d968a",
+      "crc32": "461a222f",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_036_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_037_3_r5000.png",
+      "bytes": 3000260,
+      "sha256": "d863b8328d0a2137c851571838d10072f6cf5745c507ab43858673e6b7c7d1d9",
+      "crc32": "fea69866",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_037_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_038_3_r5000.png",
+      "bytes": 2859471,
+      "sha256": "1ccccd2367a569f032d49a33981811c6fba46dcfa2bd0263b77835a10939923b",
+      "crc32": "eb8629da",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_038_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_039_3_r5000.png",
+      "bytes": 2702346,
+      "sha256": "4ebc5dfa685994fe7488081f4368006394ed743a84d4df33137cf1e3146a6711",
+      "crc32": "1f958f2d",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_039_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_040_3_r5000.png",
+      "bytes": 2845566,
+      "sha256": "bd5de4f5b87993120c55a8caaa85f497d1127287d99b2daed497f956d224205d",
+      "crc32": "87b3b283",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_040_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_041_3_r5000.png",
+      "bytes": 2918724,
+      "sha256": "a167effd321269e2482928a57cba23e2de146b73504921d6eec657d37f0ecf96",
+      "crc32": "75343134",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_041_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_042_3_r5000.png",
+      "bytes": 2943955,
+      "sha256": "cd07fc64d3c25ad1ac2e47dc46dcee742eed78601cf8d25bb0c0561b7e6cac2d",
+      "crc32": "b8258533",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_042_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_043_3_r5000.png",
+      "bytes": 2903199,
+      "sha256": "3894af651580b9671fd124e1ea4dbbd388bc5231071bd7c3fa8d9fc37da613f1",
+      "crc32": "96f1c9a8",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_043_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_044_3_r5000.png",
+      "bytes": 2874574,
+      "sha256": "6f23b05e105c177bef5e6c9f2e479164f4c6f518526618249e24c691faca586c",
+      "crc32": "489b5788",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_044_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_045_3_r5000.png",
+      "bytes": 2846906,
+      "sha256": "bbdf31ff92e409cf96058f1a957f6d20b5992bc55f68f2ccfcd12678769b7909",
+      "crc32": "e54db211",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_045_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_046_3_r5000.png",
+      "bytes": 2844033,
+      "sha256": "c9b408eafb29eab1a0429e5a2263f09a954827c8adfc54c618339e302e43e5dc",
+      "crc32": "f32f1397",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_046_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_047_3_r5000.png",
+      "bytes": 2820137,
+      "sha256": "41f6844258604ca8b59177bcfdc2e08774c587a2b2f9445da5e903a7892bdd99",
+      "crc32": "45e7cd4d",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_047_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_048_3_r5000.png",
+      "bytes": 2763491,
+      "sha256": "3f4898397b857f049686973cdaa5657502165efabfde3987635094c2fbe76922",
+      "crc32": "736d9465",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_048_3_r5000.png"
+    },
+    {
+      "archive_member": "SampleSet/MVS Data/Rectified/scan6/rect_049_3_r5000.png",
+      "bytes": 2654066,
+      "sha256": "8f8c7c351b958bede212b428d5680b45a090b90048fc502776fe93c84ce414b1",
+      "crc32": "28f3e3f3",
+      "status": "reused-existing-verified-size-and-crc32",
+      "destination": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6/rect_049_3_r5000.png"
+    }
+  ]
+}

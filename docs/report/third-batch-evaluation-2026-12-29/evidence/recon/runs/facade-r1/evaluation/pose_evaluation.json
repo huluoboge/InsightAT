@@ -1,0 +1,61 @@
+{
+  "schema": "insightat_eth3d_pose_evaluation_v1",
+  "generated_at": "2026-12-29T15:04:50.192993+00:00",
+  "input": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/poses.json",
+  "alignment": {
+    "direction": "estimated_camera_center -> ground_truth_camera_center",
+    "transform": "C_gt ~= scale * R_align @ C_est + t",
+    "position_unit": "ground-truth unit (ETH3D metric when applicable)",
+    "rotation_unit": "degree"
+  },
+  "csv_outputs": {
+    "summary": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/facade-r1/evaluation/pose_evaluation.csv",
+    "ground_truth_poses": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/facade-r1/evaluation/ground_truth_poses.csv",
+    "estimated_poses": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/facade-r1/evaluation/estimated_poses.csv",
+    "comparison": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/facade-r1/evaluation/pose_comparison.csv"
+  },
+  "scenes": [
+    {
+      "scene": "facade",
+      "ground_truth_count": 76,
+      "estimated_count": 76,
+      "common_count": 76,
+      "valid_common_count": 76,
+      "estimated_coverage": 1.0,
+      "common_coverage": 1.0,
+      "scale_est_to_gt": 12.192325446551136,
+      "position_rmse_m": 0.46023772809831437,
+      "position_median_m": 0.09710034401715506,
+      "position_mean_m": 0.18023953204798085,
+      "position_max_m": 2.679857867728677,
+      "rotation_rmse_deg": 0.9709437746436079,
+      "rotation_median_deg": 0.5560586315232063,
+      "rotation_mean_deg": 0.6797609845428468,
+      "rotation_max_deg": 6.263108998034285,
+      "run_exit_code": 0,
+      "ok": true,
+      "error": ""
+    }
+  ],
+  "overall": {
+    "scene": "__TOTAL__",
+    "ground_truth_count": 76,
+    "estimated_count": 76,
+    "common_count": 76,
+    "valid_common_count": 76,
+    "estimated_coverage": 1.0,
+    "common_coverage": 1.0,
+    "scale_est_to_gt": null,
+    "position_rmse_m": 0.46023772809831437,
+    "position_median_m": 0.09710034401715506,
+    "position_mean_m": 0.18023953204798085,
+    "position_max_m": 2.679857867728677,
+    "rotation_rmse_deg": 0.9709437746436079,
+    "rotation_median_deg": 0.5560586315232063,
+    "rotation_mean_deg": 0.6797609845428468,
+    "rotation_max_deg": 6.263108998034285,
+    "run_exit_code": "",
+    "ok": true,
+    "error": ""
+  }
+}

@@ -1,0 +1,14 @@
+[
+  "python",
+  "/tmp/insightat-third-batch-evaluate.py",
+  "--kind",
+  "dtu",
+  "--audit",
+  "/tmp/insightat-third-batch/5090/inputs/dtu-input-audit.json",
+  "--model",
+  "/tmp/insightat-third-batch/5090/runs/dtu_scan6_known_intrinsics/incremental_sfm/colmap/sparse/0",
+  "--output",
+  "/tmp/insightat-third-batch/5090/runs/dtu_scan6_known_intrinsics/pose-evaluation.json",
+  "--scan",
+  "scan6"
+]

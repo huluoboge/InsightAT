@@ -1,0 +1,39 @@
+W1229 23:10:25.498481 3076786 isat_camera_estimator.cpp:270]   sensor DB miss: make='' model=''  (DB loaded=1)
+W1229 23:10:25.498520 3076786 isat_camera_estimator.cpp:290]   focal fallback (f35=35mm) → fx=6029.2px  [make= model=]
+[GPU cascade] 1/1 (100%) pairs=105 load=327ms gpu=177ms ETA=0s  
+========================
+input]: /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/work/match/pairs_matched.json
+match-dir]: /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/work/match
+output]: /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/work/geo
+image-list]: /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/work/images_all.json
+thresh]: 16
+thresh-h]: 2.25
+min-inliers]: 10
+min-points]: 50
+iterations]: 2000
+threads]: 20
+batch]: 10000
+cuda-device]: 0
+output-format]: geopack
+geopack-block-size]: 100000
+calibrated-pinhole]: false
+bearing-cuda]: false
+vis]: true
+vis-output]: 
+log-level]: 
+verbose]: false
+quiet]: false
+help]: false
+========================
+[cuda_geo] Initialised OK – 2000 iterations / async stream / pinned H2D
+I1229 23:10:28.948833 3077292 project_loader.h:135] project_loader: 15 images, 1 cameras from /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/work/images_all.json
+I1229 23:10:28.949117 3077292 geopack_index.cpp:156] GeoPack binary index loaded: /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/work/geo/geopack_index.isat_gpkx entries=99
+I1229 23:10:28.949138 3077292 isat_focal_from_geo.cpp:208] Focal-from-geo: only 4 stable pairs; falling back to non-stable quality filter
+I1229 23:10:28.949147 3077292 isat_focal_from_geo.cpp:250] Focal-from-geo: capped 45 → 45 (max 5000 same-cam pairs / camera, max 5000 cross-cam)
+I1229 23:10:28.949150 3077292 isat_focal_from_geo.cpp:265] Focal-from-geo selection: kept=45 F_ok=99 rejected=54 top_score=833.83 top_F_inl=348 top_H_inl=98 top_par=5.02818deg top_disp=881.313px [stable]
+I1229 23:10:28.949167 3077292 isat_focal_from_geo.cpp:287] Focal-from-geo geopack: 45 pairs across 1 blocks (threads=20)
+I1229 23:10:28.960992 3077292 isat_focal_from_geo.cpp:537] Loaded 45 F constraints from /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/work/geo
+I1229 23:10:28.961024 3077292 isat_focal_from_geo.cpp:556] Camera 0 6201x4135: f∈[2170.35, 8681.4] soft_prior=4340.7 (ignore fx=6029.2)
+I1229 23:10:28.977443 3077292 focal_from_view_graph.cpp:604] focal_from_view_graph cam=0 same_pairs=13 cross_pairs=0 constraints=13 rank=1 median=3051.82 final=3377.07 ok=1
+I1229 23:10:28.977464 3077292 isat_focal_from_geo.cpp:582] Update camera 0 fx: 6029.2 → 3377.07 (joint_ceres, same_pairs=13, cross_pairs=0)
+I1229 23:10:28.977808 3077292 isat_focal_from_geo.cpp:615] Wrote /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1/prj/meadow/work/images_all.json (updated 1 cameras)
