@@ -16,7 +16,7 @@
 | [fisheye-final-refinement.md](fisheye-final-refinement.md) | 鱼眼最终重新注册与高精度优化 |
 | [fisheye.md](fisheye.md) | 鱼眼完整支持的架构评估与落地计划。用户初值鱼眼已由 T13 验收；自标定和 CUDA 鱼眼 geo 仍后移或未做 |
 | [fisheye-tasks/README.md](fisheye-tasks/README.md) | 鱼眼计划拆成的可执行任务。T01–T07、T09–T13 已完成；T08 自标定后移 |
-| [runtime.md](runtime.md) | 计算后端、构建、打包、界面 |
+| [runtime.md](runtime.md) | 计算后端、构建、打包、界面与 Viewer 编辑协议 |
 | [release.md](release.md) | 版本对齐、预发布和 GitHub Release 步骤 |
 | [conventions.md](conventions.md) | 源码布局、依赖边界、命名与日志约定 |
 | [agent.md](agent.md) | Agent 发现、查询、事件和验收约定 |

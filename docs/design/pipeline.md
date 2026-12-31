@@ -146,6 +146,7 @@ Brown-only 项目继续走 CUDA `isat_geo_cuda` 和 `focal_from_geo`。全鱼眼
 | `isat_undistort` | Brown 去畸变与 COLMAP 导出；鱼眼需 `--full-frame-pinhole` |
 | `isat_export_pinhole_tiles` | 鱼眼/超广角重叠 PINHOLE 切片导出 |
 | `isat_ba_replay` | 重放 BA 快照 |
+| `isat_edit` | Viewer 旁路：深度辅助、控制点增删改、CSV / `project.iat` 导入、写入或删除影像观测、单点三角化 / BA、控制点 Sim3 对齐、全局 GCP BA |
 | `isat_retrieve` | 独立检索工具；默认流水线不调用 |
 | `isat_train_vlad` | 为独立 VLAD 检索训练码本 |
 
