@@ -68,12 +68,20 @@ struct BiasWalk {
   }
 };
 
+struct GainPrior {
+  template <typename T> bool operator()(const T* gain, T* out) const {
+    out[0] = gain[0] / T(.01);
+    return true;
+  }
+};
+
 struct Inertial {
   Motion motion;
   template <typename T>
   bool operator()(const T* a, const T* b, const T* gravity, const T* bias, const T* clock,
-                  T* out) const {
-    T local[10];
+                  const T* gain, T* out) const {
+    T local[11];
+    local[10] = gain[0];
     local[9] = clock[0];
     std::copy_n(gravity, 3, local);
     std::copy_n(bias, 6, local + 3);
@@ -129,6 +137,18 @@ void joint(const Json& input, std::vector<std::array<double, 9>>& states, double
   for (auto& point : points)
     order->AddElementToGroup(point.data(), 0);
   order->AddElementToGroup(g, 2);
+  double gain = 0.;
+  const bool fit_gain = input.value("estimate_accel_gain", false);
+  problem.AddParameterBlock(&gain, 1);
+  order->AddElementToGroup(&gain, 2);
+  if (fit_gain) {
+    problem.SetParameterLowerBound(&gain, 0, -.03);
+    problem.SetParameterUpperBound(&gain, 0, .03);
+    problem.AddResidualBlock(new ceres::AutoDiffCostFunction<GainPrior, 1, 1>(new GainPrior),
+                             nullptr, &gain);
+  } else {
+    problem.SetParameterBlockConstant(&gain);
+  }
   double clock = 0.;
   const bool fit_clock = input.contains("clock");
   problem.AddParameterBlock(&clock, 1);
@@ -167,8 +187,8 @@ void joint(const Json& input, std::vector<std::array<double, 9>>& states, double
     motion.gyro_noise = noise[0];
     motion.accel_noise = noise[1];
     problem.AddResidualBlock(
-        new ceres::AutoDiffCostFunction<Inertial, 9, 9, 9, 3, 6, 1>(new Inertial{motion}),
-        new ceres::HuberLoss(5.), states[i - 1].data(), x, g, biases[i - 1].data(), &clock);
+        new ceres::AutoDiffCostFunction<Inertial, 9, 9, 9, 3, 6, 1, 1>(new Inertial{motion}),
+        new ceres::HuberLoss(5.), states[i - 1].data(), x, g, biases[i - 1].data(), &clock, &gain);
     problem.AddResidualBlock(new ceres::AutoDiffCostFunction<BiasWalk, 6, 6, 6>(
                                  new BiasWalk{std::sqrt(dt), noise[2], noise[3]}),
                              nullptr, biases[i - 1].data(), bias);
@@ -186,6 +206,7 @@ void joint(const Json& input, std::vector<std::array<double, 9>>& states, double
                                nullptr, delta);
   }
   std::vector<bool> observed(n, false);
+  const bool weighted = model.value("weighted", false);
   auto* loss = new ceres::CauchyLoss(1.5);
   for (size_t i = 0; i < pixels; ++i) {
     const auto row = read_record<5>();
@@ -195,10 +216,18 @@ void joint(const Json& input, std::vector<std::array<double, 9>>& states, double
       return static_cast<size_t>(row[j]);
     };
     const size_t frame = index(0, n), slot = index(1, cameras.size()), point = index(2, count);
+    ceres::LossFunction* pixel_loss = loss;
+    if (weighted && slot == 1) {
+      const double weight = read_record<1>()[0];
+      if (!(weight > 0 && weight <= 1))
+        throw std::runtime_error("invalid stereo information");
+      pixel_loss = new ceres::ScaledLoss(new ceres::CauchyLoss(1.5), weight, ceres::TAKE_OWNERSHIP);
+    }
     observed[frame] = true;
     auto* pixel = new Reprojection{&cameras[slot], &rotations[frame], row[3], row[4]};
-    problem.AddResidualBlock(new ceres::AutoDiffCostFunction<Reprojection, 2, 3, 9, 3>(pixel), loss,
-                             points[point].data(), states[frame].data(), corrections[slot].data());
+    problem.AddResidualBlock(new ceres::AutoDiffCostFunction<Reprojection, 2, 3, 9, 3>(pixel),
+                             pixel_loss, points[point].data(), states[frame].data(),
+                             corrections[slot].data());
   }
   // The PnP measurements share the monocular map's unknown scale.
   double scale = g[9];
@@ -243,8 +272,12 @@ void joint(const Json& input, std::vector<std::array<double, 9>>& states, double
       {"final_cost", summary.final_cost},
       {"iterations", summary.iterations.size()},
       {"localized_priors", std::count(observed.begin(), observed.end(), false)}};
+  auto& stats = result["adjustment"];
+  if (fit_gain) {
+    stats["accel_gain"] = 1. + gain;
+    stats["gain_at_boundary"] = std::abs(gain) >= .029999;
+  }
   if (fit_clock) {
-    auto& stats = result["adjustment"];
     stats["ba_clock_ns"] = std::llround(clock * 1e9);
     const auto bounds = input.at("clock").at("bounds").get<std::array<double, 2>>();
     stats["clock_at_boundary"] = std::min(clock * 1e9 - bounds[0], bounds[1] - clock * 1e9) < 1.;

@@ -51,7 +51,50 @@ def colmap(work, rows, cam):
     return np.array(list(points.values())), ids, np.array(pixels)
 
 
-def model_data(work, rows, video_calibration, slot_id, origin, max_stereo_range_m=None):
+def stereo_information(cameras, obs, point_count):
+    """Estimate paired disparity SNR and epipolar consistency in the IMU frame."""
+    import cv2
+
+    left, right = [np.flatnonzero(obs[:, 1] == slot) for slot in range(2)]
+    keys = obs[:, 0].astype(np.int64)*point_count + obs[:, 2].astype(np.int64)
+    _, il, ir = np.intersect1d(keys[left], keys[right], return_indices=True)
+    if not len(ir):
+        raise ValueError("no paired stereo measurements")
+
+    def bearings(cam, rows):
+        x, y, u, v, *d = cam["k"]
+        k = np.array([[x, 0., u], [0., y, v], [0., 0., 1.]])
+        uv = np.ascontiguousarray(obs[rows, 3:])[:, None]
+        if cam["fish"]:
+            xy = cv2.fisheye.undistortPoints(uv, k, np.array(d[:4]))
+        else:
+            xy = cv2.undistortPoints(uv, k, np.array(d))
+        rays = np.column_stack((xy[:, 0], np.ones(len(rows)))) @ cam["rotation"]
+        return rays/np.linalg.norm(rays, axis=1)[:, None], .6/min(x, y)
+
+    a, sa = bearings(cameras[0], left[il])
+    b, sb = bearings(cameras[1], right[ir])
+    baseline = np.subtract(cameras[1]["center"], cameras[0]["center"])
+    if np.linalg.norm(baseline) < 1e-8:
+        raise ValueError("degenerate stereo baseline")
+    normal = np.cross(a, baseline)
+    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
+    sigma = np.hypot(sa, sb)
+    # Signed in-plane parallax excludes negative depths. Combine independent
+    # pixel variances and apply Cauchy attenuation across the epipolar plane.
+    disparity = np.maximum(0., -(np.cross(a, b)*normal).sum(axis=1))/sigma
+    error = (normal*b).sum(axis=1)/sigma
+    info = disparity**2/(1+disparity**2)/(1+error**2)
+    weights = np.ones(len(right))
+    weights[ir] = np.maximum(1e-6, info)
+    stats = dict(pairs=len(ir), unpaired=len(right)-len(ir),
+                 weight_quantiles=np.quantile(weights, [.1, .5, .9]).tolist(),
+                 mean_weight=float(weights.mean()))
+    return right, weights, stats
+
+
+def model_data(work, rows, video_calibration, slot_id, origin, max_stereo_range_m=None,
+               adaptive_stereo=False):
     cameras, cam, reference_center = mounts(work, video_calibration, slot_id)
     mono = video_calibration is not None
     path = work / ("model.npz" if mono else "rig/model.npz")
@@ -109,5 +152,12 @@ def model_data(work, rows, video_calibration, slot_id, origin, max_stereo_range_
     if keep.sum() < 6 or len(np.unique(obs[:, 0])) < 3:
         raise ValueError("insufficient multi-view tracks")
     header = dict(cameras=cameras, points=int(keep.sum()), observations=len(obs))
-    payload = (xyz[keep]-origin).astype(np.float64).tobytes() + obs.astype(np.float64).tobytes()
+    payload = (xyz[keep]-origin).astype(np.float64).tobytes()
+    if adaptive_stereo:
+        right, weights, stats = stereo_information(cameras, obs, int(keep.sum()))
+        header.update(weighted=True, stereo=stats)
+        # Interleave one additional double only on secondary records.
+        ends = 5*(right+1)
+        obs = np.insert(obs.ravel(), ends, weights)
+    payload += obs.astype(np.float64).tobytes()
     return header, payload, ids[keep], rejected
