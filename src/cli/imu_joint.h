@@ -11,9 +11,12 @@ struct Reprojection {
   const Mount* camera;
   const Quat* orientation;
   double u, v;
-  template <typename T> bool operator()(const T* point, const T* pose, T* out) const {
+  template <typename T>
+  bool operator()(const T* point, const T* pose, const T* correction, T* out) const {
     const V<T> body = corrected(*orientation, pose).conjugate() * (V<T>(point) - V<T>(pose + 3));
-    const V<T> p = camera->rotation.cast<T>() * (body - camera->center.cast<T>());
+    const V<T> nominal = camera->rotation.cast<T>() * (body - camera->center.cast<T>());
+    V<T> p;
+    ceres::AngleAxisRotatePoint(correction, nominal.data(), p.data());
     const auto& k = camera->k;
     T x, y;
     if (camera->fish) {
@@ -33,6 +36,26 @@ struct Reprojection {
     out[0] = (k[0] * x + k[2] - u) / T(.6);
     out[1] = (k[1] * y + k[3] - v) / T(.6);
     return true;
+  }
+};
+
+// A single small rotation in the secondary camera frame. Never change the baseline.
+struct MountPrior {
+  template <typename T> bool operator()(const T* delta, T* out) const {
+    for (int i = 0; i < 3; ++i)
+      out[i] = delta[i] / T(.001);
+    return true;
+  }
+};
+
+// Non-keyframes can span several seconds in a stationary video. Only use the
+// visual localization at frames that have no reprojection factors of their own.
+struct Localized {
+  Visual visual;
+  template <typename T> bool operator()(const T* x, const T* scale, T* out) const {
+    T g[10];
+    g[9] = scale[0];
+    return visual(x, g, out);
   }
 };
 
@@ -132,6 +155,19 @@ void joint(const Json& input, std::vector<std::array<double, 9>>& states, double
                                  new BiasWalk{std::sqrt(dt), noise[2], noise[3]}),
                              nullptr, biases[i - 1].data(), bias);
   }
+  std::vector<std::array<double, 3>> corrections(cameras.size());
+  const bool refine = input.value("refine_stereo", false);
+  for (size_t i = 0; i < cameras.size(); ++i) {
+    double* delta = corrections[i].data();
+    problem.AddParameterBlock(delta, 3);
+    order->AddElementToGroup(delta, 2);
+    if (i == 0 || !refine)
+      problem.SetParameterBlockConstant(delta);
+    else
+      problem.AddResidualBlock(new ceres::AutoDiffCostFunction<MountPrior, 3, 3>(new MountPrior),
+                               nullptr, delta);
+  }
+  std::vector<bool> observed(n, false);
   auto* loss = new ceres::CauchyLoss(1.5);
   for (size_t i = 0; i < pixels; ++i) {
     const auto row = read_record<5>();
@@ -141,9 +177,28 @@ void joint(const Json& input, std::vector<std::array<double, 9>>& states, double
       return static_cast<size_t>(row[j]);
     };
     const size_t frame = index(0, n), slot = index(1, cameras.size()), point = index(2, count);
+    observed[frame] = true;
     auto* pixel = new Reprojection{&cameras[slot], &rotations[frame], row[3], row[4]};
-    problem.AddResidualBlock(new ceres::AutoDiffCostFunction<Reprojection, 2, 3, 9>(pixel), loss,
-                             points[point].data(), states[frame].data());
+    problem.AddResidualBlock(new ceres::AutoDiffCostFunction<Reprojection, 2, 3, 9, 3>(pixel), loss,
+                             points[point].data(), states[frame].data(), corrections[slot].data());
+  }
+  // The PnP measurements share the monocular map's unknown scale.
+  double scale = g[9];
+  if (std::find(observed.begin(), observed.end(), false) != observed.end()) {
+    problem.AddParameterBlock(&scale, 1);
+    order->AddElementToGroup(&scale, 2);
+    if (cameras.size() > 1)
+      problem.SetParameterBlockConstant(&scale);
+    else
+      problem.SetParameterLowerBound(&scale, 0, 0.);
+  }
+  for (size_t i = 0; i < n; ++i) {
+    if (observed[i])
+      continue;
+    auto* prior =
+        new Localized{{rotations[i], vec(input.at("centers").at(i)), vec(input.at("lever"))}};
+    problem.AddResidualBlock(new ceres::AutoDiffCostFunction<Localized, 6, 9, 1>(prior),
+                             new ceres::HuberLoss(3.), states[i].data(), &scale);
   }
   ceres::Solver::Options options;
   options.linear_solver_type = ceres::SPARSE_SCHUR;
@@ -157,13 +212,19 @@ void joint(const Json& input, std::vector<std::array<double, 9>>& states, double
   if (!summary.IsSolutionUsable() || summary.termination_type != ceres::CONVERGENCE ||
       std::abs(Vec(g).norm() - 9.81) > .15)
     throw std::runtime_error("unstable visual-inertial adjustment");
+  if (refine && (corrections.size() != 2 || Vec(corrections[1].data()).norm() > .005))
+    throw std::runtime_error("excessive stereo mount rotation");
   result["states"] = states;
   result["biases"] = biases;
   result["xyz"] = points;
   result["gravity"] = {g[0], g[1], g[2]};
-  result["adjustment"] = {{"pixels", pixels},
-                          {"points", count},
-                          {"initial_cost", summary.initial_cost},
-                          {"final_cost", summary.final_cost},
-                          {"iterations", summary.iterations.size()}};
+  result["adjustment"] = {
+      {"pixels", pixels},
+      {"points", count},
+      {"initial_cost", summary.initial_cost},
+      {"final_cost", summary.final_cost},
+      {"iterations", summary.iterations.size()},
+      {"localized_priors", std::count(observed.begin(), observed.end(), false)}};
+  if (refine)
+    result["adjustment"]["secondary_rotation_rad"] = corrections[1];
 }
