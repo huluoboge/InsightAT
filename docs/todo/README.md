@@ -12,3 +12,4 @@
 
 - [ ] 2026-12-29 [针孔默认使用 track 拆分和直接匹配](2026-12-29-pinhole-track-split-direct-match.md)：代码在 [PR #27](https://github.com/huluoboge/InsightAT/pull/27)，尚未合并。
 - [ ] 2026-12-29 [在 `feature/pinhole` 上评测针孔，稳定后合并到 `main`](2026-12-29-pinhole-evaluation.md)：第三批双机评测已完成并归档；ISPRS 多相机/UAV+地面、静态鱼眼、ETH3D 原图畸变对照、Yverdon 重复和完整退化矩阵仍未覆盖。
+- [ ] 2026-12-31 [SfM 版本评测记录](2026-12-31-sfm-evaluation-records.md)：每次版本升级按同一数据集清单和指标口径重跑，追加新行并保留旧版本行。
