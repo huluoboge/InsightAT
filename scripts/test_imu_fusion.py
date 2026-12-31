@@ -1,0 +1,86 @@
+"""Synthetic metric recovery and input rejection for the native trajectory solver."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+try:
+    import cv2
+    import numpy as np
+except ImportError:
+    sys.exit(77)
+
+from imu_fusion import solve
+from imu_input import read_samples
+
+BINARY = Path(sys.argv.pop(1))
+
+
+class Fusion(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
+        self.csv = self.work / "data.csv"
+        self.cal = self.work / "rigs.json"
+        self.cal.write_text((Path(__file__).parents[1]/"benchmarks/rig/rigs.json").read_text())
+
+    def test_interpolation(self):
+        origin = 1700000000000000001
+        t = np.array([origin+5, origin+15])
+        self.csv.write_text("".join(f"{origin+i},{i},0,0,0,0,0\n" for i in [0, 10, 20]))
+        samples, = read_samples(self.csv, t, 1)
+        np.testing.assert_allclose(samples[:, 1], [7, 12])
+        for stamps in ([0, 10, 10, 20], [10, 20], [0, 20, 10], [0, 1, 2, 19, 20]):
+            self.csv.write_text("".join(f"{origin+i},0,0,0,0,0,0\n" for i in stamps))
+            with self.assertRaises(ValueError):
+                read_samples(self.csv, t, 0)
+
+    def test_motion(self):
+        doc = json.loads(self.cal.read_text())
+        rig = doc["rigs"][0]
+        cam = rig["slots"][0]
+        cam.update(q_body_to_sensor_xyzw=[0, 1, 0, 0], center_in_body_m=[.15, 0, 0])
+        self.cal.write_text(json.dumps(doc))
+        frames, poses, lines = [], [], []
+        for i in range(801):
+            t = i*.005
+            q = cv2.Rodrigues(np.array([0., 0., .6*t]))[0]
+            a = q.T @ np.array([-4*np.sin(2*t), -np.cos(t), 9.81])
+            lines.append(f"{i*5000000},0,0,.61,{a[0]},{a[1]},{a[2]}\n")
+            if i % 10:
+                continue
+            p = np.array([np.sin(2*t), np.cos(t), 0.])
+            poses.append(dict(session_id="s", rig_id=rig["id"], group_id=f"k{i}",
+                              R=q.T.ravel().tolist(), C=p.tolist()))
+            frames.append(dict(status="solved", timestamp=t, frame=i//10,
+                               R=(np.diag([-1, 1, -1]) @ q.T).ravel().tolist(),
+                               C=((p+q @ cam["center_in_body_m"])/3).tolist()))
+        self.csv.write_text("".join(lines))
+        folder = self.work / "video"
+        folder.mkdir()
+        path = folder / "poses.json"
+        path.write_text(json.dumps(dict(frames=frames)))
+        fused = solve(self.work, self.csv, BINARY, self.cal)
+        self.assertAlmostEqual(fused["summary"]["scale"], 3., places=2)
+        self.assertAlmostEqual(fused["summary"]["gyro_bias_rad_s"][2], .01, places=4)
+        np.testing.assert_allclose(fused["poses"][-1]["C"], np.array(frames[-1]["C"])*3, atol=.001)
+        folder = self.work / "rig"
+        folder.mkdir()
+        (folder/"calibration.json").write_text(self.cal.read_text())
+        (folder/"body_poses.json").write_text(json.dumps(dict(scale_status="metric", poses=poses)))
+        (folder/"captures.csv").write_text("session_id,rig_id,group_id,timestamp_ns,status\n" +
+            "".join(f"s,{rig['id']},k{i},{i*5000000},imported\n" for i in range(0, 801, 10)))
+        result = solve(self.work, self.csv, BINARY)
+        self.assertEqual(result["summary"]["scale"], 1.)
+        np.testing.assert_allclose(result["poses"][-1]["C"], poses[-1]["C"], atol=.001)
+        for frame in frames:
+            frame["C"] = [0., 0., 0.]
+        path.write_text(json.dumps(dict(frames=frames)))
+        with self.assertRaisesRegex(ValueError, "scale"):
+            solve(self.work, self.csv, BINARY, self.cal)
+
+
+if __name__ == "__main__":
+    unittest.main()

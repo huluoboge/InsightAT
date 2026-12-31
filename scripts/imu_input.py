@@ -23,11 +23,12 @@ def read_samples(path, times, offset_ns):
         raise ValueError("IMU requires finite samples in strictly increasing time order")
     if ts[0] > times[0] or ts[-1] < times[-1]:
         raise ValueError("IMU does not cover visual trajectory")
+    nominal = np.median(np.diff(ts))
     begin = ts.searchsorted(times[0], side="right") - 1
     end = ts.searchsorted(times[-1]) + 1
     ts, data = ts[begin:end], data[begin:end]
     delta = np.diff(ts)
-    if delta.max() > min(50000000, 3 * np.median(delta)):
+    if delta.max() > min(50000000, 3 * nominal):
         raise ValueError("IMU sample gap")
     # Insert interpolated endpoints before converting relative times to seconds.
     knots = np.union1d(times, ts[1:-1])

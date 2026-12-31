@@ -2,6 +2,7 @@
 
 | 报告 | 内容 |
 |---|---|
+| [视频与 Rig 的 IMU 融合](../journal/2026-12-31-imu.md) | TUM-VI 全序列和视频端到端对照，[原始统计](imu/) |
 | [全景静图公开实验](panorama-public-experiments/README.md) | TartanAir 与 Bath 上的默认 SIFT、方案 B、EDM、SCCM、SIFT+LightGlue 和 PanoVGGT。回退现在不能用 |
 | [SfM 版本评测总表与当前报告](sfm-evaluation/README.md) | 按算法提交追加的逐场景评测总表，以及 `eeec17b930fcf77c8f612eb298bd76bba2030621` 的结果和精度参照说明 |
 | [2026-12-31 当前版本评测报告](sfm-evaluation/2026-12-31-results.md) | ETH3D 官方 DSLR 与激光扫描、DTU、7-Scenes 已完成结果、参照边界及未覆盖项 |

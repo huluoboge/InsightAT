@@ -1,0 +1,35 @@
+# 单目视频与同步 Rig 的离线 IMU 融合
+
+已有视觉项目上运行独立的轨迹优化。使用 Python 3.9+、NumPy、OpenCV 和原生 Ceres 辅助程序。惯性阶段只用 CPU。视觉阶段沿用项目已有构建和 GPU 要求。
+
+```bash
+cmake --build build -j4
+build/isat catalog
+# 单目。完成 video_sfm 或统一地图，需有 video/poses.json。
+python3 scripts/imu_fusion.py -w mono --imu imu.csv --video-calibration rigs.json --slot cam0
+# 同步双目。也可以用 --captures 代替 --videos。
+build/isat_sfm --rig rigs.json --videos videos.csv -w stereo
+build/isat_sfm -w stereo --steps rig_sfm
+python3 scripts/imu_fusion.py -w stereo --imu imu.csv
+```
+
+## 数据与坐标
+
+- 输入一套 [Rig 标定](rig.md)，一台 IMU。单目也使用同一格式提供外参，默认参考槽。以实际视频对应的槽位为准。标定须与视觉项目一致。脚本不会根据相机型号猜测安装方向。旧标定缺少 imus 时仅接受 body_frame 为 imu0，按 IMU 与主体重合处理。转换器 benchmarks/rig/tumvi.py 输出显式单位安装。
+- CSV 每行依次为整数纳秒、三轴角速度 rad/s、三轴比力 m/s²，逗号分隔，注释或表头以 # 开始。静止加速度模长应约为 9.81。按 IMU 本地坐标输入，需预先校正单位、轴向和传感器内参。例子可直接用 TUM-VI 的 mav0/imu0/data.csv。
+- 时间按 t_visual_ns = t_imu_ns + offset_ns 关联，默认零，CLI 参数为 --offset-ns。若单目视频首帧 PTS 为 0，IMU 时钟对应首帧为 1000000000 ns，传 --offset-ns -1000000000。单目沿用帧记录的双精度秒，绝对纪元可能有亚微秒舍入。Rig 使用 captures.csv 中实际时间，不把组编号当时间。输入须已同步，不估读出或时钟漂移。
+- 只处理单次连续采集、单张地图和已解视觉帧。Rig 读取 rig/body_poses.json，要求米制，组内时间相同。多地图、异步设备、只有无序照片、关键帧地图缺少逐帧轨迹时不适用。若旧 --videos 项目图片索引为空，用新版本重新导入空工作区。
+
+## 求解与拒绝条件
+
+保持世界到相机或主体的 R、世界坐标中心 C。内部 Q 从 IMU 指向世界。IMU 位置为尺度乘视觉中心加 Q 旋转后的杆臂，杆臂在 IMU 坐标内由视觉中心指向 IMU。尺度只作用于视觉坐标。双目保持尺度 1。
+
+线性插值帧端点，以中点角速度及比力预积分。在相邻视觉旋转与角速度积分差上取中位数初始化陀螺偏置。约 0.25 s 窗的割线速度差消去初速，迭代降权估计重力与单目尺度。Ceres 用 Huber 损失联合拟合整段姿态、位置、速度、重力、常量双偏置和单目尺度。视觉标准差取 3 mrad、5 mm，角速度与加速度噪声密度权重分别取 0.003 和 0.04，位置速度残差去相关。陀螺偏置修正对旋转用一阶近似，加速度偏置对速度与位移用积分雅可比。固定经验权重尚未覆盖不同等级惯导。
+
+时间须严格递增，IMU 须覆盖已解帧，样本间隔不能超过中位周期三倍或 50 ms。视觉至少十帧且能形成五个初始化窗口，间隔最多 0.5 s。单目加速度变化不足、明显陀螺不符、重力异常、偏置过大、求解未收敛或单目尺度触及初值 ±30% 边界都会失败。门限只能检测部分异常，低动态、低纹理、振动、时钟漂移仍需独立检查。
+
+## 输出
+
+成功后原子替换 work/imu/poses.json，失败保留上次成功文件，调用方须检查退出码。frame 为 camera 或 body，poses 保留对应视觉帧或组的身份，C 为米，R 行主序，timestamp_ns 在视觉时钟上，imu_velocity_m_s 为世界系 IMU 速度。summary 提供尺度、重力、偏置、已解数量及耗时。原始视觉模型、点云、位姿和 result.json 不变。输出为轨迹级松耦合结果，未更新地图点或像素观测，也不补未解帧。不能直接把新位姿与原单目点云混用。
+
+[计划](../todo/imu.md) · [公开数据实验与精度限制](../journal/2026-12-31-imu.md)
