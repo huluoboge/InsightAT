@@ -1,0 +1,17 @@
+{
+  "elapsed_s": 105.599594284,
+  "exit_code": 0,
+  "finished_at": "2026-12-29T23:08:36",
+  "pid": 3067652,
+  "run_id": "20261229_230651",
+  "steps": [
+    "create",
+    "extract",
+    "match",
+    "tracks",
+    "seed_eval",
+    "incremental_sfm",
+    "undistort"
+  ],
+  "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r2/prj/kicker/work"
+}

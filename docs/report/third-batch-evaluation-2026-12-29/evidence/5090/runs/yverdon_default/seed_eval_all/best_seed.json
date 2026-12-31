@@ -1,0 +1,21 @@
+{
+  "best_strategy": {
+    "id": "00_balanced",
+    "init_max_forward_motion": 0.95,
+    "init_min_angle_deg": 2.0,
+    "init_min_inliers": 100,
+    "init_min_median_angle_deg": 20.0,
+    "name": "balanced",
+    "resection_min_inliers": 30
+  },
+  "log": "/tmp/insightat-third-batch/5090/runs/yverdon_default/seed_eval_all/strategy_00_balanced/run.log",
+  "metrics": {
+    "points_per_image": 700.9375,
+    "registered_images": 32,
+    "remaining_expandable_images": 0,
+    "runtime_sec": 12.195353945,
+    "score": 3250.09099604834,
+    "triangulated_points": 22430
+  },
+  "output_dir": "/tmp/insightat-third-batch/5090/runs/yverdon_default/seed_eval_all/strategy_00_balanced"
+}

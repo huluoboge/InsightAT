@@ -40,6 +40,8 @@ int camera_model_num_params(int model_id) {
     return 5; // RADIAL_FISHEYE
   case 10:
     return 12; // THIN_PRISM_FISHEYE
+  case 17:
+    return 2; // EQUIRECTANGULAR
   default:
     return -1;
   }
@@ -131,6 +133,7 @@ ColmapSparseStats read_bin(const fs::path& dir) {
         return stats;
       }
       stats.image_names.push_back(std::move(name));
+      stats.image_ids.push_back(static_cast<int>(image_id));
     }
   }
 
@@ -205,6 +208,7 @@ ColmapSparseStats read_txt(const fs::path& dir) {
         return stats;
       }
       stats.image_names.push_back(name);
+      stats.image_ids.push_back(image_id);
       ++stats.registered_images;
       expect_image = false;
     }

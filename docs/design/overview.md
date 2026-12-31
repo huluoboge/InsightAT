@@ -25,7 +25,7 @@ InsightAT 是一套 C++17 + CUDA 的摄影测量稀疏重建系统。用户给�
  工作目录中的 JSON / IDC / 稀疏模型
 ```
 
-- 产品界面是 Electron：`sfm-gui/` 负责项目与任务工作流，`sfm-viewer/` 查看 COLMAP 稀疏成果。
+- 产品界面是 Electron：`sfm-gui/` 负责项目与任务工作流，`sfm-viewer/` 查看 COLMAP 稀疏成果，并编辑连接点与控制点。
 - 求解模块不依赖桌面 UI，也不依赖 `src/database/`。求解器读取的是任务快照导出的 JSON 清单和 IDC 产物。
 - Linux 发布一个集成 AppImage；Windows 发布一个集成 zip。两者都包含 GUI、Viewer 和 CLI。构建入口是 `./build.sh` 与 `.\build.ps1`。
 

@@ -1,0 +1,332 @@
+{
+  "$schema": "InsightAT Image List Format v2.0",
+  "cameras": [
+    {
+      "allow_refinement": false,
+      "camera_model": "brown",
+      "camera_name": " ",
+      "cx": 1224.0,
+      "cy": 1024.0,
+      "fx": 3640.0,
+      "fy": 3640.0,
+      "height": 2048,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0,
+      "parameter_source": "user",
+      "width": 2448
+    },
+    {
+      "allow_refinement": false,
+      "camera_model": "brown",
+      "camera_name": " ",
+      "cx": 1224.0,
+      "cy": 1024.0,
+      "fx": 3640.0,
+      "fy": 3640.0,
+      "height": 2048,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0,
+      "parameter_source": "user",
+      "width": 2448
+    }
+  ],
+  "images": [
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 1,
+      "image_index": 0,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_0100.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 2,
+      "image_index": 1,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_0400.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 3,
+      "image_index": 2,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_0700.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 4,
+      "image_index": 3,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_1100.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 5,
+      "image_index": 4,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_1400.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 6,
+      "image_index": 5,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_1700.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 7,
+      "image_index": 6,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_2100.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 8,
+      "image_index": 7,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_2400.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 9,
+      "image_index": 8,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_2700.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 10,
+      "image_index": 9,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_3000.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 11,
+      "image_index": 10,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_3400.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 12,
+      "image_index": 11,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_3700.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 13,
+      "image_index": 12,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_4000.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 14,
+      "image_index": 13,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_4300.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 15,
+      "image_index": 14,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_4600.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 16,
+      "image_index": 15,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_4900.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 17,
+      "image_index": 16,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_5200.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 18,
+      "image_index": 17,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_5500.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 19,
+      "image_index": 18,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_5800.jpg"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 20,
+      "image_index": 19,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_6300.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 21,
+      "image_index": 20,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_0100.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 22,
+      "image_index": 21,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_0400.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 23,
+      "image_index": 22,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_0700.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 24,
+      "image_index": 23,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_1100.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 25,
+      "image_index": 24,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_1400.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 26,
+      "image_index": 25,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_1700.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 27,
+      "image_index": 26,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_2100.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 28,
+      "image_index": 27,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_2400.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 29,
+      "image_index": 28,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_2700.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 30,
+      "image_index": 29,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_3000.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 31,
+      "image_index": 30,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_3400.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 32,
+      "image_index": 31,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_3700.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 33,
+      "image_index": 32,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_4000.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 34,
+      "image_index": 33,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_4300.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 35,
+      "image_index": 34,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_4600.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 36,
+      "image_index": 35,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_4900.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 37,
+      "image_index": 36,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_5200.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 38,
+      "image_index": 37,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_5500.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 39,
+      "image_index": 38,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_5800.jpg"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 40,
+      "image_index": 39,
+      "path": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_6300.jpg"
+    }
+  ],
+  "metadata": {
+    "coordinate_system": "Local",
+    "exported_at": 1798556079297927358,
+    "exported_from": "AT_0",
+    "format_version": "2.0",
+    "num_groups_exported": 2,
+    "task_id": 0,
+    "task_uuid": "64b7017e-52ee-4c28-8aec-78619825a8a9"
+  }
+}

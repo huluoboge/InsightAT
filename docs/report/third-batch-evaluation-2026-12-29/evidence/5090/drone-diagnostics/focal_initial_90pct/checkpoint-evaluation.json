@@ -1,0 +1,399 @@
+{
+  "protocol": "aerial_pilot_holdout_v1",
+  "source_frame": "SfM arbitrary frame; final 7-DoF Sim(3) fitted on 8 GCP only",
+  "holdout_policy": "22 hold-out coordinates used only after Sim(3) was fixed",
+  "intrinsics_limit": "No formal camera intrinsics/distortion calibration is supplied; classify the test as self-calibration / approximate-initial-value, not known-intrinsics.",
+  "registered_images": 32,
+  "camera_models": {
+    "1": {
+      "model": "FULL_OPENCV",
+      "model_id": 6,
+      "width": 5472,
+      "height": 3648,
+      "params": [
+        4395.5845559368345,
+        4394.975476479919,
+        2738.0161952578246,
+        1820.3589177923948,
+        0.029459456862833255,
+        -0.20120257092481997,
+        -0.00044199345751451874,
+        0.00029911026041761467,
+        0.3,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "sim3": {
+    "scale": 104.08185324753497,
+    "rotation": [
+      [
+        0.5409676136738111,
+        -0.8222256423776898,
+        0.17691532995378625
+      ],
+      [
+        -0.8301384881666868,
+        -0.5557704559019324,
+        -0.044601466465632573
+      ],
+      [
+        0.1349967830001485,
+        -0.1227362756610809,
+        -0.9832149689749725
+      ]
+    ],
+    "translation": [
+      2540543.7393294256,
+      1181198.5261576504,
+      449.6398997734314
+    ]
+  },
+  "control_ids": [
+    101,
+    200,
+    201,
+    303,
+    305,
+    400,
+    402,
+    405
+  ],
+  "control_errors": {
+    "101": {
+      "xyz_error_m": [
+        0.03983253752812743,
+        -0.043681879760697484,
+        -0.27175329928473957
+      ],
+      "error_3d_m": 0.2781089594700231,
+      "triangulated_reprojection_rmse_px": 1.575592671521336
+    },
+    "200": {
+      "xyz_error_m": [
+        -0.08012918150052428,
+        -0.051861594431102276,
+        0.15155495388989948
+      ],
+      "error_3d_m": 0.17910671331206338,
+      "triangulated_reprojection_rmse_px": 0.15218592552295584
+    },
+    "201": {
+      "xyz_error_m": [
+        0.01810653181746602,
+        -0.06871592067182064,
+        -0.13915161293999745
+      ],
+      "error_3d_m": 0.15624626597789695,
+      "triangulated_reprojection_rmse_px": 1.7758715891395953
+    },
+    "303": {
+      "xyz_error_m": [
+        0.05435391142964363,
+        -0.04810489737428725,
+        0.19134631097574584
+      ],
+      "error_3d_m": 0.20465053032699201,
+      "triangulated_reprojection_rmse_px": 1.8161756682959076
+    },
+    "305": {
+      "xyz_error_m": [
+        0.004749972373247147,
+        0.07565228920429945,
+        -0.06887901841457733
+      ],
+      "error_3d_m": 0.10242143465678098,
+      "triangulated_reprojection_rmse_px": 1.2372172934627328
+    },
+    "400": {
+      "xyz_error_m": [
+        -0.02994329622015357,
+        0.09142438159324229,
+        0.016108485006441242
+      ],
+      "error_3d_m": 0.09754230788451433,
+      "triangulated_reprojection_rmse_px": 1.2094266283349357
+    },
+    "402": {
+      "xyz_error_m": [
+        0.00842381315305829,
+        0.013289238093420863,
+        0.141589101123202
+      ],
+      "error_3d_m": 0.1424606543366188,
+      "triangulated_reprojection_rmse_px": 1.6328772417071478
+    },
+    "405": {
+      "xyz_error_m": [
+        -0.015394290909171104,
+        0.0319983852095902,
+        -0.02081492035614474
+      ],
+      "error_3d_m": 0.041159953329057086,
+      "triangulated_reprojection_rmse_px": 1.2913559277948683
+    }
+  },
+  "holdout_cp_ids": [
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    203,
+    204,
+    205,
+    206,
+    207,
+    208,
+    209,
+    210,
+    300,
+    301,
+    302,
+    304,
+    401,
+    403,
+    404
+  ],
+  "holdout_errors": {
+    "102": {
+      "xyz_error_m": [
+        0.12175712967291474,
+        -0.05374729726463556,
+        -0.149386417957885
+      ],
+      "error_3d_m": 0.20007466721133882,
+      "triangulated_reprojection_rmse_px": 1.7869787435717412,
+      "observation_count": 4
+    },
+    "103": {
+      "xyz_error_m": [
+        0.0472816894762218,
+        -0.04371184762567282,
+        -0.13587873676596018
+      ],
+      "error_3d_m": 0.15036394144770548,
+      "triangulated_reprojection_rmse_px": 1.5645920484734,
+      "observation_count": 8
+    },
+    "104": {
+      "xyz_error_m": [
+        0.07108928076922894,
+        -0.028992866165935993,
+        -0.2304074222773238
+      ],
+      "error_3d_m": 0.24286179685014922,
+      "triangulated_reprojection_rmse_px": 1.2605741955029597,
+      "observation_count": 7
+    },
+    "105": {
+      "xyz_error_m": [
+        0.05171222425997257,
+        -0.06103468989022076,
+        -0.2205100086275138
+      ],
+      "error_3d_m": 0.23457206017088933,
+      "triangulated_reprojection_rmse_px": 1.5309334940219526,
+      "observation_count": 8
+    },
+    "106": {
+      "xyz_error_m": [
+        0.02569127408787608,
+        -0.018078719964250922,
+        -0.22736823809731277
+      ],
+      "error_3d_m": 0.22952820605598886,
+      "triangulated_reprojection_rmse_px": 2.019695583195192,
+      "observation_count": 6
+    },
+    "107": {
+      "xyz_error_m": [
+        0.04642313625663519,
+        -0.035513878567144275,
+        -0.292414969579454
+      ],
+      "error_3d_m": 0.29819935879363824,
+      "triangulated_reprojection_rmse_px": 1.5753518884172886,
+      "observation_count": 5
+    },
+    "108": {
+      "xyz_error_m": [
+        0.06927896896377206,
+        -0.025093742180615664,
+        -0.2811694576296304
+      ],
+      "error_3d_m": 0.2906639560403922,
+      "triangulated_reprojection_rmse_px": 1.4486634747246032,
+      "observation_count": 5
+    },
+    "203": {
+      "xyz_error_m": [
+        -0.005294058006256819,
+        -0.07121632737107575,
+        -0.23182495273078985
+      ],
+      "error_3d_m": 0.2425749390250996,
+      "triangulated_reprojection_rmse_px": 1.4405310318981648,
+      "observation_count": 8
+    },
+    "204": {
+      "xyz_error_m": [
+        0.041087453719228506,
+        -0.01613225182518363,
+        -0.25947558923854785
+      ],
+      "error_3d_m": 0.2632033620848573,
+      "triangulated_reprojection_rmse_px": 1.5992062960791313,
+      "observation_count": 8
+    },
+    "205": {
+      "xyz_error_m": [
+        0.04057385819032788,
+        -0.010650615207850933,
+        -0.20719935858892313
+      ],
+      "error_3d_m": 0.2114030457973955,
+      "triangulated_reprojection_rmse_px": 1.7638903644759427,
+      "observation_count": 9
+    },
+    "206": {
+      "xyz_error_m": [
+        0.03027705056592822,
+        -0.014672633958980441,
+        -0.22698777976404472
+      ],
+      "error_3d_m": 0.22946772788450334,
+      "triangulated_reprojection_rmse_px": 1.5066298053838385,
+      "observation_count": 9
+    },
+    "207": {
+      "xyz_error_m": [
+        0.026149827055633068,
+        -0.07031713682226837,
+        0.004454489079137147
+      ],
+      "error_3d_m": 0.07515421251584825,
+      "triangulated_reprojection_rmse_px": 1.4414962005802092,
+      "observation_count": 7
+    },
+    "208": {
+      "xyz_error_m": [
+        -0.04261853825300932,
+        0.0018529945518821478,
+        0.19415018663050887
+      ],
+      "error_3d_m": 0.19878145879405842,
+      "triangulated_reprojection_rmse_px": 1.7385936032822673,
+      "observation_count": 8
+    },
+    "209": {
+      "xyz_error_m": [
+        -0.045639852061867714,
+        -0.06645691231824458,
+        0.5079102555550321
+      ],
+      "error_3d_m": 0.5142687478246001,
+      "triangulated_reprojection_rmse_px": 1.443995953393468,
+      "observation_count": 6
+    },
+    "210": {
+      "xyz_error_m": [
+        -0.05936565762385726,
+        -0.02994478726759553,
+        0.034933597790939075
+      ],
+      "error_3d_m": 0.07510877341718274,
+      "triangulated_reprojection_rmse_px": 1.5048778211442078,
+      "observation_count": 7
+    },
+    "300": {
+      "xyz_error_m": [
+        0.0058931815437972546,
+        -0.03712996677495539,
+        -0.14743053457738142
+      ],
+      "error_3d_m": 0.1521483701759237,
+      "triangulated_reprojection_rmse_px": 1.771333032670565,
+      "observation_count": 7
+    },
+    "301": {
+      "xyz_error_m": [
+        0.03334846021607518,
+        -0.02812725049443543,
+        -0.16844815851794692
+      ],
+      "error_3d_m": 0.17400587382972807,
+      "triangulated_reprojection_rmse_px": 1.422335074457021,
+      "observation_count": 7
+    },
+    "302": {
+      "xyz_error_m": [
+        0.025676495861262083,
+        -0.011873678537085652,
+        -0.09974508882152122
+      ],
+      "error_3d_m": 0.10367906937144361,
+      "triangulated_reprojection_rmse_px": 1.3357680977235615,
+      "observation_count": 8
+    },
+    "304": {
+      "xyz_error_m": [
+        0.006009451579302549,
+        0.0022280055563896894,
+        -0.0389857265680007
+      ],
+      "error_3d_m": 0.03950904191546792,
+      "triangulated_reprojection_rmse_px": 1.515650812044273,
+      "observation_count": 6
+    },
+    "401": {
+      "xyz_error_m": [
+        0.023981927428394556,
+        0.010221550706773996,
+        0.15751491450242838
+      ],
+      "error_3d_m": 0.15965763756469423,
+      "triangulated_reprojection_rmse_px": 1.759848322387848,
+      "observation_count": 7
+    },
+    "403": {
+      "xyz_error_m": [
+        0.004824225790798664,
+        -0.030424616765230894,
+        0.24660241597104005
+      ],
+      "error_3d_m": 0.24851897718795168,
+      "triangulated_reprojection_rmse_px": 1.5901752207011268,
+      "observation_count": 8
+    },
+    "404": {
+      "xyz_error_m": [
+        0.046701268292963505,
+        -0.04712701006792486,
+        0.23056000802790777
+      ],
+      "error_3d_m": 0.2399164038575573,
+      "triangulated_reprojection_rmse_px": 1.6185789710927803,
+      "observation_count": 7
+    }
+  },
+  "holdout_summary_m": {
+    "evaluated": 22,
+    "missing": 0,
+    "rmse_3d": 0.2290323005842822,
+    "mean_3d": 0.20789371035529153,
+    "median_3d": 0.22043538684094943,
+    "max_3d": 0.5142687478246001
+  },
+  "input_sha256": {
+    "MANIFEST.json": "c5acf968ee2905208ccafc378a896e096982f2a41c394c59d6ccd3611578a654",
+    "gcp_obs.csv": "6e2f6023b768c7883bd9656bc5f0ddb50ec443f57088f1d2271ffb59f8e2fd23",
+    "GCP_MN95.txt": "fa088d60d15ac951da6f5da235e1ca3d9453022a9d2abe05a1ed89c12a1f0f83",
+    "cameras.bin": "7baa1a827b5a6836b773974b034d8c5b6dfdfe509b158f7017730820e5fb1d6e",
+    "images.bin": "c208f03349b462a3920b58f44cb34e5a110d0545c3cc4e1820e3e297dab65f05"
+  }
+}

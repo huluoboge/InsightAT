@@ -1,0 +1,59 @@
+{
+  "steps": [
+    {
+      "elapsed_s": 0.025220141,
+      "step": "create-project"
+    },
+    {
+      "elapsed_s": 0.024598252,
+      "step": "add-group"
+    },
+    {
+      "elapsed_s": 0.023609429,
+      "step": "add-images"
+    },
+    {
+      "elapsed_s": 0.046373537,
+      "step": "camera-estimate"
+    },
+    {
+      "elapsed_s": 0.025025521,
+      "step": "create-at-task"
+    },
+    {
+      "elapsed_s": 0.023991381,
+      "step": "export-images"
+    },
+    {
+      "elapsed_s": 0.836769378,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.852626467,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.738980765,
+      "step": "match"
+    },
+    {
+      "elapsed_s": 0.298020255,
+      "step": "geo"
+    },
+    {
+      "elapsed_s": 0.119894114,
+      "step": "tracks"
+    },
+    {
+      "elapsed_s": 20.841733182,
+      "step": "seed-eval"
+    },
+    {
+      "elapsed_s": 8.170203374,
+      "step": "incremental-sfm"
+    }
+  ],
+  "timestamp": "2026-12-29T22:39:59",
+  "total_s": 32.031343163,
+  "work_dir": "/tmp/insightat-third-batch/5090/drone-diagnostics/all_intrinsics_fixed"
+}

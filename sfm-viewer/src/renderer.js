@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import { MeshLabTrackballControls } from './vendor/meshlab_trackball.js';
+import { createEditor } from './editor.js';
+import { residual } from './lib/camera_project.js';
 
 const canvas = document.getElementById('c');
 const pathLabel = document.getElementById('pathLabel');
@@ -13,6 +15,7 @@ const minObsVal = document.getElementById('minObsVal');
 const pointSizeInput = document.getElementById('pointSize');
 const frustumScaleInput = document.getElementById('frustumScale');
 const showPointsInput = document.getElementById('showPoints');
+const showGcpsInput = document.getElementById('showGcps');
 const showCamerasInput = document.getElementById('showCameras');
 const showAxesInput = document.getElementById('showAxes');
 const showTrackballInput = document.getElementById('showTrackball');
@@ -26,6 +29,7 @@ const imagePanel = document.getElementById('imagePanel');
 const obsImage = document.getElementById('obsImage');
 const crosshair = document.getElementById('crosshair');
 const hintEl = document.getElementById('hint');
+const gcpLabelsEl = document.getElementById('gcpLabels');
 const loadingEl = document.getElementById('loading');
 const loadingText = document.getElementById('loadingText');
 const loadingProgress = document.getElementById('loadingProgress');
@@ -40,11 +44,16 @@ let frustumBody = null;
 let frustumAxes = null;
 let trackballGizmo = null;
 let highlightGroup = null;
+let gcpGroup = null;
+const gcpSpriteCache = new Map();
+let hoverGcpId = null;
+const GCP_MARK_PX = 18;
 let visibleIndices = [];
 let pickIndex = -1;
 let sceneRadius = 1;
 let filteredOutCount = 0;
 let selectedTrackObservations = [];
+let editor = null;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -323,7 +332,8 @@ function disposeObject(obj) {
   if (!obj) return;
   scene.remove(obj);
   obj.traverse((child) => {
-    if (child.geometry) child.geometry.dispose();
+    // Three.js sprites share one geometry; disposing it hides every later marker.
+    if (child.geometry && !child.isSprite) child.geometry.dispose();
     if (child.material) {
       if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
       else child.material.dispose();
@@ -338,6 +348,8 @@ function clearSceneMeshes() {
   frustumBody = null;
   disposeObject(frustumAxes);
   frustumAxes = null;
+  disposeObject(gcpGroup);
+  gcpGroup = null;
   clearHighlight();
 }
 
@@ -363,6 +375,7 @@ function rebuildPoints() {
   let cursor = 0;
   for (let i = 0; i < n; i++) {
     if ((lens[i] || 0) < minObs) continue;
+    if (editor && editor.deletedSource(i)) continue;
     indexBuffer[cursor] = i;
     outPos[cursor * 3] = pos[i * 3];
     outPos[cursor * 3 + 1] = pos[i * 3 + 1];
@@ -473,6 +486,8 @@ function setPickMode(mode) {
       'MeshLab trackball: LMB rotate · Scroll ×0.9/×1.1 · RMB pan · Double-click point to center';
   } else if (mode === 'point') {
     hintEl.textContent = 'Click a 3D point (track) to inspect observations';
+  } else if (mode === 'gcp') {
+    hintEl.textContent = 'Click a control point marker to open the editor';
   } else {
     hintEl.textContent = 'Click near a camera frustum / center to select it';
   }
@@ -502,7 +517,7 @@ async function loadDirectory(dir) {
     const result = await window.sfmViewer.load(dir);
     if (!result.ok) {
       showError(result.error);
-      pathLabel.textContent = 'No model loaded';
+      pathLabel.textContent = sceneData ? sceneData.root : 'No model loaded';
       return;
     }
     if (!result.scene.points.observations || result.scene.points.count > 500000) {
@@ -517,6 +532,7 @@ async function loadDirectory(dir) {
     filteredOutCount = sceneData.filteredOut || 0;
     sceneRadius = sceneData.sceneRadius || 1;
     cameraById = new Map(sceneData.cameras.map((c) => [c.id, c]));
+    if (editor) editor.onSceneLoaded(sceneData, result.session, result.sessionPath);
 
     pathLabel.textContent = sceneData.root;
     statPoints.textContent = String(sceneData.summary.pointCount);
@@ -530,13 +546,15 @@ async function loadDirectory(dir) {
 
     clearSceneMeshes();
     rebuildPoints();
+    rebuildGcps();
     rebuildFrustums();
+    publishEditorState();
     ensureTrackballGizmo();
     scheduleResize();
     resetView();
   } catch (err) {
     showError(err && err.message ? err.message : String(err));
-    pathLabel.textContent = 'No model loaded';
+    pathLabel.textContent = sceneData ? sceneData.root : 'No model loaded';
   } finally {
     setLoading(false);
   }
@@ -678,18 +696,220 @@ function pickCamera(clientX, clientY) {
   selectCamera(best);
 }
 
+function normalizeTrackObs(obs) {
+  return (obs || []).map((o) => {
+    const imageId = Number(o.imageId != null ? o.imageId : o.image_id);
+    return { ...o, imageId, image_id: imageId, u: Number(o.u), v: Number(o.v) };
+  });
+}
+
+function observationResidualText(cam, xyz, obs) {
+  if (!cam || !xyz) return '';
+  const r = residual(cam, xyz, obs.u, obs.v);
+  if (!r) return '';
+  return `  Δ(${r.du.toFixed(2)}, ${r.dv.toFixed(2)}) ${r.err.toFixed(2)} px`;
+}
+
+function gcpDisplayXyz(gcp) {
+  if (!gcp) return null;
+  if (gcp.xyz_recon && gcp.xyz_recon.length === 3) return gcp.xyz_recon;
+  const session = editor && editor.getSession();
+  if (session && session.aligned && gcp.xyz && gcp.xyz.length === 3) return gcp.xyz;
+  return null;
+}
+
+function makeGcpTexture(kind, selected) {
+  const key = `${kind}:${selected ? 1 : 0}`;
+  if (gcpSpriteCache.has(key)) return gcpSpriteCache.get(key);
+  const canvasEl = document.createElement('canvas');
+  canvasEl.width = 64;
+  canvasEl.height = 64;
+  const ctx = canvasEl.getContext('2d');
+  ctx.clearRect(0, 0, 64, 64);
+  const color = kind === 'check' ? '#f5b041' : '#5dade2';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = selected ? 7 : 6;
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  if (kind === 'check') {
+    ctx.moveTo(32, 54);
+    ctx.lineTo(10, 14);
+    ctx.lineTo(54, 14);
+  } else {
+    ctx.moveTo(32, 10);
+    ctx.lineTo(10, 50);
+    ctx.lineTo(54, 50);
+  }
+  ctx.closePath();
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(32, 32, selected ? 6.4 : 5.6, 0, Math.PI * 2);
+  ctx.fill();
+  if (selected) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(32, 32, 12, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvasEl);
+  tex.needsUpdate = true;
+  gcpSpriteCache.set(key, tex);
+  return tex;
+}
+
+function worldSizeForPixels(worldPos, pixels) {
+  const dist = camera.position.distanceTo(worldPos);
+  const vFov = (camera.fov * Math.PI) / 180;
+  const worldHeight = 2 * Math.tan(vFov / 2) * Math.max(dist, 1e-6);
+  const viewH = Math.max(canvas.clientHeight, 1);
+  return worldHeight * (pixels / viewH);
+}
+
+function syncGcpSprites() {
+  if (!gcpGroup) return;
+  for (const sprite of gcpGroup.children) {
+    const scale = worldSizeForPixels(sprite.position, GCP_MARK_PX);
+    sprite.scale.set(scale, scale, 1);
+  }
+  syncGcpLabels();
+}
+
+function nearestGcpAt(clientX, clientY, maxPix) {
+  const session = editor && editor.getSession();
+  if (!session) return null;
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(rect.width, 1);
+  const h = Math.max(rect.height, 1);
+  let best = null;
+  let bestPix = maxPix;
+  const proj = new THREE.Vector3();
+  for (const gcp of session.control_points || []) {
+    const xyz = gcpDisplayXyz(gcp);
+    if (!xyz) continue;
+    proj.set(xyz[0], xyz[1], xyz[2]).project(camera);
+    if (proj.z < -1 || proj.z > 1) continue;
+    const sx = (proj.x * 0.5 + 0.5) * w;
+    const sy = (-proj.y * 0.5 + 0.5) * h;
+    const d = Math.hypot(sx - (clientX - rect.left), sy - (clientY - rect.top));
+    if (d < bestPix) {
+      bestPix = d;
+      best = { gcp, sx, sy };
+    }
+  }
+  return best;
+}
+
+function syncGcpLabels() {
+  if (!gcpLabelsEl) return;
+  const show = !showGcpsInput || showGcpsInput.checked;
+  gcpLabelsEl.innerHTML = '';
+  if (!show || !gcpGroup || !gcpGroup.visible) return;
+  const session = editor && editor.getSession();
+  const selection = editor && editor.getSelection();
+  if (!session) return;
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(rect.width, 1);
+  const h = Math.max(rect.height, 1);
+  const proj = new THREE.Vector3();
+  for (const gcp of session.control_points || []) {
+    const selected = selection && selection.kind === 'gcp' && Number(selection.id) === Number(gcp.id);
+    const hovered = hoverGcpId != null && Number(hoverGcpId) === Number(gcp.id);
+    if (!selected && !hovered) continue;
+    const xyz = gcpDisplayXyz(gcp);
+    if (!xyz) continue;
+    proj.set(xyz[0], xyz[1], xyz[2]).project(camera);
+    if (proj.z < -1 || proj.z > 1) continue;
+    const label = document.createElement('div');
+    label.className = 'gcp-label';
+    label.textContent = gcp.name || `GCP_${gcp.id}`;
+    label.style.left = `${(proj.x * 0.5 + 0.5) * w}px`;
+    label.style.top = `${(-proj.y * 0.5 + 0.5) * h}px`;
+    gcpLabelsEl.appendChild(label);
+  }
+}
+
+function rebuildGcps() {
+  if (gcpGroup) scene.remove(gcpGroup);
+  gcpGroup = new THREE.Group();
+  const session = editor && editor.getSession();
+  const selection = editor && editor.getSelection();
+  if (session) {
+    for (const gcp of session.control_points || []) {
+      const xyz = gcpDisplayXyz(gcp);
+      if (!xyz) continue;
+      const selected = selection && selection.kind === 'gcp' && Number(selection.id) === Number(gcp.id);
+      const material = new THREE.SpriteMaterial({
+        map: makeGcpTexture(gcp.type === 'check' ? 'check' : 'gcp', selected),
+        depthTest: false,
+        transparent: true
+      });
+      const sprite = new THREE.Sprite(material);
+      sprite.position.set(xyz[0], xyz[1], xyz[2]);
+      sprite.renderOrder = 10;
+      sprite.userData.gcpId = gcp.id;
+      gcpGroup.add(sprite);
+    }
+  }
+  gcpGroup.visible = !showGcpsInput || showGcpsInput.checked;
+  scene.add(gcpGroup);
+  syncGcpSprites();
+}
+
+async function publishEditorState() {
+  if (!editor) return;
+  const cameras = sceneData ? sceneData.cameras : [];
+  await window.sfmViewer.publishGcpEditor({
+    selection: editor.getSelection(),
+    session: editor.getSession(),
+    cameras
+  });
+}
+
+async function showEditorSelection(sel) {
+  if (!editor || !sceneData || !sel) return;
+  if (sel.kind === 'tie-src') {
+    await selectTrack(Number(sel.id));
+    return;
+  }
+  const session = editor.getSession();
+  const gcp = session && (session.control_points || []).find((g) => Number(g.id) === Number(sel.id));
+  const obs = normalizeTrackObs(gcp ? gcp.observations : []);
+  const xyz = gcpDisplayXyz(gcp);
+  selectedTrackObservations = obs;
+  pickPanel.hidden = false;
+  pickTitle.textContent = 'Selected control point';
+  pickInfo.textContent = xyz
+    ? `${gcp ? gcp.name || gcp.id : sel.id} · (${xyz[0].toFixed(3)}, ${xyz[1].toFixed(3)}, ${xyz[2].toFixed(3)}) · ${obs.length} obs`
+    : `${gcp ? gcp.name || gcp.id : sel.id} · ${obs.length} obs`;
+  obsList.innerHTML = '';
+  obsList.hidden = true;
+  imagePanel.hidden = true;
+  rebuildGcps();
+  publishTrackToGallery(sel.id, xyz || [0, 0, 0], obs, 'gcp');
+  if (!editor.isApplyingRemote || !editor.isApplyingRemote()) {
+    await window.sfmViewer.openGcpEditor();
+    await publishEditorState();
+  }
+}
+
 async function selectTrack(pointIndex) {
   clearHighlight();
   pickIndex = pointIndex;
-  selectedTrackObservations = sceneData.points.observations
-    ? (sceneData.points.observations[pointIndex] || [])
-    : await window.sfmViewer.getTrack(pointIndex);
+  selectedTrackObservations = normalizeTrackObs(
+    sceneData.points.observations
+      ? (sceneData.points.observations[pointIndex] || [])
+      : await window.sfmViewer.getTrack(pointIndex)
+  );
   if (pickIndex !== pointIndex || !sceneData) return;
   const pos = sceneData.points.positions;
   const px = pos[pointIndex * 3];
   const py = pos[pointIndex * 3 + 1];
   const pz = pos[pointIndex * 3 + 2];
   const obs = selectedTrackObservations;
+  const xyz = [px, py, pz];
 
   highlightGroup = new THREE.Group();
   const ptGeo = new THREE.BufferGeometry();
@@ -727,46 +947,60 @@ async function selectTrack(pointIndex) {
   pickPanel.hidden = false;
   pickTitle.textContent = 'Selected track';
   pickInfo.textContent = `Track #${pointIndex} · (${px.toFixed(3)}, ${py.toFixed(3)}, ${pz.toFixed(3)}) · ${obs.length} obs`;
+  obsList.hidden = false;
   obsList.innerHTML = '';
   obs.forEach((o, i) => {
     const cam = cameraById.get(o.imageId);
     const li = document.createElement('li');
-    li.textContent = `${cam ? cam.name : `image ${o.imageId}`}  (${o.u.toFixed(1)}, ${o.v.toFixed(1)})`;
+    li.textContent = `${cam ? cam.name : `image ${o.imageId}`}  (${o.u.toFixed(1)}, ${o.v.toFixed(1)})${observationResidualText(cam, xyz, o)}`;
     li.addEventListener('click', () => {
       [...obsList.children].forEach((el) => el.classList.remove('active'));
       li.classList.add('active');
-      showObservation(cam, o);
+      showObservation(cam, o, xyz);
     });
     obsList.appendChild(li);
     if (i === 0 && cam) {
       li.classList.add('active');
-      showObservation(cam, o);
+      showObservation(cam, o, xyz);
     }
   });
 
-  publishTrackToGallery(pointIndex, [px, py, pz], obs);
+  publishTrackToGallery(pointIndex, xyz, obs, 'tie');
 }
 
-function buildGalleryPayload(trackId, xyz, obs) {
+function buildGalleryPayload(trackId, xyz, obs, kind) {
   return {
     trackId,
     xyz,
+    kind: kind || 'tie',
     observations: obs.map((o) => {
       const cam = cameraById.get(o.imageId);
-      return {
+      const item = {
         imageId: o.imageId,
         name: cam ? cam.name : `image_${o.imageId}`,
         u: o.u,
         v: o.v,
         width: cam ? cam.width : 0,
-        height: cam ? cam.height : 0
+        height: cam ? cam.height : 0,
+        kind: kind || 'tie'
       };
+      if (cam && xyz) {
+        const r = residual(cam, xyz, o.u, o.v);
+        if (r) {
+          item.predU = r.predU;
+          item.predV = r.predV;
+          item.du = r.du;
+          item.dv = r.dv;
+          item.err = r.err;
+        }
+      }
+      return item;
     })
   };
 }
 
-async function publishTrackToGallery(trackId, xyz, obs) {
-  const payload = buildGalleryPayload(trackId, xyz, obs);
+async function publishTrackToGallery(trackId, xyz, obs, kind) {
+  const payload = buildGalleryPayload(trackId, xyz, obs, kind);
   await window.sfmViewer.publishTrackGallery(payload);
 }
 
@@ -794,13 +1028,14 @@ function selectCamera(cam) {
   imagePanel.hidden = true;
   pickTitle.textContent = 'Selected camera';
   pickInfo.textContent = `${cam.name} · id ${cam.id} · ${cam.width}×${cam.height}`;
+  obsList.hidden = false;
   obsList.innerHTML = '';
   const li = document.createElement('li');
   li.textContent = `Center (${cam.center.map((v) => v.toFixed(3)).join(', ')})`;
   obsList.appendChild(li);
 }
 
-async function showObservation(cam, obs) {
+async function showObservation(cam, obs, xyz) {
   if (!cam) {
     imagePanel.hidden = true;
     return;
@@ -814,11 +1049,12 @@ async function showObservation(cam, obs) {
   }
   showError(null);
   imagePanel.hidden = false;
-  obsImage.onload = () => drawCrosshair(obs.u, obs.v, cam.width, cam.height);
+  const pred = xyz ? residual(cam, xyz, obs.u, obs.v) : null;
+  obsImage.onload = () => drawCrosshair(obs.u, obs.v, cam.width, cam.height, pred);
   obsImage.src = url;
 }
 
-function drawCrosshair(u, v, imgW, imgH) {
+function drawCrosshair(u, v, imgW, imgH, pred) {
   const wrap = document.getElementById('imageWrap');
   const w = wrap.clientWidth;
   const h = obsImage.clientHeight || wrap.clientHeight;
@@ -840,12 +1076,29 @@ function drawCrosshair(u, v, imgW, imgH) {
   ctx.beginPath();
   ctx.arc(sx, sy, 6, 0, Math.PI * 2);
   ctx.stroke();
+  if (pred) {
+    const px = (pred.predU / imgW) * w;
+    const py = (pred.predV / imgH) * h;
+    ctx.strokeStyle = '#7dcea0';
+    ctx.beginPath();
+    ctx.moveTo(px - 8, py);
+    ctx.lineTo(px + 8, py);
+    ctx.moveTo(px, py - 8);
+    ctx.lineTo(px, py + 8);
+    ctx.stroke();
+    ctx.strokeStyle = '#ff8a80';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(px, py);
+    ctx.stroke();
+  }
 }
 
 function animate() {
   requestAnimationFrame(animate);
   controls.update();
   syncTrackballGizmo();
+  syncGcpSprites();
   renderer.render(scene, camera);
 }
 
@@ -867,6 +1120,12 @@ frustumScaleInput.addEventListener('input', rebuildFrustums);
 showPointsInput.addEventListener('change', () => {
   if (pointsMesh) pointsMesh.visible = showPointsInput.checked;
 });
+if (showGcpsInput) {
+  showGcpsInput.addEventListener('change', () => {
+    if (gcpGroup) gcpGroup.visible = showGcpsInput.checked;
+    syncGcpLabels();
+  });
+}
 showCamerasInput.addEventListener('change', () => {
   const show = showCamerasInput.checked;
   if (frustumBody) frustumBody.visible = show;
@@ -911,6 +1170,20 @@ let down = null;
 canvas.addEventListener('pointerdown', (e) => {
   down = { x: e.clientX, y: e.clientY, button: e.button };
 });
+canvas.addEventListener('pointermove', (e) => {
+  const hit = nearestGcpAt(e.clientX, e.clientY, 14);
+  const nextId = hit ? hit.gcp.id : null;
+  if (Number(nextId) !== Number(hoverGcpId) && !(nextId == null && hoverGcpId == null)) {
+    hoverGcpId = nextId;
+    syncGcpLabels();
+  }
+});
+canvas.addEventListener('pointerleave', () => {
+  if (hoverGcpId != null) {
+    hoverGcpId = null;
+    syncGcpLabels();
+  }
+});
 canvas.addEventListener('pointerup', (e) => {
   if (!down || down.button !== 0) {
     down = null;
@@ -922,6 +1195,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (Math.hypot(dx, dy) >= 6) return;
   if (pickMode === 'point') pickTrack(e.clientX, e.clientY);
   else if (pickMode === 'camera') pickCamera(e.clientX, e.clientY);
+  else if (pickMode === 'gcp') pickGcp(e.clientX, e.clientY);
 });
 
 canvas.addEventListener('dblclick', (e) => {
@@ -935,6 +1209,24 @@ canvas.addEventListener('dblclick', (e) => {
 scheduleResize();
 setPickMode('none');
 animate();
+
+function pickGcp(clientX, clientY) {
+  const hit = nearestGcpAt(clientX, clientY, 14);
+  if (hit) editor.selectGcp(hit.gcp.id, true);
+}
+
+editor = createEditor({
+  getScene: () => sceneData,
+  loadDirectory,
+  rebuildPoints,
+  showError,
+  onEditorSelection: (sel) => {
+    showEditorSelection(sel);
+  },
+  onSessionChanged: () => {
+    rebuildGcps();
+  }
+});
 
 (async () => {
   const root = await window.sfmViewer.getImagesRoot();

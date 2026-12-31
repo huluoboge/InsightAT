@@ -1,0 +1,9 @@
+Traceback (most recent call last):
+  File "/tmp/insightat-third-batch-evaluate.py", line 439, in <module>
+    main()
+    ~~~~^^
+  File "/tmp/insightat-third-batch-evaluate.py", line 433, in main
+    result = evaluate_dtu_poses(audit, args.scan, args.model)
+  File "/tmp/insightat-third-batch-evaluate.py", line 343, in evaluate_dtu_poses
+    raise RuntimeError(f"Cannot align DTU camera poses; missing controls {missing_controls}")
+RuntimeError: Cannot align DTU camera poses; missing controls [1, 8, 15, 22, 29, 36, 43, 49]

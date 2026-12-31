@@ -1,0 +1,84 @@
+{
+  "absolute_images_sha256": "965f5bed94ff26636e931b8fcd15ec00901fe87c18c245b43e76d98306765bcf",
+  "advanced_tracks": {
+    "hierarchical-uf": false,
+    "logical-tracks": false,
+    "pinhole-direct-match": false
+  },
+  "allow_refinement_override": false,
+  "camera_document": {
+    "cameras": [
+      {
+        "camera_model": "brown",
+        "cx": 823.2053064335234,
+        "cy": 619.0700403055206,
+        "distortion": {
+          "k1": 0.0,
+          "k2": 0.0,
+          "k3": 0.0,
+          "p1": 0.0,
+          "p2": 0.0
+        },
+        "fx": 2892.3305141905803,
+        "fy": 2883.175455006734,
+        "height": 1200,
+        "images": ".",
+        "intrinsics_mode": "fixed",
+        "width": 1600
+      }
+    ],
+    "schema_version": 1
+  },
+  "camera_sha256": "9d4f5d19e3583911adccc91930916203e311e556371c1e6511a40762ebcc7529",
+  "camera_source": "/tmp/insightat-third-batch/5090/runs/dtu_scan6_known_intrinsics/camera.json",
+  "configuration_sources": {
+    "camera": "cli",
+    "final_reregistration": "strategy default",
+    "fix_intrinsics": "strategy default",
+    "geometry_backend": "strategy default",
+    "high_precision_refinement": "strategy default",
+    "strategy": "cli"
+  },
+  "effective_camera_document": {
+    "cameras": [
+      {
+        "camera_model": "brown",
+        "cx": 823.2053064335234,
+        "cy": 619.0700403055206,
+        "distortion": {
+          "k1": 0.0,
+          "k2": 0.0,
+          "k3": 0.0,
+          "p1": 0.0,
+          "p2": 0.0
+        },
+        "fx": 2892.3305141905803,
+        "fy": 2883.175455006734,
+        "height": 1200,
+        "images": ".",
+        "intrinsics_mode": "fixed",
+        "width": 1600
+      }
+    ],
+    "schema_version": 1
+  },
+  "existing_task": false,
+  "extensions": ".jpg,.tif,.png",
+  "final_reregistration": "on",
+  "fix_intrinsics": true,
+  "geometry_backend": "bearing-cuda",
+  "geometry_backend_reason": "CUDA is available",
+  "high_precision_refinement": "on",
+  "image_count": 49,
+  "images_sha256": "ee26124b9b5e0094136a18707eee1ef97330efed0fd41696ce85af948596dd19",
+  "input": "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan6",
+  "intrinsics_override": null,
+  "logical_tracks": true,
+  "project_camera_optimization_sha256": "456e2e3fa05ee1e2f4e529558008ce162bbd388a9dd4a923c79543a4a1dba618",
+  "project_cameras_sha256": "0a6eb0153f33bc547fc3a407f4136dd3d2d26e08957eed5288bfb753a4756715",
+  "requested_geometry_backend": "auto",
+  "schema_version": 1,
+  "strategy": "calibrated",
+  "track_mode": "prebuilt",
+  "tracks": "hierarchical-uf"
+}

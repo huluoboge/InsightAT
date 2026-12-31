@@ -1,0 +1,251 @@
+{
+  "image_count": 49,
+  "manifest_sha256": "2584d8d1f26a439564e886265b49143dd7ceb9db702ebc8a3e497db8d35fe401",
+  "images": [
+    {
+      "relative_path": "rect_001_3_r5000.png",
+      "bytes": 2733419,
+      "sha256": "f82db58056ea450848dfb871658943b4d2dca416ff7a6acb047eabd9a44919ef"
+    },
+    {
+      "relative_path": "rect_002_3_r5000.png",
+      "bytes": 2964463,
+      "sha256": "17047847c82f2ec6bfa986f8987531591469dc764e9ee251e418be04ed122cac"
+    },
+    {
+      "relative_path": "rect_003_3_r5000.png",
+      "bytes": 3050232,
+      "sha256": "95801ec4c1c8e29913550dcbb9710a7beee33db90f30dca923aedb8110b3c906"
+    },
+    {
+      "relative_path": "rect_004_3_r5000.png",
+      "bytes": 3071218,
+      "sha256": "806128d37487a2f4d3cafdc049c33e05f9ed43bf048e8ee9ebe124200582c3a2"
+    },
+    {
+      "relative_path": "rect_005_3_r5000.png",
+      "bytes": 2772414,
+      "sha256": "23961c677ee20e8a361f8be26ced28ef3408aea8cb9553a327ac4f8146e25065"
+    },
+    {
+      "relative_path": "rect_006_3_r5000.png",
+      "bytes": 2581861,
+      "sha256": "4c9f79704d1cebb424585d78e3b89af73bba7eed96172e9d816fe8f34bf657f4"
+    },
+    {
+      "relative_path": "rect_007_3_r5000.png",
+      "bytes": 2991216,
+      "sha256": "980b07ab5abdaa162b8cf04df6b7af26914c95cc729dec4f11705182b82a0963"
+    },
+    {
+      "relative_path": "rect_008_3_r5000.png",
+      "bytes": 3190170,
+      "sha256": "41170735f93fd3e43251ce897155e0a3a149835f998970d8c71ca0665995b04c"
+    },
+    {
+      "relative_path": "rect_009_3_r5000.png",
+      "bytes": 3052479,
+      "sha256": "f48b6a6fe91f2843bd1e80a5eaac20b0e849d3713a2979ecf2d47e968e76deaf"
+    },
+    {
+      "relative_path": "rect_010_3_r5000.png",
+      "bytes": 2885163,
+      "sha256": "1fe7963754f1c6aa4d574fc4c9a1b1f5545352141750bbf52e0d1ad3a905eb19"
+    },
+    {
+      "relative_path": "rect_011_3_r5000.png",
+      "bytes": 2792930,
+      "sha256": "523234cbfa646e6076d94ab93bd40ceca551eca0efa414d137e54fa0974e118e"
+    },
+    {
+      "relative_path": "rect_012_3_r5000.png",
+      "bytes": 2427982,
+      "sha256": "2c2876bc392ffcff4614255cda4f4614a675a04e0eaad26fdd8a3d0ded9ace80"
+    },
+    {
+      "relative_path": "rect_013_3_r5000.png",
+      "bytes": 2645472,
+      "sha256": "580ebf6fa7b0dabbb9b57c7d5cdb5635301142a575e585d0822fc2f89bbe14d1"
+    },
+    {
+      "relative_path": "rect_014_3_r5000.png",
+      "bytes": 2773841,
+      "sha256": "cecc6046a1f7f89dc386cf3cb5d9e1a53ff5b632a30b759d33f2a8ecbbcda54a"
+    },
+    {
+      "relative_path": "rect_015_3_r5000.png",
+      "bytes": 2883921,
+      "sha256": "9531bbee7d1371cb52d6d143af4cc656bc1c336a3b3c86584b5f3702d9db25ab"
+    },
+    {
+      "relative_path": "rect_016_3_r5000.png",
+      "bytes": 3025397,
+      "sha256": "e07305b73ccc8b99dbfbcdae437a5e58def0ec3bf89c76bdd0dfa5ada4032948"
+    },
+    {
+      "relative_path": "rect_017_3_r5000.png",
+      "bytes": 3170149,
+      "sha256": "00cf1fa727d08c4a7b3cefa26ca33afb03485907d8812bb132ac9c426f447f52"
+    },
+    {
+      "relative_path": "rect_018_3_r5000.png",
+      "bytes": 3042539,
+      "sha256": "202d036c6c0c605fc7e9656abbcd3f12c4825127f0eef3229a5f55365c74da27"
+    },
+    {
+      "relative_path": "rect_019_3_r5000.png",
+      "bytes": 2758623,
+      "sha256": "45b85d3cc1b569d1c7ca56f6fa48b7b2dbb86c6aafc86f2bfa7692727ff1b114"
+    },
+    {
+      "relative_path": "rect_020_3_r5000.png",
+      "bytes": 2585891,
+      "sha256": "3b81cedb82724753171730ce087b352c863ca0a24b3dbd7daa1231681e3608d0"
+    },
+    {
+      "relative_path": "rect_021_3_r5000.png",
+      "bytes": 2905975,
+      "sha256": "76222ae13a4d77f7785b4cd024636c6341d525f5fd048f08b345ad0bb5212625"
+    },
+    {
+      "relative_path": "rect_022_3_r5000.png",
+      "bytes": 3102716,
+      "sha256": "1f82adae2b209680cc524a0f0c23061c1fe2619b7ec3443a412edb6ddc4827b2"
+    },
+    {
+      "relative_path": "rect_023_3_r5000.png",
+      "bytes": 3128789,
+      "sha256": "8ab19a059b636cc24b15f815b8cd518353bef10f824e2d60cd3717448a0adbcd"
+    },
+    {
+      "relative_path": "rect_024_3_r5000.png",
+      "bytes": 3044087,
+      "sha256": "5f8d9bbc5b61914875ccffc51cc12cd81fcab7f7c10073f4570f51b6daf055ed"
+    },
+    {
+      "relative_path": "rect_025_3_r5000.png",
+      "bytes": 2959275,
+      "sha256": "6a8b78457092c2f24a667e88006b256399cea0c151ae34b264e6b827cead38ff"
+    },
+    {
+      "relative_path": "rect_026_3_r5000.png",
+      "bytes": 2876988,
+      "sha256": "be3acb51d3cf8975574245fc16f69903212de58a1d1445963f4547d9ce1115b9"
+    },
+    {
+      "relative_path": "rect_027_3_r5000.png",
+      "bytes": 2794706,
+      "sha256": "9bdbb786f7ea41df6fcea228f8e089616716624613bed36df765703850f14734"
+    },
+    {
+      "relative_path": "rect_028_3_r5000.png",
+      "bytes": 2622240,
+      "sha256": "2cf75b9c59962795fbc21c6a2e9c71811af4f679985a707d1ffbbeff1a0cd09f"
+    },
+    {
+      "relative_path": "rect_029_3_r5000.png",
+      "bytes": 2529176,
+      "sha256": "270410457f0895a698845005dae63e03eee56a55c885cbf0c231ea136687c1e1"
+    },
+    {
+      "relative_path": "rect_030_3_r5000.png",
+      "bytes": 2704501,
+      "sha256": "3c74ba741959b900675ad5c171e1077b981ac46392552a16c24c497dd93814c6"
+    },
+    {
+      "relative_path": "rect_031_3_r5000.png",
+      "bytes": 2820152,
+      "sha256": "40947f40078d874e1d45e816e7cc4a0338de025f6e014fff1b578a86f9933a53"
+    },
+    {
+      "relative_path": "rect_032_3_r5000.png",
+      "bytes": 2877973,
+      "sha256": "3ad928ae4250b0553157c8b89f8b6c45494aacd214966829c8ff6299c18faccb"
+    },
+    {
+      "relative_path": "rect_033_3_r5000.png",
+      "bytes": 2896055,
+      "sha256": "6c100360dc25ccef4f30ff4520d402e4aee4e5a9c664947644ce7ba1800e8b58"
+    },
+    {
+      "relative_path": "rect_034_3_r5000.png",
+      "bytes": 2947621,
+      "sha256": "a57e70f75f50f36280d5beacb4339639cd34793aeed85a7e778db17982e50f84"
+    },
+    {
+      "relative_path": "rect_035_3_r5000.png",
+      "bytes": 3009554,
+      "sha256": "8d2598b03d8e95594141d5a85ce28624f1224106247c74d972a33ab38c04671a"
+    },
+    {
+      "relative_path": "rect_036_3_r5000.png",
+      "bytes": 3060083,
+      "sha256": "f4357f5650d433ba23665642bfbd5ce18cd08f1be0e0c2cb0f0e0bacdc2d968a"
+    },
+    {
+      "relative_path": "rect_037_3_r5000.png",
+      "bytes": 3000260,
+      "sha256": "d863b8328d0a2137c851571838d10072f6cf5745c507ab43858673e6b7c7d1d9"
+    },
+    {
+      "relative_path": "rect_038_3_r5000.png",
+      "bytes": 2859471,
+      "sha256": "1ccccd2367a569f032d49a33981811c6fba46dcfa2bd0263b77835a10939923b"
+    },
+    {
+      "relative_path": "rect_039_3_r5000.png",
+      "bytes": 2702346,
+      "sha256": "4ebc5dfa685994fe7488081f4368006394ed743a84d4df33137cf1e3146a6711"
+    },
+    {
+      "relative_path": "rect_040_3_r5000.png",
+      "bytes": 2845566,
+      "sha256": "bd5de4f5b87993120c55a8caaa85f497d1127287d99b2daed497f956d224205d"
+    },
+    {
+      "relative_path": "rect_041_3_r5000.png",
+      "bytes": 2918724,
+      "sha256": "a167effd321269e2482928a57cba23e2de146b73504921d6eec657d37f0ecf96"
+    },
+    {
+      "relative_path": "rect_042_3_r5000.png",
+      "bytes": 2943955,
+      "sha256": "cd07fc64d3c25ad1ac2e47dc46dcee742eed78601cf8d25bb0c0561b7e6cac2d"
+    },
+    {
+      "relative_path": "rect_043_3_r5000.png",
+      "bytes": 2903199,
+      "sha256": "3894af651580b9671fd124e1ea4dbbd388bc5231071bd7c3fa8d9fc37da613f1"
+    },
+    {
+      "relative_path": "rect_044_3_r5000.png",
+      "bytes": 2874574,
+      "sha256": "6f23b05e105c177bef5e6c9f2e479164f4c6f518526618249e24c691faca586c"
+    },
+    {
+      "relative_path": "rect_045_3_r5000.png",
+      "bytes": 2846906,
+      "sha256": "bbdf31ff92e409cf96058f1a957f6d20b5992bc55f68f2ccfcd12678769b7909"
+    },
+    {
+      "relative_path": "rect_046_3_r5000.png",
+      "bytes": 2844033,
+      "sha256": "c9b408eafb29eab1a0429e5a2263f09a954827c8adfc54c618339e302e43e5dc"
+    },
+    {
+      "relative_path": "rect_047_3_r5000.png",
+      "bytes": 2820137,
+      "sha256": "41f6844258604ca8b59177bcfdc2e08774c587a2b2f9445da5e903a7892bdd99"
+    },
+    {
+      "relative_path": "rect_048_3_r5000.png",
+      "bytes": 2763491,
+      "sha256": "3f4898397b857f049686973cdaa5657502165efabfde3987635094c2fbe76922"
+    },
+    {
+      "relative_path": "rect_049_3_r5000.png",
+      "bytes": 2654066,
+      "sha256": "8f8c7c351b958bede212b428d5680b45a090b90048fc502776fe93c84ce414b1"
+    }
+  ]
+}

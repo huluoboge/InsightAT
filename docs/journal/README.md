@@ -20,6 +20,8 @@
 | 2026-12-31 | [Rig P4 缺图与双参考轨迹验证](2026-12-31-rig-p4-accuracy.md) |
 | 2026-12-31 | [Rig P4 多设备与无序照片混合验证](2026-12-31-rig-p4.md) |
 | 2026-12-31 | [Rig P1 双目求解与全序列评测](2026-12-31-rig-p1.md) |
+| 2026-12-31 | [全景静图公开实验记录](2026-12-31-panorama-public-experiments.md) |
+| 2026-12-31 | [SfM 版本评测文档归档](2026-12-31-sfm-evaluation-docs.md)：总表、逐批注册/耗时数字和后续追加口径 |
 | 2026-12-30 | [Rig P0 项目导入与性能验证](2026-12-30-rig-p0.md) |
 | 2026-12-30 | [鱼眼读出时间估计与补偿](2026-12-30-video-fisheye-readout.md) |
 | 2026-12-30 | [视频逐行曝光补偿](2026-12-30-video-readout.md) |
@@ -76,10 +78,12 @@
 | 2026-12-28 | [已知内参重建流程评审修复](2026-12-28-calibrated-sfm-review-fixes.md) |
 | 2026-12-28 | [已知内参重建流程独立复审](2026-12-28-calibrated-sfm-rereview.md) |
 | 2026-12-28 | [混合针孔与鱼眼相机重建质量分析](2026-12-28-mixed-camera-quality.md)：全部 43 次运行的精度、耗时和内存基准 |
+| 2026-12-30 | [公开数据集精度文献记录](2026-12-30-dataset-accuracy-literature.md) |
 | 2026-12-29 | [ETH3D office 默认针孔注册修复](2026-12-29-eth3d-office-registration.md)：WAI office 从 7/26 到 26/26 的耗时和点数对照 |
 | 2026-12-29 | [针孔针对性评测阶段 0/1A 与定向诊断](2026-12-29-pinhole-targeted-evaluation.md)：WAI/ETH3D 主证据、MH_05 压力案例、MH_01 内存证据及航拍数据缺口 |
 | 2026-12-29 | [ETH3D 第二批场景当前 SHA 回归与证据归档](2026-12-29-eth3d-second-batch.md)：delivery_area、terrains 的目标提交回归和原始证据归档 |
 | 2026-12-29 | [第二批 ETH3D 与航拍 SfM 评测归档](2026-12-29-second-batch-evaluation.md)：当前 SHA 的 ETH3D 回归、HEIG-VD 32 图自标定 pilot、Sim(3) 评估修正与剩余覆盖缺口 |
+| 2026-12-29 | [第三批双机 SfM 评测与诊断](2026-12-29-third-batch-evaluation.md)：ETH3D 13 场景、HEIG-VD 航拍高程、DTU 内参对照、Stereo vault 失败分析及一手证据归档 |
 
 ## 历史记录
 

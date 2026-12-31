@@ -1,0 +1,26 @@
+{
+  "scene": "delivery_area",
+  "started_at": "2026-12-29T12:40:27.387726+00:00",
+  "finished_at": "2026-12-29T12:46:24.909737+00:00",
+  "elapsed_wall_s": 357.522,
+  "exit_code": 0,
+  "command": [
+    "/home/recon/Git/04jones/InsightAT/build/isat_sfm",
+    "-i",
+    "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/images",
+    "-w",
+    "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work",
+    "--undistort",
+    "--binary"
+  ],
+  "input_images": 44,
+  "outputs": {
+    "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work",
+    "poses_json": "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/incremental_sfm/poses.json",
+    "colmap_sparse_binary": "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/incremental_sfm/colmap/sparse/0",
+    "colmap_binary_complete": true,
+    "undistorted_images": "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/incremental_sfm/colmap/images",
+    "undistorted_image_count": 44,
+    "log": "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/isat_sfm.log"
+  }
+}

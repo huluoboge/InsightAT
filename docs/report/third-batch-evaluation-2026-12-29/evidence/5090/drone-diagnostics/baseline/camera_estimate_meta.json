@@ -1,0 +1,18 @@
+{
+  "any_fallback": false,
+  "groups": [
+    {
+      "fx": 4256.000521891982,
+      "fy": 4256.000521891982,
+      "group_id": 1,
+      "group_name": "images",
+      "height": 3648,
+      "make": "senseFly",
+      "model": "S.O.D.A.",
+      "source": "exif_focal35mm",
+      "width": 5472
+    }
+  ],
+  "needs_focal_from_geo": false,
+  "type": "camera_estimate_meta"
+}

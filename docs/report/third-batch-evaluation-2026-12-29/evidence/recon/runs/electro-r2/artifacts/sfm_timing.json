@@ -1,0 +1,79 @@
+{
+  "steps": [
+    {
+      "elapsed_s": 0.019964153,
+      "step": "create-project"
+    },
+    {
+      "elapsed_s": 0.036475533,
+      "step": "add-group"
+    },
+    {
+      "elapsed_s": 0.033383045,
+      "step": "add-images"
+    },
+    {
+      "elapsed_s": 0.192529021,
+      "step": "camera-estimate"
+    },
+    {
+      "elapsed_s": 0.021838344,
+      "step": "create-at-task"
+    },
+    {
+      "elapsed_s": 0.039039596,
+      "step": "export-images"
+    },
+    {
+      "elapsed_s": 6.146532439,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 2.205247525,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 2.683415593,
+      "step": "match"
+    },
+    {
+      "elapsed_s": 0.499998707,
+      "step": "geo"
+    },
+    {
+      "elapsed_s": 0.216831878,
+      "step": "focal-from-geo"
+    },
+    {
+      "elapsed_s": 0.30180754,
+      "step": "tracks"
+    },
+    {
+      "elapsed_s": 115.549121889,
+      "step": "seed-eval"
+    },
+    {
+      "elapsed_s": 58.970993736,
+      "step": "incremental-sfm"
+    },
+    {
+      "elapsed_s": 58.094992437,
+      "step": "incremental-sfm-retry"
+    },
+    {
+      "elapsed_s": 58.095676986,
+      "step": "incremental-sfm-retry"
+    },
+    {
+      "elapsed_s": 1.024388218,
+      "step": "incremental-sfm-retry"
+    },
+    {
+      "elapsed_s": 2.979453015,
+      "step": "undistort"
+    }
+  ],
+  "timestamp": "2026-12-29T22:56:15",
+  "total_s": 307.133171828,
+  "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r2/prj/electro/work"
+}
