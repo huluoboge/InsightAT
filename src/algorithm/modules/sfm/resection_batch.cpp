@@ -96,8 +96,39 @@ struct ScoredUnreg {
   int count = 0;
   float coverage = 0.f;
   float rank_score = 0.f;
+  int expansion = 0;
   int image_index = -1;
 };
+
+/// Count remaining unregistered images that share at least one valid track with \p image.
+static int count_expansion_support(const TrackStore& store, int image,
+                                   const std::vector<bool>& registered, std::vector<int>* stamp,
+                                   int stamp_id) {
+  if (!stamp || image < 0 || image >= store.num_images())
+    return 0;
+  int n = 0;
+  for (int obs_id : store.image_all_obs_ids_view(image)) {
+    if (!store.is_obs_valid(obs_id))
+      continue;
+    const int tid = store.obs_track_id(obs_id);
+    if (!store.is_track_valid(tid))
+      continue;
+    for (int other : store.track_all_obs_ids_view(tid)) {
+      if (!store.is_obs_valid(other))
+        continue;
+      const int other_im = static_cast<int>(store.obs_image_index(other));
+      if (other_im == image || other_im < 0 || other_im >= static_cast<int>(registered.size()))
+        continue;
+      if (registered[static_cast<size_t>(other_im)])
+        continue;
+      if ((*stamp)[static_cast<size_t>(other_im)] == stamp_id)
+        continue;
+      (*stamp)[static_cast<size_t>(other_im)] = stamp_id;
+      ++n;
+    }
+  }
+  return n;
+}
 
 static int count_triangulated_image_observations(const TrackStore& store,
                                                  const std::vector<int>& obs_ids) {
@@ -121,6 +152,8 @@ static bool resection_candidate_better(const ScoredUnreg& a, const ScoredUnreg& 
   const bool gb = b.coverage >= min_coverage_good;
   if (ga != gb)
     return ga > gb;
+  if (a.expansion != b.expansion)
+    return a.expansion > b.expansion;
   if (a.rank_score != b.rank_score)
     return a.rank_score > b.rank_score;
   return a.image_index < b.image_index;
@@ -278,6 +311,8 @@ std::vector<ResectionCandidate> choose_resection_candidates(
           << "  n_pyramid_reuse=" << n_pyramid_reuse;
 
   auto t_score_start = Clock::now();
+  std::vector<int> expansion_stamp(static_cast<size_t>(n_images), 0);
+  int expansion_stamp_id = 1;
   for (int im = 0; im < n_images; ++im) {
     if (registered[static_cast<size_t>(im)])
       continue;
@@ -312,6 +347,12 @@ std::vector<ResectionCandidate> choose_resection_candidates(
     row.count = n_tri;
     row.coverage = coverage;
     row.rank_score = compute_resection_rank_score(row.count, row.coverage);
+    row.expansion =
+        count_expansion_support(store, im, registered, &expansion_stamp, expansion_stamp_id);
+    if (++expansion_stamp_id == 0) {
+      std::fill(expansion_stamp.begin(), expansion_stamp.end(), 0);
+      expansion_stamp_id = 1;
+    }
     row.image_index = im;
     scored.push_back(row);
   }
@@ -354,6 +395,7 @@ std::vector<ResectionCandidate> choose_resection_candidates(
     c.image_index = p.image_index;
     c.num_3d2d = p.count;
     c.coverage = p.coverage;
+    c.expansion = p.expansion;
     out.push_back(c);
   }
   // NOTE: the old hard-coded `num_3d2d < 100` list truncation has been removed.
@@ -530,7 +572,7 @@ std::vector<ResectionCandidate> choose_fisheye_direct_match_resection_candidates
     TrackStore& store, DirectMatchSupport& support, const std::vector<bool>& registered,
     const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
     int min_3d2d_count, int max_candidates, float min_coverage_good,
-    size_t visibility_pyramid_levels) {
+    size_t visibility_pyramid_levels, bool include_track_correspondences) {
   const int n_images = store.num_images();
   if (n_images == 0 || static_cast<int>(registered.size()) != n_images || max_candidates <= 0)
     return {};
@@ -554,10 +596,15 @@ std::vector<ResectionCandidate> choose_fisheye_direct_match_resection_candidates
   for (int im = 0; im < n_images; ++im) {
     if (registered[static_cast<size_t>(im)])
       continue;
-    const int n_tri = support.visible_count(store, im);
+    const int n_tri = include_track_correspondences
+                          ? support.visible_count_with_tracks(store, im, registered)
+                          : support.visible_count(store, im);
     if (n_tri < min_3d2d_count)
       continue;
-    support.visible_observations(store, im, &visible_obs);
+    if (include_track_correspondences)
+      support.visible_observations_with_tracks(store, im, registered, &visible_obs);
+    else
+      support.visible_observations(store, im, &visible_obs);
     float coverage = 0.0f;
     const int cam_idx = image_to_camera_index[static_cast<size_t>(im)];
     if (cam_idx >= 0 && cam_idx < static_cast<int>(cameras.size())) {

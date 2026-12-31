@@ -1,0 +1,378 @@
+{
+  "yverdon_default": {
+    "status": "completed",
+    "registered_images": 32,
+    "input_images": 32,
+    "total_s": 68.503485203,
+    "peak_tree_rss_gib": 1.7526321411132812,
+    "peak_gpu_used_mib_system_wide": 2573,
+    "image_manifest_sha256": "88f20e76ce07e88b3e2025a4c8c04514018ecdd846a4bdaa0a363b03591d39ac",
+    "final_cameras": [
+      {
+        "camera_index": 0,
+        "final": {
+          "camera_model": "brown",
+          "cx": 2736.0,
+          "cy": 1824.0,
+          "distortion": {
+            "k1": -0.21206182923797184,
+            "k2": 0.048540032459541534,
+            "k3": 0.0,
+            "p1": 0.0,
+            "p2": 0.0
+          },
+          "fx": 3476.0669818125657,
+          "fy": 3476.0669818125657,
+          "height": 3648,
+          "intrinsics_mode": "fixed",
+          "width": 5472
+        },
+        "fixed": false,
+        "input": {
+          "camera_model": "brown",
+          "cx": 2736.0,
+          "cy": 1824.0,
+          "distortion": {
+            "k1": 0.0,
+            "k2": 0.0,
+            "k3": 0.0,
+            "p1": 0.0,
+            "p2": 0.0
+          },
+          "fx": 3648.000447335985,
+          "fy": 3648.000447335985,
+          "height": 3648,
+          "intrinsics_mode": "fixed",
+          "width": 5472
+        },
+        "source": "exif"
+      }
+    ],
+    "holdout_position_summary": {
+      "evaluated": 12,
+      "missing": 0,
+      "rmse_3d": 0.6781659541310047,
+      "mean_3d": 0.6183413477943235,
+      "median_3d": 0.7010535640774922,
+      "max_3d": 1.0839112910091755
+    },
+    "holdout_rotation_summary_deg": null
+  },
+  "vault_default": {
+    "status": "failed",
+    "registered_images": null,
+    "input_images": 40,
+    "total_s": null,
+    "peak_tree_rss_gib": 0.6340446472167969,
+    "peak_gpu_used_mib_system_wide": 689,
+    "image_manifest_sha256": "7e186a1afd72a359843b8372e860f9953172b8a579bb2be65c0a0efa8c5e5b73",
+    "final_cameras": [
+      {
+        "camera_index": 0,
+        "fixed": false,
+        "input": {
+          "camera_model": "brown",
+          "cx": 1224.0,
+          "cy": 1024.0,
+          "distortion": {
+            "k1": 0.0,
+            "k2": 0.0,
+            "k3": 0.0,
+            "p1": 0.0,
+            "p2": 0.0
+          },
+          "fx": 856.8000000000001,
+          "fy": 856.8000000000001,
+          "height": 2048,
+          "intrinsics_mode": "fixed",
+          "width": 2448
+        },
+        "source": "exif"
+      },
+      {
+        "camera_index": 1,
+        "fixed": false,
+        "input": {
+          "camera_model": "brown",
+          "cx": 1224.0,
+          "cy": 1024.0,
+          "distortion": {
+            "k1": 0.0,
+            "k2": 0.0,
+            "k3": 0.0,
+            "p1": 0.0,
+            "p2": 0.0
+          },
+          "fx": 856.8000000000001,
+          "fy": 856.8000000000001,
+          "height": 2048,
+          "intrinsics_mode": "fixed",
+          "width": 2448
+        },
+        "source": "exif"
+      }
+    ],
+    "holdout_position_summary": null,
+    "holdout_rotation_summary_deg": null
+  },
+  "dtu_scan1_default": {
+    "status": "completed",
+    "registered_images": 49,
+    "input_images": 49,
+    "total_s": 109.993329749,
+    "peak_tree_rss_gib": 0.8318252563476562,
+    "peak_gpu_used_mib_system_wide": 819,
+    "image_manifest_sha256": "cbe421125429d74127251c9930882e8292f912de017a9c9aa1979f4e535cb0d4",
+    "final_cameras": [
+      {
+        "camera_index": 0,
+        "final": {
+          "camera_model": "brown",
+          "cx": 800.0,
+          "cy": 600.0,
+          "distortion": {
+            "k1": -0.0375970985411816,
+            "k2": 0.46784308427419785,
+            "k3": 0.0,
+            "p1": 0.0,
+            "p2": 0.0
+          },
+          "fx": 2888.0061212459286,
+          "fy": 2888.0061212459286,
+          "height": 1200,
+          "intrinsics_mode": "fixed",
+          "width": 1600
+        },
+        "fixed": false,
+        "input": {
+          "camera_model": "brown",
+          "cx": 800.0,
+          "cy": 600.0,
+          "distortion": {
+            "k1": 0.0,
+            "k2": 0.0,
+            "k3": 0.0,
+            "p1": 0.0,
+            "p2": 0.0
+          },
+          "fx": 857.7234527167182,
+          "fy": 857.7234527167182,
+          "height": 1200,
+          "intrinsics_mode": "fixed",
+          "width": 1600
+        },
+        "source": "exif"
+      }
+    ],
+    "holdout_position_summary": {
+      "evaluated": 41,
+      "missing": 0,
+      "rmse_3d": 0.0011353006275759618,
+      "mean_3d": 0.0010069372866652701,
+      "median_3d": 0.0008927085042237025,
+      "max_3d": 0.003148788171220899
+    },
+    "holdout_rotation_summary_deg": {
+      "evaluated": 41,
+      "missing": 0,
+      "mean": 0.6341007773128939,
+      "median": 0.6388798938202689,
+      "max": 0.7490449838137705
+    }
+  },
+  "dtu_scan1_known_intrinsics": {
+    "status": "completed",
+    "registered_images": 49,
+    "input_images": 49,
+    "total_s": 17.133923473,
+    "peak_tree_rss_gib": 0.8406906127929688,
+    "peak_gpu_used_mib_system_wide": 819,
+    "image_manifest_sha256": "cbe421125429d74127251c9930882e8292f912de017a9c9aa1979f4e535cb0d4",
+    "final_cameras": [
+      {
+        "camera_index": 0,
+        "final": {
+          "camera_model": "brown",
+          "cx": 823.2053064335234,
+          "cy": 619.0700403055206,
+          "distortion": {
+            "k1": 0.0,
+            "k2": 0.0,
+            "k3": 0.0,
+            "p1": 0.0,
+            "p2": 0.0
+          },
+          "fx": 2892.3305141905803,
+          "fy": 2883.175455006734,
+          "height": 1200,
+          "intrinsics_mode": "fixed",
+          "width": 1600
+        },
+        "fixed": true,
+        "input": {
+          "camera_model": "brown",
+          "cx": 823.2053064335234,
+          "cy": 619.0700403055206,
+          "distortion": {
+            "k1": 0.0,
+            "k2": 0.0,
+            "k3": 0.0,
+            "p1": 0.0,
+            "p2": 0.0
+          },
+          "fx": 2892.3305141905803,
+          "fy": 2883.175455006734,
+          "height": 1200,
+          "intrinsics_mode": "fixed",
+          "width": 1600
+        },
+        "source": "user"
+      }
+    ],
+    "holdout_position_summary": {
+      "evaluated": 41,
+      "missing": 0,
+      "rmse_3d": 0.0007452526126050976,
+      "mean_3d": 0.0007159232310736504,
+      "median_3d": 0.0007239980073816318,
+      "max_3d": 0.0011274420383746617
+    },
+    "holdout_rotation_summary_deg": {
+      "evaluated": 41,
+      "missing": 0,
+      "mean": 0.09241569926448906,
+      "median": 0.09201731589565168,
+      "max": 0.15989961912484618
+    }
+  },
+  "dtu_scan6_default": {
+    "status": "completed",
+    "registered_images": 49,
+    "input_images": 49,
+    "total_s": 132.169653461,
+    "peak_tree_rss_gib": 0.7908821105957031,
+    "peak_gpu_used_mib_system_wide": 819,
+    "image_manifest_sha256": "2584d8d1f26a439564e886265b49143dd7ceb9db702ebc8a3e497db8d35fe401",
+    "final_cameras": [
+      {
+        "camera_index": 0,
+        "final": {
+          "camera_model": "brown",
+          "cx": 800.0,
+          "cy": 600.0,
+          "distortion": {
+            "k1": -0.035760600931655125,
+            "k2": 0.3919878908724206,
+            "k3": 0.0,
+            "p1": 0.0,
+            "p2": 0.0
+          },
+          "fx": 2881.133379000851,
+          "fy": 2881.133379000851,
+          "height": 1200,
+          "intrinsics_mode": "fixed",
+          "width": 1600
+        },
+        "fixed": false,
+        "input": {
+          "camera_model": "brown",
+          "cx": 800.0,
+          "cy": 600.0,
+          "distortion": {
+            "k1": 0.0,
+            "k2": 0.0,
+            "k3": 0.0,
+            "p1": 0.0,
+            "p2": 0.0
+          },
+          "fx": 770.336189448322,
+          "fy": 770.336189448322,
+          "height": 1200,
+          "intrinsics_mode": "fixed",
+          "width": 1600
+        },
+        "source": "exif"
+      }
+    ],
+    "holdout_position_summary": {
+      "evaluated": 41,
+      "missing": 0,
+      "rmse_3d": 0.000977986228074766,
+      "mean_3d": 0.0008689621214784158,
+      "median_3d": 0.0008322630764538942,
+      "max_3d": 0.0020461551021004167
+    },
+    "holdout_rotation_summary_deg": {
+      "evaluated": 41,
+      "missing": 0,
+      "mean": 0.6125553037002827,
+      "median": 0.6118386052993158,
+      "max": 0.7103231308998288
+    }
+  },
+  "dtu_scan6_known_intrinsics": {
+    "status": "completed",
+    "registered_images": 49,
+    "input_images": 49,
+    "total_s": 18.321669547,
+    "peak_tree_rss_gib": 0.8403892517089844,
+    "peak_gpu_used_mib_system_wide": 819,
+    "image_manifest_sha256": "2584d8d1f26a439564e886265b49143dd7ceb9db702ebc8a3e497db8d35fe401",
+    "final_cameras": [
+      {
+        "camera_index": 0,
+        "final": {
+          "camera_model": "brown",
+          "cx": 823.2053064335234,
+          "cy": 619.0700403055206,
+          "distortion": {
+            "k1": 0.0,
+            "k2": 0.0,
+            "k3": 0.0,
+            "p1": 0.0,
+            "p2": 0.0
+          },
+          "fx": 2892.3305141905803,
+          "fy": 2883.175455006734,
+          "height": 1200,
+          "intrinsics_mode": "fixed",
+          "width": 1600
+        },
+        "fixed": true,
+        "input": {
+          "camera_model": "brown",
+          "cx": 823.2053064335234,
+          "cy": 619.0700403055206,
+          "distortion": {
+            "k1": 0.0,
+            "k2": 0.0,
+            "k3": 0.0,
+            "p1": 0.0,
+            "p2": 0.0
+          },
+          "fx": 2892.3305141905803,
+          "fy": 2883.175455006734,
+          "height": 1200,
+          "intrinsics_mode": "fixed",
+          "width": 1600
+        },
+        "source": "user"
+      }
+    ],
+    "holdout_position_summary": {
+      "evaluated": 41,
+      "missing": 0,
+      "rmse_3d": 0.0006934993689898171,
+      "mean_3d": 0.0006254358125348817,
+      "median_3d": 0.0006010401026135859,
+      "max_3d": 0.0013281103677153317
+    },
+    "holdout_rotation_summary_deg": {
+      "evaluated": 41,
+      "missing": 0,
+      "mean": 0.07844949584549257,
+      "median": 0.07460201436820244,
+      "max": 0.1504645084193949
+    }
+  }
+}

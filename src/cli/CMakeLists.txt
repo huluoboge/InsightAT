@@ -22,6 +22,9 @@ target_include_directories(test_seed_eval_common
         ${CMAKE_SOURCE_DIR}/third_party
 )
 set_property(TARGET test_seed_eval_common PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+  add_test(NAME SeedEvalCommonTests COMMAND test_seed_eval_common)
+endif()
 
 # ─────────────────────────────────────────────────────────────
 # CLI Tools (shared logging helper)
@@ -356,6 +359,11 @@ add_dependencies(isat_incremental_sfm incremental_build_version)
 target_include_directories(isat_incremental_sfm PRIVATE "${incremental_version_dir}")
 set_property(TARGET isat_incremental_sfm PROPERTY FOLDER InsightAT/CLI)
 
+add_executable(isat_video_ba isat_video_ba.cpp)
+target_link_libraries(isat_video_ba PRIVATE sfm_module InsightATAlgorithm glog::glog)
+target_include_directories(isat_video_ba PRIVATE ${CMAKE_SOURCE_DIR}/src)
+set_property(TARGET isat_video_ba PROPERTY FOLDER InsightAT/CLI)
+
 # isat_ba_replay - Replay a serialized Ceres BA problem
 add_executable(isat_ba_replay isat_ba_replay.cpp)
 target_link_libraries(isat_ba_replay
@@ -428,7 +436,7 @@ target_include_directories(isat_focal_from_geo
 set_property(TARGET isat_focal_from_geo PROPERTY FOLDER InsightAT/CLI)
 
 # isat_sfm - End-to-end SfM pipeline driver (invokes sibling tools as subprocesses)
-add_executable(isat_sfm isat_sfm.cpp)
+add_executable(isat_sfm isat_sfm.cpp video_sequence.cpp)
 
 # Inject compile-time configuration based on CUDA availability
 if(CUDAToolkit_FOUND)
@@ -555,4 +563,22 @@ if(Python3_Interpreter_FOUND AND UNIX)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_camera_reset_seed_eval.py
                    --build $<TARGET_FILE_DIR:isat_sfm>)
   set_tests_properties(camera_reset_and_seed_eval PROPERTIES TIMEOUT 120)
+  add_test(NAME add_images_stable_order
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_add_images_order.py
+                   --build $<TARGET_FILE_DIR:isat_project>)
+endif()
+
+if(Python3_Interpreter_FOUND)
+  add_test(NAME video_track_graph
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_track_graph.py)
+  add_test(NAME video_flow
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_flow.py)
+  set_tests_properties(video_flow PROPERTIES SKIP_RETURN_CODE 77)
+  add_test(NAME video_submaps
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_submaps.py)
+  set_tests_properties(video_submaps PROPERTIES SKIP_RETURN_CODE 77)
+  add_test(NAME video_global
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_video_global.py
+                   $<TARGET_FILE:isat_video_ba>)
+  set_tests_properties(video_global PROPERTIES SKIP_RETURN_CODE 77)
 endif()

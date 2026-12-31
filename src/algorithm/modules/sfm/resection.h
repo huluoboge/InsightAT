@@ -90,7 +90,7 @@ bool resection_single_image_camera_aware(
     std::vector<char>* inlier_mask_out = nullptr,
     const std::vector<int>* allowed_obs_ids = nullptr);
 
-/// Fisheye trial PnP from explicit 2D observations and logical-track 3D points.
+/// Trial PnP from explicit 2D observations and matched 3D tracks.
 /// The unregistered observation's current Union-Find track is not used as the 3D source.
 bool resection_direct_match(const camera::Intrinsics& K, TrackStore& store, int image_index,
                             const std::vector<DirectMatchCorrespondence>& correspondences,
@@ -110,7 +110,7 @@ bool resection_fisheye_points(const camera::Intrinsics& K,
 bool commit_resection_result(TrackStore& store, const std::vector<int>& pnp_obs_ids,
                              const std::vector<char>& inlier_mask);
 
-/// After fisheye registration, attach PnP inliers to the logical tracks used as 3D points.
+/// After registration, attach PnP inliers to the tracks used as 3D points.
 bool attach_direct_match_inliers(TrackStore* store, const std::vector<int>& pnp_obs_ids,
                                  const std::vector<int>& pnp_track_ids,
                                  const std::vector<char>& inlier_mask);

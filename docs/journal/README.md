@@ -16,6 +16,18 @@
 
 | 日期 | 日记 |
 |------|------|
+| 2026-12-31 | [全景静图公开实验记录](2026-12-31-panorama-public-experiments.md) |
+| 2026-12-31 | [SfM 版本评测文档归档](2026-12-31-sfm-evaluation-docs.md)：总表、逐批注册/耗时数字和后续追加口径 |
+| 2026-12-30 | [鱼眼读出时间估计与补偿](2026-12-30-video-fisheye-readout.md) |
+| 2026-12-30 | [视频逐行曝光补偿](2026-12-30-video-readout.md) |
+| 2026-12-30 | [视频精度实验交接](2026-12-30-video-accuracy-handoff.md) |
+| 2026-12-30 | [统一地图补配复测与精度试验](2026-12-30-video-accuracy.md) |
+| 2026-12-30 | [统一观测与全局 BA](2026-12-30-video-global.md) |
+| 2026-12-30 | [视频质量诊断与错误闭环回退](2026-12-30-video-quality.md) |
+| 2026-12-30 | [重叠子图、断点与全局轨迹](2026-12-30-video-submaps.md) |
+| 2026-12-30 | [视频流扩展验证](2026-12-30-video-validation.md) |
+| 2026-12-30 | [真实视频流选帧、建图和逐帧定位](2026-12-30-video-flow.md) |
+| 2026-12-29 | [已标定视频输入和时序配对实验](2026-12-29-video-sequence.md) |
 | 2026-11-30 | [cuda-ba 3000+ 场景运行监控](2026-11-30-cuda-ba-3000plus-monitor.md) |
 | 2026-12-22 | [构建入口与发布路径收敛](2026-12-22-build-entrypoints.md) |
 | 2026-12-22 | [文档分层与现行设计重建](2026-12-22-docs-architecture.md) |
@@ -60,6 +72,11 @@
 | 2026-12-28 | [已知内参重建流程独立复审](2026-12-28-calibrated-sfm-rereview.md) |
 | 2026-12-28 | [混合针孔与鱼眼相机重建质量分析](2026-12-28-mixed-camera-quality.md)：全部 43 次运行的精度、耗时和内存基准 |
 | 2026-12-30 | [公开数据集精度文献记录](2026-12-30-dataset-accuracy-literature.md) |
+| 2026-12-29 | [ETH3D office 默认针孔注册修复](2026-12-29-eth3d-office-registration.md)：WAI office 从 7/26 到 26/26 的耗时和点数对照 |
+| 2026-12-29 | [针孔针对性评测阶段 0/1A 与定向诊断](2026-12-29-pinhole-targeted-evaluation.md)：WAI/ETH3D 主证据、MH_05 压力案例、MH_01 内存证据及航拍数据缺口 |
+| 2026-12-29 | [ETH3D 第二批场景当前 SHA 回归与证据归档](2026-12-29-eth3d-second-batch.md)：delivery_area、terrains 的目标提交回归和原始证据归档 |
+| 2026-12-29 | [第二批 ETH3D 与航拍 SfM 评测归档](2026-12-29-second-batch-evaluation.md)：当前 SHA 的 ETH3D 回归、HEIG-VD 32 图自标定 pilot、Sim(3) 评估修正与剩余覆盖缺口 |
+| 2026-12-29 | [第三批双机 SfM 评测与诊断](2026-12-29-third-batch-evaluation.md)：ETH3D 13 场景、HEIG-VD 航拍高程、DTU 内参对照、Stereo vault 失败分析及一手证据归档 |
 
 ## 历史记录
 

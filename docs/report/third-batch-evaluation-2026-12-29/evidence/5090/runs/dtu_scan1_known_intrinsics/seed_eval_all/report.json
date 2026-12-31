@@ -1,0 +1,112 @@
+{
+  "best_strategy": "support_first",
+  "config": {
+    "geo": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/geo",
+    "incremental_sfm_bin": "/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_incremental_sfm",
+    "max_eval_images": 6,
+    "pairs": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/geo/pairs.json",
+    "project": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/images_all.json",
+    "registration_cap": 49,
+    "tracks": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/tracks/tracks.isat_tracks"
+  },
+  "ok": true,
+  "results": [
+    {
+      "log": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/seed_eval_all/strategy_02_support_first/run.log",
+      "metrics": {
+        "points_per_image": 516.0,
+        "registered_images": 49,
+        "remaining_expandable_images": 0,
+        "runtime_sec": 2.040331809,
+        "score": 4950.68983306757,
+        "triangulated_points": 25284
+      },
+      "output_dir": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/seed_eval_all/strategy_02_support_first",
+      "rank": 1,
+      "return_code": 0,
+      "status": "ok",
+      "strategy": {
+        "id": "02_support_first",
+        "init_max_forward_motion": 0.95,
+        "init_min_angle_deg": 1.5,
+        "init_min_inliers": 80,
+        "init_min_median_angle_deg": 10.0,
+        "name": "support_first",
+        "resection_min_inliers": 30
+      }
+    },
+    {
+      "log": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/seed_eval_all/strategy_01_wide_baseline/run.log",
+      "metrics": {
+        "points_per_image": 511.42857142857144,
+        "registered_images": 49,
+        "remaining_expandable_images": 0,
+        "runtime_sec": 2.329571242,
+        "score": 4950.645340659419,
+        "triangulated_points": 25060
+      },
+      "output_dir": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/seed_eval_all/strategy_01_wide_baseline",
+      "rank": 2,
+      "return_code": 0,
+      "status": "ok",
+      "strategy": {
+        "id": "01_wide_baseline",
+        "init_max_forward_motion": 0.8,
+        "init_min_angle_deg": 3.0,
+        "init_min_inliers": 110,
+        "init_min_median_angle_deg": 30.0,
+        "name": "wide_baseline",
+        "resection_min_inliers": 30
+      }
+    },
+    {
+      "log": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/seed_eval_all/strategy_00_balanced/run.log",
+      "metrics": {
+        "points_per_image": 508.18367346938777,
+        "registered_images": 49,
+        "remaining_expandable_images": 0,
+        "runtime_sec": 2.153295523,
+        "score": 4950.613517002562,
+        "triangulated_points": 24901
+      },
+      "output_dir": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/seed_eval_all/strategy_00_balanced",
+      "rank": 3,
+      "return_code": 0,
+      "status": "ok",
+      "strategy": {
+        "id": "00_balanced",
+        "init_max_forward_motion": 0.95,
+        "init_min_angle_deg": 2.0,
+        "init_min_inliers": 100,
+        "init_min_median_angle_deg": 20.0,
+        "name": "balanced",
+        "resection_min_inliers": 30
+      }
+    },
+    {
+      "log": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/seed_eval_all/strategy_03_conservative/run.log",
+      "metrics": {
+        "points_per_image": 508.18367346938777,
+        "registered_images": 49,
+        "remaining_expandable_images": 0,
+        "runtime_sec": 2.145352622,
+        "score": 4950.613517002562,
+        "triangulated_points": 24901
+      },
+      "output_dir": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics/seed_eval_all/strategy_03_conservative",
+      "rank": 4,
+      "return_code": 0,
+      "status": "ok",
+      "strategy": {
+        "id": "03_conservative",
+        "init_max_forward_motion": 0.75,
+        "init_min_angle_deg": 2.5,
+        "init_min_inliers": 120,
+        "init_min_median_angle_deg": 15.0,
+        "name": "conservative",
+        "resection_min_inliers": 30
+      }
+    }
+  ],
+  "type": "seed_eval.report"
+}

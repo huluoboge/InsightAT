@@ -1,0 +1,59 @@
+{
+  "steps": [
+    {
+      "elapsed_s": 0.031348822,
+      "step": "create-project"
+    },
+    {
+      "elapsed_s": 0.024332397,
+      "step": "add-group"
+    },
+    {
+      "elapsed_s": 0.025030269,
+      "step": "add-images"
+    },
+    {
+      "elapsed_s": 0.06046871,
+      "step": "set-camera"
+    },
+    {
+      "elapsed_s": 0.026987872,
+      "step": "create-at-task"
+    },
+    {
+      "elapsed_s": 0.025059562,
+      "step": "export-images"
+    },
+    {
+      "elapsed_s": 3.889393268,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.386204767,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.422768821,
+      "step": "match"
+    },
+    {
+      "elapsed_s": 0.262805558,
+      "step": "geo"
+    },
+    {
+      "elapsed_s": 0.111040611,
+      "step": "tracks"
+    },
+    {
+      "elapsed_s": 8.703566208,
+      "step": "seed-eval"
+    },
+    {
+      "elapsed_s": 3.160396871,
+      "step": "incremental-sfm"
+    }
+  ],
+  "timestamp": "2026-12-29T22:59:51",
+  "total_s": 17.133923473,
+  "work_dir": "/tmp/insightat-third-batch/5090/runs/dtu_scan1_known_intrinsics"
+}

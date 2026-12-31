@@ -88,6 +88,10 @@ json catalog_tools() {
   tools.push_back(tool_desc(
       "isat_sfm", "End-to-end sparse reconstruction driver",
       json::array({arg_desc("-i/--input", "dir", false, "Image directory"),
+                   arg_desc("--video", "dir", false, "Ordered frames with calibrated camera"),
+                   arg_desc("--video-manifest", "file", false, "Explicit frame timeline"),
+                   arg_desc("--video-stride", "integer", false, "Frame interval", "1"),
+                   arg_desc("--video-pairing", "string", false, "temporal | retrieval", "temporal"),
                    arg_desc("-w/--work-dir", "dir", true, "Work directory"),
                    arg_desc("--existing-task", "flag", false, "Reuse images_all.json"),
                    arg_desc("--steps", "string", false, "Comma-separated stages",
@@ -108,11 +112,11 @@ json catalog_tools() {
                    arg_desc("--final-reregistration", "string", false, "off | record | on"),
                    arg_desc("--high-precision-refinement", "string", false, "off | on"),
                    arg_desc("--help-all", "flag", false, "Show all advanced options")}),
-      json::array({"image directory or images_all.json"}),
+      json::array({"image directory, video frame directory or images_all.json"}),
       json::array({"ISAT_EVENT", "work directory"}),
       json::array({"pipeline.start", "progress", "step.start", "step.end", "pipeline.end"}),
       json::array({"project.iat", "images_all.json", "incremental_sfm/", "logs/", "sfm_timing.json",
-                   "pipeline_config.json", "result.json"})));
+                   "pipeline_config.json", "result.json", "video/frames.json"})));
   tools.push_back(
       tool_desc("isat_project", "Create and inspect project.iat and AT task snapshots",
                 json::array({arg_desc("subcommand", "string", true,
@@ -890,6 +894,13 @@ int run_inspect_result(int argc, char* argv[]) {
     for (const char* key : {"code", "error", "failed_step"})
       if (manifest.contains(key))
         data[key] = manifest[key];
+    const json video = read_json_file(work / "video/summary.json");
+    if (video.is_object() && manifest.value("status", "") == "completed" &&
+        manifest.contains("run_id") && video.value("run_id", "") == manifest.at("run_id")) {
+      data["video"] = video;
+      if (video.contains("solved") && fs::exists(work / "video/poses.json"))
+        data["artifacts"]["video_poses"] = "video/poses.json";
+    }
     if (model.ok)
       data["sparse_points"] = model.points3d;
 

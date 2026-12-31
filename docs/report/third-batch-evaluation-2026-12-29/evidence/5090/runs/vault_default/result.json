@@ -1,0 +1,81 @@
+{
+  "artifacts": {},
+  "cameras": [
+    {
+      "camera_index": 0,
+      "fixed": false,
+      "input": {
+        "camera_model": "brown",
+        "cx": 1224.0,
+        "cy": 1024.0,
+        "distortion": {
+          "k1": 0.0,
+          "k2": 0.0,
+          "k3": 0.0,
+          "p1": 0.0,
+          "p2": 0.0
+        },
+        "fx": 856.8000000000001,
+        "fy": 856.8000000000001,
+        "height": 2048,
+        "intrinsics_mode": "fixed",
+        "width": 2448
+      },
+      "source": "exif"
+    },
+    {
+      "camera_index": 1,
+      "fixed": false,
+      "input": {
+        "camera_model": "brown",
+        "cx": 1224.0,
+        "cy": 1024.0,
+        "distortion": {
+          "k1": 0.0,
+          "k2": 0.0,
+          "k3": 0.0,
+          "p1": 0.0,
+          "p2": 0.0
+        },
+        "fx": 856.8000000000001,
+        "fy": 856.8000000000001,
+        "height": 2048,
+        "intrinsics_mode": "fixed",
+        "width": 2448
+      },
+      "source": "exif"
+    }
+  ],
+  "code": "run_failed",
+  "distortion_convention": "opencv",
+  "error": "subprocess failed: incremental-sfm",
+  "failed_step": "incremental_sfm",
+  "geometry_backend": "default",
+  "input_images": 40,
+  "pose_convention": "x_cam = R * (X_world - C); R is row-major",
+  "postprocessing": {
+    "refinement": {
+      "status": "off"
+    },
+    "reregistration": {
+      "status": "off"
+    }
+  },
+  "registered_images": 0,
+  "run_id": "20261229_225439",
+  "scale": "arbitrary",
+  "schema_version": 1,
+  "sparse_points": 0,
+  "status": "failed",
+  "steps": [
+    "create",
+    "extract",
+    "match",
+    "tracks",
+    "seed_eval",
+    "incremental_sfm"
+  ],
+  "strategy": "default",
+  "unregistered_images": [],
+  "warnings": []
+}

@@ -262,12 +262,65 @@ int test_fisheye_chooser_ranks_by_twoview_support() {
   return 0;
 }
 
+int test_pinhole_prefers_expandable_candidate() {
+  std::cout << "[test5] default pinhole ranking prefers a candidate that can still grow\n";
+
+  TrackStore store;
+  store.set_num_images(4);
+  // Image 0 is registered. Image 1 has more local 3D-2D, but those tracks do not reach image 3.
+  for (uint32_t fid = 0; fid < 8; ++fid) {
+    const int tid = store.add_track(0.0f, 0.0f, 0.0f);
+    add_track_observation(&store, tid, 0, fid, 80.0f + static_cast<float>(fid) * 40.0f,
+                          90.0f + static_cast<float>(fid) * 20.0f);
+    add_track_observation(&store, tid, 1, fid + 20, 100.0f + static_cast<float>(fid) * 30.0f,
+                          120.0f + static_cast<float>(fid) * 25.0f);
+    store.set_track_xyz(tid, static_cast<float>(fid), 1.0f, 5.0f);
+  }
+  // Image 2 has fewer current 3D-2D, but its tracks also observe unregistered image 3.
+  for (uint32_t fid = 0; fid < 5; ++fid) {
+    const int tid = store.add_track(0.0f, 0.0f, 0.0f);
+    add_track_observation(&store, tid, 0, fid + 40, 140.0f + static_cast<float>(fid) * 50.0f,
+                          160.0f + static_cast<float>(fid) * 30.0f);
+    add_track_observation(&store, tid, 2, fid + 60, 180.0f + static_cast<float>(fid) * 40.0f,
+                          200.0f + static_cast<float>(fid) * 20.0f);
+    add_track_observation(&store, tid, 3, fid + 80, 220.0f + static_cast<float>(fid) * 35.0f,
+                          240.0f + static_cast<float>(fid) * 15.0f);
+    store.set_track_xyz(tid, static_cast<float>(fid), 2.0f, 6.0f);
+  }
+  store.clear_dirty_sets();
+
+  std::vector<bool> registered = {true, false, false, false};
+  std::vector<Intrinsics> cameras = {make_test_intrinsics()};
+  std::vector<int> image_to_camera_index = {0, 0, 0, 0};
+  const auto ranked = choose_resection_candidates(store, registered, cameras, image_to_camera_index,
+                                                  4, 10, 0.0f, 4, nullptr);
+  if (ranked.size() < 2)
+    return fail("expansion ranking setup must produce at least two candidates");
+  if (ranked[0].image_index != 2)
+    return fail("default pinhole ranking must prefer the candidate that reaches another image");
+  if (ranked[0].expansion < 1)
+    return fail("expandable candidate must report remaining unregistered support");
+  bool saw_local = false;
+  for (const auto& cand : ranked) {
+    if (cand.image_index == 1)
+      saw_local = true;
+  }
+  if (!saw_local)
+    return fail("the locally dense image should remain eligible");
+  if (ranked.back().image_index != 1)
+    return fail("the locally dense image should rank after expandable candidates");
+
+  std::cout << "  PASS\n";
+  return 0;
+}
+
 int main() {
   int failures = 0;
   failures += test_snapshot_hit_and_partial_refresh();
   failures += test_parameter_only_rerank();
   failures += test_twoview_support_ignores_non_ok_track_extension();
   failures += test_fisheye_chooser_ranks_by_twoview_support();
+  failures += test_pinhole_prefers_expandable_candidate();
   if (failures == 0)
     std::cout << "\nAll tests PASSED.\n";
   return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

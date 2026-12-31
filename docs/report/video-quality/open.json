@@ -1,0 +1,113 @@
+{
+  "quality": {
+    "ranges": [
+      [
+        0,
+        300
+      ],
+      [
+        180,
+        480
+      ],
+      [
+        360,
+        660
+      ],
+      [
+        540,
+        840
+      ],
+      [
+        720,
+        1020
+      ],
+      [
+        851,
+        1151
+      ],
+      [
+        900,
+        1200
+      ],
+      [
+        1080,
+        1362
+      ]
+    ],
+    "windows": [
+      {
+        "window": "0-300",
+        "run_id": "20261230_081119",
+        "initialization": "standard",
+        "seed_eval_s": 48.092647804
+      },
+      {
+        "window": "180-480",
+        "run_id": "20261230_081119",
+        "initialization": "standard",
+        "seed_eval_s": 39.6767627
+      },
+      {
+        "window": "360-660",
+        "run_id": "20261230_081119",
+        "initialization": "standard",
+        "seed_eval_s": 40.347068535
+      },
+      {
+        "window": "540-840",
+        "run_id": "20261230_081222",
+        "initialization": "standard",
+        "seed_eval_s": 37.754776618
+      },
+      {
+        "window": "720-1020",
+        "run_id": "20261230_081227",
+        "initialization": "standard",
+        "seed_eval_s": 25.168148619
+      },
+      {
+        "window": "851-1151",
+        "run_id": "20261230_081608",
+        "initialization": "standard",
+        "seed_eval_s": 2.926551697
+      },
+      {
+        "window": "900-1200",
+        "run_id": "20261230_081230",
+        "initialization": "standard",
+        "seed_eval_s": 27.545160101
+      },
+      {
+        "window": "1080-1362",
+        "run_id": "20261230_081313",
+        "initialization": "standard",
+        "seed_eval_s": 8.118250897
+      }
+    ],
+    "source": {
+      "parent": "room-flow",
+      "run_id": "20261230_005959",
+      "parent_poses": true,
+      "close_loop": false
+    },
+    "loop": {
+      "decision": "disabled"
+    },
+    "rejected_pairs": [],
+    "status": "disconnected",
+    "components": [
+      [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      [
+        5,
+        6,
+        7
+      ]
+    ]
+  }
+}

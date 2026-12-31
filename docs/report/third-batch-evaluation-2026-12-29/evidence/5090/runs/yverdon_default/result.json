@@ -1,0 +1,79 @@
+{
+  "artifacts": {
+    "bundler": "incremental_sfm/bundler/bundle.out",
+    "colmap": "incremental_sfm/colmap/sparse/0",
+    "poses": "incremental_sfm/poses.json",
+    "timing": "sfm_timing.json",
+    "tracks": "incremental_sfm/tracks.isat_tracks"
+  },
+  "cameras": [
+    {
+      "camera_index": 0,
+      "final": {
+        "camera_model": "brown",
+        "cx": 2736.0,
+        "cy": 1824.0,
+        "distortion": {
+          "k1": -0.21206182923797184,
+          "k2": 0.048540032459541534,
+          "k3": 0.0,
+          "p1": 0.0,
+          "p2": 0.0
+        },
+        "fx": 3476.0669818125657,
+        "fy": 3476.0669818125657,
+        "height": 3648,
+        "intrinsics_mode": "fixed",
+        "width": 5472
+      },
+      "fixed": false,
+      "input": {
+        "camera_model": "brown",
+        "cx": 2736.0,
+        "cy": 1824.0,
+        "distortion": {
+          "k1": 0.0,
+          "k2": 0.0,
+          "k3": 0.0,
+          "p1": 0.0,
+          "p2": 0.0
+        },
+        "fx": 3648.000447335985,
+        "fy": 3648.000447335985,
+        "height": 3648,
+        "intrinsics_mode": "fixed",
+        "width": 5472
+      },
+      "source": "exif"
+    }
+  ],
+  "distortion_convention": "opencv",
+  "geometry_backend": "default",
+  "input_images": 32,
+  "pose_convention": "x_cam = R * (X_world - C); R is row-major",
+  "postprocessing": {
+    "refinement": {
+      "status": "off"
+    },
+    "reregistration": {
+      "status": "off"
+    }
+  },
+  "registered_images": 32,
+  "run_id": "20261229_225247",
+  "scale": "arbitrary",
+  "schema_version": 1,
+  "sparse_points": 36846,
+  "status": "completed",
+  "steps": [
+    "create",
+    "extract",
+    "match",
+    "tracks",
+    "seed_eval",
+    "incremental_sfm"
+  ],
+  "strategy": "default",
+  "unregistered_images": [],
+  "warnings": []
+}

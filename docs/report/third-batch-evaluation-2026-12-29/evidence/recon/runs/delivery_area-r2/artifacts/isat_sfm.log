@@ -1,0 +1,181 @@
+$ /home/recon/Git/04jones/InsightAT/build/isat_sfm -i /home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/images -w /home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work --undistort --binary
+
+ISAT_EVENT {"data":{"log_dir":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/logs/run_20261229_204027","run_id":"20261229_204027","steps":["create","extract","match","tracks","seed_eval","incremental_sfm","undistort"]},"ok":true,"type":"pipeline.start"}
+ISAT_EVENT {"data":{"step":"create","step_count":7,"step_index":1},"ok":true,"type":"step.start"}
+ISAT_EVENT {"data":{"fraction":0.0,"message":"Starting create","overall":0.0,"step":"create","step_count":7,"step_index":1},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"coordinate_system":"Local","name":"project","project_path":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/project.iat","uuid":"eaa48e66-6615-4b63-a204-d43abb4cd9e3"},"ok":true,"type":"project.create"}
+ISAT_EVENT {"data":{"camera_mode":"group","group_id":1,"group_name":"images"},"ok":true,"type":"project.add_group"}
+ISAT_EVENT {"data":{"added":44,"group_id":1,"scanned":44,"skipped":0,"total_in_group":44},"ok":true,"type":"project.add_images"}
+ISAT_EVENT {"data":{"new_groups":[{"group_id":2,"group_name":"images_sub0","n_images":4}],"source_group_id":1,"source_group_name":"images","sub_groups_created":1},"ok":true,"type":"camera_estimator.split"}
+W1229 20:40:27.701787 2787416 isat_camera_estimator.cpp:270]   sensor DB miss: make='' model=''  (DB loaded=1)
+W1229 20:40:27.701799 2787416 isat_camera_estimator.cpp:290]   focal fallback (f35=35mm) → fx=6033.91px  [make= model=]
+ISAT_EVENT {"data":{"camera_model":"brown","cx":3104.0,"cy":2067.5,"focal_length_35mm":35.0,"fx":6033.911501030273,"fy":6033.911501030273,"group_id":1,"group_name":"images","height":4135,"images_sampled":40,"make":"","model":"","sensor_width_mm":0.0,"source":"fallback","width":6208,"written_to_project":true},"ok":true,"type":"camera_estimator.estimate"}
+W1229 20:40:27.702006 2787416 isat_camera_estimator.cpp:270]   sensor DB miss: make='' model=''  (DB loaded=1)
+W1229 20:40:27.702009 2787416 isat_camera_estimator.cpp:290]   focal fallback (f35=35mm) → fx=6033.91px  [make= model=]
+ISAT_EVENT {"data":{"camera_model":"brown","cx":2067.5,"cy":3104.0,"focal_length_35mm":35.0,"fx":6033.911501030273,"fy":6033.911501030273,"group_id":2,"group_name":"images_sub0","height":6208,"images_sampled":4,"make":"","model":"","sensor_width_mm":0.0,"source":"fallback","width":4135,"written_to_project":true},"ok":true,"type":"camera_estimator.estimate"}
+ISAT_EVENT {"data":{"task_id":0,"task_name":"AT_0","uuid":"b3465b15-b026-4749-8855-3053053f65ca"},"ok":true,"type":"project.create_at_task"}
+ISAT_EVENT {"data":{"fraction":1.0,"message":"Finished create","overall":0.14285714285714285,"step":"create","step_count":7,"step_index":1},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"elapsed_s":0.317728733,"step":"create"},"ok":true,"type":"step.end"}
+ISAT_EVENT {"data":{"step":"extract","step_count":7,"step_index":2},"ok":true,"type":"step.start"}
+ISAT_EVENT {"data":{"fraction":0.0,"message":"Starting extract","overall":0.14285714285714285,"step":"extract","step_count":7,"step_index":2},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":4,"fraction":0.09090909090909091,"message":"Extracting features","overall":0.15584415584415584,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":11,"fraction":0.25,"message":"Extracting features","overall":0.17857142857142858,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":2,"fraction":0.045454545454545456,"message":"Extracting features","overall":0.14935064935064934,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":3,"fraction":0.06818181818181818,"message":"Extracting features","overall":0.1525974025974026,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":19,"fraction":0.4318181818181818,"message":"Extracting features","overall":0.20454545454545456,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":7,"fraction":0.1590909090909091,"message":"Extracting features","overall":0.16558441558441558,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":1,"fraction":0.022727272727272728,"message":"Extracting features","overall":0.1461038961038961,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":20,"fraction":0.45454545454545453,"message":"Extracting features","overall":0.2077922077922078,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":16,"fraction":0.36363636363636365,"message":"Extracting features","overall":0.19480519480519481,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":5,"fraction":0.11363636363636363,"message":"Extracting features","overall":0.1590909090909091,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":12,"fraction":0.2727272727272727,"message":"Extracting features","overall":0.18181818181818182,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":17,"fraction":0.38636363636363635,"message":"Extracting features","overall":0.19805194805194803,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":6,"fraction":0.13636363636363635,"message":"Extracting features","overall":0.1623376623376623,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":10,"fraction":0.22727272727272727,"message":"Extracting features","overall":0.17532467532467533,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":18,"fraction":0.4090909090909091,"message":"Extracting features","overall":0.2012987012987013,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":9,"fraction":0.20454545454545456,"message":"Extracting features","overall":0.17207792207792208,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":8,"fraction":0.18181818181818182,"message":"Extracting features","overall":0.16883116883116883,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":14,"fraction":0.3181818181818182,"message":"Extracting features","overall":0.1883116883116883,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":21,"fraction":0.4772727272727273,"message":"Extracting features","overall":0.21103896103896105,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":15,"fraction":0.3409090909090909,"message":"Extracting features","overall":0.19155844155844154,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":13,"fraction":0.29545454545454547,"message":"Extracting features","overall":0.18506493506493507,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":22,"fraction":0.5,"message":"Extracting features","overall":0.21428571428571427,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":24,"fraction":0.5454545454545454,"message":"Extracting features","overall":0.22077922077922077,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":23,"fraction":0.5227272727272727,"message":"Extracting features","overall":0.21753246753246752,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":25,"fraction":0.5681818181818182,"message":"Extracting features","overall":0.22402597402597405,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":26,"fraction":0.5909090909090909,"message":"Extracting features","overall":0.22727272727272727,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":27,"fraction":0.6136363636363636,"message":"Extracting features","overall":0.23051948051948054,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":28,"fraction":0.6363636363636364,"message":"Extracting features","overall":0.23376623376623376,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":29,"fraction":0.6590909090909091,"message":"Extracting features","overall":0.23701298701298704,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":30,"fraction":0.6818181818181818,"message":"Extracting features","overall":0.24025974025974023,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":32,"fraction":0.7272727272727273,"message":"Extracting features","overall":0.24675324675324675,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":33,"fraction":0.75,"message":"Extracting features","overall":0.25,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":31,"fraction":0.7045454545454546,"message":"Extracting features","overall":0.2435064935064935,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":34,"fraction":0.7727272727272727,"message":"Extracting features","overall":0.2532467532467532,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":35,"fraction":0.7954545454545454,"message":"Extracting features","overall":0.2564935064935065,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":36,"fraction":0.8181818181818182,"message":"Extracting features","overall":0.25974025974025977,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":37,"fraction":0.8409090909090909,"message":"Extracting features","overall":0.262987012987013,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":38,"fraction":0.8636363636363636,"message":"Extracting features","overall":0.26623376623376627,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":39,"fraction":0.8863636363636364,"message":"Extracting features","overall":0.2694805194805195,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":40,"fraction":0.9090909090909091,"message":"Extracting features","overall":0.27272727272727276,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":42,"fraction":0.9545454545454546,"message":"Extracting features","overall":0.2792207792207792,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":44,"fraction":1.0,"message":"Extracting features","overall":0.2857142857142857,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":43,"fraction":0.9772727272727273,"message":"Extracting features","overall":0.2824675324675325,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":41,"fraction":0.9318181818181818,"message":"Extracting features","overall":0.2759740259740259,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"matching_extract_meta":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/feat/matching_extract_meta.json","num_images":44,"output_dir":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/feat","total_time_s":7},"ok":true,"type":"extract.complete"}
+ISAT_EVENT {"data":{"current":2,"fraction":0.045454545454545456,"message":"Extracting features","overall":0.14935064935064934,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":16,"fraction":0.36363636363636365,"message":"Extracting features","overall":0.19480519480519481,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":5,"fraction":0.11363636363636363,"message":"Extracting features","overall":0.1590909090909091,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":19,"fraction":0.4318181818181818,"message":"Extracting features","overall":0.20454545454545456,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":20,"fraction":0.45454545454545453,"message":"Extracting features","overall":0.2077922077922078,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":3,"fraction":0.06818181818181818,"message":"Extracting features","overall":0.1525974025974026,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":1,"fraction":0.022727272727272728,"message":"Extracting features","overall":0.1461038961038961,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":6,"fraction":0.13636363636363635,"message":"Extracting features","overall":0.1623376623376623,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":4,"fraction":0.09090909090909091,"message":"Extracting features","overall":0.15584415584415584,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":10,"fraction":0.22727272727272727,"message":"Extracting features","overall":0.17532467532467533,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":7,"fraction":0.1590909090909091,"message":"Extracting features","overall":0.16558441558441558,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":18,"fraction":0.4090909090909091,"message":"Extracting features","overall":0.2012987012987013,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":14,"fraction":0.3181818181818182,"message":"Extracting features","overall":0.1883116883116883,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":9,"fraction":0.20454545454545456,"message":"Extracting features","overall":0.17207792207792208,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":15,"fraction":0.3409090909090909,"message":"Extracting features","overall":0.19155844155844154,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":12,"fraction":0.2727272727272727,"message":"Extracting features","overall":0.18181818181818182,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":13,"fraction":0.29545454545454547,"message":"Extracting features","overall":0.18506493506493507,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":8,"fraction":0.18181818181818182,"message":"Extracting features","overall":0.16883116883116883,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":11,"fraction":0.25,"message":"Extracting features","overall":0.17857142857142858,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":23,"fraction":0.5227272727272727,"message":"Extracting features","overall":0.21753246753246752,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":17,"fraction":0.38636363636363635,"message":"Extracting features","overall":0.19805194805194803,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":24,"fraction":0.5454545454545454,"message":"Extracting features","overall":0.22077922077922077,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":27,"fraction":0.6136363636363636,"message":"Extracting features","overall":0.23051948051948054,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":21,"fraction":0.4772727272727273,"message":"Extracting features","overall":0.21103896103896105,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":33,"fraction":0.75,"message":"Extracting features","overall":0.25,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":34,"fraction":0.7727272727272727,"message":"Extracting features","overall":0.2532467532467532,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":22,"fraction":0.5,"message":"Extracting features","overall":0.21428571428571427,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":35,"fraction":0.7954545454545454,"message":"Extracting features","overall":0.2564935064935065,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":29,"fraction":0.6590909090909091,"message":"Extracting features","overall":0.23701298701298704,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":26,"fraction":0.5909090909090909,"message":"Extracting features","overall":0.22727272727272727,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":25,"fraction":0.5681818181818182,"message":"Extracting features","overall":0.22402597402597405,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":40,"fraction":0.9090909090909091,"message":"Extracting features","overall":0.27272727272727276,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":30,"fraction":0.6818181818181818,"message":"Extracting features","overall":0.24025974025974023,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":28,"fraction":0.6363636363636364,"message":"Extracting features","overall":0.23376623376623376,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":37,"fraction":0.8409090909090909,"message":"Extracting features","overall":0.262987012987013,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":32,"fraction":0.7272727272727273,"message":"Extracting features","overall":0.24675324675324675,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":31,"fraction":0.7045454545454546,"message":"Extracting features","overall":0.2435064935064935,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":39,"fraction":0.8863636363636364,"message":"Extracting features","overall":0.2694805194805195,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":36,"fraction":0.8181818181818182,"message":"Extracting features","overall":0.25974025974025977,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":38,"fraction":0.8636363636363636,"message":"Extracting features","overall":0.26623376623376627,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":42,"fraction":0.9545454545454546,"message":"Extracting features","overall":0.2792207792207792,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":43,"fraction":0.9772727272727273,"message":"Extracting features","overall":0.2824675324675325,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":41,"fraction":0.9318181818181818,"message":"Extracting features","overall":0.2759740259740259,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"current":44,"fraction":1.0,"message":"Extracting features","overall":0.2857142857142857,"step":"extract","step_count":7,"step_index":2,"total":44,"unit":"images"},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"num_images":44,"output_dir":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/feat","total_time_s":2},"ok":true,"type":"extract.complete"}
+ISAT_EVENT {"data":{"fraction":1.0,"message":"Finished extract","overall":0.2857142857142857,"step":"extract","step_count":7,"step_index":2},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"elapsed_s":10.347622048,"step":"extract"},"ok":true,"type":"step.end"}
+ISAT_EVENT {"data":{"step":"match","step_count":7,"step_index":3},"ok":true,"type":"step.start"}
+ISAT_EVENT {"data":{"fraction":0.0,"message":"Starting match","overall":0.2857142857142857,"step":"match","step_count":7,"step_index":3},"ok":true,"type":"progress"}
+[GPU cascade] 1/1 (100%) pairs=946 load=845ms gpu=1491ms ETA=0s  
+ISAT_EVENT {"data":{"failed_pairs":0,"image_block_size":1000,"min_output_matches":16,"output_dir":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/match","output_pairs_json":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/match/pairs_matched.json","pairs_with_matches":946,"total_matches":267857,"total_pairs":946,"total_time_s":2.413271505},"ok":true,"type":"match.complete"}
+========================
+input]: /home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/match/pairs_matched.json
+match-dir]: /home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/match
+output]: /home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/geo
+image-list]: /home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/images_all.json
+thresh]: 16
+thresh-h]: 2.25
+min-inliers]: 10
+min-points]: 50
+iterations]: 2000
+threads]: 20
+batch]: 10000
+cuda-device]: 0
+output-format]: geopack
+geopack-block-size]: 100000
+calibrated-pinhole]: false
+bearing-cuda]: false
+vis]: true
+vis-output]: 
+log-level]: 
+verbose]: false
+quiet]: false
+help]: false
+========================
+[cuda_geo] Initialised OK – 2000 iterations / async stream / pinned H2D
+ISAT_EVENT {"data":{"adjacency_json":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/geo/adjacency.json","avg_E_inliers":399,"avg_F_inliers":212,"backend":"cuda","elapsed_ms":130,"geopack_index_file":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/geo/geopack_index.isat_gpkx","geopack_index_json":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/geo/geopack_index.isat_gpkx","output_format":"geopack","pairs_E":303,"pairs_F":878,"pairs_H":241,"pairs_json":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/geo/pairs.json","pairs_twoview":47,"total_pairs":946},"ok":true,"type":"geo.complete"}
+I1229 20:40:41.372037 2788105 project_loader.h:135] project_loader: 44 images, 2 cameras from /home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/images_all.json
+I1229 20:40:41.373232 2788105 geopack_index.cpp:156] GeoPack binary index loaded: /home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/geo/geopack_index.isat_gpkx entries=878
+I1229 20:40:41.373270 2788105 isat_focal_from_geo.cpp:208] Focal-from-geo: only 47 stable pairs; falling back to non-stable quality filter
+I1229 20:40:41.373296 2788105 isat_focal_from_geo.cpp:250] Focal-from-geo: capped 232 → 232 (max 5000 same-cam pairs / camera, max 5000 cross-cam)
+I1229 20:40:41.373302 2788105 isat_focal_from_geo.cpp:265] Focal-from-geo selection: kept=232 F_ok=878 rejected=646 top_score=8106.46 top_F_inl=3348 top_H_inl=2052 top_par=13.1151deg top_disp=305.501px [stable]
+I1229 20:40:41.373327 2788105 isat_focal_from_geo.cpp:287] Focal-from-geo geopack: 232 pairs across 1 blocks (threads=20)
+I1229 20:40:41.404085 2788105 isat_focal_from_geo.cpp:537] Loaded 232 F constraints from /home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/geo
+I1229 20:40:41.404107 2788105 isat_focal_from_geo.cpp:556] Camera 0 6208x4135: f∈[2172.8, 8691.2] soft_prior=4345.6 (ignore fx=6033.91)
+I1229 20:40:41.404120 2788105 isat_focal_from_geo.cpp:556] Camera 1 4135x6208: f∈[2172.8, 8691.2] soft_prior=4345.6 (ignore fx=6033.91)
+I1229 20:40:41.424840 2788105 focal_from_view_graph.cpp:604] focal_from_view_graph cam=1 same_pairs=0 cross_pairs=27 constraints=27 rank=2 median=4345.6 final=3273.85 ok=1
+I1229 20:40:41.424865 2788105 focal_from_view_graph.cpp:604] focal_from_view_graph cam=0 same_pairs=110 cross_pairs=27 constraints=137 rank=2 median=3371.09 final=3432.29 ok=1
+I1229 20:40:41.424870 2788105 isat_focal_from_geo.cpp:582] Update camera 0 fx: 6033.91 → 3432.29 (joint_ceres, same_pairs=110, cross_pairs=27)
+I1229 20:40:41.424876 2788105 isat_focal_from_geo.cpp:582] Update camera 1 fx: 6033.91 → 3273.85 (joint_ceres, same_pairs=0, cross_pairs=27)
+I1229 20:40:41.425319 2788105 isat_focal_from_geo.cpp:615] Wrote /home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/images_all.json (updated 2 cameras)
+ISAT_EVENT {"cameras":[{"camera_id":0,"focal":3432.285423905431,"median_focal":3371.087744822068,"num_constraints":137,"num_cross_pairs":27,"num_pairs":110,"observable":true,"observable_rank":2,"ok":true},{"camera_id":1,"focal":3273.846622081421,"median_focal":4345.5999999999995,"num_constraints":27,"num_cross_pairs":27,"num_pairs":0,"observable":true,"observable_rank":2,"ok":true}],"method":"joint_ceres","num_cameras_updated":2,"num_cross_pairs_used":27,"num_pairs_skipped":95,"num_pairs_used":110,"ok":true,"shared_focal":3432.285423905431,"type":"focal_from_geo.estimate"}
+ISAT_EVENT {"data":{"fraction":1.0,"message":"Finished match","overall":0.42857142857142855,"step":"match","step_count":7,"step_index":3},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"elapsed_s":3.312477491,"step":"match"},"ok":true,"type":"step.end"}
+ISAT_EVENT {"data":{"step":"tracks","step_count":7,"step_index":4},"ok":true,"type":"step.start"}
+ISAT_EVENT {"data":{"fraction":0.0,"message":"Starting tracks","overall":0.42857142857142855,"step":"tracks","step_count":7,"step_index":4},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"min_track_length":2,"num_observations":200193,"num_tracks":68332,"output":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/tracks/tracks.isat_tracks","view_graph_pairs":878},"ok":true,"type":"tracks.build"}
+ISAT_EVENT {"data":{"fraction":1.0,"message":"Finished tracks","overall":0.5714285714285714,"step":"tracks","step_count":7,"step_index":4},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"elapsed_s":0.313934325,"step":"tracks"},"ok":true,"type":"step.end"}
+ISAT_EVENT {"data":{"step":"seed_eval","step_count":7,"step_index":5},"ok":true,"type":"step.start"}
+ISAT_EVENT {"data":{"fraction":0.0,"message":"Starting seed_eval","overall":0.5714285714285714,"step":"seed_eval","step_count":7,"step_index":5},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"best_strategy":"wide_baseline","evaluated":4},"ok":true,"type":"seed_eval.complete"}
+ISAT_EVENT {"data":{"fraction":1.0,"message":"Finished seed_eval","overall":0.7142857142857143,"step":"seed_eval","step_count":7,"step_index":5},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"elapsed_s":248.907043289,"step":"seed_eval"},"ok":true,"type":"step.end"}
+ISAT_EVENT {"data":{"step":"incremental_sfm","step_count":7,"step_index":6},"ok":true,"type":"step.start"}
+ISAT_EVENT {"data":{"fraction":0.0,"message":"Starting incremental_sfm","overall":0.7142857142857143,"step":"incremental_sfm","step_count":7,"step_index":6},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"input_images":44,"output":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/incremental_sfm","poses":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/incremental_sfm/poses.json","registered_images":44},"ok":true,"type":"incremental_sfm.complete"}
+ISAT_EVENT {"data":{"fraction":1.0,"message":"Finished incremental_sfm","overall":0.8571428571428571,"step":"incremental_sfm","step_count":7,"step_index":6},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"elapsed_s":90.958506543,"step":"incremental_sfm"},"ok":true,"type":"step.end"}
+ISAT_EVENT {"data":{"step":"undistort","step_count":7,"step_index":7},"ok":true,"type":"step.start"}
+ISAT_EVENT {"data":{"fraction":0.0,"message":"Starting undistort","overall":0.8571428571428571,"step":"undistort","step_count":7,"step_index":7},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"images_written":44,"sparse_dir":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/incremental_sfm/colmap/sparse/0"},"ok":true,"type":"undistort.complete"}
+ISAT_EVENT {"data":{"fraction":1.0,"message":"Finished undistort","overall":1.0,"step":"undistort","step_count":7,"step_index":7},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"elapsed_s":3.224942828,"step":"undistort"},"ok":true,"type":"step.end"}
+ISAT_EVENT {"data":{"steps":[{"elapsed_s":0.026291459,"step":"create-project"},{"elapsed_s":0.03574254,"step":"add-group"},{"elapsed_s":0.044058369,"step":"add-images"},{"elapsed_s":0.137108155,"step":"camera-estimate"},{"elapsed_s":0.035052309,"step":"create-at-task"},{"elapsed_s":0.037619391,"step":"export-images"},{"elapsed_s":7.971289276,"step":"extract"},{"elapsed_s":2.375909333,"step":"extract"},{"elapsed_s":2.680187388,"step":"match"},{"elapsed_s":0.45878401,"step":"geo"},{"elapsed_s":0.169111877,"step":"focal-from-geo"},{"elapsed_s":0.313717688,"step":"tracks"},{"elapsed_s":248.90679003,"step":"seed-eval"},{"elapsed_s":90.956642209,"step":"incremental-sfm"},{"elapsed_s":3.224784855,"step":"undistort"}],"timestamp":"2026-12-29T20:46:24","total_s":357.38302167,"work_dir":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work"},"ok":true,"type":"sfm.pipeline_timing"}
+ISAT_EVENT {"data":{"elapsed_s":357.38302167,"result":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r2/prj/delivery_area/work/result.json","run_id":"20261229_204027"},"ok":true,"type":"pipeline.end"}

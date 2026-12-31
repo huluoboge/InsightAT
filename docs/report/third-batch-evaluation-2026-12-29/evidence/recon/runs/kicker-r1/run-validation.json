@@ -1,0 +1,33 @@
+{
+  "scene": "kicker",
+  "run_id": "r1",
+  "complete": false,
+  "issues": [
+    "undistorted image count=30",
+    "registered/common poses=30/31"
+  ],
+  "run_exit_code": 0,
+  "registered": 30,
+  "expected": 31,
+  "external_reference_metrics": {
+    "scene": "kicker",
+    "ground_truth_count": 31,
+    "estimated_count": 30,
+    "common_count": 30,
+    "valid_common_count": 30,
+    "estimated_coverage": 0.967741935483871,
+    "common_coverage": 0.967741935483871,
+    "scale_est_to_gt": 2.5191274455456814,
+    "position_rmse_m": 0.018532985098298354,
+    "position_median_m": 0.016703968169025377,
+    "position_mean_m": 0.01702812712727797,
+    "position_max_m": 0.03180748283164448,
+    "rotation_rmse_deg": 0.3392463395125896,
+    "rotation_median_deg": 0.32320677126145064,
+    "rotation_mean_deg": 0.32451547299140765,
+    "rotation_max_deg": 0.6007155367041144,
+    "run_exit_code": 0,
+    "ok": true,
+    "error": ""
+  }
+}

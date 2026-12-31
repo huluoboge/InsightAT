@@ -1,0 +1,59 @@
+{
+  "steps": [
+    {
+      "elapsed_s": 0.025563355,
+      "step": "create-project"
+    },
+    {
+      "elapsed_s": 0.024179107,
+      "step": "add-group"
+    },
+    {
+      "elapsed_s": 0.024038696,
+      "step": "add-images"
+    },
+    {
+      "elapsed_s": 0.046613802,
+      "step": "camera-estimate"
+    },
+    {
+      "elapsed_s": 0.02489258,
+      "step": "create-at-task"
+    },
+    {
+      "elapsed_s": 0.023855846,
+      "step": "export-images"
+    },
+    {
+      "elapsed_s": 2.336823255,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.693351347,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.70750422,
+      "step": "match"
+    },
+    {
+      "elapsed_s": 0.312100336,
+      "step": "geo"
+    },
+    {
+      "elapsed_s": 0.116180771,
+      "step": "tracks"
+    },
+    {
+      "elapsed_s": 20.79380114,
+      "step": "seed-eval"
+    },
+    {
+      "elapsed_s": 7.353800929,
+      "step": "incremental-sfm"
+    }
+  ],
+  "timestamp": "2026-12-29T21:49:55",
+  "total_s": 32.48598097,
+  "work_dir": "/tmp/insightat-second-batch/aerial-pilot/work-default-refine-on"
+}

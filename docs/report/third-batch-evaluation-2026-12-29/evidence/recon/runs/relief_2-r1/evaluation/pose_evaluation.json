@@ -1,0 +1,61 @@
+{
+  "schema": "insightat_eth3d_pose_evaluation_v1",
+  "generated_at": "2026-12-29T15:21:33.865133+00:00",
+  "input": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/relief_2-r1/prj/relief_2/poses.json",
+  "alignment": {
+    "direction": "estimated_camera_center -> ground_truth_camera_center",
+    "transform": "C_gt ~= scale * R_align @ C_est + t",
+    "position_unit": "ground-truth unit (ETH3D metric when applicable)",
+    "rotation_unit": "degree"
+  },
+  "csv_outputs": {
+    "summary": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief_2-r1/evaluation/pose_evaluation.csv",
+    "ground_truth_poses": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief_2-r1/evaluation/ground_truth_poses.csv",
+    "estimated_poses": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief_2-r1/evaluation/estimated_poses.csv",
+    "comparison": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief_2-r1/evaluation/pose_comparison.csv"
+  },
+  "scenes": [
+    {
+      "scene": "relief_2",
+      "ground_truth_count": 31,
+      "estimated_count": 31,
+      "common_count": 31,
+      "valid_common_count": 31,
+      "estimated_coverage": 1.0,
+      "common_coverage": 1.0,
+      "scale_est_to_gt": 2.2014731838892287,
+      "position_rmse_m": 0.007543340400004965,
+      "position_median_m": 0.006367908689536773,
+      "position_mean_m": 0.006888606458180932,
+      "position_max_m": 0.019166746935224743,
+      "rotation_rmse_deg": 0.2943782571852304,
+      "rotation_median_deg": 0.24450679542193443,
+      "rotation_mean_deg": 0.28253053220964114,
+      "rotation_max_deg": 0.421106854621366,
+      "run_exit_code": 0,
+      "ok": true,
+      "error": ""
+    }
+  ],
+  "overall": {
+    "scene": "__TOTAL__",
+    "ground_truth_count": 31,
+    "estimated_count": 31,
+    "common_count": 31,
+    "valid_common_count": 31,
+    "estimated_coverage": 1.0,
+    "common_coverage": 1.0,
+    "scale_est_to_gt": null,
+    "position_rmse_m": 0.007543340400004965,
+    "position_median_m": 0.006367908689536773,
+    "position_mean_m": 0.006888606458180932,
+    "position_max_m": 0.019166746935224743,
+    "rotation_rmse_deg": 0.2943782571852304,
+    "rotation_median_deg": 0.24450679542193443,
+    "rotation_mean_deg": 0.28253053220964114,
+    "rotation_max_deg": 0.421106854621366,
+    "run_exit_code": "",
+    "ok": true,
+    "error": ""
+  }
+}

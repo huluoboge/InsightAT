@@ -1,0 +1,42 @@
+{
+  "any_fallback": true,
+  "focal_from_geo": {
+    "cameras": [
+      {
+        "camera_id": 0,
+        "focal": 857.7234527167182,
+        "median_focal": 810.7319121777813,
+        "num_constraints": 45,
+        "num_cross_pairs": 0,
+        "num_pairs": 45,
+        "observable": true,
+        "observable_rank": 1,
+        "ok": true
+      }
+    ],
+    "method": "joint_ceres",
+    "num_cameras_updated": 1,
+    "num_cross_pairs_used": 0,
+    "num_pairs_skipped": 106,
+    "num_pairs_used": 45,
+    "ok": true,
+    "shared_focal": 857.7234527167182,
+    "type": "focal_from_geo.estimate"
+  },
+  "focal_from_geo_ran": true,
+  "groups": [
+    {
+      "fx": 1617.8757707155703,
+      "fy": 1617.8757707155703,
+      "group_id": 1,
+      "group_name": "scan1",
+      "height": 1200,
+      "make": "",
+      "model": "",
+      "source": "fallback",
+      "width": 1600
+    }
+  ],
+  "needs_focal_from_geo": false,
+  "type": "camera_estimate_meta"
+}

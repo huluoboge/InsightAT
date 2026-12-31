@@ -1,0 +1,57 @@
+$ /home/recon/Git/04jones/InsightAT/build/isat_sfm -i /home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r1/prj/delivery_area/images -w /home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r1/prj/delivery_area/work --undistort --binary
+
+ISAT_EVENT {"data":{"log_dir":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r1/prj/delivery_area/work/logs/run_20261229_203805","run_id":"20261229_203805","steps":["create","extract","match","tracks","seed_eval","incremental_sfm","undistort"]},"ok":true,"type":"pipeline.start"}
+ISAT_EVENT {"data":{"step":"create","step_count":7,"step_index":1},"ok":true,"type":"step.start"}
+ISAT_EVENT {"data":{"fraction":0.0,"message":"Starting create","overall":0.0,"step":"create","step_count":7,"step_index":1},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"coordinate_system":"Local","name":"project","project_path":"/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r1/prj/delivery_area/work/project.iat","uuid":"84ce4e09-164f-4c6c-88dc-fe9a53ea5bc1"},"ok":true,"type":"project.create"}
+ISAT_EVENT {"data":{"camera_mode":"group","group_id":1,"group_name":"images"},"ok":true,"type":"project.add_group"}
+ISAT_EVENT {"data":{"added":44,"group_id":1,"scanned":44,"skipped":0,"total_in_group":44},"ok":true,"type":"project.add_images"}
+ISAT_EVENT {"data":{"new_groups":[{"group_id":2,"group_name":"images_sub0","n_images":4}],"source_group_id":1,"source_group_name":"images","sub_groups_created":1},"ok":true,"type":"camera_estimator.split"}
+W1229 20:38:05.815541 2781443 isat_camera_estimator.cpp:263]   sensor DB miss: make='' model=''  (DB loaded=1)
+W1229 20:38:05.815552 2781443 isat_camera_estimator.cpp:283]   focal fallback (f35=35mm) → fx=6033.91px  [make= model=]
+ISAT_EVENT {"data":{"cx":3104.0,"cy":2067.5,"focal_length_35mm":35.0,"fx":6033.911501030273,"fy":6033.911501030273,"group_id":1,"group_name":"images","height":4135,"images_sampled":40,"make":"","model":"","sensor_width_mm":0.0,"source":"fallback","width":6208,"written_to_project":true},"ok":true,"type":"camera_estimator.estimate"}
+W1229 20:38:05.815763 2781443 isat_camera_estimator.cpp:263]   sensor DB miss: make='' model=''  (DB loaded=1)
+W1229 20:38:05.815765 2781443 isat_camera_estimator.cpp:283]   focal fallback (f35=35mm) → fx=6033.91px  [make= model=]
+ISAT_EVENT {"data":{"cx":2067.5,"cy":3104.0,"focal_length_35mm":35.0,"fx":6033.911501030273,"fy":6033.911501030273,"group_id":2,"group_name":"images_sub0","height":6208,"images_sampled":4,"make":"","model":"","sensor_width_mm":0.0,"source":"fallback","width":4135,"written_to_project":true},"ok":true,"type":"camera_estimator.estimate"}
+ISAT_EVENT {"data":{"task_id":0,"task_name":"AT_0","uuid":"23eb5b74-623f-4da9-b558-aedc6b749e96"},"ok":true,"type":"project.create_at_task"}
+ISAT_EVENT {"data":{"fraction":1.0,"message":"Finished create","overall":0.14285714285714285,"step":"create","step_count":7,"step_index":1},"ok":true,"type":"progress"}
+ISAT_EVENT {"data":{"elapsed_s":0.724084315,"step":"create"},"ok":true,"type":"step.end"}
+ISAT_EVENT {"data":{"step":"extract","step_count":7,"step_index":2},"ok":true,"type":"step.start"}
+ISAT_EVENT {"data":{"fraction":0.0,"message":"Starting extract","overall":0.14285714285714285,"step":"extract","step_count":7,"step_index":2},"ok":true,"type":"progress"}
+Error: Unrecognized option --image-list
+
+InsightAT Feature Extractor - GPU-accelerated SIFT feature extraction
+
+Usage: /home/recon/Git/04jones/InsightAT/build/isat_extract [options]
+
+Options:
+  -i, --input <value>           Input image list (JSON format)
+  -o, --output <value>          Output directory for matching .isat_feat files
+  --output-retrieval <value>    Output directory for retrieval features (enables dual-output)
+  --nfeatures-retrieval <value> Maximum retrieval features (default: 1500)
+  --resize-retrieval <value>    Resize long edge for retrieval features (default: 1024)
+  --only-retrieval              Only output retrieval features (skip matching features)
+  -n, --nfeatures <value>       [SIFT] Maximum features per image (default: 10000)
+  -t, --threshold <value>       [SIFT] Peak threshold (default: 0.02)
+  --octaves <value>             [SIFT] Number of octaves, -1=auto (default: 4)
+  --levels <value>              [SIFT] Levels per octave (default: 3)
+  --image-max-dim <value>       [SIFT] Max input image dimension for extraction (default: 6000)
+  --no-adapt                    [SIFT] Disable dark image adaptation
+  --extract-backend <value>     [SIFT] GPU backend: cuda or glsl (default: cuda when built with CUDA)
+  --use-pop-sift                [SIFT] Use PopSift extractor implementation
+  --use-sift-gpu                [SIFT] Force use SiftGPU extractor implementation
+  --norm <value>                [SIFT] Normalization: l1root (RootSIFT) or l2 (default: l1root)
+  --uint8                       [SIFT] Convert descriptors to uint8 (saves memory)
+  --no-store-colors             [SIFT] Do not store per-keypoint RGB colors in .isat_feat (default: store)
+  --nms                         [SIFT] Enable non-maximum suppression
+  --nms-radius <value>          [SIFT] NMS radius in pixels (default: 3.0)
+  --nms-max-per-cell <value>    [SIFT] Maximum base features per grid cell (default: 4; orientation-preserving mode may keep up to 2x)
+  --nms-no-orient               [SIFT] NMS ignores orientation (removes multi-orientation)
+  -j, --threads <value>         CPU worker threads for image load, post-process, and feature write (default: 4; GPU extraction uses one context on the main thread)
+  --log-level <value>           Log level: error|warn|info|debug
+  -v, --verbose                 Verbose logging (INFO level)
+  -q, --quiet                   Quiet mode (ERROR level only)
+  -h, --help                    Show this help message
+E1229 20:38:06.021080 2781396 isat_sfm.cpp:658] Step [extract] failed (exit code 1)
+ISAT_EVENT {"data":{"elapsed_s":0.07183876,"step":"extract"},"error":"subprocess failed: extract","ok":false,"type":"step.end"}
+ISAT_EVENT {"code":"run_failed","data":{"exit_code":1,"run_id":"20261229_203805","step":"extract"},"error":"subprocess failed: extract","ok":false,"type":"pipeline.end"}

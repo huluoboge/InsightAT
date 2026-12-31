@@ -87,6 +87,9 @@ if name == "isat_project":
 elif name == "isat_extract":
     Path(opt("-o")).mkdir(parents=True, exist_ok=True)
     (Path(opt("-o")) / "0.isat_feat").write_text("features")
+elif name == "isat_retrieval_match":
+    save(opt("-o"), {"pairs": [dict(image1_index=i, image2_index=j)
+                               for i, j in [(1, 0), (7, 0), (0, 7), (0, 34)]]})
 elif name in ("isat_geo", "isat_geo_cuda"):
     save(Path(opt("-o")) / "pairs.json", {"pairs": []})
 elif name == "isat_tracks":
@@ -250,12 +253,83 @@ class PipelineTest(unittest.TestCase):
                 if arg.startswith("--"):
                     self.assertIn(arg, known, f"{tool} does not accept {arg}: {call['args']}")
 
+    def test_video(self):
+        # Use the real project importer and mock only computation-heavy stages.
+        shutil.copy2(BUILD / "isat_project", self.bin / "isat_project")
+        for i in range(3, 72):
+            png(self.images / f"{i}.png")
+        manifest = self.images / "frames.json"
+        rows = [dict(path=f"{71-i}.png", segment=int(i >= 68), frame=i, timestamp=i*.05)
+                for i in range(72)]
+        rows[2]["path"] = "missing.png"
+        manifest.write_text(json.dumps(dict(schema_version=1, frames=rows)))
+        args = ["--video", self.images, "--camera", self.camera, "--video-stride", "2",
+                "--geometry-backend", "cpu", "--video-pairing", "temporal"]
+        self.pipeline(*args, "--dry-run", input_dir=False)
+        self.assertFalse(self.work.exists())
+        self.pipeline(*args, "--steps", "create,extract,match", input_dir=False)
+        output = self.load("video/frames.json")
+        self.assertEqual(output["frames"][2]["status"], "missing")
+        self.assertEqual(output["keyframes"], 35)
+        images = self.load("images_all.json")["images"]
+        self.assertEqual([Path(i["path"]).name for i in images],
+                         [r["path"] for r in rows[::2] if r["frame"] != 2])
+        pairs = self.load("match/pairs_retrieve.json")["pairs"]
+        self.assertEqual([(p["image1_index"], p["image2_index"]) for p in pairs],
+                         [(i, i+d) for i in range(33) for d in (1, 2, 3, 4, 5, 8, 16, 32)
+                          if i+d < 33] + [(33, 34)])
+        self.assertFalse(self.calls("isat_retrieval_match"))
+        self.pipeline("--steps", "match", "--dry-run", input_dir=False)
+        self.pipeline("--steps", "match", "--video-stride", "1", input_dir=False, ok=False)
+        self.pipeline("--steps", "extract,match", "--video-pairing", "retrieval", input_dir=False)
+        self.assertEqual(value(self.calls("isat_retrieval_match")[0], "--min-neighbours"), "0")
+        merged = self.load("match/pairs_retrieve.json")["pairs"]
+        self.assertEqual(len(merged), len(pairs)+1)
+        self.assertTrue(merged[0]["retrieval"] and merged[0]["temporal"])
+        self.assertEqual([p["image2_index"] for p in merged if not p["temporal"]], [7])
+        rows[1]["timestamp"] = 0
+        manifest.write_text(json.dumps(dict(schema_version=1, frames=rows)))
+        self.pipeline(*args, "--dry-run", input_dir=False, ok=False)
+
+    def test_video_external_selection(self):
+        shutil.copy2(BUILD / "isat_project", self.bin / "isat_project")
+        source = self.root / "selection.json"
+        frames = [dict(path=f"{i}.png", keyframe=i != 1) for i in (2, 1, 0)]
+        source.write_text(json.dumps(dict(schema_version=1, frames=frames)))
+        args = ["--video", self.images, "--video-manifest", source, "--camera", self.camera,
+                "--geometry-backend", "cpu", "--steps", "create"]
+        self.pipeline(*args, "--video-stride", "2", input_dir=False, ok=False)
+        self.pipeline(*args, input_dir=False)
+        self.assertEqual([Path(p["path"]).name for p in self.load("images_all.json")["images"]],
+                         ["2.png", "0.png"])
+        self.pipeline("--steps", "extract", "--dry-run", input_dir=False)
+        frames[1]["keyframe"] = True
+        source.write_text(json.dumps(dict(schema_version=1, frames=frames)))
+        self.pipeline("--steps", "extract", "--dry-run", input_dir=False, ok=False)
+
+    def test_video_sequential(self):
+        for i in (0, 2, 3, 4, 5):
+            (self.root / f"{i}.isat_feat").touch()
+        manifest = self.root / "frames.json"
+        manifest.write_text(json.dumps(dict(frames=[
+            dict(path=f"{i}.png", image_index=i, keyframe=True, segment=int(i >= 4))
+            for i in range(6)])))
+        output = self.root / "pairs.json"
+        subprocess.run([BUILD / "isat_retrieve", "-i", manifest, "-f", self.root, "-o", output,
+                        "--strategy", "sequential", "--window", "2"], check=True)
+        self.assertEqual(sorted((p["image1_index"], p["image2_index"])
+                                for p in json.loads(output.read_text())["pairs"]),
+                         [(0, 2), (0, 3), (2, 3), (4, 5)])
+
     def test_default_pipeline(self):
         self.pipeline()
         self.assertEqual(len(self.calls("isat_camera_estimator")), 1)
         self.assertEqual(len(self.calls("isat_seed_eval")), 1)
         sfm = self.calls("isat_incremental_sfm")[0]
-        for flag in ("--calibrated-tracks", "--logical-tracks", "--pinhole-direct-match",
+        self.assertIn("--hierarchical-uf", self.calls("isat_tracks")[0])
+        self.assertIn("--logical-tracks", self.calls("isat_seed_eval")[0])
+        self.assertIn("--logical-tracks", sfm)
+        for flag in ("--calibrated-tracks", "--pinhole-direct-match",
                      "--final-reregistration", "--high-precision-refinement", "--fix-intrinsics"):
             self.assertNotIn(flag, sfm)
         self.assertFalse((self.work / "pipeline_config.json").exists())
@@ -273,6 +347,8 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(value(sfm, "--final-refinement-auto-intrinsics"), "on")
         self.assertNotIn("--calibrated-tracks", sfm)
         self.assertNotIn("--calibrated-tracks", self.calls("isat_tracks")[0])
+        self.assertIn("--hierarchical-uf", self.calls("isat_tracks")[0])
+        self.assertIn("--logical-tracks", sfm)
         result = self.load("result.json")
         self.assertEqual(result["postprocessing"]["refinement"]["status"], "rolled_back")
         self.assertTrue(result["warnings"])

@@ -1,0 +1,249 @@
+{
+  "$schema": "InsightAT Image List Format v2.0",
+  "cameras": [
+    {
+      "allow_refinement": false,
+      "camera_model": "brown",
+      "camera_name": " ",
+      "cx": 3103.0,
+      "cy": 2066.5,
+      "fx": 3288.3485057448743,
+      "fy": 3288.3485057448743,
+      "height": 4133,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0,
+      "parameter_source": "exif",
+      "width": 6206
+    },
+    {
+      "allow_refinement": false,
+      "camera_model": "brown",
+      "camera_name": " ",
+      "cx": 3102.0,
+      "cy": 2067.5,
+      "fx": 3375.1469784008405,
+      "fy": 3375.1469784008405,
+      "height": 4135,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0,
+      "parameter_source": "exif",
+      "width": 6204
+    },
+    {
+      "allow_refinement": false,
+      "camera_model": "brown",
+      "camera_name": " ",
+      "cx": 3102.5,
+      "cy": 2068.0,
+      "fx": 3310.4882344711714,
+      "fy": 3310.4882344711714,
+      "height": 4136,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0,
+      "parameter_source": "exif",
+      "width": 6205
+    },
+    {
+      "allow_refinement": false,
+      "camera_model": "brown",
+      "camera_name": " ",
+      "cx": 3101.5,
+      "cy": 2067.0,
+      "fx": 3289.775882684947,
+      "fy": 3289.775882684947,
+      "height": 4134,
+      "k1": 0.0,
+      "k2": 0.0,
+      "k3": 0.0,
+      "k4": 0.0,
+      "p1": 0.0,
+      "p2": 0.0,
+      "parameter_source": "exif",
+      "width": 6203
+    }
+  ],
+  "images": [
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 1,
+      "image_index": 0,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0259.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 17,
+      "image_index": 1,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0276.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 18,
+      "image_index": 2,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0277.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 19,
+      "image_index": 3,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0278.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 20,
+      "image_index": 4,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0279.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 21,
+      "image_index": 5,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0283.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 22,
+      "image_index": 6,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0284.png"
+    },
+    {
+      "camera_id": 1,
+      "camera_index": 0,
+      "id": 23,
+      "image_index": 7,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0285.png"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 6,
+      "image_index": 8,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0264.png"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 7,
+      "image_index": 9,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0266.png"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 8,
+      "image_index": 10,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0267.png"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 9,
+      "image_index": 11,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0268.png"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 10,
+      "image_index": 12,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0269.png"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 11,
+      "image_index": 13,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0270.png"
+    },
+    {
+      "camera_id": 2,
+      "camera_index": 1,
+      "id": 12,
+      "image_index": 14,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0271.png"
+    },
+    {
+      "camera_id": 3,
+      "camera_index": 2,
+      "id": 3,
+      "image_index": 15,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0261.png"
+    },
+    {
+      "camera_id": 3,
+      "camera_index": 2,
+      "id": 5,
+      "image_index": 16,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0263.png"
+    },
+    {
+      "camera_id": 3,
+      "camera_index": 2,
+      "id": 13,
+      "image_index": 17,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0272.png"
+    },
+    {
+      "camera_id": 3,
+      "camera_index": 2,
+      "id": 16,
+      "image_index": 18,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0275.png"
+    },
+    {
+      "camera_id": 4,
+      "camera_index": 3,
+      "id": 2,
+      "image_index": 19,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0260.png"
+    },
+    {
+      "camera_id": 4,
+      "camera_index": 3,
+      "id": 4,
+      "image_index": 20,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0262.png"
+    },
+    {
+      "camera_id": 4,
+      "camera_index": 3,
+      "id": 14,
+      "image_index": 21,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0273.png"
+    },
+    {
+      "camera_id": 4,
+      "camera_index": 3,
+      "id": 15,
+      "image_index": 22,
+      "path": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1/prj/terrace/images/DSC_0274.png"
+    }
+  ],
+  "metadata": {
+    "coordinate_system": "Local",
+    "exported_at": 1798557696869067931,
+    "exported_from": "AT_0",
+    "format_version": "2.0",
+    "num_groups_exported": 4,
+    "task_id": 0,
+    "task_uuid": "785c7c5f-7ac6-42a0-af7a-12832301c5bb"
+  }
+}
