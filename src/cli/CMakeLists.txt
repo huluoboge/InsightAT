@@ -613,6 +613,8 @@ if(Python3_Interpreter_FOUND AND UNIX)
 endif()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME imu_fusion COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_imu_fusion.py $<TARGET_FILE:isat_imu>)
+  set_tests_properties(imu_fusion PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME rig_stereo COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_stereo.py $<TARGET_FILE:isat_rig_ba>)
   set_tests_properties(rig_stereo PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME rig_multimap COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_rig_multimap.py $<TARGET_FILE:isat_rig_ba>)

@@ -1,5 +1,7 @@
 # Rig 导入与多设备重建
 
+同步双目建图后可做[离线 IMU 融合](imu.md)。
+
 P0 将多设备拍摄记录导入现有项目，支持标定校验、图像分组、缺图记录和特征准备。P1 支持重叠同步双目联合求解。P4 支持多设备和无序照片的同步几何求解。时序估计工具独立运行。需要 Python 3.9+ 和 Python OpenCV。多路视频还需要 PATH 中的 ffprobe 和 ffmpeg。构建 isat_sfm 时将 rig_import.py 和 decode_video.py 放在可执行文件旁。
 
 ```bash
