@@ -167,6 +167,14 @@ class Fusion(unittest.TestCase):
                                   offset_ns=shift, joint_clock=True)
                     self.assertLess(abs(joint["summary"]["offset_ns"]), 100000)
                     self.assertFalse(joint["summary"]["clock_at_boundary"])
+                # Even a deliberately wrong seed must not extrapolate IMU support.
+                with self.assertRaisesRegex(ValueError, "insufficient IMU support"):
+                    solve(self.work, self.csv, BINARY, tight=True, offset_ns=15000000,
+                          joint_clock=True)
+                limited = solve(self.work, self.csv, BINARY, tight=True, offset_ns=3500000,
+                                joint_clock=True)
+                self.assertTrue(limited["summary"]["clock_at_boundary"])
+                self.assertEqual(limited["summary"]["ba_clock_ns"], -2000000)
             # Raw accelerometer over-reports by one percent. No change in gyro.
             scaled = []
             for line in lines:
@@ -184,6 +192,11 @@ class Fusion(unittest.TestCase):
             self.assertEqual(len(joint["poses"]), len(frames))
             np.testing.assert_allclose(joint["xyz"], xyz, atol=.002)
             self.assertAlmostEqual(joint["poses"][-1]["gyro_bias_rad_s"][2], .01, places=4)
+        with self.assertRaisesRegex(ValueError, "adaptive-stereo"):
+            solve(self.work, self.csv, BINARY, self.cal, tight=True, adaptive_stereo=True)
+        with self.assertRaisesRegex(ValueError, "adaptive-stereo"):
+            solve(self.work, self.csv, BINARY, tight=True, adaptive_stereo=True,
+                  max_stereo_range_m=4.)
         weak = solve(self.work, self.csv, BINARY, tight=True, estimate_accel_gain=True)
         self.assertFalse(weak["summary"]["gain_enabled"])
         # An ordinary file video only has tracks on keyframes.
