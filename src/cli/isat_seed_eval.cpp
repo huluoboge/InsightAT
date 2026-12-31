@@ -209,12 +209,13 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option('m', pairs_path, "pairs").doc("Path to pairs JSON"));
   cmd.add(make_option('g', geo_dir, "geo").doc("Path to geo directory"));
   cmd.add(make_option('o', output_dir, "output").doc("Output directory"));
-  cmd.add(make_option(0, strategy_name, "strategy")
-              .doc("Single strategy name to run: balanced|wide_baseline|support_first|conservative"));
+  cmd.add(
+      make_option(0, strategy_name, "strategy")
+          .doc("Single strategy name to run: balanced|wide_baseline|support_first|conservative"));
   cmd.add(make_option(0, max_eval_images, "max-eval-images")
               .doc("Early-stop registration cap for each strategy (default: 6). Scenes with at "
-                   "most 60 images evaluate until this cap or the full image set, whichever is "
-                   "larger."));
+                   "most 60 images start from this short window and expand to the full image set "
+                   "only when a strategy stalls or cannot keep growing."));
   cmd.add(make_option(0, isat_incremental_sfm_bin, "incremental-sfm-bin")
               .doc("Path to isat_incremental_sfm binary (default: isat_incremental_sfm in PATH)"));
   cmd.add(make_option(0, track_mode, "track-mode")
@@ -277,8 +278,8 @@ int main(int argc, char* argv[]) {
     cmd.printHelp(std::cerr, argv[0]);
     return 2;
   }
-  if (ba_snapshot_max_cases < 0 || (ba_snapshot_capture_failures != 0 &&
-                                    ba_snapshot_capture_failures != 1)) {
+  if (ba_snapshot_max_cases < 0 ||
+      (ba_snapshot_capture_failures != 0 && ba_snapshot_capture_failures != 1)) {
     std::cerr << "Error: invalid BA snapshot option\n\n";
     cmd.printHelp(std::cerr, argv[0]);
     return 2;
@@ -331,11 +332,9 @@ int main(int argc, char* argv[]) {
   LOG(INFO) << "Resolved incremental_sfm binary: " << resolved_incremental_sfm_bin;
 
   const int project_images = read_project_image_count(project_path);
-  const int eval_cap =
-      insight::tools::seed_eval_registration_cap(max_eval_images, project_images);
-  if (eval_cap != max_eval_images)
-    LOG(INFO) << "Seed evaluation uses registration cap " << eval_cap << " for " << project_images
-              << " images so a short window cannot hide a dead-end seed";
+  int eval_cap = insight::tools::seed_eval_short_window_cap(max_eval_images, project_images);
+  LOG(INFO) << "Seed evaluation starts with registration cap " << eval_cap << " for "
+            << project_images << " images";
 
   struct Row {
     SeedStrategyProfile profile;
@@ -345,93 +344,101 @@ int main(int argc, char* argv[]) {
     int return_code = 0;
     std::string status = "ok";
   };
-  std::vector<Row> rows;
 
-  for (const auto& p : profiles) {
-    Row row;
-    row.profile = p;
-    row.out_dir = fs::path(output_dir) / ("strategy_" + p.id);
-    row.log_path = row.out_dir / "run.log";
-    fs::create_directories(row.out_dir);
+  auto evaluate_profiles = [&](int cap) {
+    std::vector<Row> pass_rows;
+    for (const auto& p : profiles) {
+      Row row;
+      row.profile = p;
+      row.out_dir = fs::path(output_dir) / ("strategy_" + p.id);
+      row.log_path = row.out_dir / "run.log";
+      fs::create_directories(row.out_dir);
 
-    std::vector<std::string> eval_cmd = {
-      resolved_incremental_sfm_bin,
-        "-t", tracks_path,
-        "-p", project_path,
-        "-m", pairs_path,
-        "-g", geo_dir,
-        "-o", row.out_dir.string(),
-        "--max-registered-images", std::to_string(eval_cap),
-        "--init-min-inliers", std::to_string(p.init_min_inliers),
-        "--init-max-forward-motion", std::to_string(p.init_max_forward_motion),
-        "--init-min-angle-deg", std::to_string(p.init_min_angle_deg),
-        "--init-min-median-angle-deg", std::to_string(p.init_min_median_angle_deg),
-        "--resection-min-inliers", std::to_string(p.resection_min_inliers),
-        "--fix-intrinsics"};
-    const std::vector<std::pair<std::string, std::string>> forwarded = {
-        {"track-mode", track_mode},
-        {"initial-pair", initial_pair},
-        {"initial-poses", initial_poses},
-        {"track-mode-config", track_mode_config},
-        {"weak-image-recovery", weak_image_recovery},
-        {"random-seed", std::to_string(random_seed)},
-        {"verified-matches", verified_matches_path}};
-    for (const auto& option : forwarded)
-      if (cmd.used(option.first))
-        eval_cmd.insert(eval_cmd.end(), {"--" + option.first, option.second});
-    for (const char* flag : {"calibrated-tracks", "logical-tracks", "pinhole-direct-match"})
-      if (cmd.used(flag))
-        eval_cmd.push_back(std::string("--") + flag);
-    if (!ba_snapshot_dir.empty()) {
-      const fs::path strategy_snapshot_dir =
-          fs::path(ba_snapshot_dir) / ("strategy_" + p.id);
-      eval_cmd.insert(eval_cmd.end(),
-                      {"--ba-snapshot-dir", strategy_snapshot_dir.string(),
-                       "--ba-snapshot-max-cases", std::to_string(ba_snapshot_max_cases),
-                       "--ba-snapshot-capture-failures",
-                       std::to_string(ba_snapshot_capture_failures)});
-    }
+      std::vector<std::string> eval_cmd = {resolved_incremental_sfm_bin,
+                                           "-t",
+                                           tracks_path,
+                                           "-p",
+                                           project_path,
+                                           "-m",
+                                           pairs_path,
+                                           "-g",
+                                           geo_dir,
+                                           "-o",
+                                           row.out_dir.string(),
+                                           "--max-registered-images",
+                                           std::to_string(cap),
+                                           "--init-min-inliers",
+                                           std::to_string(p.init_min_inliers),
+                                           "--init-max-forward-motion",
+                                           std::to_string(p.init_max_forward_motion),
+                                           "--init-min-angle-deg",
+                                           std::to_string(p.init_min_angle_deg),
+                                           "--init-min-median-angle-deg",
+                                           std::to_string(p.init_min_median_angle_deg),
+                                           "--resection-min-inliers",
+                                           std::to_string(p.resection_min_inliers),
+                                           "--fix-intrinsics"};
+      const std::vector<std::pair<std::string, std::string>> forwarded = {
+          {"track-mode", track_mode},
+          {"initial-pair", initial_pair},
+          {"initial-poses", initial_poses},
+          {"track-mode-config", track_mode_config},
+          {"weak-image-recovery", weak_image_recovery},
+          {"random-seed", std::to_string(random_seed)},
+          {"verified-matches", verified_matches_path}};
+      for (const auto& option : forwarded)
+        if (cmd.used(option.first))
+          eval_cmd.insert(eval_cmd.end(), {"--" + option.first, option.second});
+      for (const char* flag : {"calibrated-tracks", "logical-tracks", "pinhole-direct-match"})
+        if (cmd.used(flag))
+          eval_cmd.push_back(std::string("--") + flag);
+      if (!ba_snapshot_dir.empty()) {
+        const fs::path strategy_snapshot_dir = fs::path(ba_snapshot_dir) / ("strategy_" + p.id);
+        eval_cmd.insert(eval_cmd.end(),
+                        {"--ba-snapshot-dir", strategy_snapshot_dir.string(),
+                         "--ba-snapshot-max-cases", std::to_string(ba_snapshot_max_cases),
+                         "--ba-snapshot-capture-failures",
+                         std::to_string(ba_snapshot_capture_failures)});
+      }
 
-    const auto t0 = std::chrono::steady_clock::now();
-    const int rc = run_cmd(eval_cmd, row.log_path.string(), verbosity_args);
-    const auto t1 = std::chrono::steady_clock::now();
-    row.metrics.runtime_sec = std::chrono::duration<double>(t1 - t0).count();
-    row.return_code = rc;
+      const auto t0 = std::chrono::steady_clock::now();
+      const int rc = run_cmd(eval_cmd, row.log_path.string(), verbosity_args);
+      const auto t1 = std::chrono::steady_clock::now();
+      row.metrics.runtime_sec = std::chrono::duration<double>(t1 - t0).count();
+      row.return_code = rc;
 
-    if (rc != 0) {
-      LOG(WARNING) << "Strategy failed: " << p.name << " rc=" << rc;
-      row.metrics.score = -1e9;
-      row.status = "subprocess_failed";
-      rows.push_back(std::move(row));
-      continue;
-    }
+      if (rc != 0) {
+        LOG(WARNING) << "Strategy failed: " << p.name << " rc=" << rc;
+        row.metrics.score = -1e9;
+        row.status = "subprocess_failed";
+        pass_rows.push_back(std::move(row));
+        continue;
+      }
 
-    const auto reg = read_registered_images_from_poses(row.out_dir / "poses.json");
-    const fs::path bundle_path = row.out_dir / "bundler" / "bundle.out";
-    std::optional<int> tri;
-    if (prefer_colmap) {
-      tri = insight::tools::read_colmap_point_count(row.out_dir);
-      if (!tri)
-        tri = read_triangulated_points_from_bundle(bundle_path);
-    } else {
-      tri = read_triangulated_points_from_bundle(bundle_path);
-      if (!tri)
+      const auto reg = read_registered_images_from_poses(row.out_dir / "poses.json");
+      const fs::path bundle_path = row.out_dir / "bundler" / "bundle.out";
+      std::optional<int> tri;
+      if (prefer_colmap) {
         tri = insight::tools::read_colmap_point_count(row.out_dir);
-    }
-    row.metrics.registered_images = reg.value_or(0);
-    row.metrics.triangulated_points = tri.value_or(0);
-    row.metrics.remaining_expandable_images =
-        read_remaining_expandable_images(row.out_dir / "growth.json");
-    row.metrics.points_per_image = row.metrics.registered_images > 0
-                                       ? static_cast<double>(row.metrics.triangulated_points) /
-                                             static_cast<double>(row.metrics.registered_images)
-                                       : 0.0;
-    row.metrics.score = insight::tools::compute_seed_eval_score(
-        row.metrics.registered_images, row.metrics.triangulated_points,
-        row.metrics.remaining_expandable_images);
+        if (!tri)
+          tri = read_triangulated_points_from_bundle(bundle_path);
+      } else {
+        tri = read_triangulated_points_from_bundle(bundle_path);
+        if (!tri)
+          tri = insight::tools::read_colmap_point_count(row.out_dir);
+      }
+      row.metrics.registered_images = reg.value_or(0);
+      row.metrics.triangulated_points = tri.value_or(0);
+      row.metrics.remaining_expandable_images =
+          read_remaining_expandable_images(row.out_dir / "growth.json");
+      row.metrics.points_per_image = row.metrics.registered_images > 0
+                                         ? static_cast<double>(row.metrics.triangulated_points) /
+                                               static_cast<double>(row.metrics.registered_images)
+                                         : 0.0;
+      row.metrics.score = insight::tools::compute_seed_eval_score(
+          row.metrics.registered_images, row.metrics.triangulated_points,
+          row.metrics.remaining_expandable_images);
 
-    // Write per-strategy summary
-    {
       json one = {
           {"strategy", profile_to_json(row.profile)},
           {"metrics",
@@ -449,14 +456,36 @@ int main(int argc, char* argv[]) {
       };
       std::ofstream f(row.out_dir / "summary.json");
       f << one.dump(2) << "\n";
-    }
 
-    rows.push_back(std::move(row));
+      pass_rows.push_back(std::move(row));
+    }
+    return pass_rows;
+  };
+
+  std::vector<Row> rows = evaluate_profiles(eval_cap);
+  bool full_followup = false;
+  {
+    std::vector<insight::tools::SeedEvalPassStats> stats;
+    stats.reserve(rows.size());
+    for (const auto& row : rows) {
+      stats.push_back({row.status == "ok", row.metrics.registered_images,
+                       row.metrics.remaining_expandable_images});
+    }
+    if (insight::tools::seed_eval_needs_full_followup(max_eval_images, project_images, stats)) {
+      eval_cap = insight::tools::seed_eval_full_followup_cap(max_eval_images, project_images);
+      full_followup = true;
+      LOG(INFO) << "Seed evaluation expands to registration cap " << eval_cap << " for "
+                << project_images
+                << " images because a short window stalled or cannot keep growing";
+      rows = evaluate_profiles(eval_cap);
+    } else if (project_images > eval_cap) {
+      LOG(INFO) << "Seed evaluation keeps short window " << eval_cap << " for " << project_images
+                << " images because every successful strategy can still grow";
+    }
   }
 
-  std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
-    return a.metrics.score > b.metrics.score;
-  });
+  std::sort(rows.begin(), rows.end(),
+            [](const Row& a, const Row& b) { return a.metrics.score > b.metrics.score; });
 
   json results = json::array();
   for (size_t i = 0; i < rows.size(); ++i) {
@@ -486,6 +515,7 @@ int main(int argc, char* argv[]) {
       {"config",
        {{"max_eval_images", max_eval_images},
         {"registration_cap", eval_cap},
+        {"full_followup", full_followup},
         {"tracks", tracks_path},
         {"project", project_path},
         {"pairs", pairs_path},
@@ -522,7 +552,6 @@ int main(int argc, char* argv[]) {
 
   printEvent({{"type", "seed_eval.complete"},
               {"ok", true},
-              {"data",
-               {{"best_strategy", best}, {"evaluated", static_cast<int>(rows.size())}}}});
+              {"data", {{"best_strategy", best}, {"evaluated", static_cast<int>(rows.size())}}}});
   return 0;
 }
