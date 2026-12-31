@@ -38,3 +38,22 @@
 | Mip-NeRF 360 / 360_extra_scenes/treehill | 141 | 141/141；156.86/157.04 | 141/141；77.88/78.17 |
 
 共 23/24 次全量注册；唯一部分注册为 `360_v2/room` 默认组，173 张未注册。全部逐场景稀疏点数、重投影、峰值 RSS、阶段日志和运行命令见 [评测总表](../report/sfm-evaluation/versions.md) 及 recon 原始结果目录 `/data2/insightat-sfm-benchmark/sfm-evaluation-20261230/imc2021-mipnerf360/`。此次只补文档记录，没有重跑评测。
+
+## 后续批次：ETH3D 官方 rig 去畸变
+
+2026-12-31 至 2027-01-01（Asia/Shanghai）在 recon Linux 复用既有 build，training 5 景（4,796 张）与 test 5 景（5,212 张）各完成默认及固定官方 PINHOLE 内参，共 20 次运行。以下运行时间为 pipeline/wall 秒。
+
+| Split / 场景 | 输入 | 默认：注册；pipeline/wall (s) | 固定官方 K：注册；pipeline/wall (s) |
+|---|---:|---:|---:|
+| training / playground | 960 | 211/960；2,387.98/2,388.25 | 955/960；2,452.25/2,459.42 |
+| training / delivery_area | 948 | 201/948；1,202.64/1,202.87 | 948/948；874.26/874.62 |
+| training / electro | 1,200 | 158/1,200；2,156.24/2,156.44 | 1,200/1,200；872.71/873.09 |
+| training / forest | 1,028 | 1,028/1,028；2,724.92/2,725.17 | 1,028/1,028；1,339.72/1,340.03 |
+| training / terrains | 660 | 509/660；2,039.52/2,039.69 | 660/660；275.28/275.52 |
+| test / tunnel | 1,408 | 1,408/1,408；5,465.74/5,465.95 | 1,408/1,408；1,663.50/1,664.55 |
+| test / storage_room | 796 | 796/796；1,526.20/1,527.24 | 796/796；863.83/864.19 |
+| test / storage_room_2 | 832 | 189/832；1,485.37/1,485.56 | 832/832；505.38/505.69 |
+| test / lakeside | 1,064 | 1,062/1,064；7,855.16/7,855.41 | 1,064/1,064；837.96/846.09 |
+| test / sand_box | 1,112 | 1,112/1,112；2,799.65/2,799.83 | 1,112/1,112；1,163.40/1,164.69 |
+
+`isat_sfm` 支持按相机目录加载四相机内参，但不提供共享 rig 外参约束入口；所有场景按无序多视处理，未使用 rig 约束。固定配置由各景 `cameras.txt` 的 PINHOLE 参数逐相机转换为 Brown 零畸变；`images.txt` 只用于 camera ID 映射，未使用位姿。固定组 9/10 景全注册，默认组 4/10 景全注册。无独立位姿真值，本批未运行扫描几何 evaluator，不报位姿或几何精度；重投影仅为内部诊断，且 electro/default 的 mean/加权 mean 有明显离群值。每组稀疏点、重投影统计、各阶段耗时、峰值 RSS 和失败说明见总表及 recon 原始目录 `/data2/insightat-sfm-benchmark/sfm-evaluation-20261230/eth3d-rig/`；详细报告位于 recon store `internal/sfm-eval/eth3d-rig-run.md`。
