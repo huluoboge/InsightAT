@@ -4,7 +4,7 @@ import json
 
 import numpy as np
 
-from rig_import import calibration
+from rig_import import calibration, digest
 from rig_stereo import rotation
 
 
@@ -39,6 +39,12 @@ def read_samples(path, times, offset_ns):
 
 
 def rig_rows(work):
+    config = work / "pipeline_config.json"
+    if config.exists():
+        hashes = json.loads(config.read_text())["rig"]
+        for name in ("captures.csv", "calibration.json"):
+            if hashes[name] != digest(work / "rig" / name):
+                raise ValueError("Rig inputs changed")
     doc = json.loads((work / "rig/body_poses.json").read_text())
     if doc["scale_status"] != "metric":
         raise ValueError("rig requires a single metric map")

@@ -1,0 +1,134 @@
+"""Offline visual-inertial trajectory refinement for InsightAT video and synchronized rig."""
+import argparse
+import json
+import subprocess
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from imu_input import read_samples, trajectory
+
+
+def log(r):
+    return cv2.Rodrigues(r)[0].ravel()
+
+
+def integrate(samples, bias):
+    """Midpoint increments in the first IMU frame, including accelerometer bias derivatives."""
+    r, v, p = np.eye(3), np.zeros(3), np.zeros(3)
+    jv, jp = np.zeros((3, 3)), np.zeros((3, 3))
+    for row in samples:
+        dt = row[0]
+        half = cv2.Rodrigues((row[1:4]-bias)*(.5*dt))[0]
+        mid = r @ half
+        dv = mid @ row[4:] * dt
+        p += (v + .5*dv)*dt
+        jp += (jv + .5*mid*dt)*dt
+        v += dv
+        jv += mid*dt
+        r = mid @ half
+    return r, v, p, jv, jp
+
+
+def initialize(q, centers, lever, intervals, mono):
+    dt = np.array([s[:, 0].sum() for s in intervals])
+    error = np.array([log(q[i+1].T @ q[i] @ integrate(s, np.zeros(3))[0])
+                      for i, s in enumerate(intervals)])
+    bias = np.median(error/dt[:, None], axis=0)
+    if np.linalg.norm(bias) > .3 or np.median(np.linalg.norm(error-dt[:, None]*bias, axis=1)) > .02:
+        raise ValueError("gyro inconsistent with visual rotations, check clock and mount")
+    edges = [integrate(s, bias) for s in intervals]
+    # Integrate specific force in world coordinates. Differencing secant velocities
+    # over ~0.3 s windows removes initial velocity and reduces pixel noise.
+    dv = np.array([a @ e[1] for a, e in zip(q, edges)])
+    dp = np.array([a @ e[2] for a, e in zip(q, edges)])
+    v = np.vstack((np.zeros(3), dv.cumsum(axis=0)))
+    p = np.vstack((np.zeros(3), (dp+v[:-1]*dt[:, None]).cumsum(axis=0)))
+    t = np.r_[0., dt.cumsum()]
+    ids = [0]
+    for i in range(1, len(t)):
+        if t[i]-t[ids[-1]] >= .25:
+            ids.append(i)
+    if len(ids) < 6:
+        raise ValueError("trajectory too short for gravity initialization")
+    h = np.diff(t[ids])[:, None]
+
+    def acceleration(x):
+        return 2*np.diff(np.diff(x[ids], axis=0)/h, axis=0)/(h[1:]+h[:-1])
+
+    x, y = acceleration(centers), acceleration(p-q @ lever)
+    scale = 1.
+    weights = np.ones(len(x))
+    for _ in range(6):
+        xc, yc = (a-np.average(a, axis=0, weights=weights) for a in (x, y))
+        if mono:
+            energy = weights @ (xc*xc).sum(axis=1)
+            scale = (weights @ (xc*yc).sum(axis=1))/max(energy, 1e-15)
+            if scale <= 0 or scale*np.sqrt(energy/weights.sum()) < .2:
+                raise ValueError("unobservable or inconsistent monocular scale")
+        gravity = np.average(scale*x-y, axis=0, weights=weights)
+        residual = np.linalg.norm(scale*x-y-gravity, axis=1)
+        weights = .3/np.maximum(.3, residual)
+    if abs(np.linalg.norm(gravity)-9.81) > 1 or np.median(residual) > .8:
+        raise ValueError("inconsistent accelerometer, timing or visual trajectory")
+    return scale, gravity, bias, edges
+
+
+def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0):
+    started = time.monotonic()
+    rows, times, c, q, transform, lever = trajectory(work, video_calibration, slot)
+    intervals = read_samples(imu, times, offset_ns)
+    mono = video_calibration is not None
+    scale, gravity, bias, edges = initialize(q, c, lever, intervals, mono)
+    # Center before scaling to avoid a large translation/scale correlation.
+    request = dict(mono=mono, scale=scale, gravity=gravity.tolist(), lever=lever.tolist(),
+                   centers=(c-c[0]).tolist(), rotations=q.tolist(),
+                   edges=[[float(s[:, 0].sum()), *[a.tolist() for a in edge]]
+                          for s, edge in zip(intervals, edges)])
+    proc = subprocess.run([binary], input=json.dumps(request, allow_nan=False), text=True,
+                          stdout=subprocess.PIPE, check=True)
+    result = json.loads(proc.stdout)
+    bg = bias + np.array(result["gyro_delta"])
+    if np.linalg.norm(bg) > .3 or np.linalg.norm(result["accel_bias"]) > 1.:
+        raise ValueError("implausible IMU bias")
+    poses = []
+    if len(result["states"]) != len(rows):
+        raise ValueError("incomplete trajectory")
+    for (t, original), state in zip(rows, result["states"]):
+        a = np.asarray(state)
+        i = len(poses)
+        rot = q[i] @ cv2.Rodrigues(a[:3])[0]
+        center = a[3:6] - rot @ lever + result["scale"]*c[0]
+        poses.append(dict(original, timestamp_ns=int(t), R=(transform @ rot.T).ravel().tolist(),
+                          C=center.tolist(), imu_velocity_m_s=a[6:].tolist()))
+    summary = dict(solved=len(poses), scale=result["scale"], initial_scale=scale,
+                   gravity_m_s2=result["gravity"], gyro_bias_rad_s=bg.tolist(),
+                   accel_bias_m_s2=result["accel_bias"], offset_ns=offset_ns,
+                   total_s=time.monotonic()-started)
+    return dict(schema_version=1, scale_status="metric", frame="camera" if mono else "body",
+                poses=poses, summary=summary)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("-w", "--work", type=Path, required=True)
+    parser.add_argument("--imu", type=Path, required=True)
+    parser.add_argument("--video-calibration", type=Path, help="Rig JSON for monocular video")
+    parser.add_argument("--slot", help="video slot, defaults to reference")
+    parser.add_argument("--offset-ns", type=int, default=0, help="added to IMU timestamps")
+    parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1]/"build/isat_imu")
+    args = parser.parse_args()
+    if args.slot and not args.video_calibration:
+        parser.error("--slot requires --video-calibration")
+    try:
+        doc = solve(**vars(args))
+        target = args.work / "imu"
+        target.mkdir(exist_ok=True)
+        temp = target / "poses.json.tmp"
+        temp.write_text(json.dumps(doc, allow_nan=False))
+        temp.replace(target / "poses.json")
+        print(json.dumps(doc["summary"]))
+    except (ValueError, KeyError, TypeError, OSError, OverflowError, subprocess.CalledProcessError) as e:
+        parser.error(str(e))
