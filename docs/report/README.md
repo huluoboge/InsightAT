@@ -24,6 +24,7 @@
 | [统一已知内参重建流程](calibrated-sfm-pipeline/README.md) | 默认针孔、已知内参针孔、鱼眼和混合相机的统一流程及后处理实验 |
 | [已知内参重建流程评审修复](calibrated-sfm-review-fixes/README.md) | 独立评审结论、20 项阻塞问题的修复、与 origin/main 的对比、复用特征的实验及[独立复审](calibrated-sfm-review-fixes/rereview.md) |
 | [混合针孔与鱼眼相机重建质量分析](mixed-camera-quality/README.md) | 相同特征下的纯鱼眼、纯针孔和混合相机对照实验，以及未注册影像的原因分析；[全部实验设置与数据](mixed-camera-quality/experiment-data.md) |
+| [公开数据集精度文献](dataset-accuracy-literature.md) | TUM RGB-D、TUM-VI、EuRoC、ETH3D 上已发表方法的精度数字、出处和口径，供和本仓库结果对照 |
 | [ETH3D office 默认针孔注册修复](eth3d-office-registration/README.md) | WAI office 7/26 的原因、5090 对照，以及修复后默认参数注册 26/26 |
 | [第三批双机 SfM 评测](third-batch-evaluation-2026-12-29/README.md) | 13 个 ETH3D 场景矩阵、HEIG-VD 航拍与 DTU 内参对照、Stereo vault 初始化诊断和两机一手证据 |
 | [针孔针对性评测阶段 0/1A 与定向诊断](pinhole-targeted-evaluation-2026-12-29/README.md) | WAI/ETH3D 主评测、TUM/EuRoC 序列结果、MH_05 压力案例、MH_01 内存证据及航拍数据缺口 |
