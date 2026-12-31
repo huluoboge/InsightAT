@@ -35,7 +35,8 @@ def convert(scene, output, limit):
         q = np.r_[vector * .5 * np.sinc(half/np.pi), np.cos(half)]
         slots.append(dict(id=name, camera_id=name, q_body_to_sensor_xyzw=q.tolist(),
                           center_in_body_m=(-r.T @ t).tolist()))
-    rig = dict(id="euroc" if euroc else "tumvi", body_frame="imu0", reference_slot="cam0", slots=slots)
+    rig = dict(id="euroc" if euroc else "tumvi", body_frame="imu0", reference_slot="cam0", slots=slots,
+               imus=[dict(id="imu0", q_body_to_sensor_xyzw=[0, 0, 0, 1], center_in_body_m=[0, 0, 0])])
     output.mkdir(parents=True, exist_ok=True)
     (output / "rigs.json").write_text(json.dumps(dict(schema_version=1, cameras=cameras,
                                                       rigs=[rig]), indent=2))
