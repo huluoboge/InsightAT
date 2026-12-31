@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from imu_clock import estimate_offset
+from imu_clock import clock_terms, estimate_offset
 from imu_input import intervals_for, load_samples, trajectory
 
 
@@ -88,13 +88,21 @@ def initialize(q, centers, lever, intervals, mono, tight=False):
 
 def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
           estimate_offset_ns=False, tight=False, noise=None, refine_stereo=False,
-          max_stereo_range_m=None):
+          max_stereo_range_m=None, joint_clock=False):
     started = time.monotonic()
     rows, times, c, q, transform, lever = trajectory(work, video_calibration, slot)
     ts, samples = load_samples(imu, offset_ns)
     correction = 0
-    if estimate_offset_ns:
+    if joint_clock and not tight:
+        raise ValueError("--joint-clock requires --tight")
+    if estimate_offset_ns or joint_clock:
         correction = estimate_offset(times, q, ts, samples)
+        if joint_clock:
+            # No extrapolation at sequences starting exactly on an IMU sample.
+            lower, upper = int(times[-1]-ts[-1]), int(times[0]-ts[0])
+            if lower > upper or not lower-2000000 <= correction <= upper+2000000:
+                raise ValueError("insufficient IMU support for joint clock")
+            correction = min(upper, max(lower, correction))
         ts = ts + correction
         offset_ns += correction
     intervals = intervals_for(ts, samples, times)
@@ -105,6 +113,13 @@ def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
                    centers=(c-c[0]).tolist(), rotations=q.tolist(),
                    edges=[[float(s[:, 0].sum()), *[a.tolist() for a in edge]]
                           for s, edge in zip(intervals, edges)])
+    if joint_clock:
+        radius = min(2000000, int(np.median(np.diff(ts))*.5))
+        bounds = [max(lower-correction, -radius), min(upper-correction, radius)]
+        if bounds[1]-bounds[0] < 100000:
+            raise ValueError("insufficient clock refinement interval")
+        request["clock"] = dict(edges=clock_terms(times, ts, samples, bias, edges),
+                                bounds=np.array(bounds).astype(float).tolist())
     payload = b""
     if max_stereo_range_m is not None and (mono or not tight or not np.isfinite(max_stereo_range_m)
                                            or max_stereo_range_m <= 0):
@@ -136,6 +151,10 @@ def solve(work, imu, binary, video_calibration=None, slot=None, offset_ns=0,
     data = json.dumps(request, allow_nan=False).encode() + b"\n" + payload
     proc = subprocess.run([binary], input=data, stdout=subprocess.PIPE, check=True)
     result = json.loads(proc.stdout)
+    if joint_clock:
+        delta = result["adjustment"]["ba_clock_ns"]
+        offset_ns += delta
+        correction += delta
     bg = bias + np.array(result["gyro_delta"])
     if np.linalg.norm(bg) > .3 or np.linalg.norm(result["accel_bias"]) > 1.:
         raise ValueError("implausible IMU bias")
@@ -194,6 +213,8 @@ if __name__ == "__main__":
     parser.add_argument("--offset-ns", type=int, default=0, help="added to IMU timestamps")
     parser.add_argument("--estimate-offset", dest="estimate_offset_ns", action="store_true",
                         help="estimate a correction within 20 ms of --offset-ns")
+    parser.add_argument("--joint-clock", action="store_true",
+                        help="coarse alignment followed by joint clock refinement in tight BA")
     parser.add_argument("--max-stereo-range-m", type=float,
                         help="limit secondary observations by initial range from reference camera")
     parser.add_argument("--refine-stereo", action="store_true",

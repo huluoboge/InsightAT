@@ -56,6 +56,7 @@ struct Motion {
   Mat jv, jp;
   double dt;
   Mat gv = Mat::Zero(), gp = Mat::Zero();
+  Vec dr_dt = Vec::Zero(), dv_dt = Vec::Zero(), dp_dt = Vec::Zero();
   bool joint_bias = false;
   double gyro_noise = .003, accel_noise = .04;
   template <typename T> bool operator()(const T* a, const T* b, const T* g, T* out) const {
@@ -68,15 +69,21 @@ struct Motion {
     V<T> correction = h * bg;
     if (joint_bias)
       correction = delta.conjugate().cast<T>() * (jv.cast<T>() * bg);
+    if (joint_bias)
+      correction -= g[9] * dr_dt.cast<T>();
     angle = (T(error.w() < T(0) ? -2 : 2) * error.vec() + correction) / (T(gyro_noise) * root);
-    const V<T> measured = dv.cast<T>() - jv.cast<T>() * ba + gv.cast<T>() * bg;
+    V<T> measured = dv.cast<T>() - jv.cast<T>() * ba + gv.cast<T>() * bg;
+    V<T> displacement = dp.cast<T>() - jp.cast<T>() * ba + gp.cast<T>() * bg;
+    if (joint_bias) {
+      measured += g[9] * dv_dt.cast<T>();
+      displacement += g[9] * dp_dt.cast<T>();
+    }
     const V<T> predicted = inv * (V<T>(b + 6) - V<T>(a + 6) - h * gravity);
     vel = (predicted - measured) / (T(accel_noise) * root);
     // Remove position/velocity correlation of integrated white acceleration.
     const V<T> travel =
         inv * (V<T>(b + 3) - V<T>(a + 3) - h * V<T>(a + 6) - T(.5) * h * h * gravity);
-    pos = (travel - dp.cast<T>() + jp.cast<T>() * ba - gp.cast<T>() * bg -
-           T(.5) * h * (predicted - measured)) /
+    pos = (travel - displacement - T(.5) * h * (predicted - measured)) /
           (T(accel_noise / std::sqrt(12.)) * h * root);
     return true;
   }
