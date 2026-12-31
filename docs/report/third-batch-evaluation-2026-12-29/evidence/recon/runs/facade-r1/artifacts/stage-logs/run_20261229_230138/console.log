@@ -1,0 +1,37 @@
+W1229 23:01:50.078770 3057374 isat_camera_estimator.cpp:270]   sensor DB miss: make='' model=''  (DB loaded=1)
+W1229 23:01:50.078783 3057374 isat_camera_estimator.cpp:290]   focal fallback (f35=35mm) → fx=6029.87px  [make= model=]
+W1229 23:01:50.078956 3057374 isat_camera_estimator.cpp:270]   sensor DB miss: make='' model=''  (DB loaded=1)
+W1229 23:01:50.078958 3057374 isat_camera_estimator.cpp:290]   focal fallback (f35=35mm) → fx=6020.23px  [make= model=]
+W1229 23:01:50.079082 3057374 isat_camera_estimator.cpp:270]   sensor DB miss: make='' model=''  (DB loaded=1)
+W1229 23:01:50.079084 3057374 isat_camera_estimator.cpp:290]   focal fallback (f35=35mm) → fx=6027.18px  [make= model=]
+W1229 23:01:50.079219 3057374 isat_camera_estimator.cpp:270]   sensor DB miss: make='' model=''  (DB loaded=1)
+W1229 23:01:50.079222 3057374 isat_camera_estimator.cpp:290]   focal fallback (f35=35mm) → fx=6026.73px  [make= model=]
+W1229 23:01:50.079342 3057374 isat_camera_estimator.cpp:270]   sensor DB miss: make='' model=''  (DB loaded=1)
+W1229 23:01:50.079344 3057374 isat_camera_estimator.cpp:290]   focal fallback (f35=35mm) → fx=6026.96px  [make= model=]
+========================
+========================
+========================
+========================
+I1229 23:02:10.201735 3058744 project_loader.h:135] project_loader: 76 images, 5 cameras from /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/work/images_all.json
+I1229 23:02:10.204138 3058744 geopack_index.cpp:156] GeoPack binary index loaded: /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/work/geo/geopack_index.isat_gpkx entries=1878
+I1229 23:02:10.204210 3058744 isat_focal_from_geo.cpp:212] Focal-from-geo: using stable-only pairs (285)
+I1229 23:02:10.204236 3058744 isat_focal_from_geo.cpp:250] Focal-from-geo: capped 285 → 285 (max 5000 same-cam pairs / camera, max 5000 cross-cam)
+I1229 23:02:10.204243 3058744 isat_focal_from_geo.cpp:265] Focal-from-geo selection: kept=285 F_ok=1878 rejected=1593 top_score=20085.2 top_F_inl=6671 top_H_inl=1483 top_par=9.33477deg top_disp=199.341px [stable]
+I1229 23:02:10.204272 3058744 isat_focal_from_geo.cpp:287] Focal-from-geo geopack: 285 pairs across 1 blocks (threads=20)
+I1229 23:02:10.282866 3058744 isat_focal_from_geo.cpp:537] Loaded 285 F constraints from /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/work/geo
+I1229 23:02:10.282894 3058744 isat_focal_from_geo.cpp:556] Camera 0 6204x4132: f∈[2171.4, 8685.6] soft_prior=4342.8 (ignore fx=6029.87)
+I1229 23:02:10.282905 3058744 isat_focal_from_geo.cpp:556] Camera 1 6193x4127: f∈[2167.55, 8670.2] soft_prior=4335.1 (ignore fx=6020.23)
+I1229 23:02:10.282908 3058744 isat_focal_from_geo.cpp:556] Camera 2 6200x4132: f∈[2170, 8680] soft_prior=4340 (ignore fx=6027.18)
+I1229 23:02:10.282912 3058744 isat_focal_from_geo.cpp:556] Camera 3 6200x4131: f∈[2170, 8680] soft_prior=4340 (ignore fx=6026.73)
+I1229 23:02:10.282914 3058744 isat_focal_from_geo.cpp:556] Camera 4 6201x4130: f∈[2170.35, 8681.4] soft_prior=4340.7 (ignore fx=6026.96)
+I1229 23:02:10.300534 3058744 focal_from_view_graph.cpp:604] focal_from_view_graph cam=0 same_pairs=111 cross_pairs=94 constraints=205 rank=5 median=3435.96 final=3415.19 ok=1
+I1229 23:02:10.300571 3058744 focal_from_view_graph.cpp:604] focal_from_view_graph cam=4 same_pairs=7 cross_pairs=102 constraints=109 rank=5 median=3185.11 final=3479.05 ok=1
+I1229 23:02:10.300576 3058744 focal_from_view_graph.cpp:604] focal_from_view_graph cam=3 same_pairs=4 cross_pairs=10 constraints=14 rank=5 median=4160.02 final=3480.92 ok=1
+I1229 23:02:10.300580 3058744 focal_from_view_graph.cpp:604] focal_from_view_graph cam=1 same_pairs=0 cross_pairs=1 constraints=1 rank=5 median=4335.1 final=2753.25 ok=1
+I1229 23:02:10.300582 3058744 focal_from_view_graph.cpp:604] focal_from_view_graph cam=2 same_pairs=0 cross_pairs=1 constraints=1 rank=5 median=4340 final=3857.28 ok=1
+I1229 23:02:10.300588 3058744 isat_focal_from_geo.cpp:582] Update camera 0 fx: 6029.87 → 3415.19 (joint_ceres, same_pairs=111, cross_pairs=94)
+I1229 23:02:10.300592 3058744 isat_focal_from_geo.cpp:582] Update camera 1 fx: 6020.23 → 2753.25 (joint_ceres, same_pairs=0, cross_pairs=1)
+I1229 23:02:10.300596 3058744 isat_focal_from_geo.cpp:582] Update camera 2 fx: 6027.18 → 3857.28 (joint_ceres, same_pairs=0, cross_pairs=1)
+I1229 23:02:10.300599 3058744 isat_focal_from_geo.cpp:582] Update camera 3 fx: 6026.73 → 3480.92 (joint_ceres, same_pairs=4, cross_pairs=10)
+I1229 23:02:10.300603 3058744 isat_focal_from_geo.cpp:582] Update camera 4 fx: 6026.96 → 3479.05 (joint_ceres, same_pairs=7, cross_pairs=102)
+I1229 23:02:10.392176 3058744 isat_focal_from_geo.cpp:615] Wrote /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1/prj/facade/work/images_all.json (updated 5 cameras)

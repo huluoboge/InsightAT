@@ -24,6 +24,13 @@
 | 已知内参重建流程评审修复 | [`report/calibrated-sfm-review-fixes/`](report/calibrated-sfm-review-fixes/README.md) |
 | 已知内参重建流程独立复审 | [`report/calibrated-sfm-review-fixes/rereview.md`](report/calibrated-sfm-review-fixes/rereview.md) |
 | 混合针孔与鱼眼相机重建质量分析 | [`report/mixed-camera-quality/`](report/mixed-camera-quality/README.md)；[全部实验数据](report/mixed-camera-quality/experiment-data.md) |
+| ETH3D office 默认针孔注册修复 | [`report/eth3d-office-registration/`](report/eth3d-office-registration/README.md) |
+| ETH3D 第二批场景当前 SHA 回归 | [`report/eth3d-second-batch-2026-12-29/`](report/eth3d-second-batch-2026-12-29/README.md) |
+| 第二批多视图 SfM 整体评测报告 | [`report/second-batch-evaluation-2026-12-29/`](report/second-batch-evaluation-2026-12-29/README.md) |
+| 第三批双机 SfM 评测报告 | [`report/third-batch-evaluation-2026-12-29/`](report/third-batch-evaluation-2026-12-29/README.md) |
+| ETH3D 第二批场景评测日记 | [`journal/2026-12-29-eth3d-second-batch.md`](journal/2026-12-29-eth3d-second-batch.md) |
+| 第二批整体评测日记 | [`journal/2026-12-29-second-batch-evaluation.md`](journal/2026-12-29-second-batch-evaluation.md) |
+| 第三批双机评测日记 | [`journal/2026-12-29-third-batch-evaluation.md`](journal/2026-12-29-third-batch-evaluation.md) |
 | 重建策略与已知内参输入 | [`design/pipeline-strategies.md`](design/pipeline-strategies.md) |
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
@@ -31,6 +38,7 @@
 | Agent 原生接口 | [`design/agent.md`](design/agent.md) |
 | Agent 原生适配交接 | [`journal/2026-12-25-agent-native-handoff.md`](journal/2026-12-25-agent-native-handoff.md) |
 | 开发日记 | [`journal/`](journal/README.md) |
+| TODO：想法和确定的做法 | [`todo/`](todo/README.md) |
 | 文档图片 | [`assets/`](assets/) |
 
 2026-09-28 及以前的开发记录和设计稿见 [`journal/`](journal/README.md)。

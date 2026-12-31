@@ -1,0 +1,59 @@
+{
+  "steps": [
+    {
+      "elapsed_s": 0.02539171,
+      "step": "create-project"
+    },
+    {
+      "elapsed_s": 0.024060543,
+      "step": "add-group"
+    },
+    {
+      "elapsed_s": 0.024132554,
+      "step": "add-images"
+    },
+    {
+      "elapsed_s": 0.048850934,
+      "step": "camera-estimate"
+    },
+    {
+      "elapsed_s": 0.025167136,
+      "step": "create-at-task"
+    },
+    {
+      "elapsed_s": 0.024667416,
+      "step": "export-images"
+    },
+    {
+      "elapsed_s": 1.136992668,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.581769488,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.792472337,
+      "step": "match"
+    },
+    {
+      "elapsed_s": 0.289611768,
+      "step": "geo"
+    },
+    {
+      "elapsed_s": 0.117425963,
+      "step": "tracks"
+    },
+    {
+      "elapsed_s": 19.288332423,
+      "step": "seed-eval"
+    },
+    {
+      "elapsed_s": 6.570200603,
+      "step": "incremental-sfm"
+    }
+  ],
+  "timestamp": "2026-12-29T22:40:29",
+  "total_s": 28.951811451,
+  "work_dir": "/tmp/insightat-third-batch/5090/drone-diagnostics/full_resolution"
+}

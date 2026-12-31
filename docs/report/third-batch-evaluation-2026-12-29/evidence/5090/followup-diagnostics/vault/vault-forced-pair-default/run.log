@@ -1,0 +1,37 @@
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+I20261229 23:09:38.379554 533393 point_color_utils.cpp:158] Auto-detected feature directory for point colors: /tmp/insightat-third-batch/5090/runs/vault_default/feat
+I20261229 23:09:38.379832 533393 isat_incremental_sfm.cpp:868] Feature directory /tmp/insightat-third-batch/5090/runs/vault_default/feat has no colors blob; COLMAP/Bundler points will use gray RGB (re-run isat_extract without --no-store-colors)
+I20261229 23:09:38.379915 533393 project_loader.h:135] project_loader: 40 images, 2 cameras from /tmp/insightat-third-batch/5090/runs/vault_default/images_all.json
+I20261229 23:09:38.379930 533393 isat_incremental_sfm.cpp:68] [timing] load_project_data: 0 ms
+I20261229 23:09:38.379935 533393 isat_incremental_sfm.cpp:943] --resection-min-inliers=30: candidate minimum 3D-2D count=30
+I20261229 23:09:38.379948 533393 isat_incremental_sfm.cpp:1082] [opts] skip_2deg=1 grid_subset=1 grid_target=1000 max_obs_per_track(global/local)=12/8 fixed_pose_skip=1
+I20261229 23:09:38.580202 533393 isat_incremental_sfm.cpp:68] [timing] input_checksums: 200 ms
+I20261229 23:09:38.600570 533393 incremental_sfm_pipeline.cpp:6422] run_incremental_sfm_pipeline: using embedded view graph from tracks IDC (780 pairs)
+I20261229 23:09:38.613042 533393 incremental_sfm_pipeline.cpp:2282]     pair (0,20): E-RANSAC inliers=2152/3452
+I20261229 23:09:38.743013 533393 bundle_adjustment_analytic.cpp:1715]   [cuda_ba][detail_ms] factor_graph=127.505
+I20261229 23:09:38.837800 533393 cuda_ba_backend.cpp:283]   [cuda_ba][detail_ms] input_convert=0.069072 solve=19.4819 writeback=0.00748
+I20261229 23:09:38.837827 533393 cuda_ba_backend.cpp:289] global_bundle_analytic: cuda-ba FP32 + CUDA Graph; cost 1736.4 -> 1348.31, accepted steps=7, CG iterations=35
+I20261229 23:09:38.838528 533393 incremental_sfm_pipeline.cpp:2637]     pair (0,20) MAD filter: median=0.460117 MAD=0.281435 sigma_hat=0.417255 thr=2 geom_ok=1844
+I20261229 23:09:38.838546 533393 incremental_sfm_pipeline.cpp:2655]     pair (0,20): tri=1852 geom_ok=1844 inlier=1780 RMSE=0.603337 px mad_thr=2
+I20261229 23:09:38.838577 533393 incremental_sfm_pipeline.cpp:2691]     pair (0,20): median tri angle = 8.82558° (min=20°)
+I20261229 23:09:38.838579 533393 incremental_sfm_pipeline.cpp:2694]     pair (0,20): REJECTED (median tri angle 8.82558° < 20°)
+I20261229 23:09:38.850888 533393 incremental_sfm_pipeline.cpp:2282]     pair (0,20): E-RANSAC inliers=2152/3452
+I20261229 23:09:38.853308 533393 bundle_adjustment_analytic.cpp:1715]   [cuda_ba][detail_ms] factor_graph=0.034299
+I20261229 23:09:38.857024 533393 cuda_ba_backend.cpp:283]   [cuda_ba][detail_ms] input_convert=0.023535 solve=3.67457 writeback=0.00644
+I20261229 23:09:38.857038 533393 cuda_ba_backend.cpp:289] global_bundle_analytic: cuda-ba FP32 + CUDA Graph; cost 1736.4 -> 1348.31, accepted steps=7, CG iterations=35
+I20261229 23:09:38.857666 533393 incremental_sfm_pipeline.cpp:2637]     pair (0,20) MAD filter: median=0.460117 MAD=0.281435 sigma_hat=0.417255 thr=2 geom_ok=1844
+I20261229 23:09:38.857679 533393 incremental_sfm_pipeline.cpp:2655]     pair (0,20): tri=1852 geom_ok=1844 inlier=1780 RMSE=0.603337 px mad_thr=2
+I20261229 23:09:38.857710 533393 incremental_sfm_pipeline.cpp:2691]     pair (0,20): median tri angle = 8.82558° (min=15°)
+I20261229 23:09:38.857713 533393 incremental_sfm_pipeline.cpp:2694]     pair (0,20): REJECTED (median tri angle 8.82558° < 15°)
+I20261229 23:09:38.869956 533393 incremental_sfm_pipeline.cpp:2282]     pair (0,20): E-RANSAC inliers=2152/3452
+I20261229 23:09:38.872339 533393 bundle_adjustment_analytic.cpp:1715]   [cuda_ba][detail_ms] factor_graph=0.033145
+I20261229 23:09:38.875813 533393 cuda_ba_backend.cpp:283]   [cuda_ba][detail_ms] input_convert=0.023478 solve=3.43253 writeback=0.006105
+I20261229 23:09:38.875826 533393 cuda_ba_backend.cpp:289] global_bundle_analytic: cuda-ba FP32 + CUDA Graph; cost 1736.4 -> 1348.31, accepted steps=7, CG iterations=35
+I20261229 23:09:38.876454 533393 incremental_sfm_pipeline.cpp:2637]     pair (0,20) MAD filter: median=0.460117 MAD=0.281435 sigma_hat=0.417255 thr=2 geom_ok=1844
+I20261229 23:09:38.876474 533393 incremental_sfm_pipeline.cpp:2655]     pair (0,20): tri=1852 geom_ok=1844 inlier=1780 RMSE=0.603337 px mad_thr=2
+I20261229 23:09:38.876505 533393 incremental_sfm_pipeline.cpp:2691]     pair (0,20): median tri angle = 8.82558° (min=10°)
+I20261229 23:09:38.876507 533393 incremental_sfm_pipeline.cpp:2694]     pair (0,20): REJECTED (median tri angle 8.82558° < 10°)
+E20261229 23:09:38.876511 533393 incremental_sfm_pipeline.cpp:6198] Specified initial pair (0, 20) failed; no other pair will be tried
+E20261229 23:09:38.876513 533393 incremental_sfm_pipeline.cpp:6721] run_incremental_sfm_pipeline: no initial pair succeeded
+E20261229 23:09:38.876518 533393 isat_incremental_sfm.cpp:1313] Incremental SfM pipeline failed
+I20261229 23:09:38.876520 533393 isat_incremental_sfm.cpp:68] [timing] run_incremental_sfm_pipeline: 296 ms

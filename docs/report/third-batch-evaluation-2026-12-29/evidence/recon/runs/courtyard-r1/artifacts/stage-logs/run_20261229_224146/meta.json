@@ -1,0 +1,17 @@
+{
+  "elapsed_s": 244.660519948,
+  "exit_code": 0,
+  "finished_at": "2026-12-29T22:45:50",
+  "pid": 3003118,
+  "run_id": "20261229_224146",
+  "steps": [
+    "create",
+    "extract",
+    "match",
+    "tracks",
+    "seed_eval",
+    "incremental_sfm",
+    "undistort"
+  ],
+  "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/courtyard-r1/prj/courtyard/work"
+}

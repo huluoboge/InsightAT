@@ -1,0 +1,38 @@
+{
+  "absolute_images_sha256": "f61502b6b402869e749388a1aadc3644e6c9e938c958bc93cce48e5a4abd7fac",
+  "advanced_tracks": {
+    "hierarchical-uf": false,
+    "logical-tracks": false,
+    "pinhole-direct-match": false
+  },
+  "allow_refinement_override": false,
+  "camera_document": null,
+  "camera_sha256": null,
+  "camera_source": "pipeline",
+  "configuration_sources": {
+    "final_reregistration": "cli",
+    "fix_intrinsics": "strategy default",
+    "geometry_backend": "strategy default",
+    "high_precision_refinement": "cli",
+    "strategy": "default"
+  },
+  "existing_task": false,
+  "extensions": ".jpg,.tif,.png",
+  "final_reregistration": "on",
+  "fix_intrinsics": false,
+  "geometry_backend": "default",
+  "geometry_backend_reason": "default pipeline routing",
+  "high_precision_refinement": "on",
+  "image_count": 32,
+  "images_sha256": "c7860623c45af14a4a48c968bb3b1cbc6a27b3396e97b5c03f21556af34a91fd",
+  "input": "/tmp/insightat-second-batch/aerial-pilot/input/images",
+  "intrinsics_override": null,
+  "logical_tracks": true,
+  "project_camera_optimization_sha256": "456e2e3fa05ee1e2f4e529558008ce162bbd388a9dd4a923c79543a4a1dba618",
+  "project_cameras_sha256": "e5dd349f44efc1a5b45761b6afc4738c23d5dc12fc2c9b5887003c7575976c7a",
+  "requested_geometry_backend": "auto",
+  "schema_version": 1,
+  "strategy": "default",
+  "track_mode": "prebuilt",
+  "tracks": "hierarchical-uf"
+}

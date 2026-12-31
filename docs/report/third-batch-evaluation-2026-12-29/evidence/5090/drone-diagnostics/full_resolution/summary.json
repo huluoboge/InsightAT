@@ -1,0 +1,41 @@
+{
+  "variant": "full_resolution",
+  "exit_code": 0,
+  "registered_images": 32,
+  "camera_parameters": {
+    "1": {
+      "model": "OPENCV",
+      "params": [
+        4394.43204403804,
+        4394.43204403804,
+        2736.0,
+        1824.0,
+        -0.016711291420683613,
+        0.015280903769999944,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "holdout_summary_m": {
+    "evaluated": 22,
+    "missing": 0,
+    "rmse_3d": 0.44827624372555075,
+    "mean_3d": 0.40974891202763997,
+    "median_3d": 0.42368373869567016,
+    "max_3d": 0.9387696947043441
+  },
+  "command": [
+    "/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_sfm",
+    "-i",
+    "/tmp/insightat-second-batch/aerial-pilot/input/images",
+    "-w",
+    "/tmp/insightat-third-batch/5090/drone-diagnostics/full_resolution",
+    "--refine",
+    "on",
+    "--random-seed",
+    "42",
+    "--image-max-dim",
+    "6000"
+  ]
+}

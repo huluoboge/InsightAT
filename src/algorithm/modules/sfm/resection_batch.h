@@ -73,12 +73,15 @@ struct ResectionCandidate {
   int   num_3d2d    = 0;    ///< Triangulated 3D-2D correspondences.
   /// Normalized COLMAP-style VisibilityPyramid score in [0,1] (absolute image coords).
   float coverage    = 0.0f;
+  /// Unregistered images that share a track with this candidate. Default pinhole ranking uses it.
+  int   expansion   = 0;
 };
 
 /**
  * All unregistered images with ≥ min_3d2d_count triangulated matches, then sort:
  *   1. Prefer coverage ≥ min_coverage_good (normalized VisibilityPyramid score in [0,1]).
- *   2. Then num_3d2d descending, then coverage descending, then image_index ascending.
+ *   2. Prefer candidates that share tracks with more remaining unregistered images.
+ *   3. Then num_3d2d descending, then coverage descending, then image_index ascending.
  * Truncate to max_candidates. Pipeline tries candidates one image per iteration.
  *
  * @param cameras                  Per-camera intrinsics (width/height used for absolute pyramid).
@@ -108,7 +111,7 @@ int collect_twoview_supported_observations(
  * Fisheye next-image selection.  Eligibility, coverage, and ranking use only
  * supported observations from collect_twoview_supported_observations().
  * Thresholds and the candidate cap match choose_resection_candidates().
- * Perspective callers must keep using choose_resection_candidates().
+ * Default pinhole prebuilt reconstruction now uses direct-match selection instead.
  */
 std::vector<ResectionCandidate> choose_fisheye_twoview_resection_candidates(
     TrackStore& store, const std::vector<bool>& registered,
@@ -125,12 +128,12 @@ void rank_fisheye_candidates(std::vector<ResectionCandidate>* candidates, int nu
 
 class DirectMatchSupport;
 
-/// Fisheye next-image selection from verified direct matches to registered 3D observations.
+/// Next-image selection from verified direct matches to registered 3D observations.
 std::vector<ResectionCandidate> choose_fisheye_direct_match_resection_candidates(
     TrackStore& store, DirectMatchSupport& support, const std::vector<bool>& registered,
     const std::vector<camera::Intrinsics>& cameras, const std::vector<int>& image_to_camera_index,
     int min_3d2d_count, int max_candidates, float min_coverage_good = 0.02f,
-    size_t visibility_pyramid_levels = 6);
+    size_t visibility_pyramid_levels = 6, bool include_track_correspondences = false);
 
 /**
  * Run resection for each image in the batch; intrinsics = cameras[image_to_camera_index[im]].

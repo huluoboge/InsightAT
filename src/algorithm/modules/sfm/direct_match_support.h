@@ -37,6 +37,16 @@ public:
                               const std::vector<bool>& registered,
                               std::vector<DirectMatchCorrespondence>* out) const;
 
+  /// Direct-match support plus observations already sitting on a triangulated track.
+  int visible_count_with_tracks(const TrackStore& store, int image,
+                                const std::vector<bool>& registered) const;
+  void visible_observations_with_tracks(const TrackStore& store, int image,
+                                        const std::vector<bool>& registered,
+                                        std::vector<int>* obs_ids) const;
+  int collect_correspondences_with_tracks(const TrackStore& store, int image,
+                                          const std::vector<bool>& registered,
+                                          std::vector<DirectMatchCorrespondence>* out) const;
+
 private:
   int attached_track(const TrackStore& store, int obs_id, const std::vector<bool>& registered) const;
   void add_support(const TrackStore& store, int obs_id, int delta,

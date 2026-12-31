@@ -1,0 +1,31 @@
+{
+  "scene": "delivery_area",
+  "started_at_local": "2026-12-29T20:38:04.122063+08:00",
+  "finished_at_local": "2026-12-29T20:38:08.258265+08:00",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-c7bca955-second-batch/delivery_area-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "delivery_area"
+  ],
+  "exit_code": 1,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 322555904,
+  "min_mem_available_bytes": 30271143936,
+  "min_home_free_bytes": 82040524800,
+  "min_tmp_free_bytes": 13094105088,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/tmp/insightat-second-batch/eth3d-expansion/runs/delivery_area-r1/runner-delivery_area.log",
+  "resource_samples": "/tmp/insightat-second-batch/eth3d-expansion/runs/delivery_area-r1/resource-usage-delivery_area.csv",
+  "artifacts": "/tmp/insightat-second-batch/eth3d-expansion/runs/delivery_area-r1/artifacts"
+}

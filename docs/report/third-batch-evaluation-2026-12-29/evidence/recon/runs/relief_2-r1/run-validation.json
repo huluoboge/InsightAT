@@ -1,0 +1,30 @@
+{
+  "scene": "relief_2",
+  "run_id": "r1",
+  "complete": true,
+  "issues": [],
+  "run_exit_code": 0,
+  "registered": 31,
+  "expected": 31,
+  "external_reference_metrics": {
+    "scene": "relief_2",
+    "ground_truth_count": 31,
+    "estimated_count": 31,
+    "common_count": 31,
+    "valid_common_count": 31,
+    "estimated_coverage": 1.0,
+    "common_coverage": 1.0,
+    "scale_est_to_gt": 2.2014731838892287,
+    "position_rmse_m": 0.007543340400004965,
+    "position_median_m": 0.006367908689536773,
+    "position_mean_m": 0.006888606458180932,
+    "position_max_m": 0.019166746935224743,
+    "rotation_rmse_deg": 0.2943782571852304,
+    "rotation_median_deg": 0.24450679542193443,
+    "rotation_mean_deg": 0.28253053220964114,
+    "rotation_max_deg": 0.421106854621366,
+    "run_exit_code": 0,
+    "ok": true,
+    "error": ""
+  }
+}

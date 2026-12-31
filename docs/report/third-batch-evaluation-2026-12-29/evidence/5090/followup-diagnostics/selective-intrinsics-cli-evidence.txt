@@ -1,0 +1,14 @@
+Selective intrinsic locking availability (read-only CLI/schema check)
+
+isat_sfm --help-all:
+  --fix-intrinsics   Hold camera intrinsics fixed during BA
+
+isat_incremental_sfm --help:
+  --fix-intrinsics   Keep camera intrinsics fixed (do not optimize)
+
+camera JSON intrinsics_mode accepts only "fixed" or "refine" for the camera.
+No public option exposes a per-parameter focal/distortion/principal-point mask.
+The internal staged BA mask is not exposed as a CLI camera setting.
+Therefore the requested focal-only and distortion-only fixed runs cannot be
+isolated with the existing command line without adding code, which was out of
+scope. No approximate substitute is labeled as a partial-lock experiment.

@@ -1,0 +1,598 @@
+START courtyard-r1: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py courtyard /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/courtyard-r1 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/courtyard-r1
+{
+  "scene": "courtyard",
+  "started_at_local": "2026-12-29T22:41:19.467844+08:00",
+  "finished_at_local": "2026-12-29T22:45:51.860908+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/courtyard-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "courtyard"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 2189570048,
+  "min_mem_available_bytes": 28597899264,
+  "min_home_free_bytes": 79990407168,
+  "min_tmp_free_bytes": 12522307584,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/courtyard-r1/runner-courtyard.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/courtyard-r1/resource-usage-courtyard.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/courtyard-r1/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END courtyard-r1: guard_exit=0 registered=38/38 complete=True issues=[]
+START electro-r1: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py electro /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r1 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r1
+{
+  "scene": "electro",
+  "started_at_local": "2026-12-29T22:45:52.390460+08:00",
+  "finished_at_local": "2026-12-29T22:51:08.262466+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "electro"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 2059341824,
+  "min_mem_available_bytes": 28678160384,
+  "min_home_free_bytes": 79586590720,
+  "min_tmp_free_bytes": 12522295296,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r1/runner-electro.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r1/resource-usage-electro.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r1/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END electro-r1: guard_exit=0 registered=42/45 complete=False issues=['undistorted image count=42', 'registered/common poses=42/45']
+RETRY electro: initial failure/anomaly; running two additional attempts
+START electro-r2: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py electro /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r2 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r2
+{
+  "scene": "electro",
+  "started_at_local": "2026-12-29T22:51:08.601587+08:00",
+  "finished_at_local": "2026-12-29T22:56:16.799581+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r2",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "electro"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 2169692160,
+  "min_mem_available_bytes": 28133281792,
+  "min_home_free_bytes": 79125770240,
+  "min_tmp_free_bytes": 12522283008,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r2/runner-electro.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r2/resource-usage-electro.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r2/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END electro-r2: guard_exit=0 registered=42/45 complete=False issues=['undistorted image count=42', 'registered/common poses=42/45']
+START electro-r3: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py electro /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r3 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r3
+{
+  "scene": "electro",
+  "started_at_local": "2026-12-29T22:56:17.089603+08:00",
+  "finished_at_local": "2026-12-29T23:01:33.845637+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/electro-r3",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "electro"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 2243547136,
+  "min_mem_available_bytes": 28047118336,
+  "min_home_free_bytes": 78693392384,
+  "min_tmp_free_bytes": 8378359808,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r3/runner-electro.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r3/resource-usage-electro.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/electro-r3/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END electro-r3: guard_exit=0 registered=42/45 complete=False issues=['undistorted image count=42', 'registered/common poses=42/45']
+START facade-r1: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py facade /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/facade-r1
+{
+  "scene": "facade",
+  "started_at_local": "2026-12-29T23:01:38.310526+08:00",
+  "finished_at_local": "2026-12-29T23:04:50.006722+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/facade-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "facade"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 2018824192,
+  "min_mem_available_bytes": 28226957312,
+  "min_home_free_bytes": 77674385408,
+  "min_tmp_free_bytes": 7261220864,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/facade-r1/runner-facade.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/facade-r1/resource-usage-facade.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/facade-r1/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END facade-r1: guard_exit=0 registered=76/76 complete=True issues=[]
+START kicker-r1: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py kicker /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r1 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r1
+{
+  "scene": "kicker",
+  "started_at_local": "2026-12-29T23:04:50.267839+08:00",
+  "finished_at_local": "2026-12-29T23:06:50.983591+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "kicker"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 1636806656,
+  "min_mem_available_bytes": 28341469184,
+  "min_home_free_bytes": 77377507328,
+  "min_tmp_free_bytes": 7291842560,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r1/runner-kicker.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r1/resource-usage-kicker.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r1/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END kicker-r1: guard_exit=0 registered=30/31 complete=False issues=['undistorted image count=30', 'registered/common poses=30/31']
+RETRY kicker: initial failure/anomaly; running two additional attempts
+START kicker-r2: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py kicker /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r2 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r2
+{
+  "scene": "kicker",
+  "started_at_local": "2026-12-29T23:06:51.192972+08:00",
+  "finished_at_local": "2026-12-29T23:08:37.293239+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r2",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "kicker"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 1841582080,
+  "min_mem_available_bytes": 27386712064,
+  "min_home_free_bytes": 77128613888,
+  "min_tmp_free_bytes": 7291850752,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r2/runner-kicker.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r2/resource-usage-kicker.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r2/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END kicker-r2: guard_exit=0 registered=30/31 complete=False issues=['undistorted image count=30', 'registered/common poses=30/31']
+START kicker-r3: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py kicker /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r3
+{
+  "scene": "kicker",
+  "started_at_local": "2026-12-29T23:08:37.542387+08:00",
+  "finished_at_local": "2026-12-29T23:10:22.784996+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/kicker-r3",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "kicker"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 2120294400,
+  "min_mem_available_bytes": 27776499712,
+  "min_home_free_bytes": 76849967104,
+  "min_tmp_free_bytes": 12522053632,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r3/runner-kicker.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r3/resource-usage-kicker.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/kicker-r3/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END kicker-r3: guard_exit=0 registered=30/31 complete=False issues=['undistorted image count=30', 'registered/common poses=30/31']
+START meadow-r1: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py meadow /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/meadow-r1
+{
+  "scene": "meadow",
+  "started_at_local": "2026-12-29T23:10:23.019507+08:00",
+  "finished_at_local": "2026-12-29T23:10:59.088283+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/meadow-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "meadow"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 1487187968,
+  "min_mem_available_bytes": 29143011328,
+  "min_home_free_bytes": 76702162944,
+  "min_tmp_free_bytes": 12522057728,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/meadow-r1/runner-meadow.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/meadow-r1/resource-usage-meadow.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/meadow-r1/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END meadow-r1: guard_exit=0 registered=15/15 complete=True issues=[]
+START office-r1: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py office /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/office-r1 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/office-r1
+{
+  "scene": "office",
+  "started_at_local": "2026-12-29T23:10:59.319597+08:00",
+  "finished_at_local": "2026-12-29T23:12:13.625443+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/office-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "office"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 1875320832,
+  "min_mem_available_bytes": 28736901120,
+  "min_home_free_bytes": 76488310784,
+  "min_tmp_free_bytes": 12522074112,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/office-r1/runner-office.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/office-r1/resource-usage-office.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/office-r1/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END office-r1: guard_exit=0 registered=26/26 complete=True issues=[]
+START pipes-r1: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py pipes /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/pipes-r1
+{
+  "scene": "pipes",
+  "started_at_local": "2026-12-29T23:12:13.846955+08:00",
+  "finished_at_local": "2026-12-29T23:12:32.417541+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/pipes-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "pipes"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 1382715392,
+  "min_mem_available_bytes": 29364867072,
+  "min_home_free_bytes": 76424761344,
+  "min_tmp_free_bytes": 12522065920,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/pipes-r1/runner-pipes.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/pipes-r1/resource-usage-pipes.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/pipes-r1/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END pipes-r1: guard_exit=0 registered=14/14 complete=True issues=[]
+START playground-r1: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py playground /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/playground-r1 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/playground-r1
+{
+  "scene": "playground",
+  "started_at_local": "2026-12-29T23:12:32.651166+08:00",
+  "finished_at_local": "2026-12-29T23:15:23.166396+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/playground-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "playground"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 2401923072,
+  "min_mem_available_bytes": 28031606784,
+  "min_home_free_bytes": 76020637696,
+  "min_tmp_free_bytes": 12522070016,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/playground-r1/runner-playground.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/playground-r1/resource-usage-playground.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/playground-r1/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END playground-r1: guard_exit=0 registered=38/38 complete=True issues=[]
+START relief-r1: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py relief /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/relief-r1 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief-r1
+{
+  "scene": "relief",
+  "started_at_local": "2026-12-29T23:15:23.377241+08:00",
+  "finished_at_local": "2026-12-29T23:18:09.976039+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/relief-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "relief"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 1277726720,
+  "min_mem_available_bytes": 28559011840,
+  "min_home_free_bytes": 75617443840,
+  "min_tmp_free_bytes": 12522070016,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief-r1/runner-relief.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief-r1/resource-usage-relief.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief-r1/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END relief-r1: guard_exit=0 registered=31/31 complete=True issues=[]
+START relief_2-r1: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py relief_2 /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/relief_2-r1 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief_2-r1
+{
+  "scene": "relief_2",
+  "started_at_local": "2026-12-29T23:18:10.185717+08:00",
+  "finished_at_local": "2026-12-29T23:21:33.681307+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/relief_2-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "relief_2"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 1515462656,
+  "min_mem_available_bytes": 28328820736,
+  "min_home_free_bytes": 75282198528,
+  "min_tmp_free_bytes": 12522070016,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief_2-r1/runner-relief_2.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief_2-r1/resource-usage-relief_2.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/relief_2-r1/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END relief_2-r1: guard_exit=0 registered=31/31 complete=True issues=[]
+START terrace-r1: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py terrace /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/terrace-r1
+{
+  "scene": "terrace",
+  "started_at_local": "2026-12-29T23:21:33.916382+08:00",
+  "finished_at_local": "2026-12-29T23:23:04.770995+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/terrace-r1",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "terrace"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 2214780928,
+  "min_mem_available_bytes": 28502364160,
+  "min_home_free_bytes": 75137642496,
+  "min_tmp_free_bytes": 12522065920,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/terrace-r1/runner-terrace.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/terrace-r1/resource-usage-terrace.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/terrace-r1/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END terrace-r1: guard_exit=0 registered=23/23 complete=True issues=[]
+START delivery_area-r3: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py delivery_area /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r3 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r3
+{
+  "scene": "delivery_area",
+  "started_at_local": "2026-12-29T23:23:04.988070+08:00",
+  "finished_at_local": "2026-12-29T23:28:58.927204+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r3",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "delivery_area"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 1753047040,
+  "min_mem_available_bytes": 28350771200,
+  "min_home_free_bytes": 74665295872,
+  "min_tmp_free_bytes": 12522065920,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r3/runner-delivery_area.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r3/resource-usage-delivery_area.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r3/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END delivery_area-r3: guard_exit=0 registered=44/44 complete=True issues=[]
+START delivery_area-r4: /home/recon/miniconda3/envs/py39/bin/python3 -u /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/scripts/run_with_resource_guard.py delivery_area /home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r4 /run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r4
+{
+  "scene": "delivery_area",
+  "started_at_local": "2026-12-29T23:28:59.198721+08:00",
+  "finished_at_local": "2026-12-29T23:35:08.727666+08:00",
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/home/recon/miniconda3/envs/py39/bin/python3",
+    "-u",
+    "/home/recon/Git/04jones/InsightAT/benchmarks/eth3d/run_wai_eth3d_batch.py",
+    "/home/recon/vrdata2/000_open_datasets/ETH3D/wai_eth3d",
+    "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/delivery_area-r4",
+    "--isat-bin",
+    "/home/recon/Git/04jones/InsightAT/build",
+    "--scene",
+    "delivery_area"
+  ],
+  "exit_code": 0,
+  "stop_reason": "",
+  "max_process_tree_rss_bytes": 1978834944,
+  "min_mem_available_bytes": 27971747840,
+  "min_home_free_bytes": 74267185152,
+  "min_tmp_free_bytes": 12522061824,
+  "limits": {
+    "process_tree_rss_bytes": 10737418240,
+    "mem_available_floor_bytes": 12884901888,
+    "home_free_floor_bytes": 21474836480,
+    "tmp_free_floor_bytes": 5368709120
+  },
+  "log": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r4/runner-delivery_area.log",
+  "resource_samples": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r4/resource-usage-delivery_area.csv",
+  "artifacts": "/run/user/1000/cursor_agent_stores/bc-15321764-1267-47d4-b5f9-05db552b423c/files/internal/third-batch/recon/runs/delivery_area-r4/artifacts",
+  "image_or_feature_cache_copied_to_evidence": false
+}
+END delivery_area-r4: guard_exit=0 registered=44/44 complete=True issues=[]
+BATCH_FINISHED runs=17 all_complete=False

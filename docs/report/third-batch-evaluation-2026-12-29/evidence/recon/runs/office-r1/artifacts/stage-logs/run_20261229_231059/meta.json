@@ -1,0 +1,17 @@
+{
+  "elapsed_s": 73.514739431,
+  "exit_code": 0,
+  "finished_at": "2026-12-29T23:12:12",
+  "pid": 3078449,
+  "run_id": "20261229_231059",
+  "steps": [
+    "create",
+    "extract",
+    "match",
+    "tracks",
+    "seed_eval",
+    "incremental_sfm",
+    "undistort"
+  ],
+  "work_dir": "/home/recon/data/eth3d-prj/feature-pinhole-89fb31ef-third-batch/office-r1/prj/office/work"
+}

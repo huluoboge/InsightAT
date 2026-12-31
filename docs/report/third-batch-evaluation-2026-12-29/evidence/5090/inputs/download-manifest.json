@@ -1,0 +1,730 @@
+{
+  "tls": "ssl.create_default_context; certificate verification enabled",
+  "heig_dataset": {
+    "revision": "5f7d2055e75981d829a7bfa5b11b5399d1bbf521",
+    "dataset": "heig-vd-geo/scop-datasets"
+  },
+  "dtu_sample_set": "https://roboimagedata2.compute.dtu.dk/data/MVS/SampleSet.zip",
+  "downloads": [
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/README.md",
+      "bytes": 4235,
+      "sha256": "fffcbd6d77c7c4733ba11c6a594a4dbd717f228ee9d82b423fe1909e401e07c6",
+      "tree_oid": "458a213828c4cd748ff5c1569388963277ec92ae",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/README.md"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/gcp/coord_points.csv",
+      "bytes": 883,
+      "sha256": "2ff0dfa5743a13d274cb53c5315f42a016eea7f7025beaf68184cf528779797b",
+      "tree_oid": "f43a78f1fe278e3bbf1bf205d917bfd95891af2c",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/gcp/coord_points.csv"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/gcp/markers.xml",
+      "bytes": 174530,
+      "sha256": "884595506818819c9d21e1f7892f906518fcc53d833b661f5d426eba33fc18c1",
+      "tree_oid": "d54b16d35fb20480519df36009c8154d78be5c90",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/gcp/markers.xml"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/processed/coord_photos_NF02.csv",
+      "bytes": 27793,
+      "sha256": "17d2019e19ec13c6c46e5991859838994b12c075090133caa8b70447f4a11ba5",
+      "tree_oid": "127c2dec65ff2106e2475c3947b6b37ba14029b5",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/processed/coord_photos_NF02.csv"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0058.JPG",
+      "bytes": 8684804,
+      "sha256": "a2ce8561a2c2fc30fcd58c7228572939b6fbf8d9d7adc4c2cbc896f44269d5a0",
+      "tree_oid": "3eeb682227042de763212ace5de5069039530d66",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0058.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0061.JPG",
+      "bytes": 8650153,
+      "sha256": "41575387b8f1d9934192d4033d7fcf12bb5cd736b5b2e5b538570a546f1523f0",
+      "tree_oid": "f3f5f1adffa7890521242de0658ea61a46b9e468",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0061.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0064.JPG",
+      "bytes": 8649227,
+      "sha256": "2df5ec2b4897777b943c9b2e6a71900512705f34c662e152dbb81c42bc1659f8",
+      "tree_oid": "0aacafcc614e26ed472c7ffef04bd565e796e443",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0064.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0067.JPG",
+      "bytes": 8690578,
+      "sha256": "194f56c59f972a2010f514fb910abce8e5fe22bc7cc311b93092e40fb53a4d56",
+      "tree_oid": "151766eca142e962870382fe00ad9ae62225eeea",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0067.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0070.JPG",
+      "bytes": 8602047,
+      "sha256": "efc15db48a361bc6e2c616383dc4c50beaa1f260986401513810ea1679b8e2cc",
+      "tree_oid": "fb42e2bd3d4fbbc9dd10eaee72581dea83049ffa",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0070.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0073.JPG",
+      "bytes": 8715164,
+      "sha256": "9855c5f2ba95db93c47648fd2f6bcf8e866f3f3cc349d9ce7ac6c86cd2fa3054",
+      "tree_oid": "2d93000e3b8f77f5c7497231f1b27194cc0deb4f",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0073.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0095.JPG",
+      "bytes": 8488333,
+      "sha256": "a4e6619a4ab5d144610c1b591cc42423b83270853bbff4545320b0b249ec5237",
+      "tree_oid": "a6f42b1cb4dfabbf87ad4ba6b8c4924f8ebf2c99",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0095.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0098.JPG",
+      "bytes": 8787776,
+      "sha256": "d7e31ea9d3b1e766760671bf813309037e1fed00725ed1e08aa5c0ab02206a2e",
+      "tree_oid": "931e1bac5e638b61ad23991f313ac742eff616b1",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0098.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0101.JPG",
+      "bytes": 8472407,
+      "sha256": "dd6c0ab2233de0f25008c21a47df69623f158ce293d7622027ee6fa0e6f88edb",
+      "tree_oid": "d0cebdcbac6b79a3c3604c673e9a701757d3f95f",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0101.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0107.JPG",
+      "bytes": 8215695,
+      "sha256": "033c8e23d67269a1c444beab215e9d9fff8901bcca091384dcf001d8d6011398",
+      "tree_oid": "56b0ba8dbdfef39bec8fbcae48bfce3010f5075f",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0107.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0104.JPG",
+      "bytes": 8481600,
+      "sha256": "2c8d60adfca5569797cd55112e0044bcb98cc937a86ef257e1e9c5f0836a2053",
+      "tree_oid": "a3d3b812322b67fcef0de2a059528a6c8cc5150b",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0104.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0110.JPG",
+      "bytes": 8518067,
+      "sha256": "77bc77ecf69c08be41ffe50ae8c7776f02541fddbd824b6ff8ec3280a85880c7",
+      "tree_oid": "fb44e611f69333b4cddd9464f0c423d9a0de5eb1",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0110.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0113.JPG",
+      "bytes": 8451619,
+      "sha256": "2b5b97bba07c9b8b5633cbbae1233c0a25e9728cb13072fddbd387c0ce72ed82",
+      "tree_oid": "d19a844fa7b7556e5382549ea42989ddd75839ce",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0113.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0149.JPG",
+      "bytes": 8573415,
+      "sha256": "7ccc857351188c69800eeb3ab5f3bfd7fe13956f534e44b034c9bc4b4265bd1d",
+      "tree_oid": "b586797dcc9828fd8193e641bfa9e61bc17fae40",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0149.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0143.JPG",
+      "bytes": 8669322,
+      "sha256": "6bf04a1d3a68e04228debe7004f796d42cf96278261968bcc8e0de3f8687678f",
+      "tree_oid": "96c531b81f81eb2f3e96230d90db1aa791a213b7",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0143.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0146.JPG",
+      "bytes": 8562028,
+      "sha256": "7be011bbe077fc8a507346fc0a7173fdbe2560cbd723dd1d892e9aac5f8e9456",
+      "tree_oid": "7a32cb6af9ab292593cc9d22ae4dc741e0c42930",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0146.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0153.JPG",
+      "bytes": 8235927,
+      "sha256": "75e27d5d01643c2f46636203fe4f2ce1238dd8974584d0cde759600e3a1290c4",
+      "tree_oid": "d4f18cec9ec5ebae0a72d5d7826a313cd851750c",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0153.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0159.JPG",
+      "bytes": 8503894,
+      "sha256": "707b837c64e08b20297928859e82a9121ff0185d90c8651baf0ce4949296f046",
+      "tree_oid": "77693852588671d07e836369c11c8e73fac44f1a",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0159.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0181.JPG",
+      "bytes": 8490119,
+      "sha256": "d7f98ce72fb882cddb16b864406555ae6292ab812f38b59d95926ad1a9840be6",
+      "tree_oid": "28f3bcd954b30199f49c6cc8c209c48994243bc5",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0181.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0156.JPG",
+      "bytes": 8450725,
+      "sha256": "21596fa0c7e071d17980efdff79f109d0423b69eab970b0e73c53976ffa0de96",
+      "tree_oid": "b77bd45692aad2102e0dec423d783d025155b054",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0156.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0184.JPG",
+      "bytes": 8619719,
+      "sha256": "51db7928adfd5ea686b5cf684ceee1b8897561fa9c9441f495cf8b62f3165298",
+      "tree_oid": "c9aba53ad65826e557e6fa7c0fabf38af0c12caf",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0184.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0187.JPG",
+      "bytes": 8574228,
+      "sha256": "80aa6faca39bb9a212587b75f6417b21e50bc5d44852e9de37cfbfb8651d94fa",
+      "tree_oid": "a50c37d63f0383e3415ed3b0df37035b79d237d4",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0187.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0190.JPG",
+      "bytes": 8616882,
+      "sha256": "3c14c80f8d80d24099abc4dd16dd1235c5c72bbf8c6094f45f03497d2e65f03b",
+      "tree_oid": "4d2c604aa4c11862c1892b1504a49968795e4fcc",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0190.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0193.JPG",
+      "bytes": 8591806,
+      "sha256": "e1caafc9803e4e0fc7397c60a7b708f6b263e815529e0e1be811c84e49035a07",
+      "tree_oid": "be8d541853324b847c6903e04f7b6883f7866f4e",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0193.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0196.JPG",
+      "bytes": 8551361,
+      "sha256": "c816d5ea5ded7486b9cc5f5329b73b8b4435a75c0e8e6ef141cb134ba725c420",
+      "tree_oid": "e9e9b0ef8180191af29dd5ab34ee018955065620",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0196.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0231.JPG",
+      "bytes": 8622814,
+      "sha256": "c51c9ee90b7cff3428631e934e3089284e3ac735f978e861691829ed91edc4fb",
+      "tree_oid": "5b8fb6c6117964f79ad16214ba6bee0fff335439",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0231.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0228.JPG",
+      "bytes": 8750381,
+      "sha256": "433da1bbd793168e3a7af371bbc78d4c68306c363884d8c73e2015200bfa7d25",
+      "tree_oid": "261c35dc66659c39e6bac0e1bac0cffc405ce006",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0228.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0234.JPG",
+      "bytes": 8616387,
+      "sha256": "92a8f21a86cc0e4ecbc258d3f46d8a23175f5e7099d7df564b057097cc7a1c44",
+      "tree_oid": "e2a977b48563561cbc0efb4d92c52140cd03fb43",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0234.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0237.JPG",
+      "bytes": 8359298,
+      "sha256": "2e63ed26bec6999798272d132213f603fb9bcd5b64af35494ae29a66f97107c2",
+      "tree_oid": "32e5eaf68945319929902e1ab9d9c975a3747fd9",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0237.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0240.JPG",
+      "bytes": 8753411,
+      "sha256": "62b44558648291cb8f861b854d0f37e29ac680c123449b89c2b0476d0ad25b92",
+      "tree_oid": "9bdfc5749ca1dec4863e70a4cd456903121775f4",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0240.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0243.JPG",
+      "bytes": 8530642,
+      "sha256": "05c302fb2a114400acafe7f42303c9469eca771ca231ea948cfc3a438a77ed73",
+      "tree_oid": "91ee583ecf416ffe31976903efcee68b0a208091",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0243.JPG"
+    },
+    {
+      "repo_path": "datasets/p4rtk_yverdon_2020/images/100_0045/100_0045_0199.JPG",
+      "bytes": 8473186,
+      "sha256": "3e2dcdbda622c7e3349b67cfb178edcd7758c091d89ce25dacf8605b083e39e4",
+      "tree_oid": "fe98d816ee49cfa7411710fe0bd9cd04661da0a8",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-p4rtk-yverdon/images/100_0045/100_0045_0199.JPG"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/README.md",
+      "bytes": 3518,
+      "sha256": "6c41c59e1c86c7b97da31b20689062c67d47f7355bb5e1e15a8b832fff262993",
+      "tree_oid": "d20c2e2b12b6f67c966bd8fa28a3261e4ca46b21",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/README.md"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/gcp/gcp_local.txt",
+      "bytes": 327,
+      "sha256": "416b42393fca82d83a92831fc2a1ee4dd12860b8eb1eec7e948fbf5a63f546a0",
+      "tree_oid": "7b69debde24edc67b8e573526b52d09867e13939",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/gcp/gcp_local.txt"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/_ms/proj.psx",
+      "bytes": 106,
+      "sha256": "ed86a3b4b8a65ee77e207bfcf5d5e17a86a6d07fe4fdd38a7c428b487f80182f",
+      "tree_oid": "71939f8596f1d882eaf6a20c3bb0d1dd31a3535e",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/_ms/proj.psx"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/_ms/proj.files/0/chunk.zip",
+      "bytes": 3307,
+      "sha256": "79a4be4c6ef65380c516d1f3d6481a9f1e4d775c4edd8cb7b5ef30f147d3b74d",
+      "tree_oid": "687c9a8415eb73005f7a77bd73c27671eed60e71",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/_ms/proj.files/0/chunk.zip"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_0100.jpg",
+      "bytes": 889938,
+      "sha256": "ba9da16ff62c208a266dda38a85e02f64788b17bffc2ef8a824fcb3914666a5f",
+      "tree_oid": "c241dd19045a9bc7d37df5724269bcb44098daa1",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_0100.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_0100.jpg",
+      "bytes": 871726,
+      "sha256": "b657bf609c2049c7acf9eb5fb80e2eaae4d2d9975c67cfa23686c04578222dc4",
+      "tree_oid": "8db372ddb5ba915f50ee4eca463b43a90a5de298",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_0100.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_0400.jpg",
+      "bytes": 887119,
+      "sha256": "c9c6f3560e166bf591943b482d3e773e035019d811556ccbd553ec4cf825129f",
+      "tree_oid": "da0a0f17efb0659e605cc842797c793ad47fe90b",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_0400.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_0400.jpg",
+      "bytes": 888282,
+      "sha256": "74a036d3b7ab11eb157748ad1a78189f249895ee9a24aef01259f247894ee72c",
+      "tree_oid": "421c3097d452a4e79622b4c923369f8e2341d924",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_0400.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_0700.jpg",
+      "bytes": 887593,
+      "sha256": "55abeed31e565f6245a83b57dc1035352a9f5a2b74e79c647f0bc3f1da280165",
+      "tree_oid": "2a75b06fa555cc9f0895a603bc41bf986a3e8baa",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_0700.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_1100.jpg",
+      "bytes": 882556,
+      "sha256": "99eb945909645eb2da1f7bf43530612b6ee9b6a15104f8435365f8df1fbdfdac",
+      "tree_oid": "df0e5b228ed32b3ee06c6b26010d11112b91e7f8",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_1100.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_0700.jpg",
+      "bytes": 882947,
+      "sha256": "058b1aac4df647ddcf47dc0c70d3c361a0ddabbbd195095bb8f2fd5d53b31fd4",
+      "tree_oid": "9847fd69acf3bdcd0ffaec6084e6576ac090d99f",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_0700.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_1400.jpg",
+      "bytes": 886607,
+      "sha256": "32eb0bc894a98bd022dbd48ed69e579107563ed1f94edbb2ce5deb4365e48316",
+      "tree_oid": "52a1d563f48c7820fdc929fabf18e069e8bce832",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_1400.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_1100.jpg",
+      "bytes": 887187,
+      "sha256": "043096beadc96626620df2ebf878a64ef5f4011bee8a52794d2eece4a5a7521f",
+      "tree_oid": "72136238ef9c872b2162bb1735248eee1aefbcd6",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_1100.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_1400.jpg",
+      "bytes": 882280,
+      "sha256": "b0222204c6b3eb5c961dd7a12eadad48e67331b717ab6e88e288c0344463f9ec",
+      "tree_oid": "c216e41486bff451b7f2cddd47ea9a001c3cb9ac",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_1400.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_1700.jpg",
+      "bytes": 888462,
+      "sha256": "3b1cdeb2f4be5a0fe1c1def9f53a013a9c14bd0ec3e8c21af8a6fe872708989b",
+      "tree_oid": "6e0142b1dd41943ab83d0aa3f15eebabcba64ede",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_1700.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_1700.jpg",
+      "bytes": 883332,
+      "sha256": "9a5a5cfc771733321e4b2d881889b550b982a6ce3dbab3bd9c2bb40be64003ee",
+      "tree_oid": "4e556d1f6f23f29ce86e201e459d49bab7549140",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_1700.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_2100.jpg",
+      "bytes": 928306,
+      "sha256": "a31f83b04f8a8ab23a50a7be36d127af93d4891a62b93196ca42f0b77067e2b6",
+      "tree_oid": "66af61efc2bf30ef9cb56cb89cc7bc3c5536bd02",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_2100.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_2100.jpg",
+      "bytes": 879422,
+      "sha256": "5659919b103ff653608d0ea9fd2d3eb67050c192bf551b48b4d4731230fa3801",
+      "tree_oid": "034016aeb6c00aa00230ac7b54e054fd0fd556a9",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_2100.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_2400.jpg",
+      "bytes": 880198,
+      "sha256": "56022c04ed2cf17389ad3a30581d49b55d560206824f3041c4ce966269c51c2d",
+      "tree_oid": "f6f96b0195a2d569e4395cd904d41f7373dd0a32",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_2400.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_2700.jpg",
+      "bytes": 888302,
+      "sha256": "6a120e553e2d51cfde0aa1c9a6ed545e8a4d80889b26fe598aace249e25e9d80",
+      "tree_oid": "d8aef9f73d1c9a20ea94e7df5584ca3c19e6cf6d",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_2700.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_3000.jpg",
+      "bytes": 884743,
+      "sha256": "94011f53a27789cc7317fffdcf62c14dab450bb22c3e1f4648898e35ebd01f28",
+      "tree_oid": "0e5ccb35d4652d83c6ba165deee23b5c147b20c4",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_3000.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_2700.jpg",
+      "bytes": 883754,
+      "sha256": "045a5a7b3e5ba38631445f7dbec4c9cb6d48bb3e0ddc659d8fc024b24150bbc3",
+      "tree_oid": "f944920e7d5bc2bf4de57c578d8a9dde94300cbb",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_2700.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_2400.jpg",
+      "bytes": 883508,
+      "sha256": "33f0d506748070adedf6580d39ae0bdcd21fb2e7d89dc2b12fc13392c255392e",
+      "tree_oid": "3d05114a4457bc263aea5ea4922f62019aeb7a6f",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_2400.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_3000.jpg",
+      "bytes": 883952,
+      "sha256": "75f1548930df5e57b0cd0aaf22e51c66c5942034ef92bfc91d62a20ae2578e68",
+      "tree_oid": "38d527c8b1fef4596dfa1dc4c24fbbb11045b677",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_3000.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_3400.jpg",
+      "bytes": 884795,
+      "sha256": "63e2b05e692508800f2140f05ca2dcda3e6342f4a67d6e8322768424ed2b12d1",
+      "tree_oid": "8b5806dd8dacc636ac4ee4b9e4e3df2747c7e82a",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_3400.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_3400.jpg",
+      "bytes": 881000,
+      "sha256": "82a2dd125e19825983b19ff55afb819122702b19a2e2684f7c74ceab3ae6c9ab",
+      "tree_oid": "7e9c123a7baa6439d25c3b7d73dd24f71518f34f",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_3400.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_3700.jpg",
+      "bytes": 885370,
+      "sha256": "acf0b42b9945339a74ab8044b526f80743f1813f6a6cba8597c16f1086db480a",
+      "tree_oid": "38c0bda42cb7d4bedfb37e51249ad07608535570",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_3700.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_3700.jpg",
+      "bytes": 886119,
+      "sha256": "fb907a5536b8b441587e4db22664c3a22c559af822d2a580e305716b94d9764f",
+      "tree_oid": "af3da9f2387a4c3536f5425909526e8dbdb47038",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_3700.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_4000.jpg",
+      "bytes": 881323,
+      "sha256": "03334417752b9627d53d33ebb53f50c900a4e8977a8d3b3174fc4c8bc2feaa49",
+      "tree_oid": "f616b1ba580d4d31f5799890cde383161f0a28d6",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_4000.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_4300.jpg",
+      "bytes": 886471,
+      "sha256": "ef74cf4eb29f3cd94bf6671a8d780424270743fed49a1725383b110b35168071",
+      "tree_oid": "941df405482933ed05196f565a50ba61fcd85026",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_4300.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_4000.jpg",
+      "bytes": 881842,
+      "sha256": "0d0b6e514f479d90bc5f1b372c4f741d4d9ca2b18a5132003935c12b981e53fb",
+      "tree_oid": "037b4f67f2c7942fdf35dde2b15c8d240a120207",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_4000.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_4600.jpg",
+      "bytes": 883613,
+      "sha256": "570a40928cb3ed8c4022949ac4fa453a2a21c8ffb5d383e11d0e1147c34d16c0",
+      "tree_oid": "ca705dbb8616a8cb46df4396e967262564fdcf0b",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_4600.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_4600.jpg",
+      "bytes": 879315,
+      "sha256": "81bfbb95d781d94052f0ca0b09e35d17915d164590cbd568a8c6a8b4c0450775",
+      "tree_oid": "f29e4cf28fdcc9605224aee9c7776e64f8379d98",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_4600.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_4300.jpg",
+      "bytes": 881737,
+      "sha256": "024a94849bf8cbba864df080b5d70a42a5f508aa01e0a15f5bd8e62ccf1cc16e",
+      "tree_oid": "028d296063bcc0aaef5a1250fdadee146a17c896",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_4300.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_4900.jpg",
+      "bytes": 899188,
+      "sha256": "2db92d805efb046705aa43e466838d50ac78651090bf6fbc53c432c5d55d6046",
+      "tree_oid": "c133d8f76c6b9cb9ac20a9672841c765e2e3467e",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_4900.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_4900.jpg",
+      "bytes": 896370,
+      "sha256": "1324d36e65d4da0240f26b7eeacd14e0b924742e44cab02fa20c51050667b7c0",
+      "tree_oid": "e3abce66c1c4754e9f6841178cfb0f0170cd2064",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_4900.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_5200.jpg",
+      "bytes": 882786,
+      "sha256": "730a5d70642c3254f46d07b2b812b6ab6a3849beb5d1672f5fa673adb22a0625",
+      "tree_oid": "4aed25a7f17478e584c9da04be0f903be2170ad5",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_5200.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_5200.jpg",
+      "bytes": 884706,
+      "sha256": "781ec76c5dd2fe50183faef0dcf37bc501e9e6dc59276279b97b00c040ab5510",
+      "tree_oid": "90934f3893fe3ed01dfa6a63a2f4e24df5747f01",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_5200.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_5500.jpg",
+      "bytes": 878679,
+      "sha256": "d49bfb1568e467fabcb1b02acb3eb834ab46538403bac3d032fe22b0cc2528d1",
+      "tree_oid": "d46a646758dd24f4ec4372ae1442d50662714d31",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_5500.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_5500.jpg",
+      "bytes": 869240,
+      "sha256": "02bbada89ae3a047b6b5e9aa99e51c0288178ce5464da416b83a35358ad52071",
+      "tree_oid": "62fb8ee7b6e329223e8ace82ab81b27c19dc55f3",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_5500.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_5800.jpg",
+      "bytes": 885027,
+      "sha256": "8971380d5d3ed370e48fd67580c78814d558d360d5562fe4e080acb5251aff7b",
+      "tree_oid": "1c38a9794497d17b87e986a9fa85aab21457d47d",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_5800.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_5800.jpg",
+      "bytes": 883098,
+      "sha256": "487e5c81b764d8f417599177eae580ff108ca72c0400b7c72d8d8a45262080e2",
+      "tree_oid": "3115d103e24ca781124cf70723e9904c4f9dd3c1",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_5800.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_0/Cam_0_6300.jpg",
+      "bytes": 869307,
+      "sha256": "e1d596610300577eec051f54c7bcbfd823ec87c3f12f90e9162c47fe401816e1",
+      "tree_oid": "6f8a150172537f5320bccd48970f9fde79d5d643",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_0/Cam_0_6300.jpg"
+    },
+    {
+      "repo_path": "datasets/banc_stereo_voute/images/cam_1/Cam_1_6300.jpg",
+      "bytes": 860566,
+      "sha256": "37f1c350f8e4d4449a60bc184dd61296e6ad1792faabf5b09bc07ed59744c323",
+      "tree_oid": "88f24a6edd7ca8296abd859267c52a579524547d",
+      "status": "reused-existing-verified-size",
+      "tls_verification": "file acquired earlier in this run with default CA validation",
+      "destination": "/tmp/insightat-third-batch/5090/data/heig-banc-stereo-voute/images/cam_1/Cam_1_6300.jpg"
+    }
+  ]
+}

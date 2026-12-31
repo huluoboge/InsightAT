@@ -1,0 +1,98 @@
+{
+  "name": "dtu_scan1_default",
+  "exit_code": 0,
+  "evaluation_exit_code": 0,
+  "registered_images": 49,
+  "input_image_count": 49,
+  "image_manifest_sha256": "cbe421125429d74127251c9930882e8292f912de017a9c9aa1979f4e535cb0d4",
+  "source_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "command": [
+    "/tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_sfm",
+    "-i",
+    "/tmp/insightat-third-batch/5090/data/dtu-sampleset/MVS Data/Rectified/scan1",
+    "-w",
+    "/tmp/insightat-third-batch/5090/runs/dtu_scan1_default",
+    "--random-seed",
+    "42",
+    "--image-max-dim",
+    "3200"
+  ],
+  "peak_sampled_process_tree_rss_gib": 0.8318252563476562,
+  "peak_sampled_gpu_used_mib": 819,
+  "pipeline_elapsed_s": 109.993329749,
+  "stage_timings": [
+    {
+      "elapsed_s": 0.025639693,
+      "step": "create-project"
+    },
+    {
+      "elapsed_s": 0.024368283,
+      "step": "add-group"
+    },
+    {
+      "elapsed_s": 0.024270208,
+      "step": "add-images"
+    },
+    {
+      "elapsed_s": 0.027227505,
+      "step": "camera-estimate"
+    },
+    {
+      "elapsed_s": 0.025557324,
+      "step": "create-at-task"
+    },
+    {
+      "elapsed_s": 0.02440681,
+      "step": "export-images"
+    },
+    {
+      "elapsed_s": 4.075365614,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.472230917,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.536983524,
+      "step": "match"
+    },
+    {
+      "elapsed_s": 0.29986615,
+      "step": "geo"
+    },
+    {
+      "elapsed_s": 0.088924983,
+      "step": "focal-from-geo"
+    },
+    {
+      "elapsed_s": 0.114710372,
+      "step": "tracks"
+    },
+    {
+      "elapsed_s": 89.036679027,
+      "step": "seed-eval"
+    },
+    {
+      "elapsed_s": 15.213126813,
+      "step": "incremental-sfm"
+    }
+  ],
+  "holdout_position_summary": {
+    "evaluated": 41,
+    "missing": 0,
+    "rmse_3d": 0.0011353006275759618,
+    "mean_3d": 0.0010069372866652701,
+    "median_3d": 0.0008927085042237025,
+    "max_3d": 0.003148788171220899
+  },
+  "holdout_rotation_summary_deg": {
+    "evaluated": 41,
+    "missing": 0,
+    "mean": 0.6341007773128939,
+    "median": 0.6388798938202689,
+    "max": 0.7490449838137705
+  },
+  "evaluation": "pose-evaluation-corrected.json",
+  "note": "SfM succeeded; the first evaluation failed only because the temporary evaluator regex omitted the .png suffix. Corrected offline without rerunning SfM."
+}

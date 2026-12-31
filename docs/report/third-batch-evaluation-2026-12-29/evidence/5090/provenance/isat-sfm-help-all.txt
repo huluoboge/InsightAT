@@ -1,0 +1,120 @@
+InsightAT SfM Pipeline – end-to-end incremental SfM
+
+Usage: /tmp/insightat-second-batch/aerial-pilot/build-c7bca9/isat_sfm [options]
+
+Options:
+  -i, --input <value>           Input directory containing images (required unless --existing-task)
+  -w, --work-dir <value>        Working directory for all outputs (required; created if missing)
+  --existing-task               Run on an existing ATTask directory. Ignores -i, skips create step. Requires <work-dir> to contain images_all.json. Useful for re-running or continuing partial steps.
+  -s, --steps <value>           Comma-separated steps to run (default: create,extract,match,tracks,seed_eval,incremental_sfm)
+  --extract-backend <value>     Feature extraction backend: cuda or glsl (default: cuda)
+  --use-pop-sift                Feature extraction implementation: use PopSift (default if neither switch is set)
+  --use-sift-gpu                Feature extraction implementation: force SiftGPU instead of PopSift
+  --match-backend <value>       Matching backend: cuda or glsl (default: cuda)
+  --match-impl <value>          Matching implementation: gpu or cascade or cascade-gpu (default: cascade-gpu). cascade invokes isat_cpu_cascade_hashing_match; cascade-gpu invokes isat_gpu_cascade_hashing_match.
+  --cascade-gpu-device <value>  CUDA device id for --match-impl=cascade-gpu (default: 0)
+  --cascade-gpu-image-block-size <value>
+                                Unique-image block size for GPU cascade matching (default: 1000)
+  --cascade-gpu-sample-images <value>
+                                Sample images for GPU cascade global mean descriptor (default: 256)
+  --cascade-gpu-min-output-matches <value>
+                                Minimum matches per pair for GPU cascade output (default: 16)
+  --retrieval-min-output-matches <value>
+                                Minimum matches per pair written during retrieval-stage low-resolution matching (default: 16). Forwarded to isat_retrieval_match --cascade-min-output-matches.
+  --cascade-cpu-preset <value>  Preset for --match-impl=cascade: legacy or modern (default: modern)
+  --ext <value>                 Image extensions, comma-separated (default: .jpg,.tif,.png)
+  --max-sample <value>          Max images sampled for focal estimation (default: 5)
+  --image-max-dim <value>       Forwarded to isat_extract --image-max-dim (default: 6000); reduce to lower PopSift GPU memory usage, e.g. 4096
+  --sift-threshold <value>      Full-resolution SIFT feature extraction threshold forwarded to isat_extract --threshold (default: 0.0067). Lower values increase recall in weak-texture scenes but may admit more unstable features.
+  --fix-intrinsics              Hold camera intrinsics fixed during BA
+  --rebuild                     Delete feature/match/SfM outputs, then run the selected steps
+  --clean-from <value>          Delete artifacts from this GUI stage onward: features | matching | sfm
+  --dry-run                     Validate inputs and print planned steps without running GPU work
+  --params <value>              JSON job file for long argument lists
+  --camera <value>              Versioned camera calibration JSON; automatically uses --strategy calibrated. See `isat camera-schema`.
+  --strategy <value>            Reconstruction strategy: default or calibrated.
+  --refine <value>              Final re-registration and track/global refinement: off, on, or record. Default: off for default strategy, on for calibrated strategy.
+  --geometry-backend <value>    Calibrated strategy geometry: auto, bearing-cuda, cpu, or legacy-cuda.
+  --hierarchical-uf             Build hierarchical tracks.
+  --logical-tracks              Split and merge logical tracks during SfM.
+  --pinhole-direct-match        Use direct-match selection for pinhole cameras.
+  --help-all                    Show all options, including advanced options.
+  --describe-options            Print registered options as an ISAT_EVENT.
+  --exhaustive-match            Skip isat_retrieval_match; generate all image pairs and run full-resolution matching only (O(n²) pairs, heavy for large sets)
+  --auto-exhaustive-max-images <value>
+                                When --exhaustive-match is off: if image count is below this, automatically use full exhaustive pairs (default: 60). Set 0 to disable.
+  --no-grid                     Feature extract: do not pass --nms to isat_extract (disable spatial grid on matching + retrieval features; temporary A/B vs dense SIFT)
+  --nms-max-per-cell <value>    Feature extract: base features per NMS grid cell (default: 4; orientation-preserving mode may keep up to 2x).
+  --geo-min-inliers <value>     Geometry min inliers: forwarded to isat_geo_cuda/isat_geo --min-inliers (default: 10). Stricter scenes: try 12–15.
+  --calibrated-pinhole          Use trusted user/imported pinhole intrinsics and distortion for E-based geometry verification and tracks
+  --bearing-cuda                Use CUDA bearing-vector RANSAC for trusted pinhole/Brown and fisheye cameras
+  --geo-backend <value>         Geometry backend: cuda (default, runs isat_geo_cuda), gpu (runs legacy isat_geo --backend gpu-gl), or poselib (runs legacy isat_geo --backend poselib; CPU, usually slower).
+  --geo-thresh-f <value>        Geometry -t/--thresh: F inlier threshold in pixels (default: 16.0). Larger tolerates calibration / distortion / noise; too large admits bad pairs.
+  --focal-from-geo <value>      After geo, estimate fx from F matrices via isat_focal_from_geo and update images_all.json. auto (default): only when camera_estimator source is fallback (or images look like classic f35=35 fallback); always; never.
+  --camera-model <value>        Input camera model: brown (default), opencv_fisheye|fisheye, or equirectangular for stitched 360x180 panoramas.
+  --from-k <value>              OpenCV fisheye user intrinsics JSON with fx, fy, cx, cy, k1, k2, k3, k4
+  --fx <value>                  Group-level fx for opencv_fisheye create
+  --fy <value>                  Group-level fy for opencv_fisheye create
+  --cx <value>                  Group-level cx for opencv_fisheye create
+  --cy <value>                  Group-level cy for opencv_fisheye create
+  --k1 <value>                  Group-level k1 for opencv_fisheye create
+  --k2 <value>                  Group-level k2 for opencv_fisheye create
+  --k3 <value>                  Group-level k3 for opencv_fisheye create
+  --k4 <value>                  Group-level k4 for opencv_fisheye create
+  --p1 <value>                  Brown tangential p1; rejected for fisheye
+  --p2 <value>                  Brown tangential p2; rejected for fisheye
+  --allow-refinement            Allow BA to refine user-supplied fisheye intrinsics
+  --fov-deg <value>             Optional fisheye field of view in degrees
+  --image-circle-cx <value>     Optional fisheye imaging-circle center x
+  --image-circle-cy <value>     Optional fisheye imaging-circle center y
+  --image-circle-radius <value> Optional fisheye imaging-circle radius
+  --theta-max <value>           Optional invertible fisheye incidence limit in radians
+  --log-level <value>           Log level: error|warn|info|debug
+  -v, --verbose                 Verbose (INFO); also forwarded to all sub-tools
+  -q, --quiet                   Quiet (ERROR only); also forwarded to all sub-tools
+  -h, --help                    Show help
+  --no-log-file                 Disable automatic log file in <work-dir>/logs/
+  --io-threads <value>          CPU threads for extract + retrieval + match I/O stages (default: -1 = auto detect). Forwarded as -j/--threads to those tools.
+  --ba-threads <value>          Ceres thread count for incremental SfM bundle adjustment (default: 0 = use isat_incremental_sfm hardware default). Set >0 to cap or fix parallelism.
+  --global-ba-schedule <value>  Global BA schedule: growth (default), legacy, or adaptive (experimental).
+  --track-mode <value>          Fisheye track mode: prebuilt (default) or incremental.
+  --initial-pair <value>        Ordered initial image pair i,j.
+  --initial-poses <value>       Shared initial pose JSON.
+  --track-mode-config <value>   JSON configuration for incremental track mode.
+  --weak-image-recovery <value> Fisheye image deregistration: off, colmap or weak.
+  --final-reregistration <value>
+                                Final fisheye re-registration: off, record or on.
+  --high-precision-refinement <value>
+                                Final fisheye high-precision refinement: off or on.
+  --reregistration-criterion <value>
+                                Low-confidence criterion: pnp (default), coincident or count (controls).
+  --reregistration-gain <value> Minimum PnP inlier gain for low-confidence images.
+  --refinement-reverify <value> Re-verify matches during high-precision refinement: on|off.
+  --refinement-rebuild-tracks <value>
+                                Rebuild tracks during high-precision refinement: on|off.
+  --refinement-supplement-ba <value>
+                                Supplement BA observations for weak images: on|off.
+  --refinement-schedule <value> High-precision thresholds: default, 4px or 2px.
+  --refinement-max-observations <value>
+                                Maximum observations per track in final refinement BA (0: global BA setting).
+  --final-refinement-ba-only <value>
+                                Run only one additional global BA as a control: on|off.
+  --final-refinement-save <value>
+                                Save the incremental result to this checkpoint directory.
+  --final-refinement-resume <value>
+                                Run final refinement from a checkpoint or a previous output directory.
+  --final-refinement-stop-after-save <value>
+                                Stop after saving the incremental checkpoint: on|off.
+  --random-seed <value>         Nonnegative random seed.
+  --ba-snapshot                 Write BA problems/results under a unique run below <work-dir>/ba_snapshot/
+  --ba-snapshot-dir <value>     Explicit root directory for per-call BA problem/result snapshots.
+  --ba-snapshot-max-cases <value>
+                                Maximum BA snapshots to write (0=unlimited).
+  --ba-snapshot-capture-failures <value>
+                                Keep failed BA problems too (1=on, 0=off).
+  --seed-eval-max-images <value>
+                                Short-window max registered images for seed evaluation step (default: 6).
+  --output-interval-sfm         During incremental SfM, write per-iteration Bundler bundle.out + list.txt under <work-dir>/sfm_interval/iter_NNNN/ (interval fixed at 1). No need to set paths manually.
+  --undistort                   After incremental SfM, export a downstream PINHOLE model for 3DGS / MVS. Brown projects run isat_undistort. Fisheye projects run isat_export_pinhole_tiles and keep the native OPENCV_FISHEYE sparse model. Default: off. COLMAP is written as binary (.bin) unless --text.
+  --binary                      Write COLMAP binary (.bin); this is the default, kept for compatibility.
+  --text                        Write COLMAP text (.txt) instead of binary for both standard and undistorted sparse models.

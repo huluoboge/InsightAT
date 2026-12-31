@@ -93,6 +93,26 @@ static std::optional<int> read_registered_images_from_poses(const fs::path& pose
   return static_cast<int>(j["poses"].size());
 }
 
+static int read_project_image_count(const std::string& project_path) {
+  const json project = insight::tools::read_json_optional(project_path);
+  if (project.is_object() && project.contains("images") && project["images"].is_array())
+    return static_cast<int>(project["images"].size());
+  return 0;
+}
+
+static int read_remaining_expandable_images(const fs::path& growth_path) {
+  std::ifstream f(growth_path);
+  if (!f)
+    return 0;
+  json j;
+  try {
+    f >> j;
+  } catch (...) {
+    return 0;
+  }
+  return j.value("remaining_expandable_images", 0);
+}
+
 static std::optional<int> read_triangulated_points_from_bundle(const fs::path& bundle_path) {
   std::ifstream f(bundle_path);
   if (!f)
@@ -192,7 +212,9 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, strategy_name, "strategy")
               .doc("Single strategy name to run: balanced|wide_baseline|support_first|conservative"));
   cmd.add(make_option(0, max_eval_images, "max-eval-images")
-              .doc("Early-stop registration cap for each strategy (default: 6)"));
+              .doc("Early-stop registration cap for each strategy (default: 6). Scenes with at "
+                   "most 60 images evaluate until this cap or the full image set, whichever is "
+                   "larger."));
   cmd.add(make_option(0, isat_incremental_sfm_bin, "incremental-sfm-bin")
               .doc("Path to isat_incremental_sfm binary (default: isat_incremental_sfm in PATH)"));
   cmd.add(make_option(0, track_mode, "track-mode")
@@ -308,6 +330,13 @@ int main(int argc, char* argv[]) {
       resolve_incremental_sfm_bin(isat_incremental_sfm_bin, fs::absolute(argv[0]));
   LOG(INFO) << "Resolved incremental_sfm binary: " << resolved_incremental_sfm_bin;
 
+  const int project_images = read_project_image_count(project_path);
+  const int eval_cap =
+      insight::tools::seed_eval_registration_cap(max_eval_images, project_images);
+  if (eval_cap != max_eval_images)
+    LOG(INFO) << "Seed evaluation uses registration cap " << eval_cap << " for " << project_images
+              << " images so a short window cannot hide a dead-end seed";
+
   struct Row {
     SeedStrategyProfile profile;
     SeedEvalMetrics metrics;
@@ -332,7 +361,7 @@ int main(int argc, char* argv[]) {
         "-m", pairs_path,
         "-g", geo_dir,
         "-o", row.out_dir.string(),
-        "--max-registered-images", std::to_string(max_eval_images),
+        "--max-registered-images", std::to_string(eval_cap),
         "--init-min-inliers", std::to_string(p.init_min_inliers),
         "--init-max-forward-motion", std::to_string(p.init_max_forward_motion),
         "--init-min-angle-deg", std::to_string(p.init_min_angle_deg),
@@ -391,12 +420,15 @@ int main(int argc, char* argv[]) {
     }
     row.metrics.registered_images = reg.value_or(0);
     row.metrics.triangulated_points = tri.value_or(0);
+    row.metrics.remaining_expandable_images =
+        read_remaining_expandable_images(row.out_dir / "growth.json");
     row.metrics.points_per_image = row.metrics.registered_images > 0
                                        ? static_cast<double>(row.metrics.triangulated_points) /
                                              static_cast<double>(row.metrics.registered_images)
                                        : 0.0;
     row.metrics.score = insight::tools::compute_seed_eval_score(
-        row.metrics.registered_images, row.metrics.triangulated_points);
+        row.metrics.registered_images, row.metrics.triangulated_points,
+        row.metrics.remaining_expandable_images);
 
     // Write per-strategy summary
     {
@@ -405,6 +437,7 @@ int main(int argc, char* argv[]) {
           {"metrics",
            {{"registered_images", row.metrics.registered_images},
             {"triangulated_points", row.metrics.triangulated_points},
+            {"remaining_expandable_images", row.metrics.remaining_expandable_images},
             {"points_per_image", row.metrics.points_per_image},
             {"runtime_sec", row.metrics.runtime_sec},
             {"score", row.metrics.score}}},
@@ -434,6 +467,7 @@ int main(int argc, char* argv[]) {
         {"metrics",
          {{"registered_images", r.metrics.registered_images},
           {"triangulated_points", r.metrics.triangulated_points},
+          {"remaining_expandable_images", r.metrics.remaining_expandable_images},
           {"points_per_image", r.metrics.points_per_image},
           {"runtime_sec", r.metrics.runtime_sec},
           {"score", r.metrics.score}}},
@@ -451,6 +485,7 @@ int main(int argc, char* argv[]) {
       {"ok", !rows.empty()},
       {"config",
        {{"max_eval_images", max_eval_images},
+        {"registration_cap", eval_cap},
         {"tracks", tracks_path},
         {"project", project_path},
         {"pairs", pairs_path},
@@ -473,6 +508,7 @@ int main(int argc, char* argv[]) {
           {"metrics",
            {{"registered_images", r.metrics.registered_images},
             {"triangulated_points", r.metrics.triangulated_points},
+            {"remaining_expandable_images", r.metrics.remaining_expandable_images},
             {"points_per_image", r.metrics.points_per_image},
             {"runtime_sec", r.metrics.runtime_sec},
             {"score", r.metrics.score}}},

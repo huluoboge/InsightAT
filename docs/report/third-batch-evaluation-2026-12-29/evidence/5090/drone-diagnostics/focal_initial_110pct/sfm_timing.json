@@ -1,0 +1,59 @@
+{
+  "steps": [
+    {
+      "elapsed_s": 0.030761527,
+      "step": "create-project"
+    },
+    {
+      "elapsed_s": 0.025428296,
+      "step": "add-group"
+    },
+    {
+      "elapsed_s": 0.025595173,
+      "step": "add-images"
+    },
+    {
+      "elapsed_s": 0.119896953,
+      "step": "set-camera"
+    },
+    {
+      "elapsed_s": 0.028730646,
+      "step": "create-at-task"
+    },
+    {
+      "elapsed_s": 0.02521806,
+      "step": "export-images"
+    },
+    {
+      "elapsed_s": 0.80357234,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.629352245,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.699695881,
+      "step": "match"
+    },
+    {
+      "elapsed_s": 0.248355832,
+      "step": "geo"
+    },
+    {
+      "elapsed_s": 0.111818938,
+      "step": "tracks"
+    },
+    {
+      "elapsed_s": 13.23102308,
+      "step": "seed-eval"
+    },
+    {
+      "elapsed_s": 7.637504274,
+      "step": "incremental-sfm"
+    }
+  ],
+  "timestamp": "2026-12-29T22:42:48",
+  "total_s": 23.620804833,
+  "work_dir": "/tmp/insightat-third-batch/5090/drone-diagnostics/focal_initial_110pct"
+}

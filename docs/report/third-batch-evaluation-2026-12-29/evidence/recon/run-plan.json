@@ -1,0 +1,33 @@
+{
+  "target_commit": "89fb31ef03fc309cff9bab7780ae42b0fcde09d8",
+  "new_scenes": [
+    "courtyard",
+    "electro",
+    "facade",
+    "kicker",
+    "meadow",
+    "office",
+    "pipes",
+    "playground",
+    "relief",
+    "relief_2",
+    "terrace"
+  ],
+  "new_scenes_initial_runs": 1,
+  "failure_or_anomaly_retries": 2,
+  "delivery_area_extra_repetitions": 2,
+  "delivery_area_run_ids": [
+    "r3",
+    "r4"
+  ],
+  "serial_only": true,
+  "distortion_control": "not run: no local original distorted ETH3D images/calibration found",
+  "failure_definition": [
+    "nonzero SfM/guard exit",
+    "incomplete sparse model or missing undistorted output",
+    "registered common poses fewer than all scene images",
+    "invalid pose evaluation",
+    "gross sanity deviation versus the external WAI SfM reference (position RMSE > 1 m or rotation RMSE > 10 degrees)"
+  ],
+  "metric_caveat": "WAI reference poses are external SfM output, not independent survey GT; the sanity thresholds are retry triggers only."
+}

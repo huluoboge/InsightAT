@@ -478,9 +478,9 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
       fill_pair_raw(blk_raw[static_cast<size_t>(bi)], mask_ptr, mask_size, idx_ptr,
                     idx_sz / sizeof(uint16_t), coord_ptr, coord_sz / sizeof(float), scale_ptr,
                     scale_sz / sizeof(float));
-      if (uf->hierarchical && pair_requires_model_geometry(pd, image_is_fisheye)) {
+      if (uf->hierarchical) {
         auto& data = blk_raw[static_cast<size_t>(bi)];
-        // Only actual calibrated E inliers participate. No parallax requirement.
+        // High-consensus inliers of the mask already selected for this pair.
         data.strong = data.matches.size() >= 50 && 4 * data.matches.size() >= 3 * mask_size;
       }
       if (!blk_raw[static_cast<size_t>(bi)].matches.empty())
@@ -555,9 +555,9 @@ static void phase0_1_pipeline(const std::vector<PairDesc>& pairs, UnionFind* uf,
       fill_pair_raw(leg_raw[static_cast<size_t>(li)], mask_ptr, mask_size, idx_ptr,
                     idx_sz / sizeof(uint16_t), coord_ptr, coord_sz / sizeof(float), scale_ptr,
                     scale_sz / sizeof(float));
-      if (uf->hierarchical && pair_requires_model_geometry(pd, image_is_fisheye)) {
+      if (uf->hierarchical) {
         auto& data = leg_raw[static_cast<size_t>(li)];
-        // Only actual calibrated E inliers participate. No parallax requirement.
+        // High-consensus inliers of the mask already selected for this pair.
         data.strong = data.matches.size() >= 50 && 4 * data.matches.size() >= 3 * mask_size;
       }
       if (!leg_raw[static_cast<size_t>(li)].matches.empty())
@@ -754,7 +754,7 @@ int main(int argc, char* argv[]) {
   cmd.add(make_option(0, num_threads, "num-threads")
               .doc("Number of threads for parallel I/O pre-load. Default=0 (all cores)."));
   cmd.add(make_switch(0, "hierarchical-uf")
-              .doc("Fisheye: merge high-consensus E inliers first and persist component IDs"));
+              .doc("Merge high-consensus inliers first and persist component IDs"));
   cmd.add(make_switch(0, "pinhole-direct-match")
               .doc("Experimental: build hierarchical tracks for pinhole/Brown cameras "
                    "(use with --hierarchical-uf)"));
@@ -949,9 +949,7 @@ int main(int argc, char* argv[]) {
   // Pre-reserve node_id_ to avoid repeated rehash. Estimate: n_images * 512 matched features.
   UnionFind uf;
   uf.graph_only = cmd.used("verified-matches-only");
-  uf.hierarchical =
-      !uf.graph_only && (cmd.used("hierarchical-uf") || calibrated_tracks) &&
-      std::find(image_is_fisheye.begin(), image_is_fisheye.end(), 1) != image_is_fisheye.end();
+  uf.hierarchical = !uf.graph_only && (cmd.used("hierarchical-uf") || calibrated_tracks);
   if (!uf.graph_only) {
     uf.node_id_.reserve(static_cast<size_t>(n_images) * 512u);
     uf.parent_.reserve(static_cast<size_t>(n_images) * 512u);

@@ -1,0 +1,206 @@
+{
+  "image_count": 40,
+  "manifest_sha256": "7e186a1afd72a359843b8372e860f9953172b8a579bb2be65c0a0efa8c5e5b73",
+  "images": [
+    {
+      "relative_path": "cam_0/Cam_0_0100.jpg",
+      "bytes": 889938,
+      "sha256": "ba9da16ff62c208a266dda38a85e02f64788b17bffc2ef8a824fcb3914666a5f"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_0400.jpg",
+      "bytes": 888282,
+      "sha256": "74a036d3b7ab11eb157748ad1a78189f249895ee9a24aef01259f247894ee72c"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_0700.jpg",
+      "bytes": 887593,
+      "sha256": "55abeed31e565f6245a83b57dc1035352a9f5a2b74e79c647f0bc3f1da280165"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_1100.jpg",
+      "bytes": 887187,
+      "sha256": "043096beadc96626620df2ebf878a64ef5f4011bee8a52794d2eece4a5a7521f"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_1400.jpg",
+      "bytes": 886607,
+      "sha256": "32eb0bc894a98bd022dbd48ed69e579107563ed1f94edbb2ce5deb4365e48316"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_1700.jpg",
+      "bytes": 888462,
+      "sha256": "3b1cdeb2f4be5a0fe1c1def9f53a013a9c14bd0ec3e8c21af8a6fe872708989b"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_2100.jpg",
+      "bytes": 928306,
+      "sha256": "a31f83b04f8a8ab23a50a7be36d127af93d4891a62b93196ca42f0b77067e2b6"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_2400.jpg",
+      "bytes": 883508,
+      "sha256": "33f0d506748070adedf6580d39ae0bdcd21fb2e7d89dc2b12fc13392c255392e"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_2700.jpg",
+      "bytes": 888302,
+      "sha256": "6a120e553e2d51cfde0aa1c9a6ed545e8a4d80889b26fe598aace249e25e9d80"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_3000.jpg",
+      "bytes": 884743,
+      "sha256": "94011f53a27789cc7317fffdcf62c14dab450bb22c3e1f4648898e35ebd01f28"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_3400.jpg",
+      "bytes": 884795,
+      "sha256": "63e2b05e692508800f2140f05ca2dcda3e6342f4a67d6e8322768424ed2b12d1"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_3700.jpg",
+      "bytes": 885370,
+      "sha256": "acf0b42b9945339a74ab8044b526f80743f1813f6a6cba8597c16f1086db480a"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_4000.jpg",
+      "bytes": 881323,
+      "sha256": "03334417752b9627d53d33ebb53f50c900a4e8977a8d3b3174fc4c8bc2feaa49"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_4300.jpg",
+      "bytes": 886471,
+      "sha256": "ef74cf4eb29f3cd94bf6671a8d780424270743fed49a1725383b110b35168071"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_4600.jpg",
+      "bytes": 883613,
+      "sha256": "570a40928cb3ed8c4022949ac4fa453a2a21c8ffb5d383e11d0e1147c34d16c0"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_4900.jpg",
+      "bytes": 899188,
+      "sha256": "2db92d805efb046705aa43e466838d50ac78651090bf6fbc53c432c5d55d6046"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_5200.jpg",
+      "bytes": 882786,
+      "sha256": "730a5d70642c3254f46d07b2b812b6ab6a3849beb5d1672f5fa673adb22a0625"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_5500.jpg",
+      "bytes": 878679,
+      "sha256": "d49bfb1568e467fabcb1b02acb3eb834ab46538403bac3d032fe22b0cc2528d1"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_5800.jpg",
+      "bytes": 885027,
+      "sha256": "8971380d5d3ed370e48fd67580c78814d558d360d5562fe4e080acb5251aff7b"
+    },
+    {
+      "relative_path": "cam_0/Cam_0_6300.jpg",
+      "bytes": 869307,
+      "sha256": "e1d596610300577eec051f54c7bcbfd823ec87c3f12f90e9162c47fe401816e1"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_0100.jpg",
+      "bytes": 871726,
+      "sha256": "b657bf609c2049c7acf9eb5fb80e2eaae4d2d9975c67cfa23686c04578222dc4"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_0400.jpg",
+      "bytes": 887119,
+      "sha256": "c9c6f3560e166bf591943b482d3e773e035019d811556ccbd553ec4cf825129f"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_0700.jpg",
+      "bytes": 882947,
+      "sha256": "058b1aac4df647ddcf47dc0c70d3c361a0ddabbbd195095bb8f2fd5d53b31fd4"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_1100.jpg",
+      "bytes": 882556,
+      "sha256": "99eb945909645eb2da1f7bf43530612b6ee9b6a15104f8435365f8df1fbdfdac"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_1400.jpg",
+      "bytes": 882280,
+      "sha256": "b0222204c6b3eb5c961dd7a12eadad48e67331b717ab6e88e288c0344463f9ec"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_1700.jpg",
+      "bytes": 883332,
+      "sha256": "9a5a5cfc771733321e4b2d881889b550b982a6ce3dbab3bd9c2bb40be64003ee"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_2100.jpg",
+      "bytes": 879422,
+      "sha256": "5659919b103ff653608d0ea9fd2d3eb67050c192bf551b48b4d4731230fa3801"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_2400.jpg",
+      "bytes": 880198,
+      "sha256": "56022c04ed2cf17389ad3a30581d49b55d560206824f3041c4ce966269c51c2d"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_2700.jpg",
+      "bytes": 883754,
+      "sha256": "045a5a7b3e5ba38631445f7dbec4c9cb6d48bb3e0ddc659d8fc024b24150bbc3"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_3000.jpg",
+      "bytes": 883952,
+      "sha256": "75f1548930df5e57b0cd0aaf22e51c66c5942034ef92bfc91d62a20ae2578e68"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_3400.jpg",
+      "bytes": 881000,
+      "sha256": "82a2dd125e19825983b19ff55afb819122702b19a2e2684f7c74ceab3ae6c9ab"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_3700.jpg",
+      "bytes": 886119,
+      "sha256": "fb907a5536b8b441587e4db22664c3a22c559af822d2a580e305716b94d9764f"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_4000.jpg",
+      "bytes": 881842,
+      "sha256": "0d0b6e514f479d90bc5f1b372c4f741d4d9ca2b18a5132003935c12b981e53fb"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_4300.jpg",
+      "bytes": 881737,
+      "sha256": "024a94849bf8cbba864df080b5d70a42a5f508aa01e0a15f5bd8e62ccf1cc16e"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_4600.jpg",
+      "bytes": 879315,
+      "sha256": "81bfbb95d781d94052f0ca0b09e35d17915d164590cbd568a8c6a8b4c0450775"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_4900.jpg",
+      "bytes": 896370,
+      "sha256": "1324d36e65d4da0240f26b7eeacd14e0b924742e44cab02fa20c51050667b7c0"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_5200.jpg",
+      "bytes": 884706,
+      "sha256": "781ec76c5dd2fe50183faef0dcf37bc501e9e6dc59276279b97b00c040ab5510"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_5500.jpg",
+      "bytes": 869240,
+      "sha256": "02bbada89ae3a047b6b5e9aa99e51c0288178ce5464da416b83a35358ad52071"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_5800.jpg",
+      "bytes": 883098,
+      "sha256": "487e5c81b764d8f417599177eae580ff108ca72c0400b7c72d8d8a45262080e2"
+    },
+    {
+      "relative_path": "cam_1/Cam_1_6300.jpg",
+      "bytes": 860566,
+      "sha256": "37f1c350f8e4d4449a60bc184dd61296e6ad1792faabf5b09bc07ed59744c323"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+I20261229 23:10:14.737219 533523 isat_incremental_sfm.cpp:863] No feature directory found; COLMAP/Bundler points will use gray RGB
+I20261229 23:10:14.737389 533523 project_loader.h:135] project_loader: 40 images, 2 cameras from /tmp/insightat-third-batch/5090/followup/vault-forced-pair-fallback-focal/images_all.json
+I20261229 23:10:14.737407 533523 isat_incremental_sfm.cpp:68] [timing] load_project_data: 0 ms
+I20261229 23:10:14.737413 533523 isat_incremental_sfm.cpp:943] --resection-min-inliers=30: candidate minimum 3D-2D count=30
+I20261229 23:10:14.737426 533523 isat_incremental_sfm.cpp:1075] --fix-intrinsics: camera intrinsics will be held constant in all BA runs.
+I20261229 23:10:14.737428 533523 isat_incremental_sfm.cpp:1082] [opts] skip_2deg=1 grid_subset=1 grid_target=1000 max_obs_per_track(global/local)=12/8 fixed_pose_skip=1
+I20261229 23:10:14.933509 533523 isat_incremental_sfm.cpp:68] [timing] input_checksums: 196 ms
+I20261229 23:10:14.953858 533523 incremental_sfm_pipeline.cpp:6422] run_incremental_sfm_pipeline: using embedded view graph from tracks IDC (780 pairs)
+I20261229 23:10:14.973816 533523 incremental_sfm_pipeline.cpp:2282]     pair (0,20): E-RANSAC inliers=3325/3452
+I20261229 23:10:15.100813 533523 bundle_adjustment_analytic.cpp:1715]   [cuda_ba][detail_ms] factor_graph=123.269
+I20261229 23:10:15.191650 533523 cuda_ba_backend.cpp:283]   [cuda_ba][detail_ms] input_convert=0.115774 solve=19.0437 writeback=0.011068
+I20261229 23:10:15.191679 533523 cuda_ba_backend.cpp:289] global_bundle_analytic: cuda-ba FP32 + CUDA Graph; cost 848.555 -> 845.322, accepted steps=6, CG iterations=27
+I20261229 23:10:15.192929 533523 incremental_sfm_pipeline.cpp:2637]     pair (0,20) MAD filter: median=0.219786 MAD=0.145071 sigma_hat=0.215082 thr=2 geom_ok=3325
+I20261229 23:10:15.192961 533523 incremental_sfm_pipeline.cpp:2655]     pair (0,20): tri=3325 geom_ok=3325 inlier=3298 RMSE=0.356533 px mad_thr=2
+I20261229 23:10:15.193035 533523 incremental_sfm_pipeline.cpp:2691]     pair (0,20): median tri angle = 15.5434° (min=20°)
+I20261229 23:10:15.193038 533523 incremental_sfm_pipeline.cpp:2694]     pair (0,20): REJECTED (median tri angle 15.5434° < 20°)
+I20261229 23:10:15.212605 533523 incremental_sfm_pipeline.cpp:2282]     pair (0,20): E-RANSAC inliers=3325/3452
+I20261229 23:10:15.216333 533523 bundle_adjustment_analytic.cpp:1715]   [cuda_ba][detail_ms] factor_graph=0.058153
+I20261229 23:10:15.219707 533523 cuda_ba_backend.cpp:283]   [cuda_ba][detail_ms] input_convert=0.041788 solve=3.31033 writeback=0.009698
+I20261229 23:10:15.219718 533523 cuda_ba_backend.cpp:289] global_bundle_analytic: cuda-ba FP32 + CUDA Graph; cost 848.555 -> 845.322, accepted steps=6, CG iterations=27
+I20261229 23:10:15.220860 533523 incremental_sfm_pipeline.cpp:2637]     pair (0,20) MAD filter: median=0.219786 MAD=0.145071 sigma_hat=0.215082 thr=2 geom_ok=3325
+I20261229 23:10:15.220880 533523 incremental_sfm_pipeline.cpp:2655]     pair (0,20): tri=3325 geom_ok=3325 inlier=3298 RMSE=0.356533 px mad_thr=2
+I20261229 23:10:15.220952 533523 incremental_sfm_pipeline.cpp:2691]     pair (0,20): median tri angle = 15.5434° (min=15°)
+I20261229 23:10:15.221179 533523 incremental_sfm_pipeline.cpp:2734]   >> ACCEPTED pair (0, 20): 3298 inlier tracks, RMSE=0.356533 px, reproj_thr=2 px, min_median_angle_deg=15
+I20261229 23:10:15.222832 533523 incremental_sfm_pipeline.cpp:2765]   After commit: valid_tracks=3298, rejected_obs=17735 (MAD-consistent, image reverse-index)
+I20261229 23:10:15.222836 533523 incremental_sfm_pipeline.cpp:2782] ================================================================
+I20261229 23:10:15.223035 533523 incremental_sfm_pipeline.cpp:6817] Early stop: max_registered_images reached at initial pair (2/2)
+I20261229 23:10:15.223042 533523 isat_incremental_sfm.cpp:68] [timing] run_incremental_sfm_pipeline: 289 ms
+I20261229 23:10:15.223147 533523 isat_incremental_sfm.cpp:1344] Registered 2 / 40 images
+I20261229 23:10:15.223181 533523 isat_incremental_sfm.cpp:68] [timing] write_poses_json: 0 ms
+I20261229 23:10:15.223184 533523 isat_incremental_sfm.cpp:1358] Wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-fallback-focal/poses.json
+I20261229 23:10:15.223996 533523 isat_incremental_sfm.cpp:258] Wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-fallback-focal/bundler/list.txt
+I20261229 23:10:15.227520 533523 isat_incremental_sfm.cpp:303] Wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-fallback-focal/bundler/bundle.out (2 cameras, 3298 points)
+I20261229 23:10:15.227564 533523 isat_incremental_sfm.cpp:68] [timing] write_bundler: 4 ms
+I20261229 23:10:15.227605 533523 isat_incremental_sfm.cpp:437] write_colmap: wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-fallback-focal/colmap/sparse/0/cameras.bin
+I20261229 23:10:15.228713 533523 isat_incremental_sfm.cpp:604] write_colmap: wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-fallback-focal/colmap/sparse/0/images.bin
+I20261229 23:10:15.228983 533523 isat_incremental_sfm.cpp:657] write_colmap: wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-fallback-focal/colmap/sparse/0/points3D.bin (3298 points)
+I20261229 23:10:15.228986 533523 isat_incremental_sfm.cpp:658] [timing] write_colmap reproj_eval observations=111459
+I20261229 23:10:15.229032 533523 isat_incremental_sfm.cpp:68] [timing] write_colmap total: 1 ms
+I20261229 23:10:15.229034 533523 isat_incremental_sfm.cpp:68] [timing] write_colmap: 1 ms
+I20261229 23:10:15.247632 533523 isat_incremental_sfm.cpp:1459] Saved TrackStore → /tmp/insightat-third-batch/5090/followup/vault-forced-pair-fallback-focal/tracks.isat_tracks (with 2 embedded poses, 2 cameras)
+I20261229 23:10:15.247648 533523 isat_incremental_sfm.cpp:68] [timing] save_track_store_to_idc: 18 ms
+I20261229 23:10:15.248188 533523 isat_incremental_sfm.cpp:1488] Wrote /tmp/insightat-third-batch/5090/followup/vault-forced-pair-fallback-focal/growth.json remaining_expandable_images=38
+ISAT_EVENT {"data":{"input_images":40,"output":"/tmp/insightat-third-batch/5090/followup/vault-forced-pair-fallback-focal","poses":"/tmp/insightat-third-batch/5090/followup/vault-forced-pair-fallback-focal/poses.json","registered_images":2},"ok":true,"type":"incremental_sfm.complete"}

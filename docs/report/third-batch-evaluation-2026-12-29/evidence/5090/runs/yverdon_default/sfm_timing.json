@@ -1,0 +1,59 @@
+{
+  "steps": [
+    {
+      "elapsed_s": 0.028925727,
+      "step": "create-project"
+    },
+    {
+      "elapsed_s": 0.024310451,
+      "step": "add-group"
+    },
+    {
+      "elapsed_s": 0.024760173,
+      "step": "add-images"
+    },
+    {
+      "elapsed_s": 0.048866386,
+      "step": "camera-estimate"
+    },
+    {
+      "elapsed_s": 0.025203579,
+      "step": "create-at-task"
+    },
+    {
+      "elapsed_s": 0.024526425,
+      "step": "export-images"
+    },
+    {
+      "elapsed_s": 1.332646758,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.529254815,
+      "step": "extract"
+    },
+    {
+      "elapsed_s": 0.781714226,
+      "step": "match"
+    },
+    {
+      "elapsed_s": 0.333809077,
+      "step": "geo"
+    },
+    {
+      "elapsed_s": 0.09263837,
+      "step": "tracks"
+    },
+    {
+      "elapsed_s": 48.402188144,
+      "step": "seed-eval"
+    },
+    {
+      "elapsed_s": 16.85073894,
+      "step": "incremental-sfm"
+    }
+  ],
+  "timestamp": "2026-12-29T22:53:55",
+  "total_s": 68.503485203,
+  "work_dir": "/tmp/insightat-third-batch/5090/runs/yverdon_default"
+}
