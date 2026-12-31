@@ -1200,6 +1200,11 @@ json build_pipeline_result(const fs::path& work, const fs::path& sfm_out, const 
   }
   artifact("timing", work / "sfm_timing.json");
   artifact("pipeline_config", work / "pipeline_config.json");
+  if (config.contains("video")) {
+    artifact("video_frames", work / "video/frames.json");
+    if (!stale.count("match"))
+      artifact("video_pairs", work / "match/pairs_retrieve.json");
+  }
 
   const json input_cameras = array_or_empty(project, "cameras");
   const json final_cameras = array_or_empty(poses, "cameras");

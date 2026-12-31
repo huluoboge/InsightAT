@@ -6,10 +6,13 @@
 
 ## 想法
 
+- 2026-12-30 [视频重建的鲁棒性、精度和速度计划](2026-12-30-video-quality.md)，基于 #40 的实测结果，验收指标待确认。
+
 - 2026-12-29 [按场景稀密自动选择特征数量](2026-12-29-pinhole-feature-budget.md)：方案已写，尚未实测和实现，还没有确认采用。
 
 ## 确定的做法
 
 - [ ] 2026-12-29 [针孔默认使用 track 拆分和直接匹配](2026-12-29-pinhole-track-split-direct-match.md)：代码在 [PR #27](https://github.com/huluoboge/InsightAT/pull/27)，尚未合并。
 - [ ] 2026-12-29 [在 `feature/pinhole` 上评测针孔，稳定后合并到 `main`](2026-12-29-pinhole-evaluation.md)：第三批双机评测已完成并归档；ISPRS 多相机/UAV+地面、静态鱼眼、ETH3D 原图畸变对照、Yverdon 重复和完整退化矩阵仍未覆盖。
+- [ ] 2026-12-29 [InsightAT 视频支持分阶段实施计划](2026-12-29-video-support.md)：[真实序列已跑通逐帧定位](../report/video-flow/README.md)，按最新要求复用历史基线。长期分支 `feature/video` 已从 `feature/pinhole`（`89fb31e`）建立。
 - [ ] 2026-12-31 [SfM 版本评测记录](2026-12-31-sfm-evaluation-records.md)：每次版本升级按同一数据集清单和指标口径重跑，追加新行并保留旧版本行。

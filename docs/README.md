@@ -4,6 +4,14 @@
 
 | 内容 | 位置 |
 |------|------|
+| 鱼眼逐行曝光补偿 | [读出时间与零对照](report/video-fisheye-readout/README.md) · [复现](journal/2026-12-30-video-fisheye-readout.md) |
+| 视频逐行曝光补偿 | [TUM fr1 精度验证](report/video-readout/README.md) · [复现](journal/2026-12-30-video-readout.md) |
+| 视频统一 SfM | [两种初值实测](report/video-global/README.md) · [复现](journal/2026-12-30-video-global.md) · [同机复测](journal/2026-12-30-video-accuracy.md) · [精度实验交接](journal/2026-12-30-video-accuracy-handoff.md) |
+| 视频质量检查 | [故障验证](report/video-quality/README.md) · [复现](journal/2026-12-30-video-quality.md) |
+| 重叠子图合并 | [全局轨迹分析](report/video-submaps/README.md) · [复现](journal/2026-12-30-video-submaps.md) |
+| 视频流扩展验证 | [长走廊和尺度异常](report/video-validation/README.md) · [复现](journal/2026-12-30-video-validation.md) |
+| 离线视频流重建 | [视频入口](design/video.md) · [TUM 与 TUM-VI 实测](report/video-flow/README.md) · [复现](journal/2026-12-30-video-flow.md) |
+| 视频帧序列 | [接口](design/agent.md#已标定视频帧序列) · [针孔与鱼眼验证](report/video-sequence/README.md) · [实验日志](journal/2026-12-29-video-sequence.md) |
 | 项目主页 | [`index.html`](index.html) |
 | 现行设计（随实现维护） | [`design/`](design/README.md) |
 | 鱼眼完整支持计划 | [`design/fisheye.md`](design/fisheye.md) |
@@ -43,6 +51,8 @@
 | Agent 原生适配交接 | [`journal/2026-12-25-agent-native-handoff.md`](journal/2026-12-25-agent-native-handoff.md) |
 | 开发日记 | [`journal/`](journal/README.md) |
 | TODO：想法和确定的做法 | [`todo/`](todo/README.md) |
+| 视频支持分阶段实施计划 | [`todo/2026-12-29-video-support.md`](todo/2026-12-29-video-support.md) |
+| 视频支持讨论结论与调研 | [`report/video-support-research/`](report/video-support-research/README.md) |
 | 文档图片 | [`assets/`](assets/) |
 
 2026-09-28 及以前的开发记录和设计稿见 [`journal/`](journal/README.md)。

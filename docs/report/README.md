@@ -4,6 +4,14 @@
 |---|---|
 | [SfM 版本评测总表与当前报告](sfm-evaluation/README.md) | 按算法提交追加的逐场景评测总表，以及 `eeec17b930fcf77c8f612eb298bd76bba2030621` 的结果和精度参照说明 |
 | [2026-12-31 当前版本评测报告](sfm-evaluation/2026-12-31-results.md) | ETH3D 官方 DSLR 与激光扫描、DTU、7-Scenes 已完成结果、参照边界及未覆盖项 |
+| [鱼眼逐行曝光补偿](video-fisheye-readout/README.md) | TUM-VI 两窗验证和正反向读出注入 |
+| [视频逐行曝光补偿](video-readout/README.md) | 三条 TUM fr1 序列的全帧精度与读出时间假设 |
+| [视频统一 SfM](video-global/README.md) | 同名观测、全局 BA 与 fr1_room 两种初值验证。暂停后的保留结果和复现见[精度实验交接](../journal/2026-12-30-video-accuracy-handoff.md) |
+| [视频几何质量与故障验证](video-quality/README.md) | 错误闭环回退、独立分量与相对误差 |
+| [视频 Sim(3) 子图合并](video-submaps/README.md) | fr1_room 和 corridor1 的连续重建、失败诊断与真值范围 |
+| [视频流扩展验证](video-validation/README.md) | fr1_desk、fr1_room、room4、corridor1 和尺度异常处理 |
+| [离线视频流重建实测](video-flow/README.md) | TUM fr1_xyz 和 TUM-VI room1、room2 光流选帧、逐帧定位与误差 |
+| [已标定视频帧序列](video-sequence/README.md) | 时序配对、重访轨迹与 18 次针孔和鱼眼合成验证 |
 | [InsightAT 技术报告（中文）](report.md) | InsightAT 系统总体设计与算法 |
 | [InsightAT technical report (English)](report-en.md) | 系统总体技术报告英文版 |
 | [2026-12-27 鱼眼重建技术报告](fisheye-2026-12-27/README.md) | 当天全部鱼眼实验、评估口径、原始数据、运行命令和可视化 |
@@ -20,5 +28,6 @@
 | [针孔针对性评测阶段 0/1A 与定向诊断](pinhole-targeted-evaluation-2026-12-29/README.md) | WAI/ETH3D 主评测、TUM/EuRoC 序列结果、MH_05 压力案例、MH_01 内存证据及航拍数据缺口 |
 | [ETH3D 第二批场景当前 SHA 回归](eth3d-second-batch-2026-12-29/README.md) | `feature/pinhole` 当前 SHA 上的 delivery_area、terrains 回归，完整一手运行证据、评估口径及失败记录 |
 | [第二批多视图 SfM 整体评测报告](second-batch-evaluation-2026-12-29/README.md) | ETH3D 两场景目标 SHA 回归与 HEIG-VD 32 图航拍 pilot；含自标定/独立 CP 口径、逐点误差、内参、资源和评估修正记录 |
+| [视频支持讨论结论与调研](video-support-research/README.md) | 2026-12-29 视频支持讨论结论，以及[架构调研](video-support-research/architecture.md)和[前端调研](video-support-research/frontend.md) |
 
 [返回文档索引](../README.md)。

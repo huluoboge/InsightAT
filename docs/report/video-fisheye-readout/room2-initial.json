@@ -1,0 +1,73 @@
+{
+  "frames": 2882,
+  "keys": 1838,
+  "observations": 214559,
+  "cases": [
+    {
+      "injected_ms": 0,
+      "estimate": {
+        "seed_ms": 10.0,
+        "signal_px": 0.15190232395855272,
+        "candidate_ms": 1.2473958124321771,
+        "uncertainty_ms": 0.1421285887102133,
+        "status": "accepted"
+      },
+      "applied_ms": 0.0,
+      "visible": 214559,
+      "valid": 214559,
+      "before": {
+        "rmse_px": 0.0,
+        "p95_px": 0.0
+      },
+      "after": {
+        "rmse_px": 0.0,
+        "p95_px": 0.0
+      },
+      "elapsed_s": 1.9058263279730454
+    },
+    {
+      "injected_ms": 20,
+      "estimate": {
+        "seed_ms": 10.0,
+        "signal_px": 0.15175787608881317,
+        "candidate_ms": 19.208449188290807,
+        "uncertainty_ms": 0.14232425266146576,
+        "status": "accepted"
+      },
+      "applied_ms": 19.208449188290807,
+      "visible": 214380,
+      "valid": 214358,
+      "before": {
+        "rmse_px": 1.1534642103320565,
+        "p95_px": 2.3123415812783508
+      },
+      "after": {
+        "rmse_px": 0.04612890628223111,
+        "p95_px": 0.09242182642118413
+      },
+      "elapsed_s": 1.8574423749814741
+    },
+    {
+      "injected_ms": -20,
+      "estimate": {
+        "seed_ms": -10.0,
+        "signal_px": 0.15150183241178838,
+        "candidate_ms": -18.75084892149238,
+        "uncertainty_ms": 0.14252190771288803,
+        "status": "accepted"
+      },
+      "applied_ms": -18.75084892149238,
+      "visible": 214497,
+      "valid": 214487,
+      "before": {
+        "rmse_px": 1.1459320811356597,
+        "p95_px": 2.2934945671566545
+      },
+      "after": {
+        "rmse_px": 0.07168907189134835,
+        "p95_px": 0.1433986239691882
+      },
+      "elapsed_s": 1.511646931990981
+    }
+  ]
+}

@@ -192,10 +192,12 @@ std::vector<ImageInfo> loadImagesFromFeatures(const std::string& feature_dir) {
  * }
  */
 std::vector<ImageInfo> loadImagesFromJSON(const std::string& json_path,
-                                          const std::string& feature_dir) {
+                                          const std::string& feature_dir,
+                                          std::vector<uint32_t>& indices,
+                                          std::vector<int>& segments) {
   std::ifstream file(json_path);
   if (!file.is_open()) {
-    LOG(FATAL) << "Failed to open image list: " << json_path;
+    throw std::runtime_error("Failed to open image list: " + json_path);
   }
 
   json j;
@@ -203,9 +205,15 @@ std::vector<ImageInfo> loadImagesFromJSON(const std::string& json_path,
 
   std::vector<ImageInfo> images;
   size_t idx = 0;
-  for (const auto& img : j["images"]) {
+  const bool video = j.contains("frames");
+  const auto& entries = j.at(video ? "frames" : "images");
+  for (const auto& img : entries) {
+    if (video && !img.at("keyframe").get<bool>())
+      continue;
     ImageInfo info;
     uint32_t image_index = img.value("image_index", static_cast<uint32_t>(idx));
+    if (video && image_index != idx)
+      throw std::invalid_argument("Expected consecutive video keyframe indices");
     info.image_id = img.value("id", static_cast<uint32_t>(idx));
 
     if (!img.contains("path")) {
@@ -255,6 +263,8 @@ std::vector<ImageInfo> loadImagesFromJSON(const std::string& json_path,
       info.imu = imu;
     }
 
+    indices.push_back(image_index);
+    segments.push_back(video ? img.at("segment").get<int>() : 0);
     images.push_back(info);
   }
 
@@ -308,12 +318,12 @@ std::vector<ImagePair> retrieveSequential(const std::vector<ImageInfo>& images,
   int window_size = options.window_size;
 
   for (int i = 0; i < num_images; ++i) {
-    for (int j = i + 1; j < std::min(i + window_size + 1, num_images); ++j) {
+    for (int j = i + 1; j < num_images && j - i <= window_size; ++j) {
       ImagePair pair;
       pair.image1_idx = i;
       pair.image2_idx = j;
       // Score decreases with distance in sequence
-      pair.score = 1.0 - static_cast<double>(j - i) / window_size;
+      pair.score = 1.0 - static_cast<double>(j - i) / (window_size + 1.0);
       pair.method = "sequential";
       pairs.push_back(pair);
     }
@@ -351,7 +361,8 @@ std::vector<std::string> parseStrategyString(const std::string& strategy_str) {
  * Write pairs to JSON file (updated for ImagePair format)
  */
 bool writePairsJSON(const std::vector<ImageInfo>& images, const std::vector<ImagePair>& pairs,
-                    const std::string& output_path, const std::string& retrieval_method) {
+                    const std::string& output_path, const std::string& retrieval_method,
+                    const std::vector<uint32_t>& indices) {
 
   json output;
   output["schema_version"] = "1.0";
@@ -365,8 +376,8 @@ bool writePairsJSON(const std::vector<ImageInfo>& images, const std::vector<Imag
     }
 
     json pair_obj;
-    pair_obj["image1_index"] = p.image1_idx;
-    pair_obj["image2_index"] = p.image2_idx;
+    pair_obj["image1_index"] = indices.empty() ? p.image1_idx : indices.at(p.image1_idx);
+    pair_obj["image2_index"] = indices.empty() ? p.image2_idx : indices.at(p.image2_idx);
     pair_obj["feature1_file"] = images[p.image1_idx].feature_file;
     pair_obj["feature2_file"] = images[p.image2_idx].feature_file;
     pair_obj["score"] = p.score;
@@ -437,7 +448,7 @@ int main(int argc, char* argv[]) {
 
   // Optional arguments
   cmd.add(make_option('i', image_list, "input")
-              .doc("Input image list (JSON format with optional GNSS/IMU)"));
+              .doc("Image list or video/frames.json for sequential retrieval"));
   cmd.add(make_option('s', strategy, "strategy")
               .doc("Strategy: exhaustive|sequential|gps|vlad|gps+sequential|gps+vlad (default: "
                    "exhaustive)"));
@@ -518,8 +529,15 @@ int main(int argc, char* argv[]) {
 
   // Load images
   std::vector<ImageInfo> images;
+  std::vector<uint32_t> indices;
+  std::vector<int> segments;
   if (!image_list.empty()) {
-    images = loadImagesFromJSON(image_list, feature_dir);
+    try {
+      images = loadImagesFromJSON(image_list, feature_dir, indices, segments);
+    } catch (const std::exception& error) {
+      LOG(ERROR) << error.what();
+      return 1;
+    }
   } else {
     images = loadImagesFromFeatures(feature_dir);
   }
@@ -646,7 +664,11 @@ int main(int argc, char* argv[]) {
   LOG(INFO) << "Generated " << pairs.size() << " pairs in " << gen_time << "ms";
 
   // Post-processing: filter by score and limit count
-  pairs = filter_pairs(pairs, [](const ImagePair& p) { return p.score > 0.01; });
+  pairs = filter_pairs(pairs, [&](const ImagePair& p) {
+    if (!segments.empty() && segments.at(p.image1_idx) != segments.at(p.image2_idx))
+      return false;
+    return p.method == "sequential" || p.score > 0.01;
+  });
   pairs = sort_by_score(pairs);
   if (options.max_pairs > 0 && pairs.size() > static_cast<size_t>(options.max_pairs)) {
     pairs.resize(options.max_pairs);
@@ -659,7 +681,7 @@ int main(int argc, char* argv[]) {
   LOG(INFO) << "Coverage: " << pairs.size() << "/" << total_possible << " (" << coverage << "%)";
 
   // Write output
-  if (!writePairsJSON(images, pairs, output_file, strategy)) {
+  if (!writePairsJSON(images, pairs, output_file, strategy, indices)) {
     printEvent(
         {{"type", "retrieve.complete"}, {"ok", false}, {"error", "failed to write pairs JSON"}});
     return 1;
