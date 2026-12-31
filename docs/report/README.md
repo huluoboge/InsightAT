@@ -2,6 +2,8 @@
 
 | 报告 | 内容 |
 |---|---|
+| [SfM 版本评测总表与当前报告](sfm-evaluation/README.md) | 按算法提交追加的逐场景评测总表，以及 `eeec17b930fcf77c8f612eb298bd76bba2030621` 的结果和精度参照说明 |
+| [2026-12-31 当前版本评测报告](sfm-evaluation/2026-12-31-results.md) | ETH3D 官方 DSLR 与激光扫描、DTU、7-Scenes 已完成结果、参照边界及未覆盖项 |
 | [InsightAT 技术报告（中文）](report.md) | InsightAT 系统总体设计与算法 |
 | [InsightAT technical report (English)](report-en.md) | 系统总体技术报告英文版 |
 | [2026-12-27 鱼眼重建技术报告](fisheye-2026-12-27/README.md) | 当天全部鱼眼实验、评估口径、原始数据、运行命令和可视化 |

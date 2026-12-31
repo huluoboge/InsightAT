@@ -10,6 +10,8 @@
 | 鱼眼可执行任务 | [`design/fisheye-tasks/`](design/fisheye-tasks/README.md) |
 | 发布流程 | [`design/release.md`](design/release.md) |
 | 技术报告索引 | [`report/`](report/README.md) |
+| SfM 版本评测总表 | [`report/sfm-evaluation/versions.md`](report/sfm-evaluation/versions.md) |
+| 2026-12-31 SfM 评测报告 | [`report/sfm-evaluation/2026-12-31-results.md`](report/sfm-evaluation/2026-12-31-results.md)；[主题索引](report/sfm-evaluation/README.md) |
 | 2026-12-27 鱼眼重建技术报告 | [`report/fisheye-2026-12-27/`](report/fisheye-2026-12-27/README.md) |
 | 技术报告（中文） | [`report/report.md`](report/report.md) |
 | room2 鱼眼重建分析报告 | [`report/fisheye-room2/`](report/fisheye-room2/README.md) |
@@ -28,10 +30,12 @@
 | ETH3D 第二批场景当前 SHA 回归 | [`report/eth3d-second-batch-2026-12-29/`](report/eth3d-second-batch-2026-12-29/README.md) |
 | 第二批多视图 SfM 整体评测报告 | [`report/second-batch-evaluation-2026-12-29/`](report/second-batch-evaluation-2026-12-29/README.md) |
 | 第三批双机 SfM 评测报告 | [`report/third-batch-evaluation-2026-12-29/`](report/third-batch-evaluation-2026-12-29/README.md) |
+| SfM 版本评测文档归档日记 | [`journal/2026-12-31-sfm-evaluation-docs.md`](journal/2026-12-31-sfm-evaluation-docs.md) |
 | ETH3D 第二批场景评测日记 | [`journal/2026-12-29-eth3d-second-batch.md`](journal/2026-12-29-eth3d-second-batch.md) |
 | 第二批整体评测日记 | [`journal/2026-12-29-second-batch-evaluation.md`](journal/2026-12-29-second-batch-evaluation.md) |
 | 第三批双机评测日记 | [`journal/2026-12-29-third-batch-evaluation.md`](journal/2026-12-29-third-batch-evaluation.md) |
 | 重建策略与已知内参输入 | [`design/pipeline-strategies.md`](design/pipeline-strategies.md) |
+| SfM 版本评测追加规则 | [`todo/2026-12-31-sfm-evaluation-records.md`](todo/2026-12-31-sfm-evaluation-records.md) |
 | Technical report (English) | [`report/report-en.md`](report/report-en.md) |
 | 现状看板（中文） | [`TECHNICAL_STATUS.md`](TECHNICAL_STATUS.md) |
 | Technical status (English) | [`TECHNICAL_STATUS_EN.md`](TECHNICAL_STATUS_EN.md) |
