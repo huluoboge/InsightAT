@@ -325,6 +325,13 @@ class PipelineTest(unittest.TestCase):
         self.assertFalse(self.calls("isat_retrieval_match"))
         self.pipeline("--steps", "extract,match", "--dry-run", input_dir=False)
         self.assertEqual(self.load("pipeline_config.json")["strategy"], "default")
+        self.pipeline(*args, input_dir=False)
+        geo = self.calls("isat_geo")[0]
+        self.assertIn("--spherical-forward-low-parallax", geo)
+        self.assertIn("--use-stored-relative-poses", self.calls("isat_seed_eval")[0])
+        self.assertIn("--use-stored-relative-poses", self.calls("isat_incremental_sfm")[0])
+        self.check_forwarded_options()
+        self.assertEqual(self.load("pipeline_config.json")["strategy"], "default")
 
         self.pipeline(*args, "--refine", "on", "--dry-run", input_dir=False, ok=False)
         self.pipeline(*args, "--strategy", "calibrated", "--dry-run", input_dir=False, ok=False)

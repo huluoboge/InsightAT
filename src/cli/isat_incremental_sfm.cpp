@@ -708,6 +708,8 @@ int main(int argc, char* argv[]) {
   cmd.add(make_switch(0, "pinhole-direct-match")
               .doc("Experimental: direct-match prebuilt tracks and final refinement for "
                    "pinhole/Brown cameras."));
+  cmd.add(make_switch(0, "use-stored-relative-poses")
+              .doc("Use accepted geometry relative poses for initialization and growth."));
   cmd.add(make_switch(0, "pinhole-track-resection")
               .doc("Use prebuilt-track resection for pinhole instead of direct-match PnP."));
   cmd.add(make_switch(0, "calibrated-tracks")
@@ -965,6 +967,7 @@ int main(int argc, char* argv[]) {
   opts.refine_logical_tracks = cmd.used("logical-tracks");
   opts.pinhole_direct_match = cmd.used("pinhole-direct-match");
   opts.pinhole_track_resection = cmd.used("pinhole-track-resection");
+  opts.use_stored_relative_poses = cmd.used("use-stored-relative-poses");
   opts.calibrated_tracks = cmd.used("calibrated-tracks");
   opts.verified_matches_path = verified_matches_path;
   {

@@ -3746,6 +3746,8 @@ int main(int argc, char* argv[]) {
             geo_cmd[i + 1] = "cpu";
         geo_cmd.push_back("--calibrated-mixed");
       }
+      if (video && has_spherical_camera)
+        geo_cmd.push_back("--spherical-forward-low-parallax");
       run_or_die("geo", geo_cmd);
     }
 
@@ -3886,6 +3888,8 @@ int main(int argc, char* argv[]) {
     }
 
     append_track_mode_options(&seed_eval_cmd, false);
+    if (video && has_spherical_camera)
+      seed_eval_cmd.push_back("--use-stored-relative-poses");
     run_or_die("seed-eval", seed_eval_cmd);
     end_pipeline_step("seed_eval", true);
   }
@@ -3974,6 +3978,8 @@ int main(int argc, char* argv[]) {
                 << "/iter_NNNN/  (interval=1)";
     }
     append_track_mode_options(&sfm_cmd, true);
+    if (video && has_spherical_camera)
+      sfm_cmd.push_back("--use-stored-relative-poses");
     // A new incremental reconstruction invalidates any previous postprocessing output.
     if (!cmd.used("final-refinement-resume")) {
       std::error_code stale_ec;

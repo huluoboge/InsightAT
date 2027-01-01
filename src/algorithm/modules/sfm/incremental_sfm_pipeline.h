@@ -556,6 +556,8 @@ struct IncrementalSfMOptions {
   bool pinhole_direct_match = false;
   /// Keep default pinhole on prebuilt-track resection instead of direct-match PnP.
   bool pinhole_track_resection = false;
+  /// Panorama video: initialize and grow from accepted geometry relative poses.
+  bool use_stored_relative_poses = false;
   /// Use prebuilt direct-match selection for Brown, fisheye and mixed projects.
   bool calibrated_tracks = false;
   FisheyeFinalRefinementOptions final_refinement;

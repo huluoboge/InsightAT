@@ -1325,6 +1325,11 @@ int main(int argc, char* argv[]) {
                "  With --backend gpu (CUDA): linear triangulation on CPU (no OpenGL twoview).\n"
                "  With --backend gpu-gl: GPU triangulation (EGL). Requires -k/-l.\n"
                "  Implies --estimate-h for degeneracy. Outputs R,t,points3d when stable."));
+  cmd.add(make_switch(0, "spherical-forward-low-parallax")
+              .doc("For spherical --twoview pairs, keep the estimated relative pose when E\n"
+                   "  inliers are strong and the only stability failure is median parallax\n"
+                   "  below 2 degrees, provided enough points still have parallax >= 2 degrees.\n"
+                   "  Depth/baseline and the default 2 degree gate stay in place otherwise."));
   cmd.add(make_option(0, min_points_twoview, "min-points")
               .doc("Min valid 3D points for --twoview to store. Default: 50"));
   std::string log_level;
@@ -1367,6 +1372,7 @@ int main(int argc, char* argv[]) {
 
   bool estimate_H = cmd.used("estimate-h");
   const bool run_twoview = cmd.used("twoview");
+  const bool spherical_forward_low_parallax = cmd.used("spherical-forward-low-parallax");
   FundamentalBackend f_backend = FundamentalBackend::kGpu;
   EssentialBackend e_backend = EssentialBackend::kGpu;
   HomographyBackend h_backend = HomographyBackend::kGpu;
@@ -2430,7 +2436,23 @@ int main(int argc, char* argv[]) {
         }
         task.stability =
             insight::sfm::compute_spherical_stability_metrics(points, R_sphere, t_sphere);
-        if (!task.stability.is_stable || static_cast<int>(points.size()) < min_points_twoview)
+        bool accept_twoview =
+            task.stability.is_stable && static_cast<int>(points.size()) >= min_points_twoview;
+        if (!accept_twoview && spherical_forward_low_parallax && pair_has_spherical(task) &&
+            static_cast<int>(points.size()) >= min_points_twoview) {
+          const auto support =
+              insight::sfm::measure_spherical_high_parallax(points, R_sphere, t_sphere);
+          if (insight::sfm::accept_spherical_forward_low_parallax(
+                  task.stability, support, static_cast<int>(points.size()), min_points_twoview,
+                  task.E_inliers)) {
+            // Store the high-parallax subset median so later init checks that
+            // skip pairs below 2 degrees still admit this accepted pose.
+            task.stability.is_stable = true;
+            task.stability.median_parallax_deg = support.high_median_deg;
+            accept_twoview = true;
+          }
+        }
+        if (!accept_twoview)
           return;
         task.twoview_ok = true;
         task.num_valid_points = static_cast<int>(points.size());
