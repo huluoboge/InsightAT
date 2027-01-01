@@ -974,7 +974,10 @@ json camera_schema() {
            {{"pixels", "Original image pixels; origin at the top-left corner."},
             {"distortion", "OpenCV"},
             {"resolution", "Every image must match the camera resolution; no automatic scaling."},
-            {"equirectangular", "Supported by the default pipeline only."}}}};
+            {"equirectangular",
+             "Supported by the default pipeline only. Ordered --video frames may supply one "
+             "2:1 equirectangular camera file; that combination stays on the default spherical "
+             "pipeline and keeps --refine off."}}}};
 }
 
 json pipeline_capabilities() {
@@ -990,7 +993,10 @@ json pipeline_capabilities() {
       {"default_strategy", "default"},
       {"strategies",
        {{"default",
-         {{"summary", "Original pipeline; pinhole intrinsics are estimated from EXIF or geometry."},
+         {{"summary",
+           "Original pipeline; pinhole intrinsics are estimated from EXIF or geometry. "
+           "Equirectangular still images use --camera-model; ordered equirectangular --video "
+           "frames keep this strategy even when a camera file is supplied."},
           {"default_refine", "off"}}},
         {"calibrated",
          {{"summary", "Use known intrinsics and distortion for Brown, fisheye, or mixed cameras."},

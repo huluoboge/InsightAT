@@ -10,6 +10,7 @@
 | Rig 同步双目 | [使用说明](design/rig.md) · [P1 验证](journal/2026-12-31-rig-p1.md) |
 | Rig 多相机重建计划 | [标定、清单、短基线与评测](todo/2026-12-30-rig.md) |
 | 全景静图公开实验 | [注册与姿态](report/panorama-public-experiments/README.md) · [记录](journal/2026-12-31-panorama-public-experiments.md) |
+| 全景视频第一切片 | [TartanAir 与 PanoCity](report/panorama-video/README.md) · [记录](journal/2027-01-01-panorama-video.md) |
 | 鱼眼逐行曝光补偿 | [读出时间与零对照](report/video-fisheye-readout/README.md) · [复现](journal/2026-12-30-video-fisheye-readout.md) |
 | Rig 项目导入 | [标定与清单](design/rig.md) · [P0 回归与性能](journal/2026-12-30-rig-p0.md) |
 | Rig 时序估计 | [固定地图注入与零对照](journal/2026-12-31-rig-timing.md) |

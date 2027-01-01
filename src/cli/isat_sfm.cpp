@@ -995,6 +995,12 @@ static std::vector<std::pair<std::string, fs::path>> scan_groups(const fs::path&
   return groups;
 }
 
+static bool single_equirectangular_camera(const nlohmann::json& document) {
+  return document.is_object() && document.contains("cameras") && document["cameras"].is_array() &&
+         document["cameras"].size() == 1 &&
+         document["cameras"][0].value("camera_model", "") == "equirectangular";
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Main
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1169,8 +1175,9 @@ int main(int argc, char* argv[]) {
               .doc("Validate inputs and print planned steps without running GPU work"));
   cmd.add(make_option(0, params_path, "params").doc("JSON job file for long argument lists"));
   cmd.add(make_option(0, camera_file, "camera")
-              .doc("Versioned camera calibration JSON; automatically uses --strategy calibrated. "
-                   "See `isat camera-schema`."));
+              .doc("Versioned camera calibration JSON; automatically uses --strategy calibrated, "
+                   "except a single equirectangular --video camera which stays on the default "
+                   "spherical pipeline. See `isat camera-schema`."));
   cmd.add(make_option(0, strategy_name, "strategy")
               .doc("Reconstruction strategy: default or calibrated."));
   cmd.add(make_option(0, refine_mode, "refine")
@@ -1336,7 +1343,9 @@ int main(int argc, char* argv[]) {
               << "  --rig FILE (--captures CSV | --videos CSV) -w WORK   Import calibrated groups\n"
               << "  -i, --input DIR             Image directory\n"
               << "  -w, --work-dir DIR          Working directory\n"
-              << "  --video DIR                 Frame directory instead of -i, requires --camera\n"
+              << "  --video DIR                 Frame directory instead of -i; requires --camera\n"
+              << "                              brown/fisheye stay calibrated; one equirectangular\n"
+              << "                              camera stays on the default spherical pipeline\n"
               << "  --video-manifest FILE       JSON or CSV timeline with optional keyframe flags\n"
               << "  --video-stride N            Keep every Nth frame (default 1)\n"
               << "  --video-pairing MODE        temporal (default) | retrieval (adds retrieval)\n"
@@ -2117,7 +2126,10 @@ int main(int argc, char* argv[]) {
         if (layer.values.contains("strategy")) {
           resolved.strategy = string_value(layer, "strategy");
         } else if (!layer.camera.is_null()) {
-          resolved.strategy = "calibrated";
+          // Equirectangular video keeps the default spherical pipeline. Intrinsics come from
+          // the 2:1 frame size, and the calibrated strategy does not support this model.
+          resolved.strategy =
+              video && single_equirectangular_camera(layer.camera) ? "default" : "calibrated";
         } else {
           continue;
         }
@@ -2138,9 +2150,13 @@ int main(int argc, char* argv[]) {
         if (layer.camera.is_null())
           continue;
         if (!resolved.calibrated()) {
-          if (i < 2)
-            throw std::invalid_argument("--camera requires --strategy calibrated");
-          continue;
+          const bool panorama_video_camera =
+              video && single_equirectangular_camera(layer.camera);
+          if (!panorama_video_camera) {
+            if (i < 2)
+              throw std::invalid_argument("--camera requires --strategy calibrated");
+            continue;
+          }
         }
         resolved.camera_document = layer.camera;
         resolved.camera_source = layer.camera_source;
@@ -2299,11 +2315,26 @@ int main(int argc, char* argv[]) {
       if (!existing_task_mode) {
         const auto groups = insight::tools::scan_pipeline_images(input_path, ext);
         if (video) {
-          if (groups.size() != 1 || resolved.camera_document.is_null() ||
-              resolved.camera_document.at("cameras").size() != 1 ||
-              resolved.camera_document.at("cameras")[0].at("camera_model") == "equirectangular")
-            throw std::invalid_argument("--video requires a flat directory and one calibrated "
-                                        "brown or opencv_fisheye camera (--camera)");
+          const bool have_camera = !resolved.camera_document.is_null() &&
+                                   resolved.camera_document.contains("cameras") &&
+                                   resolved.camera_document.at("cameras").is_array() &&
+                                   resolved.camera_document.at("cameras").size() == 1;
+          const std::string video_model =
+              have_camera ? resolved.camera_document.at("cameras")[0].value("camera_model", "")
+                          : "";
+          const bool panorama_video = video_model == "equirectangular";
+          if (groups.size() != 1 || !have_camera ||
+              (video_model != "brown" && video_model != "opencv_fisheye" && !panorama_video))
+            throw std::invalid_argument(
+                "--video requires a flat directory and one brown, opencv_fisheye, or "
+                "equirectangular camera (--camera)");
+          if (panorama_video && resolved.calibrated())
+            throw std::invalid_argument(
+                "--video equirectangular cameras use the default spherical pipeline; "
+                "--strategy calibrated does not support this model");
+          if (panorama_video && resolved.postprocess())
+            throw std::invalid_argument(
+                "final refinement does not support equirectangular cameras; use --refine off");
           video_frames = insight::tools::video_sequence(groups.front(), video_stride,
                                                         video_manifest);
           if (!active_steps.count("create")) {
