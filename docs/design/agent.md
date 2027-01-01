@@ -118,7 +118,7 @@ isat inspect-work --work work
 isat inspect-result --work work
 ```
 
-- 输入为单相机，提供一个已标定的 `brown` 或 `opencv_fisheye` 相机。分辨率必须匹配。假设固定焦距、无电子防抖和全局快门。工作目录放在帧目录外。视频模式与 `-i`、`--existing-task`、`--exhaustive-match` 互斥。
+- 输入为单相机。针孔和鱼眼提供一个已标定的 `brown` 或 `opencv_fisheye` 相机，并走 `calibrated`。等距柱状全景提供一份只有 `camera_model`、`width`、`height` 的 2:1 相机文件，保持默认球面路径和 `--refine off`。分辨率必须匹配。针孔和鱼眼假设固定焦距、无电子防抖和全局快门。工作目录放在帧目录外。视频模式与 `-i`、`--existing-task`、`--exhaustive-match` 互斥。第一切片的全景入口是原生 `isat_sfm --video`，不要走 `scripts/video_sfm.py`。
 - 标定对应实际存储的像素排列。视频文件抽帧忽略显示旋转元数据，外部帧目录也应保留相同方向。播放器中的竖屏显示不要求交换标定宽高或反转读出时间。详见[像素方向与标定](video.md#像素方向与标定)。
 - 有 `frames/frames.json` 时按数组顺序导入，文件名仅用于定位。没有清单时按文件名字典序生成从零开始的帧号，建议数字补零。此时没有时间戳。清单示例如下。
 

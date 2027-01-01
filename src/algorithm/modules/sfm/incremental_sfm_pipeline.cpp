@@ -9,6 +9,7 @@
 #include <filesystem>
 #include "ba_snapshot.h"
 
+#include "../../io/geopack_index.h"
 #include "../../io/idc_reader.h"
 #include "../../io/track_store_idc.h"
 #include "../camera/camera_utils.h"
@@ -687,6 +688,413 @@ void configure_pipeline_ba(BAInput* input, const BASolverOverrides* overrides = 
     if (overrides->focal_prior_mode)
       input->focal_prior_mode = *overrides->focal_prior_mode;
   }
+}
+
+struct StoredRelativePose {
+  Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+  Eigen::Vector3d t = Eigen::Vector3d::Zero();
+};
+
+class StoredRelativePoseIndex {
+public:
+  bool load(const std::string& geo_dir);
+  bool empty() const { return poses_.empty(); }
+  size_t size() const { return poses_.size(); }
+  bool has_pair(int image_a, int image_b) const;
+  bool relative_pose(int image_from, int image_to, InitialPoses* pose_out) const;
+  std::vector<int> neighbors(int image) const;
+
+private:
+  bool insert_canonical(int image_a, int image_b, const Eigen::Matrix3d& R,
+                        const Eigen::Vector3d& t);
+
+  std::unordered_map<uint64_t, StoredRelativePose> poses_;
+};
+
+const StoredRelativePoseIndex* g_stored_relative_poses = nullptr;
+
+class StoredRelativePoseScope {
+public:
+  explicit StoredRelativePoseScope(const StoredRelativePoseIndex* index)
+      : previous_(g_stored_relative_poses) {
+    g_stored_relative_poses = index;
+  }
+  ~StoredRelativePoseScope() { g_stored_relative_poses = previous_; }
+
+private:
+  const StoredRelativePoseIndex* previous_ = nullptr;
+};
+
+bool read_pose_blobs(io::IDCReader* reader, const std::string& r_name, const std::string& t_name,
+                     Eigen::Matrix3d* R, Eigen::Vector3d* t) {
+  if (!reader || !R || !t || !reader->is_valid() || !reader->has_blob(r_name) ||
+      !reader->has_blob(t_name))
+    return false;
+  const auto R_blob = reader->read_blob<float>(r_name);
+  const auto t_blob = reader->read_blob<float>(t_name);
+  if (R_blob.size() != 9u || t_blob.size() != 3u)
+    return false;
+  for (int i = 0; i < 3; ++i)
+    for (int j = 0; j < 3; ++j)
+      (*R)(i, j) = static_cast<double>(R_blob[static_cast<size_t>(i * 3 + j)]);
+  *t = Eigen::Vector3d(static_cast<double>(t_blob[0]), static_cast<double>(t_blob[1]),
+                       static_cast<double>(t_blob[2]));
+  return R->allFinite() && t->allFinite() && t->norm() > 1e-12;
+}
+
+bool StoredRelativePoseIndex::insert_canonical(int image_a, int image_b, const Eigen::Matrix3d& R,
+                                               const Eigen::Vector3d& t) {
+  if (image_a < 0 || image_b < 0 || image_a == image_b)
+    return false;
+  const int lo = std::min(image_a, image_b);
+  const int hi = std::max(image_a, image_b);
+  StoredRelativePose pose;
+  if (image_a == lo) {
+    pose.R = R;
+    pose.t = t.normalized();
+  } else {
+    pose.R = R.transpose();
+    pose.t = (-R.transpose() * t).normalized();
+  }
+  if (!pose.R.allFinite() || !pose.t.allFinite())
+    return false;
+  poses_[io::GeoPackIndex::pair_key(static_cast<uint32_t>(lo), static_cast<uint32_t>(hi))] = pose;
+  return true;
+}
+
+bool StoredRelativePoseIndex::load(const std::string& geo_dir) {
+  poses_.clear();
+  if (geo_dir.empty())
+    return false;
+  io::GeoPackIndex index;
+  if (index.load_from_dir(geo_dir)) {
+    std::unordered_map<std::string, std::unique_ptr<io::IDCReader>> readers;
+    for (const auto& item : index.entries()) {
+      const io::GeoPackPairEntry& entry = item.second;
+      if (!entry.twoview_ok)
+        continue;
+      auto& reader = readers[entry.pack_path];
+      if (!reader)
+        reader = std::make_unique<io::IDCReader>(entry.pack_path);
+      const std::string prefix = "pair/" + std::to_string(entry.image1_index) + "_" +
+                                 std::to_string(entry.image2_index);
+      Eigen::Matrix3d R;
+      Eigen::Vector3d t;
+      if (!read_pose_blobs(reader.get(), prefix + "/R_matrix", prefix + "/t_vector", &R, &t))
+        continue;
+      insert_canonical(static_cast<int>(entry.image1_index), static_cast<int>(entry.image2_index), R,
+                       t);
+    }
+  }
+  if (poses_.empty()) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (fs::is_directory(geo_dir, ec)) {
+      for (const auto& item : fs::directory_iterator(geo_dir, ec)) {
+        if (ec || !item.is_regular_file())
+          continue;
+        const std::string name = item.path().filename().string();
+        if (name.size() < 10 || name.substr(name.size() - 9) != ".isat_geo")
+          continue;
+        io::IDCReader reader(item.path().string());
+        Eigen::Matrix3d R;
+        Eigen::Vector3d t;
+        if (!read_pose_blobs(&reader, "R_matrix", "t_vector", &R, &t))
+          continue;
+        const auto& meta = reader.get_metadata();
+        if (!meta.contains("image1_index") || !meta.contains("image2_index"))
+          continue;
+        insert_canonical(meta["image1_index"].get<int>(), meta["image2_index"].get<int>(), R, t);
+      }
+    }
+  }
+  return !poses_.empty();
+}
+
+bool StoredRelativePoseIndex::has_pair(int image_a, int image_b) const {
+  if (image_a < 0 || image_b < 0 || image_a == image_b)
+    return false;
+  return poses_.count(io::GeoPackIndex::pair_key(static_cast<uint32_t>(image_a),
+                                                 static_cast<uint32_t>(image_b))) != 0;
+}
+
+bool StoredRelativePoseIndex::relative_pose(int image_from, int image_to,
+                                            InitialPoses* pose_out) const {
+  if (!pose_out || !has_pair(image_from, image_to))
+    return false;
+  const int lo = std::min(image_from, image_to);
+  const int hi = std::max(image_from, image_to);
+  const StoredRelativePose& stored =
+      poses_.at(io::GeoPackIndex::pair_key(static_cast<uint32_t>(lo), static_cast<uint32_t>(hi)));
+  Eigen::Matrix3d R = stored.R;
+  Eigen::Vector3d t = stored.t;
+  if (image_from != lo) {
+    R = stored.R.transpose();
+    t = -stored.R.transpose() * stored.t;
+  }
+  pose_out->image0 = image_from;
+  pose_out->image1 = image_to;
+  pose_out->R1 = R;
+  pose_out->C1 = -R.transpose() * t;
+  return pose_out->R1.allFinite() && pose_out->C1.allFinite();
+}
+
+std::vector<int> StoredRelativePoseIndex::neighbors(int image) const {
+  std::vector<int> out;
+  if (image < 0)
+    return out;
+  for (const auto& item : poses_) {
+    const uint32_t lo = static_cast<uint32_t>(item.first >> 32);
+    const uint32_t hi = static_cast<uint32_t>(item.first & 0xffffffffu);
+    if (static_cast<int>(lo) == image)
+      out.push_back(static_cast<int>(hi));
+    else if (static_cast<int>(hi) == image)
+      out.push_back(static_cast<int>(lo));
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+bool fill_stored_initial_pose(int image0, int image1, InitialPoses* pose_out) {
+  return g_stored_relative_poses && g_stored_relative_poses->relative_pose(image0, image1, pose_out);
+}
+
+bool has_registered_stored_neighbor(int image, const std::vector<bool>& registered) {
+  if (!g_stored_relative_poses)
+    return false;
+  for (int neighbor : g_stored_relative_poses->neighbors(image)) {
+    if (neighbor >= 0 && static_cast<size_t>(neighbor) < registered.size() &&
+        registered[static_cast<size_t>(neighbor)])
+      return true;
+  }
+  return false;
+}
+
+double median_positive(std::vector<double>* values) {
+  if (!values || values->empty())
+    return 0.0;
+  const size_t mid = values->size() / 2;
+  std::nth_element(values->begin(), values->begin() + static_cast<std::ptrdiff_t>(mid),
+                   values->end());
+  return (*values)[mid];
+}
+
+double provisional_registered_baseline(const std::vector<Eigen::Vector3d>& poses_C,
+                                       const std::vector<bool>& registered) {
+  std::vector<double> baselines;
+  int prev = -1;
+  for (int i = 0; i < static_cast<int>(registered.size()); ++i) {
+    if (!registered[static_cast<size_t>(i)] || static_cast<size_t>(i) >= poses_C.size())
+      continue;
+    if (prev >= 0) {
+      const double dist = (poses_C[static_cast<size_t>(i)] - poses_C[static_cast<size_t>(prev)])
+                              .norm();
+      if (dist > 1e-9)
+        baselines.push_back(dist);
+    }
+    prev = i;
+  }
+  const double median = median_positive(&baselines);
+  return median > 1e-9 ? median : 1.0;
+}
+
+bool solve_fixed_rotation_scale(const Eigen::Vector3d& point, const Eigen::Vector3d& C_ref,
+                                const Eigen::Vector3d& direction, const Eigen::Vector3d& ray_world,
+                                double* scale, double* depth) {
+  if (!scale || !depth)
+    return false;
+  Eigen::Matrix<double, 3, 2> A;
+  A.col(0) = direction;
+  A.col(1) = ray_world;
+  const Eigen::Vector2d solution = A.colPivHouseholderQr().solve(point - C_ref);
+  *scale = solution(0);
+  *depth = solution(1);
+  return std::isfinite(*scale) && std::isfinite(*depth);
+}
+
+int count_pose_inliers(const TrackStore& store, int image, const camera::Intrinsics& K,
+                       const Eigen::Matrix3d& R, const Eigen::Vector3d& C, double thresh_px,
+                       const std::vector<int>& obs_ids, std::vector<char>* inlier_mask,
+                       double* rmse_px) {
+  if (inlier_mask)
+    inlier_mask->assign(obs_ids.size(), 0);
+  const double thresh_sq = thresh_px * thresh_px;
+  int inliers = 0;
+  double sse = 0.0;
+  for (size_t i = 0; i < obs_ids.size(); ++i) {
+    const int obs_id = obs_ids[i];
+    if (!store.is_obs_valid(obs_id))
+      continue;
+    const int track_id = store.obs_track_id(obs_id);
+    if (!store.is_track_valid(track_id) || !store.track_has_triangulated_xyz(track_id))
+      continue;
+    float x = 0.f, y = 0.f, z = 0.f;
+    store.get_track_xyz(track_id, &x, &y, &z);
+    const Eigen::Vector3d X(x, y, z);
+    Eigen::Vector2d predicted;
+    if (!camera::project_camera_point(K, R * (X - C), &predicted))
+      continue;
+    const Eigen::Vector2d observed(store.obs_u(obs_id), store.obs_v(obs_id));
+    const double err_sq = (predicted - observed).squaredNorm();
+    if (err_sq > thresh_sq)
+      continue;
+    if (inlier_mask)
+      (*inlier_mask)[i] = 1;
+    ++inliers;
+    sse += err_sq;
+  }
+  if (rmse_px)
+    *rmse_px = inliers > 0 ? std::sqrt(sse / static_cast<double>(inliers)) : 1e9;
+  return inliers;
+}
+
+bool estimate_stored_growth_scale(const TrackStore& store, int image, const camera::Intrinsics& K,
+                                  const Eigen::Matrix3d& R_new, const Eigen::Vector3d& C_ref,
+                                  const Eigen::Vector3d& direction, double thresh_px,
+                                  const std::vector<int>& obs_ids, double* scale_out,
+                                  int* support_out) {
+  (void)image;
+  if (!scale_out)
+    return false;
+  std::vector<double> scales;
+  scales.reserve(obs_ids.size());
+  for (int obs_id : obs_ids) {
+    if (!store.is_obs_valid(obs_id))
+      continue;
+    const int track_id = store.obs_track_id(obs_id);
+    if (!store.is_track_valid(track_id) || !store.track_has_triangulated_xyz(track_id))
+      continue;
+    float x = 0.f, y = 0.f, z = 0.f;
+    store.get_track_xyz(track_id, &x, &y, &z);
+    const Eigen::Vector3d X(x, y, z);
+    Eigen::Vector3d bearing;
+    if (!camera::pixel_to_bearing(K, Eigen::Vector2d(store.obs_u(obs_id), store.obs_v(obs_id)),
+                                  &bearing))
+      continue;
+    const Eigen::Vector3d ray_world = R_new.transpose() * bearing.normalized();
+    double scale = 0.0;
+    double depth = 0.0;
+    if (!solve_fixed_rotation_scale(X, C_ref, direction, ray_world, &scale, &depth))
+      continue;
+    if (!(scale > 1e-8) || !(depth > 1e-8))
+      continue;
+    const Eigen::Vector3d C_try = C_ref + scale * direction;
+    Eigen::Vector2d predicted;
+    if (!camera::project_camera_point(K, R_new * (X - C_try), &predicted))
+      continue;
+    const Eigen::Vector2d observed(store.obs_u(obs_id), store.obs_v(obs_id));
+    if ((predicted - observed).norm() > thresh_px)
+      continue;
+    scales.push_back(scale);
+  }
+  if (support_out)
+    *support_out = static_cast<int>(scales.size());
+  if (scales.size() < 8)
+    return false;
+  *scale_out = median_positive(&scales);
+  return *scale_out > 1e-8;
+}
+
+struct StoredGrowthPlacement {
+  bool solved = false;
+  Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+  Eigen::Vector3d t = Eigen::Vector3d::Zero();
+  Eigen::Vector3d C = Eigen::Vector3d::Zero();
+  int inliers = 0;
+  double rmse_px = 1e9;
+  int n_3d2d = 0;
+  int neighbor = -1;
+  double scale = 0.0;
+  std::vector<int> obs_ids;
+  std::vector<int> track_ids;
+  std::vector<char> inlier_mask;
+};
+
+bool try_stored_relative_growth(const TrackStore& store, int image, const camera::Intrinsics& K,
+                                const std::vector<Eigen::Matrix3d>& poses_R,
+                                const std::vector<Eigen::Vector3d>& poses_C,
+                                const std::vector<bool>& registered, int min_inliers,
+                                double thresh_px,
+                                const std::vector<DirectMatchCorrespondence>* correspondences,
+                                StoredGrowthPlacement* out) {
+  if (!out || !g_stored_relative_poses || image < 0)
+    return false;
+  *out = StoredGrowthPlacement();
+  std::vector<int> obs_ids;
+  std::vector<int> track_ids;
+  if (correspondences) {
+    obs_ids.reserve(correspondences->size());
+    track_ids.reserve(correspondences->size());
+    for (const auto& corr : *correspondences) {
+      obs_ids.push_back(corr.obs_id);
+      track_ids.push_back(corr.track_id);
+    }
+  } else {
+    store.get_image_observation_indices(image, &obs_ids);
+    track_ids.assign(obs_ids.size(), -1);
+    for (size_t i = 0; i < obs_ids.size(); ++i)
+      track_ids[i] = store.obs_track_id(obs_ids[i]);
+  }
+  out->obs_ids = obs_ids;
+  out->track_ids = track_ids;
+  for (size_t i = 0; i < obs_ids.size(); ++i) {
+    const int track_id = track_ids[i] >= 0 ? track_ids[i] : store.obs_track_id(obs_ids[i]);
+    if (store.is_track_valid(track_id) && store.track_has_triangulated_xyz(track_id))
+      ++out->n_3d2d;
+  }
+
+  std::vector<int> neighbors = g_stored_relative_poses->neighbors(image);
+  std::sort(neighbors.begin(), neighbors.end(), [image](int a, int b) {
+    const int da = std::abs(a - image);
+    const int db = std::abs(b - image);
+    return da < db || (da == db && a < b);
+  });
+
+  StoredGrowthPlacement best;
+  for (int neighbor : neighbors) {
+    if (neighbor < 0 || static_cast<size_t>(neighbor) >= registered.size() ||
+        !registered[static_cast<size_t>(neighbor)] ||
+        static_cast<size_t>(neighbor) >= poses_R.size() ||
+        static_cast<size_t>(neighbor) >= poses_C.size())
+      continue;
+    InitialPoses relative;
+    if (!g_stored_relative_poses->relative_pose(neighbor, image, &relative))
+      continue;
+    const Eigen::Matrix3d R_new = relative.R1 * poses_R[static_cast<size_t>(neighbor)];
+    const Eigen::Vector3d direction = relative.C1.normalized();
+    const Eigen::Vector3d world_direction =
+        poses_R[static_cast<size_t>(neighbor)].transpose() * direction;
+    if (!R_new.allFinite() || world_direction.norm() < 1e-12)
+      continue;
+    const Eigen::Vector3d unit_direction = world_direction.normalized();
+    double scale = 0.0;
+    int support = 0;
+    if (!estimate_stored_growth_scale(store, image, K, R_new,
+                                      poses_C[static_cast<size_t>(neighbor)], unit_direction,
+                                      thresh_px, obs_ids, &scale, &support))
+      continue;
+    StoredGrowthPlacement trial;
+    trial.R = R_new;
+    trial.C = poses_C[static_cast<size_t>(neighbor)] + scale * unit_direction;
+    trial.t = -trial.R * trial.C;
+    trial.obs_ids = obs_ids;
+    trial.track_ids = track_ids;
+    trial.n_3d2d = out->n_3d2d;
+    trial.neighbor = neighbor;
+    trial.scale = scale;
+    trial.inliers = count_pose_inliers(store, image, K, trial.R, trial.C, thresh_px, obs_ids,
+                                       &trial.inlier_mask, &trial.rmse_px);
+    if (trial.inliers < min_inliers)
+      continue;
+    trial.solved = true;
+    if (!best.solved || trial.inliers > best.inliers ||
+        (trial.inliers == best.inliers && trial.rmse_px < best.rmse_px))
+      best = std::move(trial);
+  }
+  if (!best.solved)
+    return false;
+  *out = std::move(best);
+  return true;
 }
 
 GeoLoadStatus load_pair_geo_ex(const std::string& geo_path, Eigen::Matrix3d* R,
@@ -2203,6 +2611,18 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     return result;
   }
 
+  InitialPoses stored_pose;
+  const InitialPoses* pose_lock = fixed_pose;
+  if (!pose_lock && g_stored_relative_poses) {
+    if (!fill_stored_initial_pose(im0, im1, &stored_pose)) {
+      LOG(INFO) << "    pair (" << im0 << "," << im1
+                << "): REJECTED (stored geometry pose missing)";
+      return result;
+    }
+    pose_lock = &stored_pose;
+    LOG(INFO) << "    pair (" << im0 << "," << im1 << "): using stored geometry pose";
+  }
+
   // 3. Estimate relative pose via 5-pt RANSAC with the camera model.
   Eigen::Matrix3d R;
   Eigen::Vector3d C1;
@@ -2249,10 +2669,10 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
     std::vector<char> pl_inliers;
     const bool spherical = K0.is_equirectangular() || K1.is_equirectangular();
     poselib::RansacStats stats{};
-    if (fixed_pose) {
-      const Eigen::Quaterniond q(fixed_pose->R1);
+    if (pose_lock) {
+      const Eigen::Quaterniond q(pose_lock->R1);
       pose.q = Eigen::Vector4d(q.w(), q.x(), q.y(), q.z());
-      pose.t = -fixed_pose->R1 * fixed_pose->C1;
+      pose.t = -pose_lock->R1 * pose_lock->C1;
       pl_inliers.assign(corrs.size(), 0);
       for (size_t ci = 0; ci < corrs.size(); ++ci) {
         const auto& c = corrs[ci];
@@ -2260,10 +2680,10 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
         Eigen::Vector2d p0, p1;
         if (!camera::pixel_to_bearing(K0, Eigen::Vector2d(c.u0, c.v0), &b0) ||
             !camera::pixel_to_bearing(K1, Eigen::Vector2d(c.u1, c.v1), &b1) ||
-            !triangulate_bearings(b0, b1, fixed_pose->R1, pose.t, &X))
+            !triangulate_bearings(b0, b1, pose_lock->R1, pose.t, &X))
           continue;
         if (!camera::project_camera_point(K0, X, &p0) ||
-            !camera::project_camera_point(K1, fixed_pose->R1 * (X - fixed_pose->C1), &p1))
+            !camera::project_camera_point(K1, pose_lock->R1 * (X - pose_lock->C1), &p1))
           continue;
         if ((p0 - Eigen::Vector2d(c.u0, c.v0)).norm() <= outlier_thresh_px &&
             (p1 - Eigen::Vector2d(c.u1, c.v1)).norm() <= outlier_thresh_px) {
@@ -2314,9 +2734,9 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
 
     R = pose.R();
     C1 = -R.transpose() * pose.t;
-    if (fixed_pose) {
-      R = fixed_pose->R1;
-      C1 = fixed_pose->C1;
+    if (pose_lock) {
+      R = pose_lock->R1;
+      C1 = pose_lock->C1;
     }
   }
 
@@ -2404,7 +2824,7 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
   ba_in.image_camera_index = ba_image_camera_index;
   ba_in.cameras = ba_cameras;
   ba_in.optimize_intrinsics = false;
-  ba_in.fix_pose = {true, fixed_pose != nullptr};
+  ba_in.fix_pose = {true, pose_lock != nullptr};
   ba_in.fix_point.resize(track_ids.size(), false);
   ba_in.points3d = points3d;
 
@@ -2471,9 +2891,9 @@ InitPairTrialResult try_initial_pair_candidate(const TrackStore& store, int im0,
   result.rmse_px = ba_out.rmse_px;
   R = ba_out.poses_R[1];
   C1 = ba_out.poses_C[1];
-  if (fixed_pose) {
-    R = fixed_pose->R1;
-    C1 = fixed_pose->C1;
+  if (pose_lock) {
+    R = pose_lock->R1;
+    C1 = pose_lock->C1;
   }
 
   // 6. Adaptive inlier selection via MAD-based reprojection threshold.
@@ -6422,6 +6842,21 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     LOG(INFO) << "run_incremental_sfm_pipeline: using embedded view graph from tracks IDC ("
               << view_graph.num_pairs() << " pairs)";
   }
+  StoredRelativePoseIndex stored_relative_poses;
+  const StoredRelativePoseIndex* stored_relative_poses_ptr = nullptr;
+  if (opts.use_stored_relative_poses) {
+    if (!stored_relative_poses.load(geo_dir)) {
+      LOG(ERROR) << "run_incremental_sfm_pipeline: --use-stored-relative-poses needs accepted "
+                    "geometry poses in "
+                 << geo_dir;
+      return false;
+    }
+    stored_relative_poses_ptr = &stored_relative_poses;
+    LOG(INFO) << "run_incremental_sfm_pipeline: using " << stored_relative_poses.size()
+              << " stored geometry relative poses";
+  }
+  StoredRelativePoseScope stored_relative_pose_scope(stored_relative_poses_ptr);
+
   PipelineCameraModeScope camera_mode_scope(opts, *cameras);
   const bool camera_aware_project =
       opts.calibrated_tracks || opts.pinhole_direct_match ||
@@ -7495,6 +7930,37 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
           (*cameras)[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
       ResectionTrial& tr = trial_results[static_cast<size_t>(ti)];
       tr.image_index = im;
+      if (g_stored_relative_poses) {
+        std::vector<DirectMatchCorrespondence> stored_corrs;
+        if (pinhole_direct_resection)
+          direct_support.collect_correspondences_with_tracks(*store_out, im, *registered_out,
+                                                             &stored_corrs);
+        StoredGrowthPlacement stored_place;
+        const bool stored_ok = try_stored_relative_growth(
+            *store_out, im, K, *poses_R_out, *poses_C_out, *registered_out, resection_minliers,
+            opts.resection.ransac_max_error_px,
+            pinhole_direct_resection ? &stored_corrs : nullptr, &stored_place);
+        tr.n_3d2d = stored_place.n_3d2d;
+        if (stored_ok) {
+          tr.solved = true;
+          tr.R = stored_place.R;
+          tr.t = stored_place.t;
+          tr.inliers = stored_place.inliers;
+          tr.rmse_px = stored_place.rmse_px;
+          tr.inlier_mask = std::move(stored_place.inlier_mask);
+          tr.pnp_obs_ids = std::move(stored_place.obs_ids);
+          tr.pnp_track_ids = std::move(stored_place.track_ids);
+          LOG(INFO) << "  stored-pose growth image " << im << " from " << stored_place.neighbor
+                    << ": scale=" << stored_place.scale << " inliers=" << tr.inliers
+                    << " rmse=" << tr.rmse_px;
+          return;
+        }
+        if (has_registered_stored_neighbor(im, *registered_out)) {
+          LOG(INFO) << "  stored-pose growth image " << im
+                    << ": deferred (3D-2D=" << tr.n_3d2d << ")";
+          return;
+        }
+      }
       if (track_strategy) {
         tr.pose_trial.min_inliers = resection_minliers;
         tr.pose_trial.ransac_max_error_px = opts.resection.ransac_max_error_px;
@@ -7560,7 +8026,79 @@ bool run_incremental_sfm_pipeline(const std::string& tracks_idc_path,
     // bridge image are seen by only one registered camera, so the first PnP
     // lacks 3D points. Triangulate those tracks with the trial pose, retry
     // PnP against the original inlier gate, then roll the temporary points back.
-    if (pinhole_direct_resection) {
+    if (g_stored_relative_poses) {
+      for (int ti = 0; ti < max_trials; ++ti) {
+        ResectionTrial& tr = trial_results[static_cast<size_t>(ti)];
+        const int im = tr.image_index;
+        if (im < 0 || tr.solved || !has_registered_stored_neighbor(im, *registered_out))
+          continue;
+        const camera::Intrinsics& K =
+            (*cameras)[static_cast<size_t>(image_to_camera_index[static_cast<size_t>(im)])];
+        std::vector<DirectMatchCorrespondence> seed_corrs;
+        if (pinhole_direct_resection)
+          direct_support.collect_correspondences_with_tracks(*store_out, im, *registered_out,
+                                                             &seed_corrs);
+        int seed_neighbor = -1;
+        InitialPoses relative;
+        for (int neighbor : g_stored_relative_poses->neighbors(im)) {
+          if (neighbor < 0 || static_cast<size_t>(neighbor) >= registered_out->size() ||
+              !(*registered_out)[static_cast<size_t>(neighbor)])
+            continue;
+          if (seed_neighbor < 0 || std::abs(neighbor - im) < std::abs(seed_neighbor - im)) {
+            if (g_stored_relative_poses->relative_pose(neighbor, im, &relative))
+              seed_neighbor = neighbor;
+          }
+        }
+        if (seed_neighbor < 0)
+          continue;
+        const double provisional =
+            provisional_registered_baseline(*poses_C_out, *registered_out);
+        const Eigen::Matrix3d seed_R =
+            relative.R1 * (*poses_R_out)[static_cast<size_t>(seed_neighbor)];
+        const Eigen::Vector3d world_direction =
+            (*poses_R_out)[static_cast<size_t>(seed_neighbor)].transpose() *
+            relative.C1.normalized();
+        const Eigen::Vector3d seed_C = (*poses_C_out)[static_cast<size_t>(seed_neighbor)] +
+                                       provisional * world_direction.normalized();
+        std::vector<int> added_tracks;
+        const int added = temporarily_triangulate_candidate_tracks(
+            store_out, im, seed_R, seed_C, *poses_R_out, *poses_C_out, *registered_out, *cameras,
+            image_to_camera_index, opts.triangulation.min_angle_deg,
+            opts.triangulation.commit_reproj_px, &added_tracks);
+        if (pinhole_direct_resection) {
+          direct_support.sync(*store_out, *registered_out);
+          seed_corrs.clear();
+          direct_support.collect_correspondences_with_tracks(*store_out, im, *registered_out,
+                                                             &seed_corrs);
+        }
+        StoredGrowthPlacement retry;
+        const bool retry_ok =
+            added > 0 &&
+            try_stored_relative_growth(*store_out, im, K, *poses_R_out, *poses_C_out,
+                                       *registered_out, resection_minliers,
+                                       opts.resection.ransac_max_error_px,
+                                       pinhole_direct_resection ? &seed_corrs : nullptr, &retry);
+        LOG(INFO) << "  stored-pose rescue image " << im << " from " << seed_neighbor
+                  << ": added_points=" << added << " retry_inliers=" << retry.inliers
+                  << " retry_rmse=" << retry.rmse_px << (retry_ok ? " accepted" : " rejected");
+        for (int tid : added_tracks)
+          store_out->clear_track_xyz(tid);
+        if (pinhole_direct_resection)
+          direct_support.sync(*store_out, *registered_out);
+        if (!retry_ok)
+          continue;
+        tr.solved = true;
+        tr.R = retry.R;
+        tr.t = retry.t;
+        tr.inliers = retry.inliers;
+        tr.rmse_px = retry.rmse_px;
+        tr.n_3d2d = retry.n_3d2d;
+        tr.pnp_obs_ids = std::move(retry.obs_ids);
+        tr.pnp_track_ids = std::move(retry.track_ids);
+        tr.inlier_mask = std::move(retry.inlier_mask);
+      }
+    }
+    if (pinhole_direct_resection && !g_stored_relative_poses) {
       const int rescue_floor = std::max(12, resection_minliers / 2);
       for (int ti = 0; ti < max_trials; ++ti) {
         ResectionTrial& tr = trial_results[static_cast<size_t>(ti)];

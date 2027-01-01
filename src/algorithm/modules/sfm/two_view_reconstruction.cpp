@@ -419,6 +419,51 @@ StabilityMetrics compute_spherical_stability_metrics(
   return out;
 }
 
+SphericalHighParallaxSupport measure_spherical_high_parallax(
+    const std::vector<Eigen::Vector3d>& points3d, const Eigen::Matrix3d& R,
+    const Eigen::Vector3d& t, double min_parallax_deg) {
+  SphericalHighParallaxSupport out;
+  const double baseline = t.norm();
+  if (baseline <= 1e-12)
+    return out;
+  const Eigen::Vector3d center2 = -R.transpose() * t;
+  std::vector<double> high;
+  high.reserve(points3d.size());
+  for (const auto& X : points3d) {
+    if (!X.allFinite() || X.norm() <= 1e-9 || (X - center2).norm() <= 1e-9)
+      continue;
+    const double cosine =
+        std::clamp(X.normalized().dot((X - center2).normalized()), -1.0, 1.0);
+    const double angle = RadToDeg(std::acos(cosine));
+    if (angle >= min_parallax_deg)
+      high.push_back(angle);
+  }
+  out.num_high = static_cast<int>(high.size());
+  if (out.num_high == 0)
+    return out;
+  const size_t mid = high.size() / 2;
+  std::nth_element(high.begin(), high.begin() + static_cast<std::ptrdiff_t>(mid), high.end());
+  out.high_median_deg = high[mid];
+  return out;
+}
+
+bool accept_spherical_forward_low_parallax(const StabilityMetrics& stability,
+                                           const SphericalHighParallaxSupport& support,
+                                           int num_points, int min_points, int e_inliers,
+                                           int min_e_inliers, double min_parallax_deg,
+                                           double min_depth_baseline,
+                                           double max_depth_baseline) {
+  if (stability.is_stable || e_inliers < min_e_inliers || num_points < min_points ||
+      stability.num_valid < 3)
+    return false;
+  if (stability.median_parallax_deg >= min_parallax_deg)
+    return false;
+  if (stability.median_depth_baseline < min_depth_baseline ||
+      stability.median_depth_baseline > max_depth_baseline)
+    return false;
+  return support.num_high >= min_points && support.high_median_deg >= min_parallax_deg;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 4. Triangulation
 // ─────────────────────────────────────────────────────────────────────────────

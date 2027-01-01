@@ -166,6 +166,13 @@ def fisheye(images=None):
     return c
 
 
+def equirectangular(width=64, height=32, images=None):
+    c = {"camera_model": "equirectangular", "width": width, "height": height}
+    if images is not None:
+        c["images"] = images
+    return c
+
+
 def value(args, key):
     return args[args.index(key) + 1] if key in args else None
 
@@ -268,6 +275,7 @@ class PipelineTest(unittest.TestCase):
         self.pipeline(*args, "--dry-run", input_dir=False)
         self.assertFalse(self.work.exists())
         self.pipeline(*args, "--steps", "create,extract,match", input_dir=False)
+        self.assertEqual(self.load("pipeline_config.json")["strategy"], "calibrated")
         output = self.load("video/frames.json")
         self.assertEqual(output["frames"][2]["status"], "missing")
         self.assertEqual(output["keyframes"], 35)
@@ -289,6 +297,48 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual([p["image2_index"] for p in merged if not p["temporal"]], [7])
         rows[1]["timestamp"] = 0
         manifest.write_text(json.dumps(dict(schema_version=1, frames=rows)))
+        self.pipeline(*args, "--dry-run", input_dir=False, ok=False)
+
+    def test_video_panorama(self):
+        # Ordered equirectangular frames stay on the default spherical pipeline.
+        shutil.copy2(BUILD / "isat_project", self.bin / "isat_project")
+        for path in self.images.glob("*.png"):
+            path.unlink()
+        for i in range(12):
+            png(self.images / f"{i:04d}.png", 64, 32)
+        self.write_camera([equirectangular()])
+        args = ["--video", self.images, "--camera", self.camera, "--video-pairing", "temporal"]
+        self.pipeline(*args, "--dry-run", input_dir=False)
+        self.assertFalse(self.work.exists())
+        self.pipeline(*args, "--steps", "create,extract,match", input_dir=False)
+        config = self.load("pipeline_config.json")
+        self.assertEqual(config["strategy"], "default")
+        self.assertEqual(config["final_reregistration"], "off")
+        self.assertEqual(config["high_precision_refinement"], "off")
+        cameras = self.load("images_all.json")["cameras"]
+        self.assertEqual(cameras[0]["camera_model"], "equirectangular")
+        self.assertEqual((cameras[0]["width"], cameras[0]["height"]), (64, 32))
+        pairs = self.load("match/pairs_retrieve.json")["pairs"]
+        self.assertEqual([(p["image1_index"], p["image2_index"]) for p in pairs],
+                         [(i, i + d) for i in range(12) for d in (1, 2, 3, 4, 5, 8)
+                          if i + d < 12])
+        self.assertFalse(self.calls("isat_retrieval_match"))
+        self.pipeline("--steps", "extract,match", "--dry-run", input_dir=False)
+        self.assertEqual(self.load("pipeline_config.json")["strategy"], "default")
+        self.pipeline(*args, input_dir=False)
+        geo = self.calls("isat_geo")[0]
+        self.assertIn("--spherical-forward-low-parallax", geo)
+        self.assertIn("--use-stored-relative-poses", self.calls("isat_seed_eval")[0])
+        self.assertIn("--use-stored-relative-poses", self.calls("isat_incremental_sfm")[0])
+        self.check_forwarded_options()
+        self.assertEqual(self.load("pipeline_config.json")["strategy"], "default")
+
+        self.pipeline(*args, "--refine", "on", "--dry-run", input_dir=False, ok=False)
+        self.pipeline(*args, "--strategy", "calibrated", "--dry-run", input_dir=False, ok=False)
+        self.write_camera([equirectangular(64, 31)])
+        self.pipeline(*args, "--dry-run", input_dir=False, ok=False)
+        self.write_camera([equirectangular()])
+        png(self.images / "bad.png", 64, 64)
         self.pipeline(*args, "--dry-run", input_dir=False, ok=False)
 
     def test_video_external_selection(self):

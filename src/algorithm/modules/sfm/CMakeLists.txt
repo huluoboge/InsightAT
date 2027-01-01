@@ -98,6 +98,18 @@ if(BUILD_TESTING)
     add_test(NAME FocalFromViewGraphTests COMMAND test_focal_from_view_graph)
 endif()
 
+# ── Unit test: spherical forward low-parallax acceptance ─────────────────
+add_executable(test_spherical_forward_parallax test_spherical_forward_parallax.cpp)
+target_link_libraries(test_spherical_forward_parallax
+    PRIVATE
+        sfm_module
+        Eigen3::Eigen
+)
+set_property(TARGET test_spherical_forward_parallax PROPERTY FOLDER InsightAT/Tests)
+if(BUILD_TESTING)
+    add_test(NAME SphericalForwardParallaxTests COMMAND test_spherical_forward_parallax)
+endif()
+
 # ── Unit test: analytic BA ─────────────────────────────────────────────────
 add_executable(test_ba_analytic bundle_adjustment_analytic_test.cpp)
 target_link_libraries(test_ba_analytic

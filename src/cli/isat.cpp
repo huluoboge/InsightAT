@@ -98,7 +98,9 @@ json catalog_tools() {
                    arg_desc("--rig", "file", false, "Rig calibration JSON (create only)"),
                    arg_desc("--captures", "file", false, "Rig capture CSV"),
                    arg_desc("--videos", "file", false, "Rig video CSV"),
-                   arg_desc("--video", "dir", false, "Ordered frames with calibrated camera"),
+                   arg_desc("--video", "dir", false,
+                            "Ordered frames; brown/fisheye need a calibrated camera, "
+                            "equirectangular --video stays on the default spherical pipeline"),
                    arg_desc("--video-manifest", "file", false, "Explicit frame timeline"),
                    arg_desc("--video-stride", "integer", false, "Frame interval", "1"),
                    arg_desc("--video-pairing", "string", false, "temporal | retrieval", "temporal"),
@@ -113,7 +115,8 @@ json catalog_tools() {
                    arg_desc("--dry-run", "flag", false, "Validate and print planned steps"),
                    arg_desc("--params", "file", false, "JSON job file"),
                    arg_desc("--camera", "file", false,
-                            "Camera calibration JSON; selects the calibrated strategy"),
+                            "Camera calibration JSON; selects calibrated except for "
+                            "equirectangular --video"),
                    arg_desc("--strategy", "string", false, "default | calibrated", "default"),
                    arg_desc("--refine", "string", false,
                             "off | on | record; default strategy: off, calibrated strategy: on"),

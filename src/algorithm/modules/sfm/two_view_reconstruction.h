@@ -234,6 +234,28 @@ StabilityMetrics compute_spherical_stability_metrics(
     double min_depth_baseline = 2.0,
     double max_depth_baseline = 500.0);
 
+/// Points whose spherical triangulation angle is at least min_parallax_deg.
+struct SphericalHighParallaxSupport {
+  int num_high = 0;
+  double high_median_deg = 0.0;
+};
+
+SphericalHighParallaxSupport measure_spherical_high_parallax(
+    const std::vector<Eigen::Vector3d>& points3d, const Eigen::Matrix3d& R,
+    const Eigen::Vector3d& t, double min_parallax_deg = 2.0);
+
+/// Accept a spherical pair whose essential pose is already estimated when the
+/// only stability failure is a low all-point median parallax. Depth/baseline
+/// must still be in range, E inliers must be strong, and enough points must
+/// keep parallax of at least min_parallax_deg.
+bool accept_spherical_forward_low_parallax(const StabilityMetrics& stability,
+                                           const SphericalHighParallaxSupport& support,
+                                           int num_points, int min_points, int e_inliers,
+                                           int min_e_inliers = 100,
+                                           double min_parallax_deg = 2.0,
+                                           double min_depth_baseline = 2.0,
+                                           double max_depth_baseline = 500.0);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 7. Convenience: convert row-major float[9] ↔ Eigen::Matrix3d
 // ─────────────────────────────────────────────────────────────────────────────

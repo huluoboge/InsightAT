@@ -225,6 +225,8 @@ int main(int argc, char* argv[]) {
       make_switch(0, "logical-tracks").doc("Forward logical track refinement to incremental SfM."));
   cmd.add(make_switch(0, "pinhole-direct-match")
               .doc("Forward pinhole direct-match selection to incremental SfM."));
+  cmd.add(make_switch(0, "use-stored-relative-poses")
+              .doc("Forward stored geometry relative poses to incremental SfM."));
   std::string verified_matches_path;
   cmd.add(make_option(0, verified_matches_path, "verified-matches")
               .doc("Verified-match graph (.isat_cg) forwarded to incremental SfM."));
@@ -379,7 +381,8 @@ int main(int argc, char* argv[]) {
     for (const auto& option : forwarded)
       if (cmd.used(option.first))
         eval_cmd.insert(eval_cmd.end(), {"--" + option.first, option.second});
-    for (const char* flag : {"calibrated-tracks", "logical-tracks", "pinhole-direct-match"})
+    for (const char* flag : {"calibrated-tracks", "logical-tracks", "pinhole-direct-match",
+                             "use-stored-relative-poses"})
       if (cmd.used(flag))
         eval_cmd.push_back(std::string("--") + flag);
     if (!ba_snapshot_dir.empty()) {

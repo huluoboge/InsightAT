@@ -1,6 +1,6 @@
 # 重建策略与已知内参输入
 
-`isat_sfm` 提供两种重建策略。不提供相机文件时使用 `default`，针孔相机沿用 EXIF 或几何估计内参、原有几何验证和增量重建。提供 `--camera cameras.json` 时自动使用 `calibrated`。
+`isat_sfm` 提供两种重建策略。不提供相机文件时使用 `default`，针孔相机沿用 EXIF 或几何估计内参、原有几何验证和增量重建。提供 `--camera cameras.json` 时自动使用 `calibrated`。有序等距柱状 `--video` 即使带一份 2:1 相机文件，也保持 `default` 球面路径，并且 `--refine` 保持关闭。
 
 ```bash
 isat_sfm -i /data/images -w /data/work
@@ -31,7 +31,7 @@ isat_sfm -w /data/work --existing-task --strategy calibrated
 | `brown` | 支持 | 支持 | 支持 |
 | `opencv_fisheye` | 支持 | 支持，包括超过 90° 的视线 | 支持 |
 | `brown` 与 `opencv_fisheye` 混合 | 支持 | 支持 | 支持 |
-| `equirectangular` | 支持 | 不支持，返回明确错误 | 不支持 |
+| `equirectangular` | 支持，包括有序 `--video` 帧 | 不支持，返回明确错误 | 不支持 |
 
 能力表位于 `src/cli/pipeline_strategy.cpp`，CLI 和 `isat` 共用。鱼眼自动估计内参尚未实现；`--strategy auto` 或 `intrinsics_mode: auto` 会返回尚未支持。
 

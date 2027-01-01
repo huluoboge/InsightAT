@@ -82,6 +82,7 @@ BA 问题可以导出为 [BA 快照](ba-snapshot.md)，供回放和对照。
 已经具备：
 
 - 算法层 `brown`、`opencv_fisheye`、`equirectangular`
+- 原生 `isat_sfm --video` 接受一台 2:1 等距柱状相机，保持默认球面路径、时序配对和 `--refine off`。静图全景继续用 `--camera-model equirectangular`
 - OpenCV fisheye 投影、反投影、Jacobian 和单调性检查。缺省 `θ_max` 仍是前半球；把 `Intrinsics::theta_max` 设到可逆上限后，入射角可以超过 90°
 - Ceres BA 按模型切换投影，鱼眼固定 `p1/p2`，失败时回滚；有效域使用相机自己的 `θ_max`
 - 用户鱼眼初值可固定，也可在允许时细化
